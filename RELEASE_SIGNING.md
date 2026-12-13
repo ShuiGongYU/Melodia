@@ -80,7 +80,7 @@ git push origin v1.0.0
 
 - 预发布不出 MSI：MSI 判断升级只比较三段数字版本，beta 与正式版同为 `1.2.3` 时，装了 beta 的机器升不到正式版
 - libmpv 按 `gradle.properties` 的 `libmpvReleaseTag` / `libmpvSha256` 下载并校验；升级 libmpv 时在
-  [mpv-winbuild-cmake](https://github.com/rinchao0721/mpv-winbuild-cmake) 勾选 `publish` 运行 `libmpv audio` 工作流，
+  [mpv-winbuild-cmake](https://github.com/ShuiGongYU/mpv-winbuild-cmake) 勾选 `publish` 运行 `libmpv audio` 工作流，
   再把新 Release 的 tag 与 `SHA256SUMS` 里 `libmpv-2.dll` 的值一起更新到这两项
 - SMTC 桥接 DLL 在流水线里现编（`-PrequireSmtc=true`），编译失败会让发版直接失败
 - 安装包暂未做代码签名，用户首次运行会看到 SmartScreen 的“未知发布者”提示，需选择“仍要运行”

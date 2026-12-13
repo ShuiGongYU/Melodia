@@ -51,7 +51,7 @@ import org.koin.compose.koinInject
 import com.lin0721.linmusic.core.ui.icons.MelodiaIcons
 import com.lin0721.linmusic.core.ui.icons.Check
 
-private const val PROJECT_URL = "https://github.com/rinchao0721/Melodia"
+private const val PROJECT_URL = "https://github.com/ShuiGongYU/Melodia"
 private const val QQ_GROUP = "331832966"
 
 @OptIn(ExperimentalMaterial3Api::class)

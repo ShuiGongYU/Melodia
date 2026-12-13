@@ -19,7 +19,7 @@ enum class ShareCollectionKind(val code: String) {
 // 构建歌单、专辑、歌手的网页链接、二维码中转链接与协议深链，仅支持网易云与酷狗
 object CollectionShareLink {
 
-    const val COLLECTION_BRIDGE_BASE_URL = "https://rinchao0721.github.io/Melodia/share/c/"
+    const val COLLECTION_BRIDGE_BASE_URL = "https://shuigongyu.github.io/Melodia/share/c/"
     const val MELODIA_SCHEME_PREFIX = "melodia://"
 
     private val KUGOU_ID_REGEX = Regex("^[A-Za-z0-9_-]+$")

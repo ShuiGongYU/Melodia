@@ -4,12 +4,12 @@
 参考 Spotify UI 构建的现代化第三方音乐客户端，支持网易云音乐与酷狗音乐账号。
 
 
-[![GitHub Release](https://img.shields.io/github/v/release/rinchao0721/Melodia?style=flat-square&color=blue)](https://github.com/rinchao0721/Melodia/releases)
-[![Platform](https://img.shields.io/badge/Platform-Android%208.0%2B%20%7C%20Windows-green?style=flat-square)](https://github.com/rinchao0721/Melodia/releases)
+[![GitHub Release](https://img.shields.io/github/v/release/ShuiGongYU/Melodia?style=flat-square&color=blue)](https://github.com/ShuiGongYU/Melodia/releases)
+[![Platform](https://img.shields.io/badge/Platform-Android%208.0%2B%20%7C%20Windows-green?style=flat-square)](https://github.com/ShuiGongYU/Melodia/releases)
 [![Kotlin](https://img.shields.io/badge/Kotlin-2.x-purple?style=flat-square)](https://kotlinlang.org)
 [![License](https://img.shields.io/badge/License-GPLv3-green?style=flat-square)](LICENSE)
 
-[官网](https://rinchao0721.github.io/Melodia/) · [插件格式](https://rinchao0721.github.io/Melodia/docs/plugin-format/) · [皮肤格式](https://rinchao0721.github.io/Melodia/docs/skin-format/)
+[官网](https://shuigongyu.github.io/Melodia/) · [插件格式](https://shuigongyu.github.io/Melodia/docs/plugin-format/) · [皮肤格式](https://shuigongyu.github.io/Melodia/docs/skin-format/)
 </div>
 
 ---
@@ -54,9 +54,9 @@
 
 ## 下载与反馈
 
-- **安装包下载**：前往 [GitHub Releases](https://github.com/rinchao0721/Melodia/releases) 获取最新预编译 APK
+- **安装包下载**：前往 [GitHub Releases](https://github.com/ShuiGongYU/Melodia/releases) 获取最新预编译 APK
 - **蓝奏云**：https://wware.lanzn.com/b01gic8ioj 密码:cem2
-- **缺陷与建议**：[GitHub Issues](https://github.com/rinchao0721/Melodia/issues)
+- **缺陷与建议**：[GitHub Issues](https://github.com/ShuiGongYU/Melodia/issues)
 - **交流 QQ 群也可以下载**：`331832966`
 - **或者tg**：https://t.me/+OZRD58lnMy85NjE0
 
@@ -64,8 +64,8 @@
 
 ## 插件
 
-- **插件仓库**：[rinchao0721/melodia-plugins](https://github.com/rinchao0721/melodia-plugins)
-- **在线浏览与下载**：<https://rinchao0721.github.io/melodia-plugins/>
+- **插件仓库**：[ShuiGongYU/melodia-plugins](https://github.com/ShuiGongYU/melodia-plugins)
+- **在线浏览与下载**：<https://shuigongyu.github.io/melodia-plugins/>
 - **插件规范**：[docs/plugin-format.md](docs/plugin-format.md)；目录格式见 [docs/plugin-catalog.md](docs/plugin-catalog.md)
 
 ---
@@ -158,7 +158,7 @@ Repository 边界统一产出 Kotlin `Result<T>`，异常类型抽象为领域�
 - **IDE**：Android Studio Ladybug (2024.2.1) 或更高版本
 - **桌面端（仅在需要运行或打包时）**：
   - 64 位 Windows 10 及以上
-  - `libmpv-2.dll`：使用定制的精简音频版（[mpv-winbuild-cmake](https://github.com/rinchao0721/mpv-winbuild-cmake) 的 `AUDIO_ONLY` 构建），运行或打包前由 Gradle 按 `gradle.properties` 中固定的 Release 自动下载到 `desktopApp/native/` 并校验 SHA256（不入库）；也可单独执行 `./gradlew :desktopApp:downloadLibmpv`
+  - `libmpv-2.dll`：使用定制的精简音频版（[mpv-winbuild-cmake](https://github.com/ShuiGongYU/mpv-winbuild-cmake) 的 `AUDIO_ONLY` 构建），运行或打包前由 Gradle 按 `gradle.properties` 中固定的 Release 自动下载到 `desktopApp/native/` 并校验 SHA256（不入库）；也可单独执行 `./gradlew :desktopApp:downloadLibmpv`
   - SMTC 桥接 DLL 由 Gradle 在运行与打包前自动调用 CMake 编译，需安装 CMake 与 Visual Studio（含“使用 C++ 的桌面开发”工作负载及 Windows 10/11 SDK）；本地缺少时跳过编译，运行时退回全局媒体键（发版构建传 `-PrequireSmtc=true`，编不出来直接失败）
   - 打包安装程序需安装 [WiX Toolset 3.14](https://github.com/wixtoolset/wix3/releases) 并将其 `bin` 目录加入 `PATH`（用于生成内嵌在 `setup.exe` 中的 MSI），安装与卸载程序同样由 CMake 编译；打包所用 JDK 21 由 Gradle 工具链自动下载
 

@@ -14,7 +14,7 @@ import com.lin0721.linmusic.core.source.MusicPlatform
 // 统一构建多平台单曲分享网页链接、二维码中转链接与协议深链
 object SongShareLink {
 
-    const val SHARE_BRIDGE_BASE_URL = "https://rinchao0721.github.io/Melodia/share/"
+    const val SHARE_BRIDGE_BASE_URL = "https://shuigongyu.github.io/Melodia/share/"
     const val MELODIA_SONG_URL = "melodia://song"
 
     private data class SharePayload(

@@ -34,7 +34,7 @@ import java.util.concurrent.TimeUnit
 
 private const val TAG = "PluginCatalog"
 
-const val DEFAULT_PLUGIN_CATALOG_URL = "https://raw.githubusercontent.com/rinchao0721/melodia-plugins/main/index.json"
+const val DEFAULT_PLUGIN_CATALOG_URL = "https://raw.githubusercontent.com/ShuiGongYU/melodia-plugins/main/index.json"
 
 private const val CATALOG_FORMAT = 1
 private const val MAX_CATALOG_ENTRIES = 1000

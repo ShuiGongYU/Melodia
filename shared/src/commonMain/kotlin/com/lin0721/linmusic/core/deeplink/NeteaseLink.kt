@@ -86,13 +86,13 @@ object NeteaseLink {
     private val ORPHEUS_LINK = Regex("""orpheus://(song|playlist|album|artist)/(\d+)""", RegexOption.IGNORE_CASE)
 
     private val MELODIA_SHARE_BRIDGE_LINK = Regex(
-        """(?:^|[^A-Za-z0-9.])((?:https?://)?rinchao0721\.github\.io/Melodia/share/?\?[^\s#]+)""",
+        """(?:^|[^A-Za-z0-9.])((?:https?://)?shuigongyu\.github\.io/Melodia/share/?\?[^\s#]+)""",
         RegexOption.IGNORE_CASE
     )
 
     // 合集中转页 share/c/，与 share/? 互不包含
     private val MELODIA_COLLECTION_BRIDGE_LINK = Regex(
-        """(?:^|[^A-Za-z0-9.])((?:https?://)?rinchao0721\.github\.io/Melodia/share/c/?\?[^\s#]+)""",
+        """(?:^|[^A-Za-z0-9.])((?:https?://)?shuigongyu\.github\.io/Melodia/share/c/?\?[^\s#]+)""",
         RegexOption.IGNORE_CASE
     )
 
