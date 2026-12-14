@@ -7,12 +7,16 @@ import com.lin0721.linmusic.desktop.platform.LoopbackCaptureService
 import com.lin0721.linmusic.desktop.platform.MediaSessionService
 import com.lin0721.linmusic.desktop.platform.WindowEffects
 import com.lin0721.linmusic.desktop.platform.fallback.fallbackPlatformModule
+import com.lin0721.linmusic.desktop.platform.linux.LinuxAutoStart
+import com.lin0721.linmusic.desktop.platform.linux.LinuxWindowEffects
+import com.lin0721.linmusic.desktop.platform.linux.MprisMediaSession
 import com.lin0721.linmusic.desktop.platform.linux.linuxPlatformModule
 import com.lin0721.linmusic.desktop.platform.windows.windowsPlatformModule
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.koin.dsl.koinApplication
 
@@ -49,6 +53,15 @@ class PlatformModuleTest {
             assertNotNull(koin.get<LoopbackCaptureService>())
             koin.close()
         }
+    }
+
+    @Test
+    fun linuxModuleResolvesNativeImplementations() {
+        val koin = koinApplication { modules(linuxPlatformModule) }.koin
+        assertTrue(koin.get<MediaSessionService>() is MprisMediaSession)
+        assertTrue(koin.get<WindowEffects>() is LinuxWindowEffects)
+        assertTrue(koin.get<AutoStartService>() is LinuxAutoStart)
+        koin.close()
     }
 
     @Test

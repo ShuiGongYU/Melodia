@@ -394,7 +394,8 @@ internal class MprisMediaSession : MediaSessionService {
             val props = GetAll(interfaceName)
             val variant = props[propertyName]
                 ?: throw IllegalArgumentException("未知属性: $interfaceName.$propertyName")
-            return variant.value as A
+            // 原样返回带签名的 Variant，拆包后集合类型无法推导签名
+            return variant as A
         }
 
         override fun <A : Any?> Set(interfaceName: String, propertyName: String, value: A) {

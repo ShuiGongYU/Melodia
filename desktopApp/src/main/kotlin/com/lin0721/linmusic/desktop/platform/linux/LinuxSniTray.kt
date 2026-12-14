@@ -86,25 +86,21 @@ internal class DbusMenuEvent(
     @field:Position(3) val timestamp: UInt32
 ) : Struct()
 
-internal class DbusMenuGetLayoutResult(
-    @field:Position(0) val revision: UInt32,
-    @field:Position(1) val layout: DbusMenuLayoutItem
-) : Tuple()
-
-internal class DbusMenuAboutToShowGroupResult(
-    @field:Position(0) val updatesNeeded: List<Int>,
-    @field:Position(1) val idErrors: List<Int>
+// dbus-java 只从返回类型的泛型参数推导 Tuple 签名，非泛型 Tuple 会丢失字段泛型导致导出失败
+internal class DbusTuple2<A, B>(
+    @field:Position(0) val first: A,
+    @field:Position(1) val second: B
 ) : Tuple()
 
 @DBusInterfaceName("com.canonical.dbusmenu")
 internal interface DbusMenuInterface : DBusInterface {
-    fun GetLayout(parentId: Int, recursionDepth: Int, propertyNames: List<String>): DbusMenuGetLayoutResult
+    fun GetLayout(parentId: Int, recursionDepth: Int, propertyNames: List<String>): DbusTuple2<UInt32, DbusMenuLayoutItem>
     fun GetGroupProperties(ids: List<Int>, propertyNames: List<String>): List<DbusMenuGroupProperty>
     fun GetProperty(id: Int, name: String): Variant<*>
     fun Event(id: Int, eventId: String, data: Variant<*>, timestamp: UInt32)
     fun EventGroup(events: List<DbusMenuEvent>): List<Int>
     fun AboutToShow(id: Int): Boolean
-    fun AboutToShowGroup(ids: List<Int>): DbusMenuAboutToShowGroupResult
+    fun AboutToShowGroup(ids: List<Int>): DbusTuple2<List<Int>, List<Int>>
 
     class LayoutUpdated(path: String, val revision: UInt32, val parent: Int) : DBusSignal(path, revision, parent)
 }
@@ -224,7 +220,8 @@ private class LinuxSniTrayController(
             val props = GetAll(interfaceName)
             val variant = props[propertyName]
                 ?: throw IllegalArgumentException("未知属性: $interfaceName.$propertyName")
-            return variant.value as A
+            // 原样返回带签名的 Variant，拆包后集合类型无法推导签名
+            return variant as A
         }
 
         override fun <A : Any?> Set(interfaceName: String, propertyName: String, value: A) = Unit
@@ -259,12 +256,12 @@ private class LinuxSniTrayController(
             parentId: Int,
             recursionDepth: Int,
             propertyNames: List<String>
-        ): DbusMenuGetLayoutResult {
+        ): DbusTuple2<UInt32, DbusMenuLayoutItem> {
             val rev = UInt32(menuRevision.get())
             if (parentId != 0) {
                 val node = menuNodes.get().firstOrNull { it.id == parentId }
                 val props = filterProps(node?.properties.orEmpty(), propertyNames)
-                return DbusMenuGetLayoutResult(rev, DbusMenuLayoutItem(parentId, props, emptyList()))
+                return DbusTuple2(rev, DbusMenuLayoutItem(parentId, props, emptyList()))
             }
             val children = if (recursionDepth == 0) {
                 emptyList()
@@ -277,7 +274,7 @@ private class LinuxSniTrayController(
                 }
             }
             val rootProps = mapOf<String, Variant<*>>("children-display" to Variant("submenu"))
-            return DbusMenuGetLayoutResult(rev, DbusMenuLayoutItem(0, rootProps, children))
+            return DbusTuple2(rev, DbusMenuLayoutItem(0, rootProps, children))
         }
 
         override fun GetGroupProperties(ids: List<Int>, propertyNames: List<String>): List<DbusMenuGroupProperty> {
@@ -313,15 +310,16 @@ private class LinuxSniTrayController(
 
         override fun AboutToShow(id: Int): Boolean = false
 
-        override fun AboutToShowGroup(ids: List<Int>): DbusMenuAboutToShowGroupResult =
-            DbusMenuAboutToShowGroupResult(emptyList(), emptyList())
+        override fun AboutToShowGroup(ids: List<Int>): DbusTuple2<List<Int>, List<Int>> =
+            DbusTuple2(emptyList(), emptyList())
 
         @Suppress("UNCHECKED_CAST")
         override fun <A : Any?> Get(interfaceName: String, propertyName: String): A {
             val props = GetAll(interfaceName)
             val variant = props[propertyName]
                 ?: throw IllegalArgumentException("未知属性: $interfaceName.$propertyName")
-            return variant.value as A
+            // 原样返回带签名的 Variant，拆包后集合类型无法推导签名
+            return variant as A
         }
 
         override fun <A : Any?> Set(interfaceName: String, propertyName: String, value: A) = Unit
