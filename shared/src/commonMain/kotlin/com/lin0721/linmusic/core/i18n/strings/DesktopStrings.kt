@@ -90,6 +90,8 @@ interface DesktopStrings {
     val autoStartUnsupported: String
     val autoStartInstallerOnly: String
     val autoStartUpdateFailedToast: String
+    val useSystemTitleBarTitle: String
+    val useSystemTitleBarSubtitle: String
 
     // 全局快捷键与媒体键
     val hotkeysCategory: String

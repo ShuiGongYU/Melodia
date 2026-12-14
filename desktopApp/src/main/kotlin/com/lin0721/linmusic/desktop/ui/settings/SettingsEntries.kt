@@ -498,6 +498,8 @@ internal fun settingsEntries(
     val cardLayout by common.fullPlayerCardLayout.collectAsState()
     val playerButtonLayout by common.playerButtonLayout.collectAsState()
     val closeAction by desktop.closeAction.collectAsState()
+    val useSystemTitleBar by desktop.useSystemTitleBar.collectAsState()
+    val isLinux = System.getProperty("os.name").orEmpty().startsWith("Linux", ignoreCase = true)
     val renderBackend by desktop.renderBackend.collectAsState()
     val lyricStyle by desktop.desktopLyricStyle.collectAsState()
     val lyricLocked by desktop.desktopLyricLocked.collectAsState()
@@ -1286,6 +1288,19 @@ internal fun settingsEntries(
                 }
             }
         )
+        if (isLinux) {
+            add(
+                rowEntry(
+                    "useSystemTitleBar",
+                    SettingsCategory.System,
+                    S.desktop.useSystemTitleBarTitle,
+                    subtitle = S.desktop.useSystemTitleBarSubtitle,
+                    keywords = listOf(S.desktop.useSystemTitleBarTitle, "titlebar", "decoration", "标题栏", "边框")
+                ) {
+                    SettingSwitch(useSystemTitleBar, onChange = desktop::updateUseSystemTitleBar)
+                }
+            )
+        }
         add(
             SettingsEntry(
                 key = "autoStart",

@@ -88,6 +88,8 @@ internal object ZhCnDesktopStrings : DesktopStrings {
     override val autoStartUnsupported = "当前系统暂不支持"
     override val autoStartInstallerOnly = "仅安装版可用"
     override val autoStartUpdateFailedToast = "修改开机启动失败"
+    override val useSystemTitleBarTitle = "使用系统标题栏"
+    override val useSystemTitleBarSubtitle = "开启后使用窗口管理器的边框与标题栏，立即重建窗口生效"
 
     // 全局快捷键与媒体键
     override val hotkeysCategory = "快捷键"

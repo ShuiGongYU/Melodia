@@ -337,6 +337,19 @@ fun main(args: Array<String>) {
         }
         LaunchedEffect(uiAnimationsEnabled) { uiMotion.enabled = uiAnimationsEnabled }
         val closeAction by desktopPreferences.closeAction.collectAsState(initial = CloseAction.TRAY)
+        val isLinux = remember { osName.startsWith("Linux", ignoreCase = true) }
+        val useSystemTitleBar by desktopPreferences.useSystemTitleBar.collectAsState(initial = desktopStartup.useSystemTitleBar)
+        val effectiveUseSystemTitleBar = isLinux && useSystemTitleBar
+        var appliedUseSystemTitleBar by remember { mutableStateOf(effectiveUseSystemTitleBar) }
+        // AWT 窗口创建后无法动态修改 undecorated，利用 isMainAlive 销毁重建实现热切换
+        LaunchedEffect(effectiveUseSystemTitleBar) {
+            if (effectiveUseSystemTitleBar == appliedUseSystemTitleBar) return@LaunchedEffect
+            appliedUseSystemTitleBar = effectiveUseSystemTitleBar
+            if (!isMainAlive) return@LaunchedEffect
+            isMainAlive = false
+            withFrameNanos { }
+            isMainAlive = true
+        }
         val isPlaying by controller.playWhenReady.collectAsState()
         val nowPlaying by controller.nowPlaying.collectAsState()
         val userProfile by appDependencies.homeViewModel.userProfile.collectAsState()
@@ -526,7 +539,7 @@ fun main(args: Array<String>) {
             state = windowState,
             title = "Melodia",
             icon = appIcon,
-            undecorated = true,
+            undecorated = !appliedUseSystemTitleBar,
             onPreviewKeyEvent = { event ->
                 if (event.key == Key.Escape && event.type == KeyEventType.KeyDown) {
                     // 先关闭封面大图；再收起全屏歌词；其后才轮到退出窗口全屏
@@ -678,7 +691,8 @@ fun main(args: Array<String>) {
                                 settingsRequests = settingsRequests.receiveAsFlow(),
                                 loginRequests = loginRequests.receiveAsFlow(),
                                 onEnterMiniPlayer = enterMiniPlayer,
-                                onClose = closeMainWindow
+                                onClose = closeMainWindow,
+                                useSystemTitleBar = appliedUseSystemTitleBar
                             )
                         }
                     }

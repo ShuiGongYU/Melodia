@@ -72,6 +72,7 @@ class DesktopSettingsViewModel(
     )
 
     val closeAction = desktopPreferences.closeAction.asState(CloseAction.TRAY)
+    val useSystemTitleBar = desktopPreferences.useSystemTitleBar.asState(false)
     val mediaKeysEnabled = desktopPreferences.mediaKeysEnabled.asState(true)
     val hotkeyMap = desktopPreferences.hotkeys.asState(HotkeyCombo.defaults)
     val renderBackend = desktopPreferences.renderBackend.asState(RenderBackend.AUTO)
@@ -128,6 +129,10 @@ class DesktopSettingsViewModel(
 
     fun updateCloseAction(action: CloseAction) {
         viewModelScope.launch { desktopPreferences.saveCloseAction(action) }
+    }
+
+    fun updateUseSystemTitleBar(enabled: Boolean) {
+        viewModelScope.launch { desktopPreferences.saveUseSystemTitleBar(enabled) }
     }
 
     fun updateRenderBackend(backend: RenderBackend) {
