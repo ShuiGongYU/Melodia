@@ -1,0 +1,47 @@
+# Maintainer: LinYU <guitaoluo97@gmail.com>
+pkgname=melodia-bin
+pkgver=@PKGVER@
+_relver=@RELVER@
+pkgrel=1
+pkgdesc="Melodia 音乐播放器"
+arch=('x86_64' 'aarch64')
+url="https://github.com/rinchao0721/Melodia"
+license=('GPL-3.0-only')
+depends=(
+  'alsa-lib'
+  'hicolor-icon-theme'
+  'libpulse'
+  'libx11'
+  'libxext'
+  'mpv'
+  'noto-fonts-cjk'
+  'xdg-utils'
+)
+provides=('melodia')
+conflicts=('melodia')
+options=('!strip')
+source_x86_64=("Melodia-v${_relver}-linux-x64.deb::${url}/releases/download/v${_relver}/Melodia-v${_relver}-linux-x64.deb")
+source_aarch64=("Melodia-v${_relver}-linux-arm64.deb::${url}/releases/download/v${_relver}/Melodia-v${_relver}-linux-arm64.deb")
+sha256sums_x86_64=('@SHA256_X86_64@')
+sha256sums_aarch64=('@SHA256_AARCH64@')
+
+package() {
+  local deb_arch="x64"
+  if [[ "$CARCH" == "aarch64" ]]; then
+    deb_arch="arm64"
+  fi
+  bsdtar -xf "${srcdir}/Melodia-v${_relver}-linux-${deb_arch}.deb" data.tar.*
+  bsdtar -xf data.tar.* -C "$pkgdir"
+
+  # 补齐可执行入口软链，方便命令行直接启动
+  if [[ -x "${pkgdir}/opt/melodia/bin/melodia" && ! -e "${pkgdir}/usr/bin/melodia" ]]; then
+    install -d "${pkgdir}/usr/bin"
+    ln -s /opt/melodia/bin/melodia "${pkgdir}/usr/bin/melodia"
+  fi
+
+  # 兼容 jpackage 把图标放在 /opt/melodia/lib 下的情况
+  if [[ -f "${pkgdir}/opt/melodia/lib/melodia.png" && ! -e "${pkgdir}/usr/share/icons/hicolor/256x256/apps/melodia.png" ]]; then
+    install -Dm644 "${pkgdir}/opt/melodia/lib/melodia.png" \
+      "${pkgdir}/usr/share/icons/hicolor/256x256/apps/melodia.png"
+  fi
+}

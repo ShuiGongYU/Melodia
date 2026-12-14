@@ -482,7 +482,10 @@ afterEvaluate {
             field.set(this, customProvider)
         }
         if (isLinux && targetFormat == TargetFormat.Deb) {
-            freeArgs.addAll("--linux-package-deps", "libmpv2")
+            freeArgs.addAll(
+                "--linux-package-deps",
+                "libmpv2, libpulse0, libx11-6, libxext6, fonts-noto-cjk, xdg-utils"
+            )
         }
     }
     // ProGuard 改写类文件却保留签名清单会导致摘要校验失败，同时剔除纯元数据占位 JAR、非当前平台原生库与冷门 ICU 数据
