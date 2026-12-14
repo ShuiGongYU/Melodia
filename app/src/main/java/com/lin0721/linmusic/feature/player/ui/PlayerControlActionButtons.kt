@@ -419,7 +419,9 @@ private fun DefaultActionRowLayout(modifier: Modifier = Modifier, content: @Comp
         val center = measurables[1].measure(loose.copy(maxWidth = centerMaxWidth))
         val idealCenterX = (width - center.width) / 2
         val centerX = idealCenterX.coerceIn(deviceRight, (buttonsX - gap - center.width).coerceAtLeast(deviceRight))
-        val showCenter = center.width > 0 && centerX + center.width <= buttonsX - gap
+        val showCenter = centerMaxWidth >= MinQualityDisplayWidth.roundToPx() &&
+            center.width > 0 &&
+            centerX + center.width <= buttonsX - gap
         val height = maxOf(device.height, if (showCenter) center.height else 0, buttons.height)
         layout(width, height) {
             if (device.width > 0) device.placeRelative(0, (height - device.height) / 2)
