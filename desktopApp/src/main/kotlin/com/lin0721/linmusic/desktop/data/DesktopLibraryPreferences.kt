@@ -44,7 +44,9 @@ class DesktopLibraryPreferences(
     }
 
     private fun migrateFromLegacyPrefs(current: Preferences): Preferences = try {
-        val node = legacyPrefsProvider() ?: return current
+        // 没有旧节点也记下已迁移，避免每次启动都探测 java.util.prefs
+        val node = legacyPrefsProvider()
+            ?: return runBlocking { dataStore.edit { it[KEY_MIGRATED] = true } }
         val keys = runCatching { node.keys() }
             .onFailure { AppLogger.w(TAG, "读取旧音乐库偏好键失败", it) }
             .getOrNull()

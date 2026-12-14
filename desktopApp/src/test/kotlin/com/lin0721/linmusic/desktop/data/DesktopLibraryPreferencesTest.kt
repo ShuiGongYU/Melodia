@@ -69,6 +69,15 @@ class DesktopLibraryPreferencesTest {
     }
 
     @Test
+    fun withoutLegacyNodeChecksOnlyOnce() {
+        val fileName = "once_${UUID.randomUUID()}.preferences_pb"
+        var probes = 0
+        DesktopLibraryPreferences(store(fileName), legacyPrefsProvider = { probes++; null }).sortOrderName()
+        DesktopLibraryPreferences(store(fileName), legacyPrefsProvider = { probes++; null }).sortOrderName()
+        assertEquals(1, probes)
+    }
+
+    @Test
     fun migrationFailureDoesNotCrash() {
         val prefs = DesktopLibraryPreferences(store(), legacyPrefsProvider = { error("prefs unavailable") })
 

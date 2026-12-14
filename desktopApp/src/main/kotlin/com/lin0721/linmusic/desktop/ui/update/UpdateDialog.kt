@@ -86,7 +86,10 @@ internal fun openInBrowser(url: String): Boolean {
 private fun fallbackXdgOpen(url: String): Boolean {
     if (!System.getProperty("os.name").orEmpty().startsWith("Linux", ignoreCase = true)) return false
     return try {
-        ProcessBuilder("xdg-open", url).start()
+        ProcessBuilder("xdg-open", url)
+            .redirectOutput(ProcessBuilder.Redirect.DISCARD)
+            .redirectError(ProcessBuilder.Redirect.DISCARD)
+            .start()
         true
     } catch (e: Exception) {
         AppLogger.w(TAG, "xdg-open 打开链接失败：$url", e)
