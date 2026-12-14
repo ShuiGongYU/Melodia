@@ -32,6 +32,8 @@ private const val TAG = "PortalGlobalHotkeys"
 private const val PORTAL_GLOBAL_SHORTCUTS_IFACE = "org.freedesktop.portal.GlobalShortcuts"
 private const val PORTAL_CREATE_TIMEOUT_SECONDS = 5L
 private const val PORTAL_BIND_TIMEOUT_SECONDS = 60L
+// AppImage/AUR 用 melodia.desktop，jpackage deb 安装为 melodia-Melodia.desktop
+private val PORTAL_APP_IDS = listOf("melodia", "melodia-Melodia")
 
 internal class PortalShortcutEntry(
     @field:Position(0) val id: String,
@@ -55,6 +57,11 @@ internal interface PortalGlobalShortcutsInterface : DBusInterface {
         val timestamp: UInt64,
         val options: Map<String, Variant<*>>
     ) : DBusSignal(path, sessionHandle, shortcutId, timestamp, options)
+}
+
+@DBusInterfaceName("org.freedesktop.host.portal.Registry")
+internal interface HostPortalRegistryInterface : DBusInterface {
+    fun Register(appId: String, options: Map<String, Variant<*>>)
 }
 
 @DBusInterfaceName("org.freedesktop.portal.Request")
@@ -105,6 +112,7 @@ internal class PortalGlobalHotkeys : GlobalHotkeyService {
             return false
         }
 
+        registerHostAppId(conn)
         val handleToken = nextToken("create")
         val sessionToken = nextToken("session")
         val response = awaitPortalRequest(conn, handleToken, PORTAL_CREATE_TIMEOUT_SECONDS) {
@@ -200,6 +208,17 @@ internal class PortalGlobalHotkeys : GlobalHotkeyService {
                 AppLogger.w(TAG, "Portal BindShortcuts 未完成: code=${response.response}")
             }
         }
+    }
+
+    // 非沙盒应用须先在同一连接上登记 app id，否则 Portal 拒绝请求；旧版 Portal 无此接口时忽略
+    private fun registerHostAppId(conn: DBusConnection) {
+        val registry = runCatching {
+            conn.getRemoteObject(PORTAL_BUS_NAME, PORTAL_OBJECT_PATH, HostPortalRegistryInterface::class.java)
+        }.getOrNull() ?: return
+        for (appId in PORTAL_APP_IDS) {
+            if (runCatching { registry.Register(appId, emptyMap()) }.isSuccess) return
+        }
+        AppLogger.d(TAG, "未找到已安装的 desktop 文件，无法登记 Portal app id")
     }
 
     private fun hasGlobalShortcutsInterface(conn: DBusConnection): Boolean = runCatching {
