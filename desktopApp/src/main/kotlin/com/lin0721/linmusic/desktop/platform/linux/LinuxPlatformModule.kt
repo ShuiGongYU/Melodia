@@ -7,7 +7,6 @@ import com.lin0721.linmusic.desktop.platform.LoopbackCaptureService
 import com.lin0721.linmusic.desktop.platform.MediaSessionService
 import com.lin0721.linmusic.desktop.platform.TaskbarThumbnailService
 import com.lin0721.linmusic.desktop.platform.WindowEffects
-import com.lin0721.linmusic.desktop.platform.fallback.NoopGlobalHotkeys
 import com.lin0721.linmusic.desktop.platform.fallback.NoopTaskbarThumbnail
 import com.lin0721.linmusic.desktop.platform.fallback.UnsupportedLoopbackCapture
 import org.koin.dsl.module
@@ -20,7 +19,7 @@ val linuxPlatformModule = module {
     single<WindowEffects> { LinuxWindowEffects(get()) }
     single<AutoStartService> { LinuxAutoStart() }
     single<BrowserLocator> { BrowserLocator { findLinuxChromiumBrowser() } }
-    single<GlobalHotkeyService> { NoopGlobalHotkeys() }
+    single<GlobalHotkeyService> { LinuxGlobalHotkeys() }
     single<TaskbarThumbnailService> { NoopTaskbarThumbnail() }
     single<LoopbackCaptureService> { UnsupportedLoopbackCapture() }
 }

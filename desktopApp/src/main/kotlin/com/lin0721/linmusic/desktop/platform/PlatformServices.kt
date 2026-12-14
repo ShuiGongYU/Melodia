@@ -41,6 +41,9 @@ interface GlobalHotkeyService {
 
     val isSupported: Boolean
 
+    // 由系统弹窗统一管理绑定（如 Wayland Portal），设置页据此隐藏应用内录制
+    val usesSystemConfiguration: Boolean get() = false
+
     // 在主线程回调
     var onAction: ((HotkeyAction) -> Unit)?
 
@@ -57,6 +60,8 @@ interface GlobalHotkeyService {
     fun pause()
 
     fun resume()
+
+    fun openSystemConfiguration() = Unit
 }
 
 // isEnabled 与 setEnabled 为阻塞调用，需在 IO 线程执行

@@ -1,5 +1,6 @@
 package com.lin0721.linmusic.desktop.platform.linux
 
+import com.sun.jna.Callback
 import com.sun.jna.Library
 import com.sun.jna.Native
 import com.sun.jna.NativeLong
@@ -28,6 +29,17 @@ internal object X11Constants {
     const val SHAPE_SET = 0
     const val SHAPE_INPUT = 2
     const val UNSORTED = 0
+
+    const val KEY_PRESS = 2
+    const val GRAB_MODE_ASYNC = 1
+    const val BAD_ACCESS = 10
+
+    const val SHIFT_MASK = 1 shl 0
+    const val LOCK_MASK = 1 shl 1
+    const val CONTROL_MASK = 1 shl 2
+    const val MOD1_MASK = 1 shl 3
+    const val MOD2_MASK = 1 shl 4
+    const val IGNORE_LOCK_MASK = LOCK_MASK or MOD2_MASK
 }
 
 @Structure.FieldOrder(
@@ -62,6 +74,66 @@ internal class XClientMessageEvent : Structure() {
     @JvmField var pad: LongArray = LongArray(12)
 }
 
+@Structure.FieldOrder(
+    "type",
+    "serial",
+    "send_event",
+    "display",
+    "window",
+    "root",
+    "subwindow",
+    "time",
+    "x",
+    "y",
+    "x_root",
+    "y_root",
+    "state",
+    "keycode",
+    "same_screen",
+    "pad"
+)
+internal class XKeyEvent : Structure() {
+    @JvmField var type: Int = 0
+    @JvmField var serial: NativeLong = NativeLong(0)
+    @JvmField var send_event: Int = 0
+    @JvmField var display: Pointer? = null
+    @JvmField var window: NativeLong = NativeLong(0)
+    @JvmField var root: NativeLong = NativeLong(0)
+    @JvmField var subwindow: NativeLong = NativeLong(0)
+    @JvmField var time: NativeLong = NativeLong(0)
+    @JvmField var x: Int = 0
+    @JvmField var y: Int = 0
+    @JvmField var x_root: Int = 0
+    @JvmField var y_root: Int = 0
+    @JvmField var state: Int = 0
+    @JvmField var keycode: Int = 0
+    @JvmField var same_screen: Int = 0
+    @JvmField var pad: LongArray = LongArray(12)
+}
+
+@Structure.FieldOrder(
+    "type",
+    "display",
+    "resourceid",
+    "serial",
+    "error_code",
+    "request_code",
+    "minor_code"
+)
+internal class XErrorEvent : Structure() {
+    @JvmField var type: Int = 0
+    @JvmField var display: Pointer? = null
+    @JvmField var resourceid: NativeLong = NativeLong(0)
+    @JvmField var serial: NativeLong = NativeLong(0)
+    @JvmField var error_code: Byte = 0
+    @JvmField var request_code: Byte = 0
+    @JvmField var minor_code: Byte = 0
+}
+
+internal interface XErrorHandler : Callback {
+    fun apply(display: Pointer?, errorEvent: XErrorEvent?): Int
+}
+
 internal interface LibX11 : Library {
     fun XOpenDisplay(displayName: String?): Pointer?
     fun XCloseDisplay(display: Pointer): Int
@@ -76,6 +148,27 @@ internal interface LibX11 : Library {
         eventSend: XClientMessageEvent
     ): Int
     fun XFlush(display: Pointer): Int
+    fun XSync(display: Pointer, discard: Boolean): Int
+    fun XPending(display: Pointer): Int
+    fun XNextEvent(display: Pointer, eventReturn: XKeyEvent): Int
+    fun XKeysymToKeycode(display: Pointer, keysym: NativeLong): Byte
+    fun XGrabKey(
+        display: Pointer,
+        keycode: Int,
+        modifiers: Int,
+        grabWindow: NativeLong,
+        ownerEvents: Boolean,
+        pointerMode: Int,
+        keyboardMode: Int
+    ): Int
+    fun XUngrabKey(
+        display: Pointer,
+        keycode: Int,
+        modifiers: Int,
+        grabWindow: NativeLong
+    ): Int
+    fun XSetErrorHandler(handler: XErrorHandler?): Pointer?
+    fun XSetErrorHandler(handler: Pointer?): Pointer?
     fun XQueryPointer(
         display: Pointer,
         w: NativeLong,
