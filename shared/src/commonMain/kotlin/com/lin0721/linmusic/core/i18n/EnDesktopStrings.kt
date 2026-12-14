@@ -84,6 +84,7 @@ internal object EnDesktopStrings : DesktopStrings {
     override val closeActionTitle = "When Closing Main Window"
     override val closeActionMinimizeToTray = "Minimize to Tray"
     override val closeActionExit = "Exit Application"
+    override val closeActionTrayUnavailableHint = "No system tray service detected; minimize to tray is unavailable"
     override val autoStartTitle = "Launch on Startup"
     override val autoStartUnsupported = "Not supported on this OS"
     override val autoStartInstallerOnly = "Available in installed builds only"

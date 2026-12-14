@@ -84,6 +84,7 @@ internal object ZhCnDesktopStrings : DesktopStrings {
     override val closeActionTitle = "关闭主窗口时"
     override val closeActionMinimizeToTray = "最小化到托盘"
     override val closeActionExit = "直接退出"
+    override val closeActionTrayUnavailableHint = "未检测到系统托盘服务，无法最小化到托盘"
     override val autoStartTitle = "开机自动启动"
     override val autoStartUnsupported = "当前系统暂不支持"
     override val autoStartInstallerOnly = "仅安装版可用"

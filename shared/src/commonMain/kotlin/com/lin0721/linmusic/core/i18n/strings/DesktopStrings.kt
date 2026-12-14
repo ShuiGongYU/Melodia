@@ -86,6 +86,7 @@ interface DesktopStrings {
     val closeActionTitle: String
     val closeActionMinimizeToTray: String
     val closeActionExit: String
+    val closeActionTrayUnavailableHint: String
     val autoStartTitle: String
     val autoStartUnsupported: String
     val autoStartInstallerOnly: String
