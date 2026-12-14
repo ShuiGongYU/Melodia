@@ -27,6 +27,7 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicLong
 import java.util.concurrent.atomic.AtomicReference
 import javax.imageio.ImageIO
+import javax.swing.SwingUtilities
 
 private const val TAG = "LinuxSniTray"
 private const val SNI_WATCHER_BUS_NAME = "org.kde.StatusNotifierWatcher"
@@ -211,7 +212,7 @@ private class LinuxSniTrayController(
         override fun isRemote(): Boolean = false
 
         override fun ContextMenu(x: Int, y: Int) = Unit
-        override fun Activate(x: Int, y: Int) = onActivate()
+        override fun Activate(x: Int, y: Int) = SwingUtilities.invokeLater { onActivate() }
         override fun SecondaryActivate(x: Int, y: Int) = Unit
         override fun Scroll(delta: Int, orientation: String) = Unit
 
@@ -292,7 +293,7 @@ private class LinuxSniTrayController(
         override fun Event(id: Int, eventId: String, data: Variant<*>, timestamp: UInt32) {
             if (eventId != "clicked") return
             val node = menuNodes.get().firstOrNull { it.id == id } ?: return
-            node.onClick?.invoke()
+            node.onClick?.let { SwingUtilities.invokeLater(it) }
         }
 
         override fun EventGroup(events: List<DbusMenuEvent>): List<Int> {
@@ -302,7 +303,7 @@ private class LinuxSniTrayController(
                 if (node == null) {
                     errors.add(event.id)
                 } else if (event.eventId == "clicked") {
-                    node.onClick?.invoke()
+                    node.onClick?.let { SwingUtilities.invokeLater(it) }
                 }
             }
             return errors
