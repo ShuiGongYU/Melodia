@@ -571,7 +571,8 @@ val desktopViewModelModule = module {
             platformSearchRouter = getOrNull(),
             platformArtistRouter = getOrNull(),
             libraryListStore = getOrNull(),
-            artistAvatarResolver = getOrNull()
+            artistAvatarResolver = getOrNull(),
+            platformAlbumRepository = getOrNull()
         )
     }
     factoryOf(::PlaylistCategoryViewModel)
