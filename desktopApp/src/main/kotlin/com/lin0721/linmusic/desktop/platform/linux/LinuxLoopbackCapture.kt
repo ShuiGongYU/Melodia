@@ -122,8 +122,10 @@ private fun openMonitorStream(
     val blockBytes = LOOPBACK_BLOCK_FRAMES * LOOPBACK_CHANNELS * FLOAT32_BYTES
     val attr = PaBufferAttr(fragsize = blockBytes)
     val errorRef = IntByReference()
-    val devices = candidateMonitorDevices(defaultSinkReader())
     var firstError: Int? = null
+    // 默认 monitor 打不开时才调用 pactl 求回退设备
+    val devices = sequenceOf(DEFAULT_MONITOR_DEVICE) +
+        sequence { yieldAll(candidateMonitorDevices(defaultSinkReader()).drop(1)) }
     for (device in devices) {
         val stream = lib.pa_simple_new(
             server = null,
