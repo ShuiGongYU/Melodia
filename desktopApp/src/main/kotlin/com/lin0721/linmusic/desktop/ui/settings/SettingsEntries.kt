@@ -1465,25 +1465,42 @@ internal fun settingsEntries(
                     SettingSwitch(mediaKeysEnabled, onChange = desktop::updateMediaKeysEnabled)
                 }
             )
-            add(
-                SettingsEntry(
-                    key = "hotkeys",
-                    category = SettingsCategory.Hotkeys,
-                    title = S.desktop.globalHotkeysTitle,
-                    subtitle = S.desktop.globalHotkeysSubtitle,
-                    keywords = HotkeyActionLabels + hotkeyMap.values.mapNotNull { it?.label } + listOf(S.desktop.hotkeysCategory, S.desktop.kwHotkeysLabel, S.desktop.kwRecordLabel)
-                ) {
-                    Column(Modifier.fillMaxWidth()) {
-                        HotkeyEditor(
-                            hotkeyMap = hotkeyMap,
-                            failed = failedHotkeys,
-                            onPause = desktop::pauseHotkeys,
-                            onResume = desktop::resumeHotkeys,
-                            onSave = desktop::updateHotkeys
+            if (desktop.hotkeysUseSystemConfig) {
+                add(
+                    rowEntry(
+                        "hotkeys",
+                        SettingsCategory.Hotkeys,
+                        S.desktop.globalHotkeysTitle,
+                        subtitle = S.desktop.hotkeysSystemManagedSubtitle,
+                        keywords = HotkeyActionLabels + listOf(S.desktop.hotkeysCategory, S.desktop.kwHotkeysLabel)
+                    ) {
+                        SettingsActionButton(
+                            text = S.desktop.hotkeysOpenSystemSettingsButton,
+                            onClick = desktop::openSystemHotkeyConfig
                         )
                     }
-                }
-            )
+                )
+            } else {
+                add(
+                    SettingsEntry(
+                        key = "hotkeys",
+                        category = SettingsCategory.Hotkeys,
+                        title = S.desktop.globalHotkeysTitle,
+                        subtitle = S.desktop.globalHotkeysSubtitle,
+                        keywords = HotkeyActionLabels + hotkeyMap.values.mapNotNull { it?.label } + listOf(S.desktop.hotkeysCategory, S.desktop.kwHotkeysLabel, S.desktop.kwRecordLabel)
+                    ) {
+                        Column(Modifier.fillMaxWidth()) {
+                            HotkeyEditor(
+                                hotkeyMap = hotkeyMap,
+                                failed = failedHotkeys,
+                                onPause = desktop::pauseHotkeys,
+                                onResume = desktop::resumeHotkeys,
+                                onSave = desktop::updateHotkeys
+                            )
+                        }
+                    }
+                )
+            }
         }
 
         add(

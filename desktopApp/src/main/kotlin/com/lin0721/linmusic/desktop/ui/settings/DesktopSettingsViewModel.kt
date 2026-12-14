@@ -85,6 +85,8 @@ class DesktopSettingsViewModel(
     val titleBarLayout = desktopPreferences.titleBarLayout.asState(TitleBarLayout.DEFAULT)
 
     val hotkeysSupported: Boolean = hotkeys.isSupported
+    val hotkeysUseSystemConfig: Boolean
+        get() = hotkeys.usesSystemConfiguration
     val failedHotkeys: StateFlow<Set<HotkeyAction>> = hotkeys.failed
     val mediaSessionAvailable: StateFlow<Boolean> = mediaSession.available
 
@@ -197,6 +199,8 @@ class DesktopSettingsViewModel(
     fun pauseHotkeys() = hotkeys.pause()
 
     fun resumeHotkeys() = hotkeys.resume()
+
+    fun openSystemHotkeyConfig() = hotkeys.openSystemConfiguration()
 
     fun updateAutoStart(enabled: Boolean) {
         if (autoStartUnavailableReason != null) return

@@ -98,6 +98,8 @@ internal object EnDesktopStrings : DesktopStrings {
     override val mediaKeysFallbackSubtitle = "System media overlay unavailable; using global media keys"
     override val globalHotkeysTitle = "Global Shortcuts"
     override val globalHotkeysSubtitle = "Click a shortcut and press a new key combination to reassign"
+    override val hotkeysSystemManagedSubtitle = "Global shortcuts are managed by the system in this session. Use the button to bind or update them."
+    override val hotkeysOpenSystemSettingsButton = "Bind / Edit Shortcuts"
     override val hotkeyPlayPause = "Play / Pause"
     override val hotkeyPrevious = "Previous Track"
     override val hotkeyNext = "Next Track"

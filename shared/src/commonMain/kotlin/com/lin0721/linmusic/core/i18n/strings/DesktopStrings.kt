@@ -100,6 +100,8 @@ interface DesktopStrings {
     val mediaKeysFallbackSubtitle: String
     val globalHotkeysTitle: String
     val globalHotkeysSubtitle: String
+    val hotkeysSystemManagedSubtitle: String
+    val hotkeysOpenSystemSettingsButton: String
     val hotkeyPlayPause: String
     val hotkeyPrevious: String
     val hotkeyNext: String

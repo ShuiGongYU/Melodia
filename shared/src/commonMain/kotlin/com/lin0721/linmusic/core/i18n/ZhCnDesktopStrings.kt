@@ -98,6 +98,8 @@ internal object ZhCnDesktopStrings : DesktopStrings {
     override val mediaKeysFallbackSubtitle = "系统卡片不可用，已改用全局媒体键"
     override val globalHotkeysTitle = "全局热键"
     override val globalHotkeysSubtitle = "点击组合键后按下新的快捷键即可修改"
+    override val hotkeysSystemManagedSubtitle = "当前会话由系统管理全局快捷键，点击按钮在系统弹窗中绑定或修改"
+    override val hotkeysOpenSystemSettingsButton = "绑定 / 修改快捷键"
     override val hotkeyPlayPause = "播放/暂停"
     override val hotkeyPrevious = "上一首"
     override val hotkeyNext = "下一首"
