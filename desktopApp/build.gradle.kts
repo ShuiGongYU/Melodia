@@ -308,6 +308,8 @@ compose.desktop {
             // jdk.management 用于后台运行时调整堆空闲比例
             // jdk.accessibility：用户目录 .accessibility.properties 启用 Access Bridge 时 AWT 初始化需要加载它
             modules("java.instrument", "java.naming", "java.prefs", "java.sql", "jdk.unsupported", "jdk.crypto.ec", "jdk.management", "jdk.accessibility")
+            // dbus-java 的 SASL 认证取 uid 需要 com.sun.security.auth.module.UnixSystem
+            if (isLinux) modules("jdk.security.auth")
             windows {
                 iconFile.set(layout.projectDirectory.file("icons/melodia.ico"))
                 // 固定值，覆盖安装时据此识别为同一应用并升级
@@ -325,7 +327,7 @@ compose.desktop {
                 shortcut = true
                 menuGroup = "AudioVideo;Audio;Music;Player;"
                 appCategory = "sound"
-                debMaintainer = "LinYU <guitaoluo97@gmail.com>"
+                debMaintainer = "guitaoluo97@gmail.com"
             }
         }
     }
@@ -484,9 +486,10 @@ afterEvaluate {
             field.set(this, customProvider)
         }
         if (isLinux && targetFormat == TargetFormat.Deb) {
+            // jpackage 参数文件不加引号，值里不能有空格
             freeArgs.addAll(
                 "--linux-package-deps",
-                "libmpv2, libpulse0, libx11-6, libxext6, fonts-noto-cjk, xdg-utils"
+                "libmpv2,libpulse0,libx11-6,libxext6,fonts-noto-cjk,xdg-utils"
             )
         }
     }

@@ -260,8 +260,10 @@ jobs:
 
       - name: 构建 deb 与 release 分发目录
         run: |
+          # 按需配置跳过 :app，容器里没有 Android SDK 与 NDK
           ./gradlew :desktopApp:packageReleaseDeb :desktopApp:createReleaseDistributable \
             -PreleaseVersionName=${{ needs.version.outputs.name }} \
+            --configure-on-demand \
             --no-daemon
 
       - name: 下载静态 runtime 版 appimagetool
@@ -288,7 +290,7 @@ jobs:
           cp "$DEB_SRC" "dist/Melodia-v${VERSION}-linux-${ARCH}.deb"
 
           bash packaging/linux/assemble-appimage.sh \
-            "$OUT/app/melodia" \
+            "$OUT/app/Melodia" \
             .cache/libmpv \
             "${{ matrix.appimage_arch }}" \
             "dist/Melodia-v${VERSION}-linux-${ARCH}.AppImage"

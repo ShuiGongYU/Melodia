@@ -33,15 +33,9 @@ package() {
   bsdtar -xf "${srcdir}/Melodia-v${_relver}-linux-${deb_arch}.deb" data.tar.*
   bsdtar -xf data.tar.* -C "$pkgdir"
 
-  # 补齐可执行入口软链，方便命令行直接启动
-  if [[ -x "${pkgdir}/opt/melodia/bin/melodia" && ! -e "${pkgdir}/usr/bin/melodia" ]]; then
-    install -d "${pkgdir}/usr/bin"
-    ln -s /opt/melodia/bin/melodia "${pkgdir}/usr/bin/melodia"
-  fi
-
-  # 兼容 jpackage 把图标放在 /opt/melodia/lib 下的情况
-  if [[ -f "${pkgdir}/opt/melodia/lib/melodia.png" && ! -e "${pkgdir}/usr/share/icons/hicolor/256x256/apps/melodia.png" ]]; then
-    install -Dm644 "${pkgdir}/opt/melodia/lib/melodia.png" \
-      "${pkgdir}/usr/share/icons/hicolor/256x256/apps/melodia.png"
-  fi
+  # deb 的 postinst 不会执行，入口软链与桌面文件在这里补上
+  install -d "${pkgdir}/usr/bin"
+  ln -s /opt/melodia/bin/Melodia "${pkgdir}/usr/bin/melodia"
+  install -Dm644 "${pkgdir}/opt/melodia/lib/melodia-Melodia.desktop" \
+    "${pkgdir}/usr/share/applications/melodia-Melodia.desktop"
 }

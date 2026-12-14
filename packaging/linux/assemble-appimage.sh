@@ -40,12 +40,12 @@ mkdir -p \
 # 保持 jpackage 生成的 bin/ 与 lib/ 相对布局不变
 cp -a "${DIST_DIR}/." "${APPDIR}/usr/lib/melodia/"
 
-LAUNCHER="${APPDIR}/usr/lib/melodia/bin/melodia"
+LAUNCHER="${APPDIR}/usr/lib/melodia/bin/Melodia"
 if [ ! -x "$LAUNCHER" ]; then
   echo "未找到可执行启动器: $LAUNCHER" >&2
   exit 1
 fi
-ln -s ../lib/melodia/bin/melodia "${APPDIR}/usr/bin/melodia"
+ln -s ../lib/melodia/bin/Melodia "${APPDIR}/usr/bin/melodia"
 
 # 拷贝 libmpv.so.2 与同目录的精简 FFmpeg 共享库
 cp -a "${LIBMPV_DIR}"/*.so* "${APPDIR}/usr/lib/"
@@ -79,6 +79,8 @@ while [ "${#QUEUE[@]}" -gt 0 ]; do
     [ -z "$lib_path" ] && continue
     [ ! -e "$lib_path" ] && continue
     real_path="$(readlink -f "$lib_path")"
+    # 经 $ORIGIN rpath 解析到的已打包库
+    case "$real_path" in "${APPDIR}"/*) continue ;; esac
     lib_name="$(basename "$lib_path")"
     real_name="$(basename "$real_path")"
     if is_excluded "$lib_name" || is_excluded "$real_name"; then
