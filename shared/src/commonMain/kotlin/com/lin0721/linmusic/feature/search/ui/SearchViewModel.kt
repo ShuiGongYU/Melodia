@@ -30,6 +30,8 @@ import com.lin0721.linmusic.core.platform.PlaylistId
 import com.lin0721.linmusic.core.platform.TrackId
 import com.lin0721.linmusic.core.platform.UnifiedArtist
 import com.lin0721.linmusic.core.platform.UnifiedTrack
+import com.lin0721.linmusic.core.platform.repository.ArtistAvatarKey
+import com.lin0721.linmusic.core.platform.repository.ArtistAvatarResolver
 import com.lin0721.linmusic.core.platform.repository.PlatformArtistRouter
 import com.lin0721.linmusic.core.platform.repository.PlatformSearchRouter
 import com.lin0721.linmusic.core.platform.repository.UnifiedSearchResultItem
@@ -110,7 +112,8 @@ class SearchViewModel(
     private val songQualityCache: SongQualityCache? = null,
     private val platformSearchRouter: PlatformSearchRouter? = null,
     private val platformArtistRouter: PlatformArtistRouter? = null,
-    private val libraryListStore: LibraryListStore? = null
+    private val libraryListStore: LibraryListStore? = null,
+    private val artistAvatarResolver: ArtistAvatarResolver? = null
 ) : ViewModel() {
 
     val userProfile: StateFlow<UserProfile?> = userPreferences.userProfile
@@ -1618,6 +1621,9 @@ class SearchViewModel(
         val startIndex = tracks.indexOfFirst { it.id == track.id }.coerceAtLeast(0)
         playerManager.playQueue(queueItems, startIndex, "搜索")
     }
+
+    suspend fun resolveArtistAvatars(keys: List<ArtistAvatarKey>): Map<String, String> =
+        artistAvatarResolver?.resolveAvatars(keys).orEmpty()
 
     // 从点击的节目起播，当前节目搜索结果作为队列。搜索结果不带收听进度，从头播放
     fun playProgram(program: PodcastProgram) {

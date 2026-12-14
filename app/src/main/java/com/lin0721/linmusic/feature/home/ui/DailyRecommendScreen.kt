@@ -748,7 +748,8 @@ private fun DailyRecommendReadyContent(
         ArtistPickerSheet(
             artists = artistPickerEntries,
             onArtistClick = onArtistClick,
-            onDismiss = { artistPickerEntries = emptyList() }
+            onDismiss = { artistPickerEntries = emptyList() },
+            resolveAvatars = viewModel::resolveArtistAvatars
         )
     }
 }

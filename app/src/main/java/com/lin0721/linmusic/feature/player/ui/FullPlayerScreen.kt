@@ -1616,7 +1616,8 @@ private fun FullPlayerScreenContent(
                 artists = artistPickerEntries,
                 onArtistClick = onArtistClick,
                 onDismiss = { artistPickerEntries = emptyList() },
-                onArtistEntityClick = onKugouArtistClick
+                onArtistEntityClick = onKugouArtistClick,
+                resolveAvatars = viewModel::resolveArtistAvatars
             )
         }
 

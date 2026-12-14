@@ -1026,7 +1026,8 @@ fun PlaylistScreen(
                 artists = artistPickerEntries,
                 onArtistClick = onArtistClick,
                 onDismiss = { artistPickerEntries = emptyList() },
-                onArtistEntityClick = onArtistEntityClick
+                onArtistEntityClick = onArtistEntityClick,
+                resolveAvatars = viewModel::resolveArtistAvatars
             )
         }
 
