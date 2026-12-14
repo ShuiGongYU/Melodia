@@ -73,6 +73,7 @@ import com.lin0721.linmusic.core.update.UpdateChecker
 import com.lin0721.linmusic.core.update.data.UpdateRepository
 import com.lin0721.linmusic.desktop.app.AppInfo
 import com.lin0721.linmusic.desktop.app.RenderBackend
+import com.lin0721.linmusic.desktop.app.availableRenderBackends
 import com.lin0721.linmusic.desktop.data.CacheLimits
 import com.lin0721.linmusic.desktop.data.CloseAction
 import com.lin0721.linmusic.desktop.data.LibraryShortcut
@@ -1262,7 +1263,7 @@ internal fun settingsEntries(
                 keywords = listOf(S.desktop.kwRenderLabel, "gpu", S.desktop.kwGpuLabel, S.desktop.kwHardwareAcceleration, S.desktop.kwBlackScreen, S.desktop.kwFlickerLabel, "directx", "opengl")
             ) {
                 SettingsDropdown(
-                    options = RenderBackend.entries,
+                    options = availableRenderBackends(),
                     current = renderBackend,
                     label = ::renderBackendLabel,
                     onSelect = desktop::updateRenderBackend

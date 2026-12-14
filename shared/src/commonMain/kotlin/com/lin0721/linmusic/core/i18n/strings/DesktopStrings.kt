@@ -127,8 +127,10 @@ interface DesktopStrings {
     val renderBackendSoftware: String
     val renderBackendChangedToast: String
     val renderFallbackOptionOpenGl: String
+    val renderFallbackOptionSoftware: String
     val renderFallbackOptionContinue: String
     val renderFallbackDialogMessage: String
+    val renderFallbackOpenGlDialogMessage: String
     val uiScaleSubtitleDesktop: String
     val nowPlayingCardsTitle: String
     val nowPlayingCardsSubtitle: String

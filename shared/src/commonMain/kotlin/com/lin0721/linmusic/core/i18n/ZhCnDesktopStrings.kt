@@ -125,9 +125,12 @@ internal object ZhCnDesktopStrings : DesktopStrings {
     override val renderBackendSoftware = "软件渲染"
     override val renderBackendChangedToast = "渲染方式已更改，重启后生效"
     override val renderFallbackOptionOpenGl = "改用 OpenGL"
+    override val renderFallbackOptionSoftware = "改用软件渲染"
     override val renderFallbackOptionContinue = "继续使用当前方式"
     override val renderFallbackDialogMessage =
         "Melodia 上次运行时意外退出，可能是 DirectX 渲染出现问题。\n是否改用 OpenGL 渲染？之后可在 设置 › 界面与歌词 › 渲染方式 中修改。"
+    override val renderFallbackOpenGlDialogMessage =
+        "Melodia 上次运行时意外退出，可能是 OpenGL 渲染出现问题。\n是否改用软件渲染？之后可在 设置 › 界面与歌词 › 渲染方式 中修改。"
     override val uiScaleSubtitleDesktop = "整体放大界面，松手后生效"
     override val nowPlayingCardsTitle = "正在播放面板信息卡片"
     override val nowPlayingCardsSubtitle = "拖动调整信息卡片的顺序，关闭开关可隐藏对应卡片"

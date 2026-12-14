@@ -125,9 +125,12 @@ internal object EnDesktopStrings : DesktopStrings {
     override val renderBackendSoftware = "Software Rendering"
     override val renderBackendChangedToast = "Renderer updated. Restart to apply"
     override val renderFallbackOptionOpenGl = "Switch to OpenGL"
+    override val renderFallbackOptionSoftware = "Switch to Software Rendering"
     override val renderFallbackOptionContinue = "Keep Current"
     override val renderFallbackDialogMessage =
         "Melodia exited unexpectedly during the last run, possibly due to a DirectX rendering issue.\nSwitch to OpenGL rendering? You can change this later in Settings › Interface & Lyrics › Renderer."
+    override val renderFallbackOpenGlDialogMessage =
+        "Melodia exited unexpectedly during the last run, possibly due to an OpenGL rendering issue.\nSwitch to software rendering? You can change this later in Settings › Interface & Lyrics › Renderer."
     override val uiScaleSubtitleDesktop = "Scale the entire interface; applies on release"
     override val nowPlayingCardsTitle = "Now Playing Info Cards"
     override val nowPlayingCardsSubtitle = "Drag to reorder info cards; toggle switches to show or hide"
