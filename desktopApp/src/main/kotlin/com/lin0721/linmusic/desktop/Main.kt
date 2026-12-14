@@ -146,6 +146,7 @@ import java.awt.Component
 import java.awt.Dimension
 import java.awt.GraphicsEnvironment
 import java.awt.KeyboardFocusManager
+import java.awt.Toolkit
 import javax.swing.SwingUtilities
 import kotlin.system.exitProcess
 import java.io.File
@@ -181,6 +182,7 @@ fun main(args: Array<String>) {
     if (GraphicsEnvironment.isHeadless()) {
         exitWithHeadlessError(osName)
     }
+    applyX11WmClass()
     DesktopImageLoader.install()
     // 已有实例则唤起它并退出
     val activationRequests = Channel<Unit>(Channel.CONFLATED)
@@ -753,6 +755,15 @@ fun main(args: Array<String>) {
             )
         }
     }
+}
+
+// X11 下 WM_CLASS 默认取启动线程类名，改为应用名以匹配 desktop 文件的 StartupWMClass
+private fun applyX11WmClass() {
+    runCatching {
+        val toolkit = Toolkit.getDefaultToolkit()
+        if (toolkit.javaClass.name != "sun.awt.X11.XToolkit") return
+        toolkit.javaClass.getDeclaredField("awtAppClassName").apply { isAccessible = true }.set(null, "Melodia")
+    }.onFailure { AppLogger.w("Main", "设置 X11 WM_CLASS 失败", it) }
 }
 
 private fun exitWithHeadlessError(osName: String): Nothing {
