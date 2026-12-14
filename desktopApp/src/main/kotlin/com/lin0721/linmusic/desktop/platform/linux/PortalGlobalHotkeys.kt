@@ -1,6 +1,7 @@
 package com.lin0721.linmusic.desktop.platform.linux
 
 import com.lin0721.linmusic.core.log.AppLogger
+import com.lin0721.linmusic.desktop.app.DesktopPaths
 import com.lin0721.linmusic.desktop.platform.GlobalHotkeyService
 import com.lin0721.linmusic.desktop.platform.HotkeyAction
 import com.lin0721.linmusic.desktop.platform.HotkeyCombo
@@ -20,6 +21,7 @@ import org.freedesktop.dbus.messages.DBusSignal
 import org.freedesktop.dbus.types.UInt32
 import org.freedesktop.dbus.types.UInt64
 import org.freedesktop.dbus.types.Variant
+import java.io.File
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
@@ -74,7 +76,10 @@ internal interface PortalRequestInterface : DBusInterface {
 }
 
 // Wayland 会话通过 org.freedesktop.portal.GlobalShortcuts 注册与监听全局快捷键
-internal class PortalGlobalHotkeys : GlobalHotkeyService {
+// Portal 会话随连接结束，绑定过一次后每次启动需自动重新注册
+internal class PortalGlobalHotkeys(
+    private val boundMarker: File = File(DesktopPaths.configDir, "portal_shortcuts_bound")
+) : GlobalHotkeyService {
 
     override val isSupported: Boolean
         get() = sessionHandle != null
@@ -154,7 +159,11 @@ internal class PortalGlobalHotkeys : GlobalHotkeyService {
     }
 
     override fun start() {
-        startSession()
+        if (startSession()) rebindIfPreviouslyBound()
+    }
+
+    fun rebindIfPreviouslyBound() {
+        if (boundMarker.exists()) bindShortcuts()
     }
 
     override fun stop() {
@@ -184,7 +193,9 @@ internal class PortalGlobalHotkeys : GlobalHotkeyService {
         paused.set(false)
     }
 
-    override fun openSystemConfiguration() {
+    override fun openSystemConfiguration() = bindShortcuts()
+
+    private fun bindShortcuts() {
         val conn = connection ?: return
         val handle = sessionHandle ?: return
         if (executor.isShutdown) return
@@ -204,8 +215,10 @@ internal class PortalGlobalHotkeys : GlobalHotkeyService {
             val response = awaitPortalRequest(conn, token, PORTAL_BIND_TIMEOUT_SECONDS) {
                 portal.BindShortcuts(handle, entries, "", mapOf("handle_token" to Variant(token)))
             }
-            if (response != null && response.response.toInt() != 0) {
-                AppLogger.w(TAG, "Portal BindShortcuts 未完成: code=${response.response}")
+            if (response != null && response.response.toInt() == 0) {
+                runCatching { boundMarker.createNewFile() }
+            } else {
+                AppLogger.w(TAG, "Portal BindShortcuts 未完成: code=${response?.response}")
             }
         }
     }

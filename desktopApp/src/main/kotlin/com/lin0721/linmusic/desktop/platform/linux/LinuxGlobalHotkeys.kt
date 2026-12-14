@@ -37,6 +37,7 @@ internal class LinuxGlobalHotkeys(
         if (preferPortal && portal.startSession()) {
             active = portal
             portal.apply(customConfig, mediaKeysEnabled)
+            portal.rebindIfPreviouslyBound()
             return
         }
         active = x11
