@@ -65,6 +65,7 @@ import com.lin0721.linmusic.desktop.app.RenderBackend
 import com.lin0721.linmusic.desktop.app.RenderSessionGuard
 import com.lin0721.linmusic.desktop.app.applyRenderBackend
 import com.lin0721.linmusic.desktop.app.confirmOpenGlFallback
+import com.lin0721.linmusic.desktop.app.confirmSoftwareFallback
 import com.lin0721.linmusic.desktop.app.scaledMinWindowSize
 import com.lin0721.linmusic.desktop.app.SingleInstance
 import com.lin0721.linmusic.desktop.app.WindowBounds
@@ -142,6 +143,8 @@ import org.koin.core.context.startKoin
 import org.koin.core.qualifier.named
 import java.awt.Component
 import java.awt.Dimension
+import java.awt.GraphicsEnvironment
+import java.awt.HeadlessException
 import java.awt.KeyboardFocusManager
 import javax.swing.SwingUtilities
 import kotlin.system.exitProcess
@@ -174,11 +177,15 @@ fun main(args: Array<String>) {
     DesktopLaunchOptions.safeMode = "--safe-mode" in args
     PluginHostInfo.appVersion = AppInfo.version.takeIf { AppInfo.isRelease }
     DesktopLogging.install()
+    val osName = System.getProperty("os.name").orEmpty()
+    if (GraphicsEnvironment.isHeadless()) {
+        exitWithHeadlessError(osName, null)
+    }
     DesktopImageLoader.install()
     // 已有实例则唤起它并退出
     val activationRequests = Channel<Unit>(Channel.CONFLATED)
     val quitRequests = Channel<Unit>(Channel.CONFLATED)
-    val singleInstance = SingleInstance(DesktopPaths.dataDir)
+    val singleInstance = SingleInstance(DesktopPaths.runtimeDir)
     if (!singleInstance.acquire(
             onActivate = { activationRequests.trySend(Unit) },
             onQuit = { quitRequests.trySend(Unit) }
@@ -237,10 +244,15 @@ fun main(args: Array<String>) {
         )
     }
     val savedWindow = desktopStartup.savedWindow
+    val confirmFallback = if (osName.startsWith("Linux", ignoreCase = true)) {
+        ::confirmSoftwareFallback
+    } else {
+        ::confirmOpenGlFallback
+    }
     applyRenderBackend(
         RenderSessionGuard.begin(
             requested = desktopStartup.renderBackend,
-            confirmFallback = ::confirmOpenGlFallback,
+            confirmFallback = confirmFallback,
             persist = { fallback -> runCatching { runBlocking { desktopPreferences.saveRenderBackend(fallback) } } }
         )
     )
@@ -271,7 +283,8 @@ fun main(args: Array<String>) {
         lyricSettings = runCatching { runBlocking { desktopPreferences.miniLyricSettings.first() } }.getOrDefault(MiniLyricSettings())
     )
 
-    application {
+    try {
+        application {
         val scope = rememberCoroutineScope()
         val appLanguage by settingsPreferences.appLanguage.collectAsState(initial = initialLanguage)
         LaunchedEffect(appLanguage) {
@@ -722,7 +735,23 @@ fun main(args: Array<String>) {
                 }
             )
         }
+        }
+    } catch (e: HeadlessException) {
+        singleInstance.close()
+        RenderSessionGuard.end()
+        exitWithHeadlessError(osName, e)
     }
+}
+
+private fun exitWithHeadlessError(osName: String, cause: Throwable?): Nothing {
+    val message = if (osName.startsWith("Linux", ignoreCase = true)) {
+        "未检测到图形环境（需要 X11 或 XWayland）。\nNo graphical display detected (X11 or XWayland is required)."
+    } else {
+        "未检测到图形环境，无法启动窗口。\nNo graphical display detected."
+    }
+    AppLogger.e("Main", message, cause)
+    System.err.println(message)
+    exitProcess(1)
 }
 
 // AWT 在窗口销毁后仍把它记作焦点/激活窗口，连带引住整棵界面树；托盘期间没有新窗口接替，只能手动清掉
