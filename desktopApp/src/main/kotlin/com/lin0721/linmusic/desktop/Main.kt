@@ -144,7 +144,6 @@ import org.koin.core.qualifier.named
 import java.awt.Component
 import java.awt.Dimension
 import java.awt.GraphicsEnvironment
-import java.awt.HeadlessException
 import java.awt.KeyboardFocusManager
 import javax.swing.SwingUtilities
 import kotlin.system.exitProcess
@@ -179,7 +178,7 @@ fun main(args: Array<String>) {
     DesktopLogging.install()
     val osName = System.getProperty("os.name").orEmpty()
     if (GraphicsEnvironment.isHeadless()) {
-        exitWithHeadlessError(osName, null)
+        exitWithHeadlessError(osName)
     }
     DesktopImageLoader.install()
     // 已有实例则唤起它并退出
@@ -283,8 +282,7 @@ fun main(args: Array<String>) {
         lyricSettings = runCatching { runBlocking { desktopPreferences.miniLyricSettings.first() } }.getOrDefault(MiniLyricSettings())
     )
 
-    try {
-        application {
+    application {
         val scope = rememberCoroutineScope()
         val appLanguage by settingsPreferences.appLanguage.collectAsState(initial = initialLanguage)
         LaunchedEffect(appLanguage) {
@@ -735,22 +733,16 @@ fun main(args: Array<String>) {
                 }
             )
         }
-        }
-    } catch (e: HeadlessException) {
-        singleInstance.close()
-        RenderSessionGuard.end()
-        exitWithHeadlessError(osName, e)
     }
 }
 
-private fun exitWithHeadlessError(osName: String, cause: Throwable?): Nothing {
+private fun exitWithHeadlessError(osName: String): Nothing {
     val message = if (osName.startsWith("Linux", ignoreCase = true)) {
         "未检测到图形环境（需要 X11 或 XWayland）。\nNo graphical display detected (X11 or XWayland is required)."
     } else {
         "未检测到图形环境，无法启动窗口。\nNo graphical display detected."
     }
-    AppLogger.e("Main", message, cause)
-    System.err.println(message)
+    AppLogger.e("Main", message)
     exitProcess(1)
 }
 

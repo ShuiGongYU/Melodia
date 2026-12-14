@@ -55,7 +55,10 @@ private fun FileDialog.applyFilter(filter: String) {
 }
 
 private fun xdgOpen(target: String): Boolean = try {
-    ProcessBuilder("xdg-open", target).start()
+    ProcessBuilder("xdg-open", target)
+        .redirectOutput(ProcessBuilder.Redirect.DISCARD)
+        .redirectError(ProcessBuilder.Redirect.DISCARD)
+        .start()
     true
 } catch (_: Exception) {
     false
