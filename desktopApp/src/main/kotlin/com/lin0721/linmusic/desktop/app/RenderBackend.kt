@@ -3,11 +3,13 @@ package com.lin0721.linmusic.desktop.app
 import com.lin0721.linmusic.core.AppEnvironment
 import com.lin0721.linmusic.core.i18n.AppI18n
 import com.lin0721.linmusic.core.log.AppLogger
+import java.awt.Font
 import java.awt.GraphicsEnvironment
 import java.io.File
 import javax.swing.JOptionPane
 import javax.swing.SwingUtilities
 import javax.swing.UIManager
+import javax.swing.plaf.FontUIResource
 
 private const val TAG = "RenderBackend"
 private const val RENDER_API_PROPERTY = "skiko.renderApi"
@@ -179,6 +181,7 @@ private fun confirmRenderFallback(
             optionText(strings),
             strings.desktop.renderFallbackOptionContinue
         )
+        applyDialogFont(messageText(strings) + options.joinToString(""))
         val choice = JOptionPane.showOptionDialog(
             null,
             messageText(strings),
@@ -192,4 +195,22 @@ private fun confirmRenderFallback(
         accepted = choice == 0
     }
     return accepted
+}
+
+// Linux 下 Swing 逻辑字体常缺中文字形，换成能完整显示文案的字体
+private fun applyDialogFont(sample: String) {
+    val base = UIManager.getFont("OptionPane.messageFont") ?: UIManager.getFont("Label.font") ?: return
+    if (base.canDisplayUpTo(sample) == -1) return
+    val family = GraphicsEnvironment.getLocalGraphicsEnvironment().availableFontFamilyNames
+        .sortedBy { name ->
+            when {
+                "Mono" in name -> 2
+                "Sans" in name -> 0
+                else -> 1
+            }
+        }
+        .firstOrNull { Font(it, base.style, base.size).canDisplayUpTo(sample) == -1 }
+        ?: return
+    val font = FontUIResource(family, base.style, base.size)
+    listOf("OptionPane.messageFont", "OptionPane.buttonFont", "Label.font", "Button.font").forEach { UIManager.put(it, font) }
 }
