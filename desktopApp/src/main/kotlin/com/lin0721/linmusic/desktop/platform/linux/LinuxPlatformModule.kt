@@ -8,7 +8,6 @@ import com.lin0721.linmusic.desktop.platform.MediaSessionService
 import com.lin0721.linmusic.desktop.platform.TaskbarThumbnailService
 import com.lin0721.linmusic.desktop.platform.WindowEffects
 import com.lin0721.linmusic.desktop.platform.fallback.NoopTaskbarThumbnail
-import com.lin0721.linmusic.desktop.platform.fallback.UnsupportedLoopbackCapture
 import org.koin.dsl.module
 
 // 不用 includes 复用 fallback：被包含模块后加载，会覆盖这里的 Linux 实现
@@ -21,5 +20,5 @@ val linuxPlatformModule = module {
     single<BrowserLocator> { BrowserLocator { findLinuxChromiumBrowser() } }
     single<GlobalHotkeyService> { LinuxGlobalHotkeys() }
     single<TaskbarThumbnailService> { NoopTaskbarThumbnail() }
-    single<LoopbackCaptureService> { UnsupportedLoopbackCapture() }
+    single<LoopbackCaptureService> { LinuxPulseLoopbackCaptureService() }
 }
