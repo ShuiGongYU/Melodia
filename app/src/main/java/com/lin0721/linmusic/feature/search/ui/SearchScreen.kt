@@ -321,7 +321,9 @@ fun SearchScreen(
                         onSelectKugouType = viewModel::selectKugouType,
                         onLoadMoreKugou = viewModel::loadMoreKugou,
                         onPlaylistEntityClick = onPlaylistEntityClick,
-                        onArtistEntityClick = onArtistEntityClick
+                        onArtistEntityClick = onArtistEntityClick,
+                        onSongSwipeToQueue = viewModel::addTrackToPlayNext,
+                        onExternalSongSwipeToQueue = viewModel::addExternalToPlayNext
                     )
                 }
             }
