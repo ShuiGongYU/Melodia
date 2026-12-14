@@ -47,8 +47,8 @@ if [ ! -x "$LAUNCHER" ]; then
 fi
 ln -s ../lib/melodia/bin/melodia "${APPDIR}/usr/bin/melodia"
 
-# 拷贝 libmpv.so.2 及其实际链接对象
-cp -a "${LIBMPV_DIR}"/libmpv.so.2* "${APPDIR}/usr/lib/"
+# 拷贝 libmpv.so.2 与同目录的精简 FFmpeg 共享库
+cp -a "${LIBMPV_DIR}"/*.so* "${APPDIR}/usr/lib/"
 
 # 读取排除清单并按 basename 匹配
 mapfile -t EXCLUDE_PATTERNS < <(grep -vE '^\s*(#|$)' "$EXCLUDE_FILE" | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')
@@ -65,10 +65,10 @@ is_excluded() {
   return 1
 }
 
-# 递归收集 libmpv.so.2 依赖的非系统共享库
+# 递归收集 libmpv 与 FFmpeg 依赖的非系统共享库
 declare -A SEEN=()
 QUEUE=()
-for f in "${APPDIR}/usr/lib"/libmpv.so.2*; do
+for f in "${APPDIR}/usr/lib"/*.so*; do
   [ -f "$f" ] && [ ! -L "$f" ] && QUEUE+=("$f")
 done
 
