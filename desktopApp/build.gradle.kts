@@ -36,6 +36,8 @@ dependencies {
     implementation(libs.coil.network.okhttp)
     implementation(libs.kotlinx.coroutines.swing)
     implementation(libs.jna)
+    implementation(libs.dbus.java.core)
+    implementation(libs.dbus.java.transport.native.unixsocket)
     implementation(libs.jaudiotagger)
     implementation(libs.graal.polyglot)
     runtimeOnly(libs.graal.js.community)
@@ -63,6 +65,10 @@ val desktopVersion = (findProperty("releaseVersionName") as String?) ?: "1.0.0"
 val desktopPackageVersion = desktopVersion.substringBefore('-').also {
     require(Regex("""\d+\.\d+\.\d+""").matches(it)) { "版本号需形如 1.2.3：$desktopVersion" }
 }
+
+val currentOsName = System.getProperty("os.name").orEmpty().lowercase()
+val isWindows = currentOsName.startsWith("windows")
+val isLinux = currentOsName.startsWith("linux")
 
 // 调用本机 cmake 编译原生桥接 DLL；缺少 cmake 或 MSVC 时默认只告警跳过（运行时由代码回退），
 // required 为真（CI 发版）时直接失败，避免打出缺少系统媒体控制的安装包
@@ -136,7 +142,7 @@ abstract class CmakeBinaryTask @Inject constructor(private val execOps: ExecOper
 }
 
 val buildSmtc by tasks.registering(CmakeBinaryTask::class) {
-    onlyIf { System.getProperty("os.name").startsWith("Windows") }
+    onlyIf { isWindows }
     sourceDir.set(layout.projectDirectory.dir("native-src/smtc"))
     cmakeBuildDir.set(layout.buildDirectory.dir("smtc"))
     binaryName.set("melodia_smtc.dll")
@@ -147,7 +153,7 @@ val buildSmtc by tasks.registering(CmakeBinaryTask::class) {
 val installerSourceDir = layout.projectDirectory.dir("native-src/installer")
 
 val buildUninstaller by tasks.registering(CmakeBinaryTask::class) {
-    onlyIf { System.getProperty("os.name").startsWith("Windows") }
+    onlyIf { isWindows }
     sourceDir.set(installerSourceDir)
     cmakeBuildDir.set(layout.buildDirectory.dir("installer"))
     buildTarget.set("uninstall")
@@ -157,7 +163,7 @@ val buildUninstaller by tasks.registering(CmakeBinaryTask::class) {
 }
 
 val buildMsiPatch by tasks.registering(CmakeBinaryTask::class) {
-    onlyIf { System.getProperty("os.name").startsWith("Windows") }
+    onlyIf { isWindows }
     mustRunAfter(buildUninstaller)
     sourceDir.set(installerSourceDir)
     cmakeBuildDir.set(layout.buildDirectory.dir("installer"))
@@ -218,19 +224,26 @@ abstract class DownloadVerifiedFileTask : DefaultTask() {
 }
 
 val downloadLibmpv by tasks.registering(DownloadVerifiedFileTask::class) {
+    onlyIf { isWindows }
     val tag = providers.gradleProperty("libmpvReleaseTag")
     url.set(tag.map { "https://github.com/ShuiGongYU/mpv-winbuild-cmake/releases/download/$it/libmpv-2.dll" })
     sha256.set(providers.gradleProperty("libmpvSha256"))
     outputFile.set(layout.projectDirectory.file("native/libmpv-2.dll"))
 }
 
-// native 目录里的 libmpv 与 SMTC 桥接 DLL，打包与运行前同步进 Compose 约定的平台资源目录
+// Windows 打包与运行前同步 libmpv 与 SMTC 桥接 DLL；Linux 依赖系统 libmpv，当前不内置原生库
 val prepareNativeResources by tasks.registering(Sync::class) {
-    dependsOn(buildSmtc, downloadLibmpv)
-    from(layout.projectDirectory.dir("native")) {
-        include("*.dll")
+    if (isWindows) {
+        dependsOn(buildSmtc, downloadLibmpv)
+        from(layout.projectDirectory.dir("native")) {
+            include("*.dll")
+        }
+        into(layout.buildDirectory.dir("appResources/windows"))
+    } else if (isLinux) {
+        into(layout.buildDirectory.dir("appResources/linux"))
+    } else {
+        into(layout.buildDirectory.dir("appResources/common"))
     }
-    into(layout.buildDirectory.dir("appResources/windows"))
 }
 
 val generateAppInfo by tasks.registering {
@@ -283,7 +296,7 @@ compose.desktop {
             optimize.set(false)
         }
         nativeDistributions {
-            targetFormats(TargetFormat.Msi)
+            targetFormats(TargetFormat.Msi, TargetFormat.Deb)
             packageName = "Melodia"
             packageVersion = desktopPackageVersion
             vendor = "Melodia"
@@ -303,6 +316,14 @@ compose.desktop {
                 shortcut = true
                 // 目录与安装范围由 setup.exe 选择
                 dirChooser = false
+            }
+            linux {
+                packageName = "melodia"
+                iconFile.set(layout.projectDirectory.file("icons/melodia-256.png"))
+                shortcut = true
+                menuGroup = "AudioVideo;Audio;Music;Player;"
+                appCategory = "sound"
+                debMaintainer = "LinYU <guitaoluo97@gmail.com>"
             }
         }
     }
@@ -412,16 +433,18 @@ afterEvaluate {
             task.name.startsWith("createDistributable") || task.name.startsWith("createReleaseDistributable") ||
             (task.name.startsWith("package") && task.name != "packageReleaseZip")
     }.configureEach { dependsOn(prepareNativeResources) }
-    // 应用目录分发产物包含独立卸载程序
-    tasks.matching { it.name.startsWith("createDistributable") || it.name.startsWith("createReleaseDistributable") }.configureEach {
-        dependsOn(buildUninstaller)
-        doLast {
-            val uninstallerSrc = layout.projectDirectory.file("native/uninstall.exe").asFile
-            if (uninstallerSrc.isFile) {
-                listOf("main", "main-release").forEach { variant ->
-                    val melodiaDir = layout.buildDirectory.dir("compose/binaries/$variant/app/Melodia").get().asFile
-                    if (melodiaDir.isDirectory) {
-                        uninstallerSrc.copyTo(File(melodiaDir, "uninstall.exe"), overwrite = true)
+    // Windows 应用目录分发产物包含独立卸载程序
+    if (isWindows) {
+        tasks.matching { it.name.startsWith("createDistributable") || it.name.startsWith("createReleaseDistributable") }.configureEach {
+            dependsOn(buildUninstaller)
+            doLast {
+                val uninstallerSrc = layout.projectDirectory.file("native/uninstall.exe").asFile
+                if (uninstallerSrc.isFile) {
+                    listOf("main", "main-release").forEach { variant ->
+                        val melodiaDir = layout.buildDirectory.dir("compose/binaries/$variant/app/Melodia").get().asFile
+                        if (melodiaDir.isDirectory) {
+                            uninstallerSrc.copyTo(File(melodiaDir, "uninstall.exe"), overwrite = true)
+                        }
                     }
                 }
             }
@@ -430,7 +453,7 @@ afterEvaluate {
     tasks.withType<AbstractJPackageTask>().configureEach {
         dependsOn(createCompressedRuntimeImage)
         runtimeImage.set(createCompressedRuntimeImage.flatMap { it.destinationDir })
-        if (targetFormat == TargetFormat.Msi) {
+        if (isWindows && targetFormat == TargetFormat.Msi) {
             dependsOn(buildUninstaller)
             val customWxs = layout.projectDirectory.file("packaging/windows/main.wxs")
             val uninstallerExe = layout.projectDirectory.file("native/uninstall.exe")
@@ -458,16 +481,20 @@ afterEvaluate {
             field.isAccessible = true
             field.set(this, customProvider)
         }
+        if (isLinux && targetFormat == TargetFormat.Deb) {
+            freeArgs.addAll("--linux-package-deps", "libmpv2")
+        }
     }
-    // ProGuard 改写类文件却保留签名清单会导致摘要校验失败，同时剔除纯元数据占位 JAR、非 Windows x64 原生库与冷门 ICU 数据
+    // ProGuard 改写类文件却保留签名清单会导致摘要校验失败，同时剔除纯元数据占位 JAR、非当前平台原生库与冷门 ICU 数据
     tasks.matching { it.name == "proguardReleaseJars" }.configureEach {
         val proguardOutDir = layout.buildDirectory.dir("compose/tmp/main-release/proguard")
         doLast {
+            val target = resolveNativeTarget()
             proguardOutDir.get().asFile.listFiles { f -> f.extension == "jar" }.orEmpty().forEach { jar ->
                 if (isEmptyStubJar(jar)) {
                     jar.delete()
                 } else {
-                    processReleaseJar(jar)
+                    processReleaseJar(jar, target)
                 }
             }
         }
@@ -484,6 +511,7 @@ afterEvaluate {
 
 // 免安装版：把发布版程序目录打成 zip
 val packageReleaseZip by tasks.registering(Zip::class) {
+    onlyIf { isWindows }
     dependsOn("createReleaseDistributable")
     from(layout.buildDirectory.dir("compose/binaries/main-release/app"))
     // 保留真实修改时间
@@ -496,7 +524,7 @@ val packageReleaseZip by tasks.registering(Zip::class) {
 val patchedMsi = layout.buildDirectory.file("installer-setup/Melodia.msi")
 
 val patchMsiDualScope by tasks.registering(Exec::class) {
-    onlyIf { System.getProperty("os.name").startsWith("Windows") }
+    onlyIf { isWindows }
     dependsOn("packageReleaseMsi", buildMsiPatch)
     val sourceMsi = layout.buildDirectory.file("compose/binaries/main-release/msi/Melodia-$desktopPackageVersion.msi")
     val patcher = layout.buildDirectory.file("installer-tools/msipatch.exe")
@@ -510,7 +538,7 @@ val patchMsiDualScope by tasks.registering(Exec::class) {
 }
 
 val packageReleaseSetup by tasks.registering(CmakeBinaryTask::class) {
-    onlyIf { System.getProperty("os.name").startsWith("Windows") }
+    onlyIf { isWindows }
     dependsOn(patchMsiDualScope)
     sourceDir.set(installerSourceDir)
     cmakeBuildDir.set(layout.buildDirectory.dir("installer-setup/cmake"))
@@ -573,18 +601,38 @@ fun isKeepIcuLocaleRes(fileName: String): Boolean =
         fileName == "zh.res" ||
         fileName.startsWith("zh_")
 
-fun shouldDropSqliteEntry(entryName: String): Boolean =
+data class NativeTarget(
+    val jnaDir: String,
+    val sqliteDir: String,
+)
+
+fun resolveNativeTarget(): NativeTarget {
+    val os = System.getProperty("os.name").orEmpty().lowercase()
+    val arch = System.getProperty("os.arch").orEmpty().lowercase()
+    return when {
+        os.startsWith("windows") && (arch == "amd64" || arch == "x86_64") ->
+            NativeTarget(jnaDir = "win32-x86-64", sqliteDir = "windows_x64")
+        os.startsWith("linux") && (arch == "amd64" || arch == "x86_64") ->
+            NativeTarget(jnaDir = "linux-x86-64", sqliteDir = "linux_x64")
+        os.startsWith("linux") && (arch == "aarch64" || arch == "arm64") ->
+            NativeTarget(jnaDir = "linux-aarch64", sqliteDir = "linux_arm64")
+        else ->
+            throw GradleException("不支持的原生库打包目标：$os / $arch")
+    }
+}
+
+fun shouldDropSqliteEntry(entryName: String, sqliteDir: String): Boolean =
     entryName.startsWith("natives/") &&
         entryName != "natives/" &&
-        !entryName.startsWith("natives/windows_x64/")
+        !entryName.startsWith("natives/$sqliteDir/")
 
-fun shouldDropJnaEntry(entryName: String): Boolean {
+fun shouldDropJnaEntry(entryName: String, jnaDir: String): Boolean {
     if (!entryName.startsWith("com/sun/jna/")) return false
     val subPath = entryName.removePrefix("com/sun/jna/")
     val slashIndex = subPath.indexOf('/')
     if (slashIndex < 0) return false
     val dir = subPath.substring(0, slashIndex)
-    return dir != "win32-x86-64" && jnaPlatformDirPrefixes.any { dir.startsWith(it) }
+    return dir != jnaDir && jnaPlatformDirPrefixes.any { dir.startsWith(it) }
 }
 
 fun shouldDropIcuEntry(entryName: String): Boolean {
@@ -610,8 +658,8 @@ fun shouldDropIcuEntry(entryName: String): Boolean {
     }
 }
 
-// 剔除残留签名文件（无签名时 JarVerifier 不再校验逐条摘要），并按 Windows x64 精简目标 JAR 数据
-fun processReleaseJar(jar: File) {
+// 剔除残留签名文件（无签名时 JarVerifier 不再校验逐条摘要），并按当前平台精简目标 JAR 数据
+fun processReleaseJar(jar: File, target: NativeTarget = resolveNativeTarget()) {
     val jarName = jar.name
     val isSqlite = jarName.startsWith("sqlite-bundled-jvm-")
     val isJna = jarName.startsWith("jna-") && !jarName.startsWith("jna-platform-")
@@ -619,8 +667,8 @@ fun processReleaseJar(jar: File) {
 
     fun shouldDrop(entryName: String): Boolean =
         jarSignatureEntry.matches(entryName) ||
-            (isSqlite && shouldDropSqliteEntry(entryName)) ||
-            (isJna && shouldDropJnaEntry(entryName)) ||
+            (isSqlite && shouldDropSqliteEntry(entryName, target.sqliteDir)) ||
+            (isJna && shouldDropJnaEntry(entryName, target.jnaDir)) ||
             (isIcu && shouldDropIcuEntry(entryName))
 
     val needsRewrite = ZipFile(jar).use { zip -> zip.entries().asSequence().any { shouldDrop(it.name) } }
