@@ -12,7 +12,7 @@ val linuxPlatformModule = module {
     includes(fallbackPlatformModule)
     single<AutoStartService> { LinuxAutoStart() }
     single<BrowserLocator> { BrowserLocator { findLinuxChromiumBrowser() } }
-    single<WindowEffects> { LinuxWindowEffects() }
+    single<WindowEffects> { LinuxWindowEffects(get()) }
     single { MprisMediaSession() }
     single<MediaSessionService> { get<MprisMediaSession>() }
     single { LinuxPortalSettings() }

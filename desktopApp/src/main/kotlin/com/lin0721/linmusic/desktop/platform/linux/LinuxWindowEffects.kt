@@ -15,8 +15,8 @@ import java.awt.Window
 
 private const val TAG = "LinuxWindowEffects"
 
-// Linux X11 窗口能力：拖动/缩放协议、XShape 输入穿透与全局光标读取；深浅色后续由 Portal 接入
-internal class LinuxWindowEffects : WindowEffects {
+// Linux X11 窗口能力：拖动/缩放协议、XShape 输入穿透与全局光标读取；深浅色取自 Portal
+internal class LinuxWindowEffects(private val portal: LinuxPortalSettings) : WindowEffects {
 
     private val lock = Any()
     private val x11: LibX11? by lazy { LibX11.loadOrNull() }
@@ -53,12 +53,11 @@ internal class LinuxWindowEffects : WindowEffects {
 
     override fun applyFrame(window: Window, maximized: Boolean, borderRgb: Int) = Unit
 
-    // 由上层 Portal 模块提供，此处暂返回占位默认值
-    override fun systemBorderAccent(): Int? = null
+    override fun systemBorderAccent(): Int? = portal.accentRgb()
 
-    override fun systemAppsUseLightTheme(): Boolean = true
+    override fun systemAppsUseLightTheme(): Boolean = portal.appsUseLightTheme()
 
-    override fun observeSystemTheme(onChanged: () -> Unit): () -> Unit = {}
+    override fun observeSystemTheme(onChanged: () -> Unit): () -> Unit = portal.observe(onChanged)
 
     override fun setClickThrough(window: Window, enabled: Boolean) {
         val xid = windowXid(window) ?: return
