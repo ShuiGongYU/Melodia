@@ -263,7 +263,7 @@ private fun RubyKaraokeText(
     val measuredModel = remember(line, baseTextStyle, rubyTextStyle, textMeasurer, fallbackSpaceWidthPx) {
         buildRubyMeasuredModel(line, baseTextStyle, rubyTextStyle, textMeasurer, fallbackSpaceWidthPx)
     }
-    val layoutCache = remember(measuredModel, baseTextStyle, textMeasurer, rubyGapPx, fallbackSpaceWidthPx) {
+    val layoutCache = remember(measuredModel, baseTextStyle, textMeasurer, rubyGapPx, fallbackSpaceWidthPx, horizontalAlign) {
         RubyLayoutCache(measuredModel, baseTextStyle, textMeasurer, rubyGapPx, fallbackSpaceWidthPx)
     }
 
