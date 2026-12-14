@@ -84,6 +84,7 @@ internal class LinuxPulseLoopbackCaptureService(
                         val buffer = Memory(blockBytes.toLong())
                         val raw = ByteArray(blockBytes)
                         val errorRef = IntByReference()
+                        // pa_simple_read 阻塞且不响应取消；输出设备挂起时 monitor 无数据，线程要等下次出声才退出
                         while (currentCoroutineContext().isActive) {
                             val rc = lib.pa_simple_read(opened.stream, buffer, blockBytes.toLong(), errorRef)
                             if (rc < 0) {

@@ -54,12 +54,13 @@ internal class X11GlobalHotkeys : GlobalHotkeyService {
     private var thread: Thread? = null
 
     @Volatile private var lastGrabErrorCode = 0
+    @Volatile private var grabDisplay: Pointer? = null
 
     // 必须保持强引用，避免 GC 回收原生回调
     private val errorHandler = object : XErrorHandler {
         override fun apply(display: Pointer?, errorEvent: XErrorEvent?): Int {
             val code = errorEvent?.error_code?.toInt()?.and(0xFF) ?: 0
-            if (code == X11Constants.BAD_ACCESS) {
+            if (display == grabDisplay && code == X11Constants.BAD_ACCESS) {
                 lastGrabErrorCode = code
             }
             return 0
@@ -131,7 +132,6 @@ internal class X11GlobalHotkeys : GlobalHotkeyService {
         }
 
         val root = lib.XDefaultRootWindow(dpy)
-        val previousHandler = lib.XSetErrorHandler(errorHandler)
         var grabbed = if (paused.get()) emptyList() else grabAll(lib, dpy, root)
         val event = XKeyEvent()
         ready.countDown()
@@ -166,13 +166,26 @@ internal class X11GlobalHotkeys : GlobalHotkeyService {
             AppLogger.w(TAG, "X11 全局热键事件循环异常退出", e)
         } finally {
             runCatching { ungrabAll(lib, dpy, root, grabbed) }
-            runCatching { lib.XSetErrorHandler(previousHandler) }
             runCatching { lib.XCloseDisplay(dpy) }
             running.set(false)
         }
     }
 
+    // XSetErrorHandler 是进程级全局回调，只在抓键同步窗口内临时替换，避免吞掉 AWT 自身的 X 错误
     private fun grabAll(lib: LibX11, dpy: Pointer, root: NativeLong): List<X11GrabBinding> {
+        lib.XSync(dpy, false)
+        grabDisplay = dpy
+        val previousHandler = lib.XSetErrorHandler(errorHandler)
+        try {
+            return grabAllLocked(lib, dpy, root)
+        } finally {
+            lib.XSync(dpy, false)
+            lib.XSetErrorHandler(previousHandler)
+            grabDisplay = null
+        }
+    }
+
+    private fun grabAllLocked(lib: LibX11, dpy: Pointer, root: NativeLong): List<X11GrabBinding> {
         val result = mutableListOf<X11GrabBinding>()
         val failedActions = mutableSetOf<HotkeyAction>()
 

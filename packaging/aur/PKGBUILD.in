@@ -5,7 +5,7 @@ _relver=@RELVER@
 pkgrel=1
 pkgdesc="Melodia 音乐播放器"
 arch=('x86_64' 'aarch64')
-url="https://github.com/rinchao0721/Melodia"
+url="https://github.com/ShuiGongYU/Melodia"
 license=('GPL-3.0-only')
 depends=(
   'alsa-lib'

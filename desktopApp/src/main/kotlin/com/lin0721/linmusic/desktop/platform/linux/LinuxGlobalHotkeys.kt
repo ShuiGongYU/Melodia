@@ -15,7 +15,7 @@ internal class LinuxGlobalHotkeys(
     @Volatile private var active: GlobalHotkeyService = if (preferPortal) portal else x11
 
     override val isSupported: Boolean
-        get() = active.isSupported || (!preferPortal && x11.isSupported) || (preferPortal && x11.isSupported)
+        get() = active.isSupported || x11.isSupported
 
     override val usesSystemConfiguration: Boolean
         get() = active.usesSystemConfiguration
