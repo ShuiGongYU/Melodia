@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -54,11 +55,6 @@ fun SwipeToQueueContainer(
     modifier: Modifier = Modifier,
     content: @Composable () -> Unit
 ) {
-    if (!enabled) {
-        content()
-        return
-    }
-
     val density = LocalDensity.current
     val haptic = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
@@ -79,8 +75,19 @@ fun SwipeToQueueContainer(
         )
     }
 
-    Box(
-        modifier = modifier.pointerInput(thresholdPx, maxOffsetPx, edgeGuardPx) {
+    LaunchedEffect(enabled) {
+        if (!enabled) {
+            resetJob?.cancel()
+            resetJob = null
+            isDragging = false
+            liveOffsetX = 0f
+            offsetAnimatable.snapTo(0f)
+        }
+    }
+
+    // 保持 Box 节点树稳定，避免 enabled 切换时销毁重建 content 内部状态与协程
+    val gestureModifier = if (enabled) {
+        Modifier.pointerInput(thresholdPx, maxOffsetPx, edgeGuardPx) {
             val touchSlop = viewConfiguration.touchSlop
             awaitEachGesture {
                 val down = awaitFirstDown(requireUnconsumed = false)
@@ -179,8 +186,16 @@ fun SwipeToQueueContainer(
                 }
             }
         }
-    ) {
-        val offsetX = if (isDragging) liveOffsetX else offsetAnimatable.value
+    } else {
+        Modifier
+    }
+
+    Box(modifier = modifier.then(gestureModifier)) {
+        val offsetX = if (enabled) {
+            if (isDragging) liveOffsetX else offsetAnimatable.value
+        } else {
+            0f
+        }
         // 仅在发生右滑位移时绘制底层，防止带背景图皮肤下底色透出
         if (offsetX > 0.5f) {
             val progress = (offsetX / thresholdPx).coerceIn(0f, 1f)
