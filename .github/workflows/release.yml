@@ -201,8 +201,139 @@ jobs:
           path: dist/*
           retention-days: 7
 
+  # 两个架构统一在 ubuntu:22.04 容器中构建，保持 glibc 2.35 基线一致
+  linux:
+    needs: version
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x64
+            appimage_arch: x86_64
+            runner: ubuntu-22.04
+          - arch: arm64
+            appimage_arch: aarch64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    container:
+      image: ubuntu:22.04
+    env:
+      DEBIAN_FRONTEND: noninteractive
+      MPV_VERSION: v0.36.0
+
+    steps:
+      - name: 安装构建与打包依赖
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends \
+            ca-certificates curl git xz-utils tar gzip file \
+            fakeroot binutils dpkg-dev \
+            build-essential pkg-config meson ninja-build python3 \
+            libavcodec-dev libavformat-dev libavutil-dev libswresample-dev libswscale-dev libavfilter-dev \
+            libasound2-dev libpulse-dev libpipewire-0.3-dev \
+            libx11-6 libxext6 libxi6 libxrender1 libxtst6 libfreetype6 libfontconfig1 libasound2
+          rm -rf /var/lib/apt/lists/*
+
+      - uses: actions/checkout@v4
+
+      - name: 配置 JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: 配置 Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: 缓存精简 libmpv.so.2
+        id: mpv-cache
+        uses: actions/cache@v4
+        with:
+          path: .cache/libmpv
+          key: mpv-audio-${{ matrix.arch }}-${{ env.MPV_VERSION }}-ubuntu22.04-${{ hashFiles('packaging/linux/build-libmpv.sh') }}
+
+      - name: 构建仅音频 libmpv.so.2
+        if: steps.mpv-cache.outputs.cache-hit != 'true'
+        run: bash packaging/linux/build-libmpv.sh .cache/libmpv
+
+      - name: 构建 deb 与 release 分发目录
+        run: |
+          ./gradlew :desktopApp:packageReleaseDeb :desktopApp:createReleaseDistributable \
+            -PreleaseVersionName=${{ needs.version.outputs.name }} \
+            --no-daemon
+
+      - name: 下载静态 runtime 版 appimagetool
+        run: |
+          curl -fsSL \
+            "https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-${{ matrix.appimage_arch }}.AppImage" \
+            -o /tmp/appimagetool
+          chmod +x /tmp/appimagetool
+
+      - name: 组装 deb 与 AppImage 产物
+        env:
+          APPIMAGETOOL: /tmp/appimagetool
+        run: |
+          VERSION="${{ needs.version.outputs.name }}"
+          ARCH="${{ matrix.arch }}"
+          OUT="desktopApp/build/compose/binaries/main-release"
+          mkdir -p dist
+
+          DEB_SRC="$(find "$OUT/deb" -maxdepth 1 -name '*.deb' | head -n 1)"
+          if [ -z "$DEB_SRC" ]; then
+            echo "未找到 jpackage 生成的 deb 文件" >&2
+            exit 1
+          fi
+          cp "$DEB_SRC" "dist/Melodia-v${VERSION}-linux-${ARCH}.deb"
+
+          bash packaging/linux/assemble-appimage.sh \
+            "$OUT/app/melodia" \
+            .cache/libmpv \
+            "${{ matrix.appimage_arch }}" \
+            "dist/Melodia-v${VERSION}-linux-${ARCH}.AppImage"
+
+          ls -lh dist
+
+      - name: 上传 Linux 安装包
+        uses: actions/upload-artifact@v4
+        with:
+          name: linux-${{ matrix.arch }}
+          path: dist/*
+          retention-days: 7
+
+  aur-pkgbuild:
+    needs: [version, linux]
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: 下载 Linux deb 产物
+        uses: actions/download-artifact@v4
+        with:
+          pattern: linux-*
+          path: linux-artifacts
+          merge-multiple: true
+
+      - name: 生成 AUR PKGBUILD
+        run: |
+          VERSION="${{ needs.version.outputs.name }}"
+          mkdir -p dist
+          bash packaging/aur/render-pkgbuild.sh \
+            "$VERSION" \
+            "linux-artifacts/Melodia-v${VERSION}-linux-x64.deb" \
+            "linux-artifacts/Melodia-v${VERSION}-linux-arm64.deb" \
+            "dist/PKGBUILD"
+          cat dist/PKGBUILD
+
+      - name: 上传 AUR PKGBUILD
+        uses: actions/upload-artifact@v4
+        with:
+          name: aur-pkgbuild
+          path: dist/PKGBUILD
+          retention-days: 7
+
   publish:
-    needs: [version, android, desktop]
+    needs: [version, android, desktop, linux, aur-pkgbuild]
     if: github.event_name == 'push'
     runs-on: ubuntu-latest
 
@@ -301,9 +432,13 @@ jobs:
             echo "- Android 8.0 及以上，下载 \`Melodia-v${{ needs.version.outputs.name }}-release.apk\` 安装"
             echo ""
             echo "### 💻 桌面端"
-            echo "- Windows 10 及以上 64 位系统，提供安装程序（setup.exe）与免安装 zip"
+            echo "- **Windows**（10 及以上 64 位）：提供安装程序（setup.exe）与免安装 zip"
             echo "- 安装程序支持静默安装：\`setup.exe /S [/allusers] [/nodesktop] [/autostart] [/run] [/D=安装目录]\`"
             echo "- 安装包暂未做代码签名，首次运行若出现 SmartScreen 提示，点击「更多信息」→「仍要运行」即可"
+            echo "- **Linux**（x64 / arm64）："
+            echo "  - Ubuntu 24.04 / Debian 12 及以上可下载 \`.deb\` 安装（依赖系统 \`libmpv2\`）"
+            echo "  - Ubuntu 22.04 及其他发行版可下载 \`.AppImage\` 直接运行（内置精简 \`libmpv.so.2\`）"
+            echo "  - Arch Linux 可使用附件中的 \`PKGBUILD\` 安装（\`melodia-bin\`）"
             echo ""
             if [ -n "$CONTRIBUTORS" ]; then
               echo "## 👥 贡献者"
