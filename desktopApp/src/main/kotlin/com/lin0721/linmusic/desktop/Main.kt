@@ -89,6 +89,7 @@ import com.lin0721.linmusic.desktop.di.platformModuleFor
 import com.lin0721.linmusic.desktop.platform.GlobalHotkeyService
 import com.lin0721.linmusic.desktop.platform.HotkeyAction
 import com.lin0721.linmusic.desktop.platform.MediaSessionService
+import com.lin0721.linmusic.desktop.platform.linux.MprisMediaSession
 import com.lin0721.linmusic.desktop.platform.TaskbarThumbnailService
 import com.lin0721.linmusic.desktop.platform.WindowEffects
 import com.lin0721.linmusic.desktop.player.DesktopPlaybackController
@@ -216,6 +217,10 @@ fun main(args: Array<String>) {
     val desktopPreferences = koin.get<DesktopPreferences>()
     val hotkeys = koin.get<GlobalHotkeyService>()
     val mediaSession = koin.get<MediaSessionService>()
+    if (mediaSession is MprisMediaSession) {
+        mediaSession.onRaise = { activationRequests.trySend(Unit) }
+        mediaSession.onQuit = { quitRequests.trySend(Unit) }
+    }
     val windowEffects = koin.get<WindowEffects>()
     val taskbarThumbnail = koin.get<TaskbarThumbnailService>()
     val searchFocusRequests = Channel<Unit>(Channel.CONFLATED)
