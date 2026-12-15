@@ -279,6 +279,10 @@ class MpvPlaybackController(
     @Volatile
     private var latestPositionMs = 0L
 
+    // 本回调最近一次推送的进度；进度被跳转、切歌或恢复改写后两者不等，暂存值即作废
+    @Volatile
+    private var lastPushedPositionMs = Long.MIN_VALUE
+
     @Volatile
     private var podcastProgressMap: Map<Long, PodcastProgressEntry> = emptyMap()
 
@@ -293,10 +297,10 @@ class MpvPlaybackController(
             }
         }
         scope.launch {
-            // 回到前台补推暂存进度；跳过初值，免得覆盖启动时恢复的进度
+            // 回到前台补推暂存进度，只在进度仍是本回调写入时才补
             AppVisibility.uiHidden.drop(1).collect { hidden ->
-                if (!hidden && activeDlnaSession == null && _nowPlaying.value != null) {
-                    _currentPosition.value = latestPositionMs
+                if (!hidden && activeDlnaSession == null && _currentPosition.value == lastPushedPositionMs) {
+                    pushPosition(latestPositionMs)
                 }
             }
         }
@@ -986,12 +990,17 @@ class MpvPlaybackController(
         // 界面不可见时按秒推送，后退或跳转照常立即推送
         val delta = positionMs - _currentPosition.value
         if (!AppVisibility.uiHidden.value || delta < 0L || delta >= HIDDEN_POSITION_STEP_MS) {
-            _currentPosition.value = positionMs
+            pushPosition(positionMs)
         }
         if (positionMs >= crossfadeTriggerMs) {
             crossfadeTriggerMs = Long.MAX_VALUE
             scope.launch { startCrossfade() }
         }
+    }
+
+    private fun pushPosition(positionMs: Long) {
+        lastPushedPositionMs = positionMs
+        _currentPosition.value = positionMs
     }
 
     override fun onDurationChanged(durationMs: Long) {
