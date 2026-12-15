@@ -443,6 +443,7 @@ internal fun settingsEntries(
 
     val quality by common.wifiQuality.collectAsState()
     val downloadFallbackHighestQuality by common.downloadFallbackHighestQuality.collectAsState()
+    val autoPlayNext by common.autoPlayNext.collectAsState()
     val autoPlayOnStartup by common.autoPlayOnStartup.collectAsState()
     val previousRestartsTrack by common.previousRestartsTrack.collectAsState()
     val searchAggregationEnabled by common.searchAggregationEnabled.collectAsState()
@@ -632,6 +633,15 @@ internal fun settingsEntries(
                     onSelect = common::updateKugouClientMode,
                     menuWidth = 200.dp
                 )
+            }
+        )
+        add(
+            rowEntry(
+                "autoPlayNext", SettingsCategory.Playback, S.settingsDetail.playbackDownload.autoPlayRecommendTitle,
+                subtitle = S.settingsDetail.playbackDownload.autoPlayRecommendSubtitle,
+                keywords = listOf(S.desktop.kwAutoplayLabel, S.desktop.shortcutSimilarRoaming)
+            ) {
+                SettingSwitch(autoPlayNext, onChange = common::updateAutoPlayNext)
             }
         )
         add(

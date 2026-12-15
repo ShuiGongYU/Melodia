@@ -817,7 +817,7 @@ class PlayerManager(
             flushCurrentPodcastProgress(markFinished = false)
         }
 
-        playbackQueue.setPlayContext(playContext)
+        playbackQueue.startContext(playContext)
         playbackQueue.setPlaySource(source)
         playbackQueue.replaceAll(items, startIndex)
         consecutiveErrors = 0
@@ -870,7 +870,7 @@ class PlayerManager(
         }
         val item = QueueItem(songId, title, artist, coverUrl)
         playbackQueue.replaceWithSingle(item)
-        playbackQueue.setPlayContext(playContext)
+        playbackQueue.startContext(playContext)
         playbackQueue.setPlaySource(null)
         consecutiveErrors = 0
         pendingStartPosition = startPosition

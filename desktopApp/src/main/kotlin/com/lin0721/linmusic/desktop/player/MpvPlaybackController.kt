@@ -526,7 +526,7 @@ class MpvPlaybackController(
             flushCurrentPodcastProgress(markFinished = false)
         }
 
-        playbackQueue.setPlayContext(playContext)
+        playbackQueue.startContext(playContext)
         playbackQueue.setPlaySource(source)
         playbackQueue.replaceAll(items, startIndex)
         consecutiveFailures = 0
@@ -564,7 +564,7 @@ class MpvPlaybackController(
             personalFm.cancel()
         }
         playbackQueue.replaceWithSingle(QueueItem(songId, title, artist, coverUrl))
-        playbackQueue.setPlayContext(playContext)
+        playbackQueue.startContext(playContext)
         playbackQueue.setPlaySource(null)
         consecutiveFailures = 0
         saveQueueState()
