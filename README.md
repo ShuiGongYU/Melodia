@@ -124,6 +124,7 @@ desktopApp/src/main/kotlin/com/lin0721/linmusic/desktop/
 ├── platform/                    # 系统能力接口（媒体会话、全局热键、开机自启、窗口效果、网页登录、系统对话框）
 │   ├── windows/                 # Windows 实现：Win32 热键、SMTC 桥接、DWM 窗口样式、注册表
 │   ├── linux/                   # Linux 实现：MPRIS、SNI 托盘、Portal / X11 全局热键、XDG 自启动、PulseAudio 采样
+│   ├── macos/                   # macOS 实现：系统播放卡片、媒体键、窗口外观、Dock 与浏览器查找
 │   └── fallback/                # 尚未适配系统的空实现，界面据此隐藏对应入口
 ├── player/                      # libmpv 的 JNA 绑定与 PlaybackController 实现
 ├── plugin/                      # 原生插件宿主与 LX 脚本插件运行时
@@ -174,6 +175,11 @@ Repository 边界统一产出 Kotlin `Result<T>`，异常类型抽象为领域�
   - 系统需安装 libmpv（Debian / Ubuntu 为 `libmpv2`，Arch 为 `mpv`）与 PulseAudio 或 PipeWire-Pulse；托盘、媒体控制与全局热键经 D-Bus 接入
   - 打包 deb 需要 `dpkg-deb` 与 `fakeroot`；AppImage 额外需要 `appimagetool`，并用 `packaging/linux/build-libmpv.sh` 编译内置的精简 libmpv
   - 不需要 Android SDK，构建时加 `--configure-on-demand` 跳过 `:app` 的配置
+- **桌面端 macOS（实验性支持，目前需自行构建）**：
+  - macOS 12 及以上的 Apple Silicon 设备，构建需要 ARM64 JDK 21 和 Xcode 命令行工具
+  - 首次构建会下载 [media-kit/libmpv-darwin-build v0.7.3](https://github.com/media-kit/libmpv-darwin-build/releases/tag/v0.7.3) 的 `macos-arm64-video-encodersgpl` 包并校验 SHA-256。该变体包含 libass 和音量平衡所需的 `volume`、`alimiter` 滤镜，采用 [GPL-3.0-or-later](https://github.com/media-kit/libmpv-darwin-build/blob/v0.7.3/LICENSE.txt#L25-L40)。当前仅用于本地构建，未接入正式发行流程
+  - App 自带 Java 和播放依赖。用户数据在 `~/Library/Application Support/Melodia`，缓存在 `~/Library/Caches/Melodia`。可用 ⌘F 搜索、⌘W 关闭窗口，点 Dock 图标恢复。
+  - 已接入系统媒体键。全局自定义热键、开机自启、桌面歌词鼠标穿透和系统音频回环采集暂未实现。
 
 ### 常用命令
 
@@ -193,6 +199,11 @@ Repository 边界统一产出 Kotlin `Result<T>`，异常类型抽象为领域�
   ```bash
   ./gradlew :desktopApp:run
   ```
+- **构建 macOS 桌面端**（产物位于 `desktopApp/build/compose/binaries/main/app/Melodia.app`）：
+  ```bash
+  ./gradlew --configure-on-demand :desktopApp:createDistributable
+  ```
+  可通过 `-PmacDownloadDir=<目录>` 复用已下载的 libmpv 压缩包。可用 `-PlocalVersionName=2.5.5-mac` 指定本地版本号，不参与官方版本更新检查。
 - **打包桌面端**（发布版启用 ProGuard 裁剪，产物位于 `desktopApp/build/compose/binaries/main-release/`）：
   ```bash
   # Windows

@@ -141,6 +141,7 @@ import com.lin0721.linmusic.desktop.ui.components.DefaultMenuWidth
 import com.lin0721.linmusic.desktop.ui.components.DesktopMenu
 import com.lin0721.linmusic.desktop.ui.components.DesktopTooltip
 import com.lin0721.linmusic.desktop.ui.components.HoverReveal
+import com.lin0721.linmusic.desktop.platform.macos.isMacOs
 import com.lin0721.linmusic.desktop.ui.components.LocalUiMotion
 import com.lin0721.linmusic.desktop.ui.components.MenuDivider
 import com.lin0721.linmusic.desktop.ui.components.MenuItem
@@ -240,6 +241,11 @@ internal fun WindowScope.TitleBar(
     hideWindowControls: Boolean = false
 ) {
     val density = LocalDensity.current
+    // 红绿灯按钮使用系统逻辑点，应用内缩放时也要保留相同的物理宽度
+    val navigationStart = if (isMacOs) {
+        val scale = window.graphicsConfiguration.defaultTransform.scaleX.toFloat()
+        with(density) { (82f * scale).toDp() }
+    } else 12.dp
     val editState = rememberTitleBarEditState(titleBarLayout)
     val baseLayout = if (editMode) editState.workingLayout else titleBarLayout
     val hiddenButtons = when {
@@ -367,7 +373,7 @@ internal fun WindowScope.TitleBar(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Row(
-                Modifier.padding(start = 12.dp),
+                Modifier.padding(start = navigationStart),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 val desktop = S.desktop
@@ -1355,7 +1361,7 @@ private fun SearchBox(
                     )
                     if (isHovered && enabled && !isFocused) {
                         Spacer(Modifier.width(8.dp))
-                        SearchShortcutKey("Ctrl")
+                        SearchShortcutKey(if (isMacOs) "⌘" else "Ctrl")
                         Spacer(Modifier.width(3.dp))
                         SearchShortcutKey("F")
                     }

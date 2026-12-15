@@ -1465,7 +1465,7 @@ internal fun settingsEntries(
             )
         }
 
-        if (desktop.hotkeysSupported) {
+        if (desktop.hotkeysSupported || mediaSessionAvailable) {
             add(
                 rowEntry(
                     "mediaKeys", SettingsCategory.Hotkeys, S.desktop.mediaKeysTitle,
@@ -1475,6 +1475,8 @@ internal fun settingsEntries(
                     SettingSwitch(mediaKeysEnabled, onChange = desktop::updateMediaKeysEnabled)
                 }
             )
+        }
+        if (desktop.hotkeysSupported) {
             if (desktop.hotkeysUseSystemConfig) {
                 add(
                     rowEntry(

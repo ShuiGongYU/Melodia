@@ -92,6 +92,8 @@ import com.lin0721.linmusic.desktop.platform.HotkeyAction
 import com.lin0721.linmusic.desktop.platform.MediaSessionService
 import com.lin0721.linmusic.desktop.platform.linux.LinuxMallocTuning
 import com.lin0721.linmusic.desktop.platform.linux.MprisMediaSession
+import com.lin0721.linmusic.desktop.platform.macos.installMacOsAppHandlers
+import com.lin0721.linmusic.desktop.platform.macos.isMacOs
 import com.lin0721.linmusic.desktop.platform.TaskbarThumbnailService
 import com.lin0721.linmusic.desktop.platform.WindowEffects
 import com.lin0721.linmusic.desktop.player.DesktopPlaybackController
@@ -200,6 +202,12 @@ fun main(args: Array<String>) {
         )
     ) {
         exitProcess(0)
+    }
+    if (isMacOs) {
+        installMacOsAppHandlers(
+            onReopen = { activationRequests.trySend(Unit) },
+            onQuit = { quitRequests.trySend(Unit) }
+        )
     }
     // 须先于任何缓存目录的读取与缓存对象创建
     DesktopCacheRoot.configure(DesktopPreferences(PreferencesStores.get(DesktopPaths.preferencesFile(DesktopPreferences.STORE_NAME))))
@@ -352,7 +360,7 @@ fun main(args: Array<String>) {
         val closeAction by desktopPreferences.closeAction.collectAsState(initial = CloseAction.TRAY)
         val isLinux = remember { osName.startsWith("Linux", ignoreCase = true) }
         val useSystemTitleBar by desktopPreferences.useSystemTitleBar.collectAsState(initial = desktopStartup.useSystemTitleBar)
-        val effectiveUseSystemTitleBar = isLinux && useSystemTitleBar
+        val effectiveUseSystemTitleBar = isMacOs || (isLinux && useSystemTitleBar)
         var appliedUseSystemTitleBar by remember { mutableStateOf(effectiveUseSystemTitleBar) }
         // AWT 窗口创建后无法动态修改 undecorated，利用 isMainAlive 销毁重建实现热切换
         LaunchedEffect(effectiveUseSystemTitleBar) {
@@ -484,7 +492,7 @@ fun main(args: Array<String>) {
         val handleShortcut: (KeyEvent) -> Boolean = { event ->
             when {
                 event.type != KeyEventType.KeyDown -> false
-                event.isCtrlPressed && event.key == Key.F -> {
+                (event.isCtrlPressed || (isMacOs && event.isMetaPressed)) && event.key == Key.F -> {
                     searchFocusRequests.trySend(Unit)
                     true
                 }
@@ -566,7 +574,10 @@ fun main(args: Array<String>) {
             icon = appIcon,
             undecorated = !appliedUseSystemTitleBar,
             onPreviewKeyEvent = { event ->
-                if (event.key == Key.Escape && event.type == KeyEventType.KeyDown) {
+                if (isMacOs && event.isMetaPressed && event.key == Key.W && event.type == KeyEventType.KeyDown) {
+                    closeMainWindow()
+                    true
+                } else if (event.key == Key.Escape && event.type == KeyEventType.KeyDown) {
                     // 先关闭封面大图；再收起全屏歌词；其后才轮到退出窗口全屏
                     when {
                         shellSession.state.coverPreview != null -> {

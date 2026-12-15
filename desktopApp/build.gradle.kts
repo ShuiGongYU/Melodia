@@ -59,7 +59,8 @@ tasks.processResources {
 }
 
 // 与 Android 端共用发版参数，保证两端版本号一致
-val desktopVersion = (findProperty("releaseVersionName") as String?) ?: "1.0.0"
+val desktopVersion = (findProperty("releaseVersionName") as String?)
+    ?: (findProperty("localVersionName") as String?) ?: "1.0.0"
 
 // jpackage 只接受纯数字版本：预发布版 1.2.3-beta.1 取 1.2.3
 val desktopPackageVersion = desktopVersion.substringBefore('-').also {
@@ -69,6 +70,7 @@ val desktopPackageVersion = desktopVersion.substringBefore('-').also {
 val currentOsName = System.getProperty("os.name").orEmpty().lowercase()
 val isWindows = currentOsName.startsWith("windows")
 val isLinux = currentOsName.startsWith("linux")
+val isMacOs = currentOsName.startsWith("mac")
 
 // 调用本机 cmake 编译原生桥接 DLL；缺少 cmake 或 MSVC 时默认只告警跳过（运行时由代码回退），
 // required 为真（CI 发版）时直接失败，避免打出缺少系统媒体控制的安装包
@@ -231,6 +233,20 @@ val downloadLibmpv by tasks.registering(DownloadVerifiedFileTask::class) {
     outputFile.set(layout.projectDirectory.file("native/libmpv-2.dll"))
 }
 
+// macOS 的 libmpv 与 FFmpeg 放在同一目录，开发运行和 App 内共用一份资源布局
+val prepareMacResources by tasks.registering(Exec::class) {
+    onlyIf { isMacOs }
+    val script = rootProject.file("packaging/macos/prepare-resources.sh")
+    val icon = layout.projectDirectory.file("icons/melodia-512.png")
+    val output = layout.buildDirectory.dir("macos")
+    val downloadDir = providers.gradleProperty("macDownloadDir")
+        .orElse(gradle.gradleUserHomeDir.resolve("caches/melodia").absolutePath)
+    inputs.files(script, icon, layout.projectDirectory.file("native-src/macos/NowPlaying.m"))
+    inputs.property("arch", System.getProperty("os.arch"))
+    outputs.dir(output)
+    commandLine("/bin/bash", script, downloadDir.get(), icon.asFile, output.get().asFile)
+}
+
 // Windows 打包与运行前同步 libmpv 与 SMTC 桥接 DLL；Linux 依赖系统 libmpv，当前不内置原生库
 val prepareNativeResources by tasks.registering(Sync::class) {
     if (isWindows) {
@@ -239,6 +255,10 @@ val prepareNativeResources by tasks.registering(Sync::class) {
             include("*.dll")
         }
         into(layout.buildDirectory.dir("appResources/windows"))
+    } else if (isMacOs) {
+        dependsOn(prepareMacResources)
+        from(layout.buildDirectory.dir("macos/lib"))
+        into(layout.buildDirectory.dir("appResources/macos"))
     } else if (isLinux) {
         into(layout.buildDirectory.dir("appResources/linux"))
     } else {
@@ -293,6 +313,7 @@ compose.desktop {
         jvmArgs("--add-opens=java.desktop/java.awt=ALL-UNNAMED")
         // 启动时反射设置 X11 WM_CLASS；Windows 版 JDK 无此包
         if (isLinux) jvmArgs("--add-opens=java.desktop/sun.awt.X11=ALL-UNNAMED")
+        if (isMacOs) jvmArgs("-Dapple.awt.application.appearance=system", "-Dapple.laf.useScreenMenuBar=true")
         // 发布版打包时用 ProGuard 裁掉未使用的类（图标库等体积大头）
         buildTypes.release.proguard {
             configurationFiles.from(project.file("proguard-rules.pro"))
@@ -300,7 +321,7 @@ compose.desktop {
             optimize.set(false)
         }
         nativeDistributions {
-            targetFormats(TargetFormat.Msi, TargetFormat.Deb)
+            targetFormats(TargetFormat.Msi, TargetFormat.Deb, TargetFormat.Dmg)
             packageName = "Melodia"
             packageVersion = desktopPackageVersion
             vendor = "Melodia"
@@ -322,6 +343,17 @@ compose.desktop {
                 shortcut = true
                 // 目录与安装范围由 setup.exe 选择
                 dirChooser = false
+            }
+            macOS {
+                bundleID = "com.lin0721.linmusic.desktop"
+                minimumSystemVersion = "12.0"
+                iconFile.set(layout.buildDirectory.file("macos/Melodia.icns"))
+                infoPlist {
+                    extraKeysRawXml = """
+                        <key>NSMicrophoneUsageDescription</key>
+                        <string>用于识别麦克风听到的音乐。</string>
+                    """.trimIndent()
+                }
             }
             linux {
                 packageName = "melodia"
@@ -429,7 +461,7 @@ val createCompressedRuntimeImage by tasks.registering(CompressedRuntimeImageTask
     destinationDir.set(layout.buildDirectory.dir("compose/tmp/compressed-runtime"))
 }
 
-// 运行与所有打包任务都先同步 DLL，避免产物沿用旧版本
+// 运行与所有打包任务都先同步原生库，避免产物沿用旧版本
 afterEvaluate {
     // 由 createCompressedRuntimeImage 接管 jlink，避免默认任务重复生成未深度压缩的运行时
     tasks.matching { it.name == "createRuntimeImage" }.configureEach { enabled = false }
@@ -642,6 +674,8 @@ fun resolveNativeTarget(): NativeTarget {
             NativeTarget(jnaDir = "linux-x86-64", sqliteDir = "linux_x64")
         os.startsWith("linux") && (arch == "aarch64" || arch == "arm64") ->
             NativeTarget(jnaDir = "linux-aarch64", sqliteDir = "linux_arm64")
+        os.startsWith("mac") && (arch == "aarch64" || arch == "arm64") ->
+            NativeTarget(jnaDir = "darwin-aarch64", sqliteDir = "osx_arm64")
         else ->
             throw GradleException("不支持的原生库打包目标：$os / $arch")
     }

@@ -11,6 +11,8 @@ import com.lin0721.linmusic.desktop.platform.linux.LinuxAutoStart
 import com.lin0721.linmusic.desktop.platform.linux.LinuxWindowEffects
 import com.lin0721.linmusic.desktop.platform.linux.MprisMediaSession
 import com.lin0721.linmusic.desktop.platform.linux.linuxPlatformModule
+import com.lin0721.linmusic.desktop.platform.macos.MacOsWindowEffects
+import com.lin0721.linmusic.desktop.platform.macos.macOsPlatformModule
 import com.lin0721.linmusic.desktop.platform.windows.windowsPlatformModule
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -35,15 +37,24 @@ class PlatformModuleTest {
     }
 
     @Test
+    fun selectsMacOsModuleOnMac() {
+        assertSame(macOsPlatformModule, platformModuleFor("Mac OS X"))
+        assertSame(macOsPlatformModule, platformModuleFor("macOS"))
+        val koin = koinApplication { modules(macOsPlatformModule) }.koin
+        assertTrue(koin.get<WindowEffects>() is MacOsWindowEffects)
+        koin.close()
+    }
+
+    @Test
     fun fallsBackOnOtherSystems() {
-        assertSame(fallbackPlatformModule, platformModuleFor("Mac OS X"))
+        assertSame(fallbackPlatformModule, platformModuleFor("FreeBSD"))
         assertSame(fallbackPlatformModule, platformModuleFor(""))
     }
 
-    // 三个模块都要能解析出全部平台服务，缺一个启动时才会暴露
+    // 各模块都要能解析出全部平台服务，缺一个启动时才会暴露
     @Test
     fun allModulesProvideEveryService() {
-        listOf(windowsPlatformModule, linuxPlatformModule, fallbackPlatformModule).forEach { module ->
+        listOf(windowsPlatformModule, linuxPlatformModule, macOsPlatformModule, fallbackPlatformModule).forEach { module ->
             val koin = koinApplication { modules(module) }.koin
             assertNotNull(koin.get<MediaSessionService>())
             assertNotNull(koin.get<GlobalHotkeyService>())
