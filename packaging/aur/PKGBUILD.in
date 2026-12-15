@@ -33,9 +33,12 @@ package() {
   bsdtar -xf "${srcdir}/Melodia-v${_relver}-linux-${deb_arch}.deb" data.tar.*
   bsdtar -xf data.tar.* -C "$pkgdir"
 
-  # deb 的 postinst 不会执行，入口软链与桌面文件在这里补上
+  # deb 的 postinst 不会执行，入口脚本与桌面文件在这里补上
   install -d "${pkgdir}/usr/bin"
-  ln -s /opt/melodia/bin/Melodia "${pkgdir}/usr/bin/melodia"
+  printf '%s\n' '#!/bin/sh' \
+    'export MALLOC_ARENA_MAX="${MALLOC_ARENA_MAX:-2}"' \
+    'exec /opt/melodia/bin/Melodia "$@"' > "${pkgdir}/usr/bin/melodia"
+  chmod 755 "${pkgdir}/usr/bin/melodia"
   install -Dm644 "${pkgdir}/opt/melodia/lib/melodia-Melodia.desktop" \
     "${pkgdir}/usr/share/applications/melodia-Melodia.desktop"
 }

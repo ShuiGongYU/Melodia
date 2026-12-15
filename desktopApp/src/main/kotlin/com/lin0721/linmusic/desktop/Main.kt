@@ -54,6 +54,7 @@ import com.lin0721.linmusic.core.preferences.ThemeMode
 import com.lin0721.linmusic.core.preferences.ThemeSettings
 import com.lin0721.linmusic.core.preferences.UiScale
 import com.lin0721.linmusic.desktop.app.AppInfo
+import com.lin0721.linmusic.desktop.app.AppVisibility
 import com.lin0721.linmusic.desktop.app.DesktopCacheMigration
 import com.lin0721.linmusic.desktop.app.DesktopCacheRoot
 import com.lin0721.linmusic.desktop.app.DesktopLogging
@@ -89,6 +90,7 @@ import com.lin0721.linmusic.desktop.di.platformModuleFor
 import com.lin0721.linmusic.desktop.platform.GlobalHotkeyService
 import com.lin0721.linmusic.desktop.platform.HotkeyAction
 import com.lin0721.linmusic.desktop.platform.MediaSessionService
+import com.lin0721.linmusic.desktop.platform.linux.LinuxMallocTuning
 import com.lin0721.linmusic.desktop.platform.linux.MprisMediaSession
 import com.lin0721.linmusic.desktop.platform.TaskbarThumbnailService
 import com.lin0721.linmusic.desktop.platform.WindowEffects
@@ -156,8 +158,11 @@ private const val SEEK_STEP_MS = 5_000L
 private const val EXIT_ANIMATION_MS = 250L
 private const val WINDOW_SAVE_DEBOUNCE_MS = 400L
 private const val BACKGROUND_RELEASE_DELAY_MS = 60_000L
+private const val BACKGROUND_RECYCLE_INTERVAL_MS = 120_000L
 private const val MAIN_WINDOW_DISPOSE_DELAY_MS = 300_000L
 private const val WINDOW_DISPOSE_SETTLE_MS = 1_000L
+// GC 后 Skia 位图等原生对象由清理线程异步释放，稍等再归还空闲页
+private const val NATIVE_TRIM_SETTLE_MS = 2_000L
 
 // 判断桌面歌词上次位置是否仍在屏幕内时假定的窗口高度
 private const val LYRIC_REACH_HEIGHT = 100
@@ -179,6 +184,7 @@ fun main(args: Array<String>) {
     PluginHostInfo.appVersion = AppInfo.version.takeIf { AppInfo.isRelease }
     DesktopLogging.install()
     val osName = System.getProperty("os.name").orEmpty()
+    LinuxMallocTuning.apply(osName)
     if (GraphicsEnvironment.isHeadless()) {
         exitWithHeadlessError(osName)
     }
@@ -510,9 +516,11 @@ fun main(args: Array<String>) {
             size = restoredBounds?.let { DpSize(it.width.dp, it.height.dp) } ?: DEFAULT_WINDOW_SIZE,
             position = restoredPosition?.let { WindowPosition(it.x.dp, it.y.dp) } ?: WindowPosition(Alignment.Center)
         )
-        // 主窗口在托盘或最小化持续一段时间后释放图片内存；迷你窗仍在显示封面，不算后台
+        // 迷你窗仍在显示封面，不算后台
+        fun isMainInBackground() = (!isMainVisible && !isMiniMode) || (isMainVisible && windowState.isMinimized)
+        // 主窗口在托盘或最小化持续一段时间后释放图片内存，之后定期回收
         LaunchedEffect(windowState) {
-            snapshotFlow { (!isMainVisible && !isMiniMode) || (isMainVisible && windowState.isMinimized) }
+            snapshotFlow { isMainInBackground() }
                 .collectLatest { inBackground ->
                     if (!inBackground) {
                         HeapTrim.restore()
@@ -521,7 +529,16 @@ fun main(args: Array<String>) {
                     delay(BACKGROUND_RELEASE_DELAY_MS)
                     HeapTrim.shrink()
                     withContext(Dispatchers.Default) { DesktopImageLoader.releaseMemory() }
+                    trimNativeHeap()
+                    while (true) {
+                        delay(BACKGROUND_RECYCLE_INTERVAL_MS)
+                        withContext(Dispatchers.Default) { System.gc() }
+                        trimNativeHeap()
+                    }
                 }
+        }
+        LaunchedEffect(windowState) {
+            snapshotFlow { isMainInBackground() && !showDesktopLyric }.collect { AppVisibility.setUiHidden(it) }
         }
         val fullscreen = rememberFullscreenState(windowState, windowEffects)
         val lyricsView = rememberLyricsViewState(fullscreen)
@@ -538,6 +555,7 @@ fun main(args: Array<String>) {
                     delay(WINDOW_DISPOSE_SETTLE_MS)
                     clearStaleFocusedWindow()
                     withContext(Dispatchers.Default) { DesktopImageLoader.releaseMemory() }
+                    trimNativeHeap()
                 }
         }
         if (isMainAlive) Window(
@@ -755,6 +773,11 @@ fun main(args: Array<String>) {
             )
         }
     }
+}
+
+private suspend fun trimNativeHeap() {
+    delay(NATIVE_TRIM_SETTLE_MS)
+    withContext(Dispatchers.Default) { LinuxMallocTuning.trim() }
 }
 
 // X11 下 WM_CLASS 默认取启动线程类名，改为应用名以匹配 desktop 文件的 StartupWMClass

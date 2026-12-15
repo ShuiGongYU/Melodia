@@ -279,7 +279,7 @@ compose.desktop {
         jvmArgs("-Dstdout.encoding=UTF-8", "-Dstderr.encoding=UTF-8", "--enable-native-access=ALL-UNNAMED")
         // 实测堆不足 200MB，上限只作兜底；按需分配初始堆并定期归还空闲内存，启用字符串去重与类数据共享
         jvmArgs(
-            "-Xms64m",
+            "-Xms16m",
             "-Xmx1g",
             "-XX:MinHeapFreeRatio=15",
             "-XX:MaxHeapFreeRatio=40",
@@ -287,6 +287,8 @@ compose.desktop {
             "-XX:G1PeriodicGCInterval=30000",
             "-Xshare:auto"
         )
+        // GC 与 JIT 线程默认按核数开，多核机器上白占线程栈与编译内存
+        jvmArgs("-XX:ParallelGCThreads=4", "-XX:ConcGCThreads=1", "-XX:CICompilerCount=4")
         // 主窗口销毁后需反射清理 AWT 残留的焦点窗口引用
         jvmArgs("--add-opens=java.desktop/java.awt=ALL-UNNAMED")
         // 启动时反射设置 X11 WM_CLASS；Windows 版 JDK 无此包
@@ -491,6 +493,22 @@ afterEvaluate {
                 "--linux-package-deps",
                 "libmpv2,libpulse0,libx11-6,libxext6,fonts-noto-cjk,xdg-utils"
             )
+            // 覆盖 jpackage 默认桌面文件，启动时限制 glibc 内存池数量
+            val desktopTemplate = layout.projectDirectory.file("packaging/linux/Melodia.desktop")
+            val targetDir = layout.buildDirectory.dir("compose/tmp/deb-resources").get()
+            val customProvider = project.provider {
+                val template = desktopTemplate.asFile
+                if (!template.isFile) {
+                    throw GradleException("打包 deb 缺少文件：${template.absolutePath}")
+                }
+                val dir = targetDir.asFile
+                dir.mkdirs()
+                template.copyTo(File(dir, template.name), overwrite = true)
+                targetDir
+            }
+            val field = AbstractJPackageTask::class.java.getDeclaredField("jpackageResources")
+            field.isAccessible = true
+            field.set(this, customProvider)
         }
     }
     // ProGuard 改写类文件却保留签名清单会导致摘要校验失败，同时剔除纯元数据占位 JAR、非当前平台原生库与冷门 ICU 数据
