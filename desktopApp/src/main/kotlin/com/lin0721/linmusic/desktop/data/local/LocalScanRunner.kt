@@ -37,7 +37,7 @@ class LocalScanRunner(
         Thread(runnable, "melodia-local-scan-${threadCounter.incrementAndGet()}").apply { isDaemon = true }
     }
 
-    // 路径 → 超时时的修改时间
+    // 小写路径 → 超时时的修改时间
     private val timedOutFiles = ConcurrentHashMap<String, Long>()
 
     suspend fun scan(
@@ -71,6 +71,7 @@ class LocalScanRunner(
 
     private suspend fun scanOne(item: ScanItem): ItemResult {
         val (path, previous) = item
+        val key = path.lowercase()
         val stat = AtomicReference(FileStat(0L, 0L))
         val outcome = CompletableDeferred<Result<ItemResult>>()
         val startedAt = System.currentTimeMillis()
@@ -81,7 +82,7 @@ class LocalScanRunner(
                 val file = File(path)
                 val current = FileStat(file.length(), file.lastModified())
                 stat.set(current)
-                if (timedOutFiles[path] == current.modified) {
+                if (timedOutFiles[key] == current.modified) {
                     ItemResult(fallbackTrack(path, previous, current), timedOut = true)
                 } else {
                     ItemResult(refresh(path, previous), timedOut = false)
@@ -92,12 +93,14 @@ class LocalScanRunner(
         val finished = withTimeoutOrNull(timeoutMs) { outcome.await() }
         if (finished == null) {
             val known = stat.get()
-            timedOutFiles[path] = known.modified
+            timedOutFiles[key] = known.modified
             AppLogger.w(TAG, "扫描文件超时（${timeoutMs}ms）: $path")
             return ItemResult(fallbackTrack(path, previous, known), timedOut = true)
         }
         val elapsedMs = System.currentTimeMillis() - startedAt
         if (elapsedMs >= SLOW_LOG_MS) AppLogger.w(TAG, "扫描文件耗时较长（${elapsedMs}ms）: $path")
+        // 放在调用侧清除，避免超时后才返回的工作线程抹掉记录
+        finished.onSuccess { if (!it.timedOut) timedOutFiles.remove(key) }
         return finished.getOrElse {
             AppLogger.w(TAG, "扫描文件失败: $path", it)
             ItemResult(fallbackTrack(path, previous, stat.get()), timedOut = false)

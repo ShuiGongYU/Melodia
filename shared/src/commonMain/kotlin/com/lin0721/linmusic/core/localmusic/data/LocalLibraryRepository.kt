@@ -68,7 +68,7 @@ class LocalLibraryRepository(
 
     suspend fun upsertEntries(entries: List<LocalMediaEntry>): Int {
         if (entries.isEmpty()) return 0
-        val existingByLocation = trackDao.getAll().associateBy { it.location }
+        val existingByLocation = trackDao.getByLocations(entries.map { it.location }).associateBy { it.location }
         val upserts = entries.mapNotNull { buildUpsertEntity(it, existingByLocation[it.location]) }
         if (upserts.isNotEmpty()) trackDao.upsert(upserts)
         return upserts.size

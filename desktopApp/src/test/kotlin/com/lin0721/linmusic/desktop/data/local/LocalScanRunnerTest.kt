@@ -137,6 +137,35 @@ class LocalScanRunnerTest {
     }
 
     @Test
+    fun successfulParseClearsTimeoutRecord() = runBlocking {
+        val release = CountDownLatch(1)
+        val calls = AtomicInteger(0)
+        try {
+            val file = touch("恢复.mp3")
+            val original = file.lastModified()
+            val runner = LocalScanRunner(
+                refresh = { path, _ ->
+                    if (calls.incrementAndGet() == 1) release.await()
+                    LocalTrack(path = path, title = "t", artist = "A", quality = "mp3")
+                },
+                timeoutMs = 120L
+            )
+            val items = listOf(ScanItem(file.path, null))
+
+            runner.scan(items)
+            file.setLastModified(original + 10_000L)
+            runner.scan(items)
+            file.setLastModified(original)
+            val third = runner.scan(items)
+
+            assertEquals(0, third.timeoutCount)
+            assertEquals(3, calls.get())
+        } finally {
+            release.countDown()
+        }
+    }
+
+    @Test
     fun timeoutReleasesSlotSoOtherFilesContinue() = runBlocking {
         val release = CountDownLatch(1)
         try {

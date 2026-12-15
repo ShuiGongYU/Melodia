@@ -5,6 +5,7 @@ import androidx.sqlite.driver.bundled.BundledSQLiteDriver
 import com.lin0721.linmusic.core.localmusic.data.LocalLibraryRepository
 import com.lin0721.linmusic.core.localmusic.data.LocalPlaylistRepository
 import com.lin0721.linmusic.core.localmusic.db.LocalMusicDatabase
+import com.lin0721.linmusic.core.localmusic.domain.LocalMatchState
 import com.lin0721.linmusic.core.localmusic.domain.LocalPlaylist
 import com.lin0721.linmusic.core.localmusic.domain.LocalTrack
 import com.lin0721.linmusic.core.localmusic.domain.LocalTrackSource
@@ -163,6 +164,7 @@ class LocalLibraryIndexAndPlaylistTest {
         try {
             val libRepo = LocalLibraryRepository(db.localTrackDao())
             libRepo.upsertEntries(listOf(entry("/music/1.mp3", "Old 1"), entry("/music/2.mp3", "Old 2")))
+            libRepo.updateMatch("/music/2.mp3", LocalMatchState.MANUAL, 42L)
             libRepo.upsertEntries(listOf(entry("/music/2.mp3", "New 2"), entry("/music/3.mp3", "New 3")))
 
             val tracks = db.localTrackDao().getAll().associateBy { it.location }
@@ -170,6 +172,7 @@ class LocalLibraryIndexAndPlaylistTest {
             assertEquals("Old 1", tracks["/music/1.mp3"]?.title)
             assertEquals("New 2", tracks["/music/2.mp3"]?.title)
             assertEquals("New 3", tracks["/music/3.mp3"]?.title)
+            assertEquals(42L, tracks["/music/2.mp3"]?.matchedSongId)
         } finally {
             db.close()
         }
