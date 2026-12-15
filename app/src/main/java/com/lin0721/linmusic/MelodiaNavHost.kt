@@ -336,7 +336,8 @@ fun MelodiaNavHost(
                         userId = screen.uid,
                         onBack = onBack,
                         onUserClick = onNavigateToProfile,
-                        onPlaylistClick = onNavigateToPlaylist
+                        onPlaylistClick = onNavigateToPlaylist,
+                        onArtistClick = onNavigateToArtist
                     )
                 }
                 is Screen.MyProfile -> {
