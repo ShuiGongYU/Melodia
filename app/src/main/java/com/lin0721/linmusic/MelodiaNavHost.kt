@@ -53,7 +53,8 @@ fun MelodiaNavHost(
     homeViewModel: HomeViewModel,
     homeTab: Int,
     showMusicNewWorks: Boolean,
-    searchAutoFocus: Boolean,
+    searchFocusRequest: Long?,
+    onSearchFocusConsumed: (Long) -> Unit,
     onOpenSidebar: () -> Unit,
     onLoginScreenVisibilityChanged: (Boolean) -> Unit,
     onNavigateToPlaylist: (id: Long, isAlbum: Boolean) -> Unit,
@@ -195,7 +196,9 @@ fun MelodiaNavHost(
                 }
                 is Screen.Search -> {
                     com.lin0721.linmusic.feature.search.ui.SearchScreen(
-                        autoFocus = searchAutoFocus,
+                        focusRequest = searchFocusRequest,
+                        onFocusConsumed = onSearchFocusConsumed,
+                        onActivate = onNavigateToSearch,
                         onOpenSidebar = onOpenSidebar,
                         onPlaylistClick = onNavigateToPlaylist,
                         onArtistClick = onNavigateToArtist,
