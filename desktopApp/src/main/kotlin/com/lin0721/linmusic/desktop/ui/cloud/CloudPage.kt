@@ -1,6 +1,7 @@
 package com.lin0721.linmusic.desktop.ui.cloud
 
 import androidx.compose.animation.AnimatedVisibility
+import com.lin0721.linmusic.core.download.CLOUD_ORIGINAL_LEVEL
 import com.lin0721.linmusic.core.i18n.AppI18n
 import com.lin0721.linmusic.core.i18n.S
 import com.lin0721.linmusic.core.ui.icons.Edit
@@ -849,7 +850,8 @@ private fun CloudSongList(
                                     }
                                 },
                                 onRemove = { if (selectedRows.isNotEmpty()) batchDeleting = true },
-                                onExit = { selection = TrackSelection() }
+                                onExit = { selection = TrackSelection() },
+                                directDownloadLevel = CLOUD_ORIGINAL_LEVEL
                             )
                         }
                         TrackColumnHeader(order, showAdded = true, columns = columnState) { order = order.toggled(it) }

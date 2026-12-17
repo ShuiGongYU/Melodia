@@ -1625,7 +1625,7 @@ class MpvPlaybackController(
         }
         val level = offline.preferredLevel ?: settingsPreferences.wifiQuality.first()
         return repository.getSongPlaybackInfo(
-            songId = songId,
+            songId = item.playbackUrlSongId,
             qualityOverride = maxQualityLevel,
             expectedDurationMs = item.durationMs
         ).first().fold(
@@ -1939,7 +1939,7 @@ internal suspend fun probeRestoredDeclaredLevel(
     if (findOffline(item).path != null) return
     if (!canApply()) return
     val info = try {
-        fetchPlaybackInfo(item.songId).getOrNull()
+        fetchPlaybackInfo(item.playbackUrlSongId).getOrNull()
     } catch (e: CancellationException) {
         throw e
     } catch (_: Throwable) {

@@ -1,5 +1,6 @@
 package com.lin0721.linmusic.core.download.data
 
+import com.lin0721.linmusic.core.download.CLOUD_ORIGINAL_LEVEL
 import com.lin0721.linmusic.core.download.DownloadRecord
 import com.lin0721.linmusic.core.platform.KugouTrackMeta
 import com.lin0721.linmusic.core.platform.TrackId
@@ -136,6 +137,23 @@ class DownloadUrlResolverTest {
         assertTrue(ready(fixture.resolver.resolve(1, "lossless", query)).fromPlugin)
         assertEquals(1, fixture.pluginCalls)
         assertEquals("需要更高会员等级才能下载该音质", rejected(Fixture(downgraded).resolver.resolve(1, "lossless", query)))
+    }
+
+    @Test
+    fun `云盘原文件为压缩格式时直接下载且不询问插件`() = runBlocking {
+        val fixture = Fixture(official("https://music.126.net/a.mp3", encodeType = "mp3", level = null), link = link())
+        val download = ready(fixture.resolver.resolve(900, CLOUD_ORIGINAL_LEVEL, query, cloudOriginal = true))
+        assertEquals("mp3", download.encodeType)
+        assertEquals("exhigh", download.level)
+        assertFalse(download.fromPlugin)
+        assertEquals(0, fixture.pluginCalls)
+    }
+
+    @Test
+    fun `云盘原文件无链接时按官方原因失败且不询问插件`() = runBlocking {
+        val fixture = Fixture(SongDownloadUrlResponse(code = -1), link = link())
+        rejected(fixture.resolver.resolve(900, CLOUD_ORIGINAL_LEVEL, query, cloudOriginal = true))
+        assertEquals(0, fixture.pluginCalls)
     }
 
     @Test

@@ -36,6 +36,7 @@ import com.lin0721.linmusic.core.ui.components.PlaylistCollectItem
 import com.lin0721.linmusic.core.ui.components.PlaylistCollectState
 import com.lin0721.linmusic.feature.cloud.data.CloudRepository
 import com.lin0721.linmusic.feature.cloud.domain.CloudSong
+import com.lin0721.linmusic.feature.cloud.domain.toQueueItem
 import com.lin0721.linmusic.feature.cloud.upload.ACTION_CLOUD_UPLOAD_ENQUEUE
 import com.lin0721.linmusic.feature.cloud.upload.ACTION_CLOUD_UPLOAD_RETRY
 import com.lin0721.linmusic.feature.cloud.upload.CloudUploadManager
@@ -453,15 +454,7 @@ class CloudViewModel(
         } else {
             state.songs
         }
-        val queueItems = currentList.map { item ->
-            QueueItem(
-                songId = item.playSongId,
-                title = item.name,
-                artist = item.artist,
-                coverUrl = item.coverUrl.orEmpty(),
-                durationMs = item.durationMs
-            )
-        }
+        val queueItems = currentList.map { it.toQueueItem() }
         val startIndex = currentList.indexOfFirst { it.songId == song.songId }.coerceAtLeast(0)
         playerManager.playQueue(queueItems, startIndex, "我的云盘")
     }
@@ -707,14 +700,7 @@ class CloudViewModel(
     )
 
     fun addToPlayNext(song: CloudSong) {
-        val item = QueueItem(
-            songId = song.playSongId,
-            title = song.name,
-            artist = song.artist,
-            coverUrl = song.coverUrl.orEmpty(),
-            durationMs = song.durationMs
-        )
-        playerManager.addToPlayNext(listOf(item))
+        playerManager.addToPlayNext(listOf(song.toQueueItem()))
         viewModelScope.launch { _toastEvent.emit(AppI18n.current.playlist.toastAddedToPlayNext) }
     }
 
@@ -734,15 +720,7 @@ class CloudViewModel(
             } else {
                 val selected = selectedNeteaseSongs()
                 if (selected.isEmpty()) return@launch
-                val items = selected.map {
-                    QueueItem(
-                        songId = it.playSongId,
-                        title = it.name,
-                        artist = it.artist,
-                        coverUrl = it.coverUrl.orEmpty(),
-                        durationMs = it.durationMs
-                    )
-                }
+                val items = selected.map { it.toQueueItem() }
                 playerManager.addToPlayNext(items)
                 _toastEvent.emit(AppI18n.current.cloud.toastAddedPlayNext(items.size))
                 exitSelection()

@@ -1,5 +1,6 @@
 package com.lin0721.linmusic.feature.cloud.domain
 
+import com.lin0721.linmusic.core.player.QueueItem
 import kotlinx.serialization.Serializable
 
 @Serializable
@@ -19,6 +20,15 @@ data class CloudSong(
     val addedAtMs: Long = 0,
     // 播放、评论、歌词、喜欢用的 id：已识别时为正版歌曲 id；删除与纠正匹配仍用云盘 songId
     val playSongId: Long = songId
+)
+
+fun CloudSong.toQueueItem(): QueueItem = QueueItem(
+    songId = playSongId,
+    title = name,
+    artist = artist,
+    coverUrl = coverUrl.orEmpty(),
+    durationMs = durationMs,
+    cloudFileId = songId
 )
 
 @Serializable

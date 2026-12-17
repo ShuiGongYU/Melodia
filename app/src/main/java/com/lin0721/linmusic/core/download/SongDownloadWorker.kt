@@ -87,6 +87,7 @@ class SongDownloadWorker(
         const val KEY_KUGOU_ALBUM_ID = "kugou_album_id"
         const val KEY_IS_PODCAST = "is_podcast"
         const val KEY_RADIO_ID = "radio_id"
+        const val KEY_CLOUD_FILE_ID = "cloud_file_id"
         const val KEY_PROGRESS_SONG_NAME = "progress_song_name"
         const val KEY_PROGRESS_PERCENT = "progress_percent"
         // 已拿到下载名额开始下载；WorkManager 中处于 RUNNING 但未开始的任务仍在排队
@@ -116,7 +117,8 @@ class SongDownloadWorker(
             trackId: TrackId? = null,
             kugouMeta: KugouTrackMeta? = null,
             isPodcast: Boolean = false,
-            radioId: Long = 0L
+            radioId: Long = 0L,
+            cloudFileId: Long? = null
         ) = workDataOf(
             KEY_SONG_ID to songId,
             KEY_SONG_NAME to songName,
@@ -134,7 +136,8 @@ class SongDownloadWorker(
             KEY_KUGOU_ALBUM_AUDIO_ID to (kugouMeta?.albumAudioId ?: -1L),
             KEY_KUGOU_ALBUM_ID to kugouMeta?.albumId,
             KEY_IS_PODCAST to isPodcast,
-            KEY_RADIO_ID to radioId
+            KEY_RADIO_ID to radioId,
+            KEY_CLOUD_FILE_ID to (cloudFileId ?: -1L)
         )
     }
 
@@ -150,6 +153,7 @@ class SongDownloadWorker(
     private val batchLabel: String get() = inputData.getString(KEY_BATCH_LABEL) ?: AppI18n.current.download.defaultBatchLabel
     private val isPodcast: Boolean get() = inputData.getBoolean(KEY_IS_PODCAST, false)
     private val radioId: Long get() = inputData.getLong(KEY_RADIO_ID, 0L)
+    private val cloudFileId: Long? get() = inputData.getLong(KEY_CLOUD_FILE_ID, -1L).takeIf { it > 0L }
     private val effectiveTrackId: TrackId
         get() = inputData.getString(KEY_TRACK_ID)?.let(TrackId::parseOrNull)
             ?: TrackId.netease(songId.coerceAtLeast(0L))
@@ -211,7 +215,7 @@ class SongDownloadWorker(
             val platform = trackId.platform
             val query = PluginTrackQuery(trackId.rawId, songName, artistName, albumName, durationMs, platform)
             val outcome = if (platform == MusicPlatform.NETEASE) {
-                urlResolver.resolve(songId, level, query, preferPlayerFallback = isPodcast)
+                urlResolver.resolve(cloudFileId ?: songId, level, query, preferPlayerFallback = isPodcast, cloudOriginal = cloudFileId != null)
             } else {
                 urlResolver.resolvePlatform(trackId, level, query, kugouMeta)
             }

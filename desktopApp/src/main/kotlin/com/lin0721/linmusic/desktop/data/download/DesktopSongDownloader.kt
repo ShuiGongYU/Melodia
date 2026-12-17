@@ -320,7 +320,8 @@ class DesktopSongDownloader(
                 trackId = track.trackId,
                 kugouMeta = track.kugouMeta,
                 isPodcast = track.isPodcast,
-                radioId = track.radioId
+                radioId = track.radioId,
+                cloudFileId = track.cloudFileId
             )
             _tasks.update { list -> list.filterNot { it.effectiveTrackId == track.effectiveTrackId } + task }
             persistSoon()
@@ -476,7 +477,7 @@ class DesktopSongDownloader(
 
         val query = PluginTrackQuery(effectiveTrackId.rawId, track.songName, track.artistName, track.albumName, track.durationMs, platform)
         val outcome = if (platform == MusicPlatform.NETEASE) {
-            urlResolver.resolve(songId, level, query, preferPlayerFallback = track.isPodcast)
+            urlResolver.resolve(track.downloadUrlSongId, level, query, preferPlayerFallback = track.isPodcast, cloudOriginal = track.cloudFileId != null)
         } else {
             urlResolver.resolvePlatform(effectiveTrackId, level, query, track.kugouMeta)
         }

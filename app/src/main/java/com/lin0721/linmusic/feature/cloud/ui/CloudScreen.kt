@@ -50,6 +50,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.lin0721.linmusic.LocalBottomOverlayInset
+import com.lin0721.linmusic.core.download.CLOUD_ORIGINAL_LEVEL
 import com.lin0721.linmusic.core.download.ui.DownloadQualityPickerSheet
 import com.lin0721.linmusic.core.i18n.S
 import com.lin0721.linmusic.core.platform.repository.UnifiedCloudQuota
@@ -168,7 +169,9 @@ fun CloudScreen(
                 })
                 add(SelectionAction(cloudStrings.actionLike, MelodiaIcons.Favorite) { viewModel.batchLike() })
             }
-            add(SelectionAction(cloudStrings.actionDownload, MelodiaIcons.Download) { showBatchDownloadSheet = true })
+            add(SelectionAction(cloudStrings.actionDownload, MelodiaIcons.Download) {
+                if (isKugouTab) showBatchDownloadSheet = true else viewModel.batchDownload(CLOUD_ORIGINAL_LEVEL)
+            })
             add(SelectionAction(cloudStrings.actionDelete, MelodiaIcons.Delete) { showBatchDeleteConfirm = true })
         }
     }

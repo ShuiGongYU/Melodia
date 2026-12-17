@@ -1708,7 +1708,7 @@ class PlayerManager(
             }
 
             repository.getSongPlaybackInfo(
-                songId = item.songId,
+                songId = item.playbackUrlSongId,
                 qualityOverride = qualityOverride,
                 expectedDurationMs = item.durationMs
             ).collect { result ->
@@ -2004,7 +2004,8 @@ class PlayerManager(
                 artistName = item.artist,
                 albumName = detail?.al?.name.orEmpty(),
                 coverUrl = detail?.al?.picUrl?.takeIf { it.isNotBlank() } ?: item.coverUrl,
-                albumYear = yearFromEpochMillis(detail?.publishTime ?: 0L)
+                albumYear = yearFromEpochMillis(detail?.publishTime ?: 0L),
+                cloudFileId = item.cloudFileId
             )
             songDownloadManager.enqueueStreamCache(trackInfo, quality)
         }
@@ -2063,7 +2064,7 @@ class PlayerManager(
             // 下一首已下载时跳过网络预取
             if (localRecordOf(nextItem) != null) return@launch
             repository.getSongPlaybackInfo(
-                songId = nextItem.songId,
+                songId = nextItem.playbackUrlSongId,
                 qualityOverride = null,
                 expectedDurationMs = nextItem.durationMs
             ).collect { result ->
