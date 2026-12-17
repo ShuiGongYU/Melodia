@@ -218,6 +218,7 @@ internal fun WindowScope.AppTitleBar(
         },
         // 全屏下同样禁用标题栏拖窗，并将还原按钮与双击标题栏映射为退出全屏
         isMaximized = isMaximized || isFullscreen,
+        isFullscreen = isFullscreen,
         searchQuery = searchInput.query,
         searchPlaceholder = defaultKeyword.ifBlank { strings.search.defaultSearchHint },
         onSearchQueryChange = { query ->

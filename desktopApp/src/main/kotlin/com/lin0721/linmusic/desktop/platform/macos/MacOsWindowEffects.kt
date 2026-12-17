@@ -6,6 +6,8 @@ import java.awt.Window
 import javax.swing.JFrame
 
 private const val MACOS_TRAFFIC_LIGHTS_INSET = 82f
+private const val MACOS_TRAFFIC_LIGHTS_START_X = 20.0
+private const val MACOS_DEFAULT_TITLE_BAR_HEIGHT = 64f
 
 internal class MacOsWindowEffects : WindowEffects by NoopWindowEffects() {
 
@@ -15,6 +17,10 @@ internal class MacOsWindowEffects : WindowEffects by NoopWindowEffects() {
     private var themeObserved = false
     @Volatile
     private var themeChangeListener: (() -> Unit)? = null
+    @Volatile
+    private var titleBarInstalled = false
+    @Volatile
+    private var titleBarHeightPoints = MACOS_DEFAULT_TITLE_BAR_HEIGHT
 
     override fun install(window: Window) {
         val frame = window as? JFrame ?: return
@@ -23,9 +29,25 @@ internal class MacOsWindowEffects : WindowEffects by NoopWindowEffects() {
             putClientProperty("apple.awt.transparentTitleBar", true)
             putClientProperty("apple.awt.windowTitleVisible", false)
         }
+        titleBarInstalled = true
+        MacOsBridge.library?.window_buttons_layout(MACOS_TRAFFIC_LIGHTS_START_X, titleBarHeightPoints.toDouble())
+    }
+
+    override fun uninstall(window: Window) {
+        if (window !is JFrame) return
+        titleBarInstalled = false
+        MacOsBridge.library?.window_buttons_unobserve()
     }
 
     override fun titleBarStartInset(): Float = MACOS_TRAFFIC_LIGHTS_INSET
+
+    override fun updateTitleBarHeight(heightPoints: Float) {
+        if (heightPoints <= 0f) return
+        titleBarHeightPoints = heightPoints
+        if (titleBarInstalled) {
+            MacOsBridge.library?.window_buttons_layout(MACOS_TRAFFIC_LIGHTS_START_X, heightPoints.toDouble())
+        }
+    }
 
     override fun observeSystemTheme(onChanged: () -> Unit): () -> Unit {
         val lib = MacOsBridge.library ?: return {}

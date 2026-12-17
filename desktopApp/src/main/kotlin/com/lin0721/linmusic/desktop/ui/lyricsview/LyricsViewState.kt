@@ -29,7 +29,10 @@ class LyricsViewState internal constructor(private val fullscreen: FullscreenSta
     private var keepTitleBarForSessionId by mutableStateOf<Int?>(null)
 
     val shouldShowTitleBar: Boolean
-        get() = !isImmersive && (!fullscreen.isFullscreen || (!isOpen && keepTitleBarForSessionId == fullscreen.sessionId))
+        get() = !isImmersive && (
+            !fullscreen.isFullscreen ||
+                (!isOpen && (fullscreen.isExternalFullscreen || keepTitleBarForSessionId == fullscreen.sessionId))
+            )
 
     private var enteredFullscreenWithView = false
 

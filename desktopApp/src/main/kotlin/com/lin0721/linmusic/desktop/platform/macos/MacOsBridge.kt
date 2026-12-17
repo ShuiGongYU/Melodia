@@ -45,6 +45,10 @@ internal interface MacOsBridgeLibrary : Library {
     fun theme_observe(handler: ThemeHandler)
 
     fun theme_unobserve()
+
+    fun window_buttons_layout(startX: Double, barHeight: Double)
+
+    fun window_buttons_unobserve()
 }
 
 // 共享原生桥接库实例，由媒体会话与窗口效果共同复用，加载失败时安全降级为 null

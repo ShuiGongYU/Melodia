@@ -1,6 +1,7 @@
 #import <AppKit/AppKit.h>
 #import <Foundation/Foundation.h>
 #import <MediaPlayer/MediaPlayer.h>
+#include <math.h>
 
 typedef void (*CommandHandler)(int command, int64_t value);
 typedef void (*ThemeHandler)(void);
@@ -16,6 +17,7 @@ enum {
 };
 
 static const NSUInteger kMaxArtworkBytes = 10 * 1024 * 1024;
+static const CGFloat kLayoutEpsilon = 0.25;
 
 // 媒体中心与主题通知状态均在主队列串行访问
 static NSMutableDictionary<NSNumber *, id> *targets = nil;
@@ -27,6 +29,12 @@ static uint64_t artworkGeneration = 0;
 
 static id themeObserver = nil;
 static ThemeHandler currentThemeHandler = NULL;
+
+static double windowButtonsStartX = 0.0;
+static double windowButtonsBarHeight = 0.0;
+static BOOL windowButtonsEnabled = NO;
+static CGFloat cachedButtonSpacing = 0.0;
+static NSMutableArray *windowButtonObservers = nil;
 
 static NSURLSession *artworkSession(void) {
     static NSURLSession *session = nil;
@@ -196,6 +204,119 @@ void theme_unobserve(void) {
         if (themeObserver) {
             [[NSDistributedNotificationCenter defaultCenter] removeObserver:themeObserver];
             themeObserver = nil;
+        }
+    });
+}
+
+static BOOL nearlyEqual(CGFloat a, CGFloat b) {
+    return fabs(a - b) <= kLayoutEpsilon;
+}
+
+// 仅作用于启用全尺寸内容且标题栏透明的主窗口，跳过全屏态与附属小窗
+static BOOL isTargetWindow(NSWindow *window) {
+    if (!window) return NO;
+    NSWindowStyleMask mask = window.styleMask;
+    if ((mask & NSWindowStyleMaskFullSizeContentView) == 0) return NO;
+    if ((mask & NSWindowStyleMaskFullScreen) != 0) return NO;
+    return window.titlebarAppearsTransparent;
+}
+
+static void applyWindowButtonsLayout(NSWindow *window) {
+    if (!windowButtonsEnabled || windowButtonsBarHeight <= 0.0) return;
+    if (!isTargetWindow(window)) return;
+
+    NSButton *closeBtn = [window standardWindowButton:NSWindowCloseButton];
+    NSButton *miniBtn = [window standardWindowButton:NSWindowMiniaturizeButton];
+    NSButton *zoomBtn = [window standardWindowButton:NSWindowZoomButton];
+    if (!closeBtn || !miniBtn || !zoomBtn) return;
+
+    NSView *titlebarView = closeBtn.superview;
+    NSView *container = titlebarView.superview;
+    if (!titlebarView || !container) return;
+
+    CGFloat windowHeight = NSHeight(window.frame);
+    CGFloat barHeight = (CGFloat)windowButtonsBarHeight;
+    CGFloat buttonHeight = NSHeight(closeBtn.frame);
+    if (windowHeight <= 0.0 || buttonHeight <= 0.0) return;
+
+    CGFloat spacingAB = NSMinX(miniBtn.frame) - NSMinX(closeBtn.frame);
+    CGFloat spacingBC = NSMinX(zoomBtn.frame) - NSMinX(miniBtn.frame);
+    if (spacingAB > 0.0 && fabs(spacingAB - spacingBC) <= 0.5) {
+        cachedButtonSpacing = spacingAB;
+    }
+    CGFloat spacing = cachedButtonSpacing > 0.0 ? cachedButtonSpacing : spacingAB;
+    if (spacing <= 0.0) return;
+
+    NSRect cf = container.frame;
+    CGFloat targetContainerY = windowHeight - barHeight;
+    if (!nearlyEqual(NSHeight(cf), barHeight) || !nearlyEqual(NSMinY(cf), targetContainerY)) {
+        cf.size.height = barHeight;
+        cf.origin.y = targetContainerY;
+        container.frame = cf;
+    }
+
+    CGFloat startX = (CGFloat)windowButtonsStartX;
+    CGFloat y = (barHeight - buttonHeight) / 2.0;
+    NSArray<NSButton *> *buttons = @[closeBtn, miniBtn, zoomBtn];
+    for (NSUInteger i = 0; i < buttons.count; i++) {
+        NSButton *btn = buttons[i];
+        CGFloat targetX = startX + spacing * i;
+        NSPoint origin = btn.frame.origin;
+        if (!nearlyEqual(origin.x, targetX) || !nearlyEqual(origin.y, y)) {
+            [btn setFrameOrigin:NSMakePoint(targetX, y)];
+        }
+    }
+}
+
+void window_buttons_layout(double startX, double barHeight) {
+    dispatch_async(dispatch_get_main_queue(), ^{
+        windowButtonsStartX = startX;
+        windowButtonsBarHeight = barHeight;
+        windowButtonsEnabled = YES;
+
+        if (!windowButtonObservers) {
+            NSNotificationCenter *center = [NSNotificationCenter defaultCenter];
+            NSArray<NSNotificationName> *names = @[
+                NSWindowDidResizeNotification,
+                NSWindowDidEndLiveResizeNotification,
+                NSWindowDidExitFullScreenNotification,
+                NSWindowDidBecomeKeyNotification,
+                NSWindowDidResignKeyNotification,
+                NSWindowDidBecomeMainNotification,
+                NSWindowDidUpdateNotification
+            ];
+            windowButtonObservers = [NSMutableArray arrayWithCapacity:names.count];
+            for (NSNotificationName name in names) {
+                id token = [center addObserverForName:name
+                                               object:nil
+                                                queue:[NSOperationQueue mainQueue]
+                                           usingBlock:^(NSNotification *note) {
+                    NSWindow *window = note.object;
+                    if ([window isKindOfClass:[NSWindow class]]) {
+                        applyWindowButtonsLayout(window);
+                    }
+                }];
+                [windowButtonObservers addObject:token];
+            }
+        }
+
+        for (NSWindow *window in NSApp.windows) {
+            applyWindowButtonsLayout(window);
+        }
+    });
+}
+
+void window_buttons_unobserve(void) {
+    dispatch_async(dispatch_get_main_queue(), ^{
+        windowButtonsEnabled = NO;
+        cachedButtonSpacing = 0.0;
+        if (windowButtonObservers) {
+            NSNotificationCenter *center = [NSNotificationCenter defaultCenter];
+            for (id observer in windowButtonObservers) {
+                [center removeObserver:observer];
+            }
+            [windowButtonObservers removeAllObjects];
+            windowButtonObservers = nil;
         }
     });
 }

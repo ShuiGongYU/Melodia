@@ -1,6 +1,7 @@
 package com.lin0721.linmusic.desktop.ui.shell
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -34,8 +35,14 @@ class FullscreenState internal constructor(
     internal var sessionId by mutableStateOf(0)
         private set
 
+    // 记录由应用自身 enter() 触发的全屏会话，未命中则视为外部/系统全屏（如 macOS 绿灯）
+    private var appEnteredSessionId by mutableStateOf<Int?>(null)
+
     val isFullscreen: Boolean
         get() = isBorderlessFullscreen || windowState.placement == WindowPlacement.Fullscreen
+
+    internal val isExternalFullscreen: Boolean
+        get() = isFullscreen && appEnteredSessionId != sessionId
 
     fun attachWindow(window: Window) {
         attachedWindow = window
@@ -47,6 +54,7 @@ class FullscreenState internal constructor(
             borderlessRestore = null
             pendingExitRestore = null
             isBorderlessFullscreen = false
+            appEnteredSessionId = null
         }
     }
 
@@ -56,6 +64,7 @@ class FullscreenState internal constructor(
 
     fun exit() {
         if (!isFullscreen) return
+        appEnteredSessionId = null
         if (isBorderlessFullscreen) {
             val window = attachedWindow
             val restore = borderlessRestore
@@ -94,6 +103,7 @@ class FullscreenState internal constructor(
     private fun enter() {
         if (isFullscreen) return
         sessionId++
+        appEnteredSessionId = sessionId
         pendingExitRestore = null
         restorePlacement = windowState.placement
         val window = attachedWindow
@@ -114,11 +124,23 @@ class FullscreenState internal constructor(
         isBorderlessFullscreen = false
         windowState.placement = WindowPlacement.Fullscreen
     }
+
+    internal fun onExitedFullscreen() {
+        appEnteredSessionId = null
+        if (!isBorderlessFullscreen && windowState.placement != WindowPlacement.Fullscreen) {
+            restorePlacement = windowState.placement
+        }
+    }
 }
 
 @Composable
 fun rememberFullscreenState(
     windowState: WindowState,
     windowEffects: WindowEffects? = null
-): FullscreenState =
-    remember(windowState, windowEffects) { FullscreenState(windowState, windowEffects) }
+): FullscreenState {
+    val state = remember(windowState, windowEffects) { FullscreenState(windowState, windowEffects) }
+    LaunchedEffect(state, state.isFullscreen, windowState.placement) {
+        if (!state.isFullscreen) state.onExitedFullscreen()
+    }
+    return state
+}

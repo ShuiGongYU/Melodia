@@ -208,6 +208,7 @@ internal fun WindowScope.TitleBar(
     titleBarTooltips: Map<TitleBarButton, String>,
     onTitleBarButtonClick: (TitleBarButton) -> Unit,
     isMaximized: Boolean,
+    isFullscreen: Boolean = false,
     searchQuery: String,
     searchPlaceholder: String,
     onSearchQueryChange: (String) -> Unit,
@@ -272,8 +273,16 @@ internal fun WindowScope.TitleBar(
             window.removeComponentListener(componentListener)
         }
     }
-    // 系统窗口控件使用系统逻辑点，应用内缩放时也要保留相同的物理宽度
-    val navigationStart = if (startInsetPoints > 0f) {
+    // 原生全屏时红绿灯随系统标题栏隐藏，左侧恢复默认留白；非全屏时按当前缩放通知原生层调整红绿灯居中高度
+    val barHeightPoints = remember(startInsetPoints, density, screenScale) {
+        if (startInsetPoints > 0f && screenScale > 0f) {
+            with(density) { DesktopDimens.TitleBarHeight.toPx() } / screenScale
+        } else 0f
+    }
+    LaunchedEffect(windowEffects, barHeightPoints) {
+        if (barHeightPoints > 0f) windowEffects.updateTitleBarHeight(barHeightPoints)
+    }
+    val navigationStart = if (startInsetPoints > 0f && !isFullscreen) {
         with(density) { (startInsetPoints * screenScale).toDp() }
     } else 12.dp
     val editState = rememberTitleBarEditState(titleBarLayout)

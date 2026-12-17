@@ -105,6 +105,9 @@ interface WindowEffects {
     // 标题栏左侧须为系统窗口控件让出的逻辑点宽度，0 表示无需额外留白
     fun titleBarStartInset(): Float = 0f
 
+    // 更新标题栏实际逻辑点高度，供系统窗口控件垂直居中
+    fun updateTitleBarHeight(heightPoints: Float) = Unit
+
     // 让无边框窗口也有系统的最小化、还原动画
     fun install(window: Window)
 
