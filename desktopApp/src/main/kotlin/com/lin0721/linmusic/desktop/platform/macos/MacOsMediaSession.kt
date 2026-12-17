@@ -136,7 +136,7 @@ internal class MacOsMediaSession : MediaSessionService {
                         }
                         return@collect
                     }
-                    val now = System.currentTimeMillis()
+                    val now = System.nanoTime() / 1_000_000L
                     val metadataChanged = !wasActive ||
                         track != lastTrack ||
                         state.playing != lastPlaying ||

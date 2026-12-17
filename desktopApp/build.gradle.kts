@@ -240,6 +240,8 @@ val macLibmpvArch = when {
     isMacAmd64 -> "amd64"
     else -> null
 }
+// 原生桥接库与 libmpv、JDK 架构保持一致，Rosetta 下 uname -m 不可信
+val macNativeArch = if (isMacArm64) "arm64" else "x86_64"
 val macLibmpvShaProp = if (isMacArm64) "macLibmpvArm64Sha256" else "macLibmpvAmd64Sha256"
 
 val downloadMacLibmpv by tasks.registering(DownloadVerifiedFileTask::class) {
@@ -266,10 +268,10 @@ val prepareMacResources by tasks.registering(Exec::class) {
     val archive = downloadMacLibmpv.flatMap { it.outputFile }
     val output = layout.buildDirectory.dir("macos")
     inputs.files(script, icon, bridgeSource, archive)
-    inputs.property("arch", currentOsArch)
+    inputs.property("arch", macNativeArch)
     outputs.dir(output)
     doFirst {
-        commandLine("/bin/bash", script.absolutePath, archive.get().asFile.absolutePath, icon.asFile.absolutePath, output.get().asFile.absolutePath)
+        commandLine("/bin/bash", script.absolutePath, archive.get().asFile.absolutePath, icon.asFile.absolutePath, output.get().asFile.absolutePath, macNativeArch)
     }
 }
 

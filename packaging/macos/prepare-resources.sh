@@ -4,6 +4,12 @@ set -euo pipefail
 archive=$1
 icon=$2
 out=$3
+arch=$4
+
+case "$arch" in
+    arm64|x86_64) ;;
+    *) echo "不支持的架构：$arch" >&2; exit 1 ;;
+esac
 
 rm -rf "$out/lib" "$out/Melodia.iconset"
 mkdir -p "$out/lib" "$out/Melodia.iconset"
@@ -25,7 +31,6 @@ for lib in libmpv libfreetype; do
 done
 
 # 系统播放卡片、媒体键与深浅色监听
-arch=$(uname -m)
 source_dir="$(dirname "$0")/../../desktopApp/native-src/macos"
 xcrun clang -fobjc-arc -dynamiclib -arch "$arch" -mmacosx-version-min=12.0 -O2 \
     -framework Foundation -framework AppKit -framework MediaPlayer \

@@ -16,7 +16,6 @@ import java.awt.Desktop
 import java.awt.desktop.AppReopenedListener
 import java.io.File
 import java.util.concurrent.atomic.AtomicBoolean
-import kotlin.system.exitProcess
 
 private const val MAC_QUIT_TIMEOUT_MS = 5_000L
 private const val MAC_QUIT_REPLY_SETTLE_MS = 300L
@@ -59,7 +58,8 @@ internal fun installMacOsAppHandlers(onReopen: () -> Unit, onQuit: () -> Unit) {
                     runCatching { Thread.sleep(MAC_QUIT_TIMEOUT_MS) }
                     runCatching { response.performQuit() }
                     runCatching { Thread.sleep(MAC_QUIT_REPLY_SETTLE_MS) }
-                    exitProcess(0)
+                    // 退出链路可能卡在关闭钩子里，exit 会一起阻塞
+                    Runtime.getRuntime().halt(0)
                 }, "macos-quit-timeout").apply { isDaemon = true }.start()
             }
         }
