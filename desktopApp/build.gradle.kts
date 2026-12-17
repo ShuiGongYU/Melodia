@@ -493,7 +493,7 @@ afterEvaluate {
                 "--linux-package-deps",
                 "libmpv2,libpulse0,libx11-6,libxext6,fonts-noto-cjk,xdg-utils"
             )
-            // 覆盖 jpackage 默认桌面文件，启动时限制 glibc 内存池数量
+            // 覆盖 jpackage 默认桌面文件，启动时限制 glibc 内存池数量并补充 StartupWMClass
             val desktopTemplate = layout.projectDirectory.file("packaging/linux/Melodia.desktop")
             val targetDir = layout.buildDirectory.dir("compose/tmp/deb-resources").get()
             val customProvider = project.provider {
