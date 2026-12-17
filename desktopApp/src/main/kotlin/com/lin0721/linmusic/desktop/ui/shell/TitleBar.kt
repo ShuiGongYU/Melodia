@@ -273,18 +273,20 @@ internal fun WindowScope.TitleBar(
             window.removeComponentListener(componentListener)
         }
     }
-    // 原生全屏时红绿灯随系统标题栏隐藏，左侧恢复默认留白；非全屏时按当前缩放通知原生层调整红绿灯居中高度
-    val barHeightPoints = remember(startInsetPoints, density, screenScale) {
+    // 红绿灯与头像分别对齐下方面板的左右边缘；原生全屏时红绿灯随系统标题栏隐藏，两侧恢复默认留白
+    val windowButtonsLayout = remember(startInsetPoints, density, screenScale) {
         if (startInsetPoints > 0f && screenScale > 0f) {
-            with(density) { DesktopDimens.TitleBarHeight.toPx() } / screenScale
-        } else 0f
+            with(density) { DesktopDimens.PaneGap.toPx() / screenScale to DesktopDimens.TitleBarHeight.toPx() / screenScale }
+        } else null
     }
-    LaunchedEffect(windowEffects, barHeightPoints) {
-        if (barHeightPoints > 0f) windowEffects.updateTitleBarHeight(barHeightPoints)
+    LaunchedEffect(windowEffects, windowButtonsLayout) {
+        windowButtonsLayout?.let { (startX, barHeight) -> windowEffects.updateWindowButtonsLayout(startX, barHeight) }
     }
-    val navigationStart = if (startInsetPoints > 0f && !isFullscreen) {
-        with(density) { (startInsetPoints * screenScale).toDp() }
+    val alignToPanes = startInsetPoints > 0f && !isFullscreen
+    val navigationStart = if (alignToPanes) {
+        DesktopDimens.PaneGap + with(density) { (startInsetPoints * screenScale).toDp() }
     } else 12.dp
+    val trailingEnd = if (alignToPanes) DesktopDimens.PaneGap else 12.dp
     val editState = rememberTitleBarEditState(titleBarLayout)
     val baseLayout = if (editMode) editState.workingLayout else titleBarLayout
     val hiddenButtons = when {
@@ -509,7 +511,8 @@ internal fun WindowScope.TitleBar(
                     onRecentClick = onRecentClick,
                     onCloudClick = onCloudClick,
                     onSettingsClick = onSettingsClick,
-                    hasUpdate = hasUpdate
+                    hasUpdate = hasUpdate,
+                    endPadding = trailingEnd
                 )
                 if (!hideWindowControls) {
                     WindowControlButtons(isMaximized, onMinimize, onToggleMaximize, onClose)
@@ -1016,7 +1019,8 @@ private fun AvatarMenu(
     onRecentClick: () -> Unit,
     onCloudClick: () -> Unit,
     onSettingsClick: () -> Unit,
-    hasUpdate: Boolean
+    hasUpdate: Boolean,
+    endPadding: Dp = 12.dp
 ) {
     var expanded by remember { mutableStateOf(false) }
     val strings = S
@@ -1025,7 +1029,7 @@ private fun AvatarMenu(
     val settings = strings.settings
     val desktop = strings.desktop
     val current = accountEntries.firstOrNull { it.isCurrent && !it.isGuest }
-    Box(Modifier.padding(end = 12.dp)) {
+    Box(Modifier.padding(end = endPadding)) {
         Box(
             Modifier.size(32.dp).clip(CircleShape).background(DesktopColors.Surface).clickable { expanded = true },
             contentAlignment = Alignment.Center

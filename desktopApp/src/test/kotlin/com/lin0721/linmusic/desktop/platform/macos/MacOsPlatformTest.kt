@@ -74,7 +74,7 @@ class MacOsPlatformTest {
 
         val effects = MacOsWindowEffects()
         assertTrue(effects.titleBarStartInset() > 0f)
-        effects.updateTitleBarHeight(80f)
+        effects.updateWindowButtonsLayout(8f, 80f)
         val unregister = effects.observeSystemTheme {}
         unregister()
     }

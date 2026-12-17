@@ -5,8 +5,8 @@ import com.lin0721.linmusic.desktop.platform.fallback.NoopWindowEffects
 import java.awt.Window
 import javax.swing.JFrame
 
-private const val MACOS_TRAFFIC_LIGHTS_INSET = 82f
-private const val MACOS_TRAFFIC_LIGHTS_START_X = 20.0
+private const val MACOS_TRAFFIC_LIGHTS_INSET = 62f
+private const val MACOS_DEFAULT_START_X = 8f
 private const val MACOS_DEFAULT_TITLE_BAR_HEIGHT = 64f
 
 internal class MacOsWindowEffects : WindowEffects by NoopWindowEffects() {
@@ -20,6 +20,8 @@ internal class MacOsWindowEffects : WindowEffects by NoopWindowEffects() {
     @Volatile
     private var titleBarInstalled = false
     @Volatile
+    private var buttonsStartXPoints = MACOS_DEFAULT_START_X
+    @Volatile
     private var titleBarHeightPoints = MACOS_DEFAULT_TITLE_BAR_HEIGHT
 
     override fun install(window: Window) {
@@ -30,7 +32,7 @@ internal class MacOsWindowEffects : WindowEffects by NoopWindowEffects() {
             putClientProperty("apple.awt.windowTitleVisible", false)
         }
         titleBarInstalled = true
-        MacOsBridge.library?.window_buttons_layout(MACOS_TRAFFIC_LIGHTS_START_X, titleBarHeightPoints.toDouble())
+        MacOsBridge.library?.window_buttons_layout(buttonsStartXPoints.toDouble(), titleBarHeightPoints.toDouble())
     }
 
     override fun uninstall(window: Window) {
@@ -41,11 +43,12 @@ internal class MacOsWindowEffects : WindowEffects by NoopWindowEffects() {
 
     override fun titleBarStartInset(): Float = MACOS_TRAFFIC_LIGHTS_INSET
 
-    override fun updateTitleBarHeight(heightPoints: Float) {
-        if (heightPoints <= 0f) return
-        titleBarHeightPoints = heightPoints
+    override fun updateWindowButtonsLayout(startXPoints: Float, barHeightPoints: Float) {
+        if (startXPoints < 0f || barHeightPoints <= 0f) return
+        buttonsStartXPoints = startXPoints
+        titleBarHeightPoints = barHeightPoints
         if (titleBarInstalled) {
-            MacOsBridge.library?.window_buttons_layout(MACOS_TRAFFIC_LIGHTS_START_X, heightPoints.toDouble())
+            MacOsBridge.library?.window_buttons_layout(startXPoints.toDouble(), barHeightPoints.toDouble())
         }
     }
 

@@ -102,11 +102,11 @@ data class BorderlessFullscreenRestore(
 // 无边框主窗口的系统外观，桌面歌词窗口的鼠标穿透，以及无边框窗口的拖动与缩放
 interface WindowEffects {
 
-    // 标题栏左侧须为系统窗口控件让出的逻辑点宽度，0 表示无需额外留白
+    // 系统窗口控件连同其后间距所占的逻辑点宽度，不含左侧边距；0 表示无系统控件
     fun titleBarStartInset(): Float = 0f
 
-    // 更新标题栏实际逻辑点高度，供系统窗口控件垂直居中
-    fun updateTitleBarHeight(heightPoints: Float) = Unit
+    // 按标题栏左边距与高度（逻辑点）摆放系统窗口控件
+    fun updateWindowButtonsLayout(startXPoints: Float, barHeightPoints: Float) = Unit
 
     // 让无边框窗口也有系统的最小化、还原动画
     fun install(window: Window)
