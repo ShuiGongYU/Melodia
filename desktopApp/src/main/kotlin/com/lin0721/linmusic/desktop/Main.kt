@@ -92,8 +92,8 @@ import com.lin0721.linmusic.desktop.platform.HotkeyAction
 import com.lin0721.linmusic.desktop.platform.MediaSessionService
 import com.lin0721.linmusic.desktop.platform.linux.LinuxMallocTuning
 import com.lin0721.linmusic.desktop.platform.linux.MprisMediaSession
+import com.lin0721.linmusic.desktop.platform.isMacOs
 import com.lin0721.linmusic.desktop.platform.macos.installMacOsAppHandlers
-import com.lin0721.linmusic.desktop.platform.macos.isMacOs
 import com.lin0721.linmusic.desktop.platform.TaskbarThumbnailService
 import com.lin0721.linmusic.desktop.platform.WindowEffects
 import com.lin0721.linmusic.desktop.player.DesktopPlaybackController

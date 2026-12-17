@@ -63,7 +63,9 @@ class DesktopSettingsViewModelTest {
         }
     }
 
-    private class FakeMediaSession : MediaSessionService {
+    private class FakeMediaSession(
+        override val requiresStandaloneMediaKeyToggle: Boolean = false
+    ) : MediaSessionService {
         override val available: StateFlow<Boolean> = MutableStateFlow(true)
         override fun start() = true
         override fun setEnabled(value: Boolean) = Unit
@@ -116,10 +118,13 @@ class DesktopSettingsViewModelTest {
         dir.deleteRecursively()
     }
 
-    private fun viewModel(autoStart: AutoStartService = FakeAutoStart()) = DesktopSettingsViewModel(
+    private fun viewModel(
+        autoStart: AutoStartService = FakeAutoStart(),
+        mediaSession: MediaSessionService = FakeMediaSession()
+    ) = DesktopSettingsViewModel(
         desktopPreferences = preferences,
         hotkeys = hotkeys,
-        mediaSession = FakeMediaSession(),
+        mediaSession = mediaSession,
         autoStart = autoStart,
         cacheManager = DesktopCacheManager(
             audioCache = AudioCache(cacheDir),
@@ -316,6 +321,10 @@ class DesktopSettingsViewModelTest {
         assertEquals(setOf(HotkeyAction.Next), vm.failedHotkeys.value)
         assertTrue(vm.hotkeysSupported)
         assertTrue(vm.mediaSessionAvailable.value)
+        assertFalse(vm.mediaSessionRequiresToggle)
+
+        val standaloneVm = viewModel(mediaSession = FakeMediaSession(requiresStandaloneMediaKeyToggle = true))
+        assertTrue(standaloneVm.mediaSessionRequiresToggle)
     }
 
     @Test

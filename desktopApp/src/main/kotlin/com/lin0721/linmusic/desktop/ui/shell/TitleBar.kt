@@ -46,6 +46,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -140,9 +141,10 @@ import com.lin0721.linmusic.desktop.ui.components.Cover
 import com.lin0721.linmusic.desktop.ui.components.DefaultMenuWidth
 import com.lin0721.linmusic.desktop.ui.components.DesktopMenu
 import com.lin0721.linmusic.desktop.ui.components.DesktopTooltip
+import com.lin0721.linmusic.desktop.platform.isMacOs
 import com.lin0721.linmusic.desktop.ui.components.HoverReveal
-import com.lin0721.linmusic.desktop.platform.macos.isMacOs
 import com.lin0721.linmusic.desktop.ui.components.LocalUiMotion
+import com.lin0721.linmusic.desktop.ui.components.LocalWindowEffects
 import com.lin0721.linmusic.desktop.ui.components.MenuDivider
 import com.lin0721.linmusic.desktop.ui.components.MenuItem
 import com.lin0721.linmusic.desktop.ui.components.MenuScope
@@ -241,10 +243,38 @@ internal fun WindowScope.TitleBar(
     hideWindowControls: Boolean = false
 ) {
     val density = LocalDensity.current
-    // 红绿灯按钮使用系统逻辑点，应用内缩放时也要保留相同的物理宽度
-    val navigationStart = if (isMacOs) {
-        val scale = window.graphicsConfiguration.defaultTransform.scaleX.toFloat()
-        with(density) { (82f * scale).toDp() }
+    val windowEffects = LocalWindowEffects.current
+    val startInsetPoints = remember(windowEffects) { windowEffects.titleBarStartInset() }
+    var screenScale by remember(window, startInsetPoints) {
+        mutableStateOf(
+            if (startInsetPoints > 0f) {
+                window.graphicsConfiguration?.defaultTransform?.scaleX?.toFloat() ?: 1f
+            } else {
+                1f
+            }
+        )
+    }
+    DisposableEffect(window, startInsetPoints) {
+        if (startInsetPoints <= 0f) return@DisposableEffect onDispose {}
+        val updateScale = {
+            val next = window.graphicsConfiguration?.defaultTransform?.scaleX?.toFloat() ?: 1f
+            if (next != screenScale) screenScale = next
+        }
+        val propertyListener = java.beans.PropertyChangeListener { updateScale() }
+        val componentListener = object : java.awt.event.ComponentAdapter() {
+            override fun componentMoved(e: java.awt.event.ComponentEvent) = updateScale()
+        }
+        window.addPropertyChangeListener("graphicsConfiguration", propertyListener)
+        window.addComponentListener(componentListener)
+        updateScale()
+        onDispose {
+            window.removePropertyChangeListener("graphicsConfiguration", propertyListener)
+            window.removeComponentListener(componentListener)
+        }
+    }
+    // 系统窗口控件使用系统逻辑点，应用内缩放时也要保留相同的物理宽度
+    val navigationStart = if (startInsetPoints > 0f) {
+        with(density) { (startInsetPoints * screenScale).toDp() }
     } else 12.dp
     val editState = rememberTitleBarEditState(titleBarLayout)
     val baseLayout = if (editMode) editState.workingLayout else titleBarLayout

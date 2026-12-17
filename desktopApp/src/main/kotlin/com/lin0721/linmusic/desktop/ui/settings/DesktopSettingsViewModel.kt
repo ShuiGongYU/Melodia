@@ -89,6 +89,7 @@ class DesktopSettingsViewModel(
         get() = hotkeys.usesSystemConfiguration
     val failedHotkeys: StateFlow<Set<HotkeyAction>> = hotkeys.failed
     val mediaSessionAvailable: StateFlow<Boolean> = mediaSession.available
+    val mediaSessionRequiresToggle: Boolean = mediaSession.requiresStandaloneMediaKeyToggle
 
     val autoStartUnavailableReason: String?
         get() = autoStart.unavailableReason

@@ -1465,7 +1465,7 @@ internal fun settingsEntries(
             )
         }
 
-        if (desktop.hotkeysSupported || mediaSessionAvailable) {
+        if (desktop.hotkeysSupported || (mediaSessionAvailable && desktop.mediaSessionRequiresToggle)) {
             add(
                 rowEntry(
                     "mediaKeys", SettingsCategory.Hotkeys, S.desktop.mediaKeysTitle,

@@ -15,8 +15,11 @@ import org.koin.dsl.module
 import java.awt.Desktop
 import java.awt.desktop.AppReopenedListener
 import java.io.File
+import java.util.concurrent.atomic.AtomicBoolean
+import kotlin.system.exitProcess
 
-internal val isMacOs = System.getProperty("os.name").orEmpty().startsWith("Mac", ignoreCase = true)
+private const val MAC_QUIT_TIMEOUT_MS = 5_000L
+private const val MAC_QUIT_REPLY_SETTLE_MS = 300L
 
 val macOsPlatformModule = module {
     single<MediaSessionService> { MacOsMediaSession() }
@@ -47,7 +50,18 @@ internal fun installMacOsAppHandlers(onReopen: () -> Unit, onQuit: () -> Unit) {
         desktop.addAppEventListener(AppReopenedListener { onReopen() })
     }
     if (desktop.isSupported(Desktop.Action.APP_QUIT_HANDLER)) {
-        // 主进程清理完资源后会退出，不能用 cancelQuit 中断系统的注销或关机
-        desktop.setQuitHandler { _, _ -> onQuit() }
+        val timeoutStarted = AtomicBoolean(false)
+        // 主进程清理完资源后会退出；若清理卡死或未及时消费退出信号，超时后兜底放行，避免阻塞系统注销或关机
+        desktop.setQuitHandler { _, response ->
+            onQuit()
+            if (timeoutStarted.compareAndSet(false, true)) {
+                Thread({
+                    runCatching { Thread.sleep(MAC_QUIT_TIMEOUT_MS) }
+                    runCatching { response.performQuit() }
+                    runCatching { Thread.sleep(MAC_QUIT_REPLY_SETTLE_MS) }
+                    exitProcess(0)
+                }, "macos-quit-timeout").apply { isDaemon = true }.start()
+            }
+        }
     }
 }

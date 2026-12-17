@@ -9,10 +9,15 @@ import java.awt.Point
 import java.awt.Window
 import java.io.File
 
+internal val isMacOs: Boolean = System.getProperty("os.name").orEmpty().startsWith("Mac", ignoreCase = true)
+
 // 系统媒体控制（系统播放卡片与媒体键）
 interface MediaSessionService {
 
     val available: StateFlow<Boolean>
+
+    // 无全局热键设置页的平台（如 macOS）由此声明需要单独展示“媒体键”开关
+    val requiresStandaloneMediaKeyToggle: Boolean get() = false
 
     // 成功接管后返回 true，此时媒体键由系统卡片分发，无需再注册全局媒体键
     fun start(): Boolean
@@ -96,6 +101,9 @@ data class BorderlessFullscreenRestore(
 
 // 无边框主窗口的系统外观，桌面歌词窗口的鼠标穿透，以及无边框窗口的拖动与缩放
 interface WindowEffects {
+
+    // 标题栏左侧须为系统窗口控件让出的逻辑点宽度，0 表示无需额外留白
+    fun titleBarStartInset(): Float = 0f
 
     // 让无边框窗口也有系统的最小化、还原动画
     fun install(window: Window)
