@@ -59,8 +59,7 @@ tasks.processResources {
 }
 
 // 与 Android 端共用发版参数，保证两端版本号一致
-val desktopVersion = (findProperty("releaseVersionName") as String?)
-    ?: (findProperty("localVersionName") as String?) ?: "1.0.0"
+val desktopVersion = (findProperty("releaseVersionName") as String?) ?: "1.0.0"
 
 // jpackage 只接受纯数字版本：预发布版 1.2.3-beta.1 取 1.2.3
 val desktopPackageVersion = desktopVersion.substringBefore('-').also {
@@ -68,9 +67,12 @@ val desktopPackageVersion = desktopVersion.substringBefore('-').also {
 }
 
 val currentOsName = System.getProperty("os.name").orEmpty().lowercase()
+val currentOsArch = System.getProperty("os.arch").orEmpty().lowercase()
 val isWindows = currentOsName.startsWith("windows")
 val isLinux = currentOsName.startsWith("linux")
 val isMacOs = currentOsName.startsWith("mac")
+val isMacArm64 = currentOsArch == "aarch64" || currentOsArch == "arm64"
+val isMacAmd64 = currentOsArch == "amd64" || currentOsArch == "x86_64"
 
 // 调用本机 cmake 编译原生桥接 DLL；缺少 cmake 或 MSVC 时默认只告警跳过（运行时由代码回退），
 // required 为真（CI 发版）时直接失败，避免打出缺少系统媒体控制的安装包
@@ -233,18 +235,42 @@ val downloadLibmpv by tasks.registering(DownloadVerifiedFileTask::class) {
     outputFile.set(layout.projectDirectory.file("native/libmpv-2.dll"))
 }
 
+val macLibmpvArch = when {
+    isMacArm64 -> "arm64"
+    isMacAmd64 -> "amd64"
+    else -> null
+}
+val macLibmpvShaProp = if (isMacArm64) "macLibmpvArm64Sha256" else "macLibmpvAmd64Sha256"
+
+val downloadMacLibmpv by tasks.registering(DownloadVerifiedFileTask::class) {
+    onlyIf { isMacOs }
+    val tag = providers.gradleProperty("macLibmpvReleaseTag")
+    val arch = macLibmpvArch ?: "unsupported"
+    url.set(tag.map {
+        "https://github.com/media-kit/libmpv-darwin-build/releases/download/$it/libmpv-libs_${it}_macos-$arch-video-encodersgpl.tar.gz"
+    })
+    sha256.set(providers.gradleProperty(macLibmpvShaProp))
+    outputFile.set(layout.projectDirectory.file(tag.map { "native/libmpv-libs_${it}_macos-$arch-video-encodersgpl.tar.gz" }))
+    doFirst {
+        if (macLibmpvArch == null) throw GradleException("不支持的 macOS 架构：$currentOsArch")
+    }
+}
+
 // macOS 的 libmpv 与 FFmpeg 放在同一目录，开发运行和 App 内共用一份资源布局
 val prepareMacResources by tasks.registering(Exec::class) {
     onlyIf { isMacOs }
+    dependsOn(downloadMacLibmpv)
     val script = rootProject.file("packaging/macos/prepare-resources.sh")
     val icon = layout.projectDirectory.file("icons/melodia-512.png")
+    val bridgeSource = layout.projectDirectory.file("native-src/macos/MacOsBridge.m")
+    val archive = downloadMacLibmpv.flatMap { it.outputFile }
     val output = layout.buildDirectory.dir("macos")
-    val downloadDir = providers.gradleProperty("macDownloadDir")
-        .orElse(gradle.gradleUserHomeDir.resolve("caches/melodia").absolutePath)
-    inputs.files(script, icon, layout.projectDirectory.file("native-src/macos/NowPlaying.m"))
-    inputs.property("arch", System.getProperty("os.arch"))
+    inputs.files(script, icon, bridgeSource, archive)
+    inputs.property("arch", currentOsArch)
     outputs.dir(output)
-    commandLine("/bin/bash", script, downloadDir.get(), icon.asFile, output.get().asFile)
+    doFirst {
+        commandLine("/bin/bash", script.absolutePath, archive.get().asFile.absolutePath, icon.asFile.absolutePath, output.get().asFile.absolutePath)
+    }
 }
 
 // Windows 打包与运行前同步 libmpv 与 SMTC 桥接 DLL；Linux 依赖系统 libmpv，当前不内置原生库
@@ -676,6 +702,8 @@ fun resolveNativeTarget(): NativeTarget {
             NativeTarget(jnaDir = "linux-aarch64", sqliteDir = "linux_arm64")
         os.startsWith("mac") && (arch == "aarch64" || arch == "arm64") ->
             NativeTarget(jnaDir = "darwin-aarch64", sqliteDir = "osx_arm64")
+        os.startsWith("mac") && (arch == "amd64" || arch == "x86_64") ->
+            NativeTarget(jnaDir = "darwin-x86-64", sqliteDir = "osx_x64")
         else ->
             throw GradleException("不支持的原生库打包目标：$os / $arch")
     }
