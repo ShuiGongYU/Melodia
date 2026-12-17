@@ -256,7 +256,8 @@ class PlayerViewModel(
                 _toastEvent.emit(AppI18n.current.player.core.toastIncompleteDownloadSongInfo)
                 return@launch
             }
-            val cloudFileId = currentItem?.cloudFileId
+            // 播客或队列项与请求歌曲不一致时不带云盘 id，避免误下上一首的云盘文件
+            val cloudFileId = currentItem?.takeIf { !isPodcast && it.songId == songId }?.cloudFileId
             songDownloadManager.enqueueSingle(
                 DownloadTrackInfo(
                     songId = songId,
