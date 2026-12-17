@@ -340,7 +340,7 @@ class CloudStoreTest {
         )
         holder2.selectPlatform(MusicPlatform.KUGOU)
         val s2 = waitUntil { holder2.uiState.value as? PlatformCloudUiState.Success }
-        assertFalse(s2 is PlatformCloudUiState.Loading)
+        assertFalse(holder2.uiState.value is PlatformCloudUiState.Loading)
         assertEquals(2, s2.tracks.size)
 
         // 删除乐观移除 + 失败回滚

@@ -71,6 +71,7 @@ import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.skiaPaint
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.ImageVector
 import org.jetbrains.skia.FilterBlurMode
@@ -1236,7 +1237,7 @@ private fun PluginLyricsContent(
                             val glowPaint = remember { Paint() }
                             Modifier.drawBehind {
                                 drawIntoCanvas { canvas ->
-                                    val frameworkPaint = glowPaint.asFrameworkPaint()
+                                    val frameworkPaint = glowPaint.skiaPaint
                                     frameworkPaint.color = glowColor.toArgb()
                                     val radiusPx = glow.radius.dp.toPx()
                                     frameworkPaint.maskFilter = if (radiusPx > 0.5f) {

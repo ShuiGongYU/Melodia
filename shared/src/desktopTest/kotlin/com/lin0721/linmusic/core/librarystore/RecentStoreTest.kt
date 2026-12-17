@@ -176,7 +176,7 @@ class RecentStoreTest {
             recentStore = store
         )
         val initialVm2 = waitUntil { vm2.uiState.value as? RecentPlayUiState.Success }
-        assertFalse(initialVm2 is RecentPlayUiState.Loading)
+        assertFalse(vm2.uiState.value is RecentPlayUiState.Loading)
         assertEquals(2, initialVm2.songs.size)
 
         round2Gate.complete(Unit)
