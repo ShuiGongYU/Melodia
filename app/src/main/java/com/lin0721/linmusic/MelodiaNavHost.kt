@@ -314,7 +314,12 @@ fun MelodiaNavHost(
                     )
                 }
                 is Screen.Cloud -> {
-                    com.lin0721.linmusic.feature.cloud.ui.CloudScreen(onBack = onBack)
+                    com.lin0721.linmusic.feature.cloud.ui.CloudScreen(
+                        onBack = onBack,
+                        onArtistClick = onNavigateToArtist,
+                        onAlbumClick = { id -> onNavigateToPlaylist(id, true) },
+                        onNavigateToPrivateChat = onNavigateToPrivateChat
+                    )
                 }
                 is Screen.Downloads -> {
                     val browsePlatform by homeViewModel.browsePlatform.collectAsStateWithLifecycle()

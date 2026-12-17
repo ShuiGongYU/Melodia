@@ -110,6 +110,12 @@ class CloudMusicActions(
     suspend fun batchLike(tracks: List<Track>, onToast: suspend (String) -> Unit): Int =
         trackBatchActions?.like(tracks, onToast) ?: 0
 
+    fun downloadNetease(song: CloudSong, level: String, onToast: (String) -> Unit) {
+        val downloader = songDownloader ?: return
+        downloader.enqueueSingle(song.toDownloadTrackInfo(), level)
+        onToast(AppI18n.current.playlist.toastAddedToDownloadQueue)
+    }
+
     suspend fun batchDownloadNetease(songs: List<CloudSong>, level: String, onToast: suspend (String) -> Unit) {
         val downloader = songDownloader ?: return
         if (songs.isEmpty()) return

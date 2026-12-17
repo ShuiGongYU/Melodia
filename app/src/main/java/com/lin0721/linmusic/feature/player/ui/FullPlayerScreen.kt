@@ -1654,6 +1654,7 @@ private fun FullPlayerScreenContent(
             showMiniLyric = showMiniLyric,
             mvBackgroundEnabled = mvBackgroundEnabled,
             isPodcast = podcast.isPodcast,
+            isCloudSong = matchedQueueItem?.cloudFileId != null,
             podcastProgress = queuePodcastProgress,
             currentPositionFlow = viewModel.playerManager.currentPosition,
             currentDurationMs = duration,

@@ -8,17 +8,18 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.lin0721.linmusic.core.auth.StoredAccount
 import com.lin0721.linmusic.core.auth.UserPreferences
+import com.lin0721.linmusic.core.download.CLOUD_ORIGINAL_LEVEL
 import com.lin0721.linmusic.core.download.SongDownloader
 import com.lin0721.linmusic.core.download.toDownloadTrackInfo
 import com.lin0721.linmusic.core.download.toToastMessage
 import com.lin0721.linmusic.core.i18n.AppI18n
 import com.lin0721.linmusic.core.kugou.runCatchingCancellable
 import com.lin0721.linmusic.core.librarystore.CloudStore
+import com.lin0721.linmusic.core.platform.repository.ArtistAvatarKey
+import com.lin0721.linmusic.core.platform.repository.ArtistAvatarResolver
 import com.lin0721.linmusic.core.librarystore.CloudStoreKey
 import com.lin0721.linmusic.core.log.AppLogger
 import com.lin0721.linmusic.feature.cloud.domain.CloudQuota
-import com.lin0721.linmusic.core.model.Album
-import com.lin0721.linmusic.core.model.Artist
 import com.lin0721.linmusic.core.model.Track
 import com.lin0721.linmusic.core.network.ResourceProvider
 import com.lin0721.linmusic.core.network.toUserMessage
@@ -37,6 +38,7 @@ import com.lin0721.linmusic.core.ui.components.PlaylistCollectState
 import com.lin0721.linmusic.feature.cloud.data.CloudRepository
 import com.lin0721.linmusic.feature.cloud.domain.CloudSong
 import com.lin0721.linmusic.feature.cloud.domain.toQueueItem
+import com.lin0721.linmusic.feature.cloud.domain.toTrack
 import com.lin0721.linmusic.feature.cloud.upload.ACTION_CLOUD_UPLOAD_ENQUEUE
 import com.lin0721.linmusic.feature.cloud.upload.ACTION_CLOUD_UPLOAD_RETRY
 import com.lin0721.linmusic.feature.cloud.upload.CloudUploadManager
@@ -90,7 +92,8 @@ class CloudViewModel(
     private val context: Context,
     private val platformCloudRouter: PlatformCloudRouter? = null,
     private val settingsPreferences: SettingsPreferences? = null,
-    private val cloudStore: CloudStore? = null
+    private val cloudStore: CloudStore? = null,
+    private val artistAvatarResolver: ArtistAvatarResolver? = null
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow<CloudUiState>(CloudUiState.Loading)
@@ -471,8 +474,7 @@ class CloudViewModel(
     }
 
     // 喜欢是即时切换，不像添加到歌单/重新匹配那样需要跳到下一个浮层，直接收起面板
-    fun toggleLike() {
-        val song = (_overlay.value as? CloudOverlay.Options)?.song ?: return
+    fun toggleLike(song: CloudSong) {
         val isLike = song.playSongId !in songLikeRepository.likedSongIds.value
         _overlay.value = CloudOverlay.Hidden
 
@@ -485,6 +487,16 @@ class CloudViewModel(
                     AppLogger.w(TAG, "切换喜欢状态失败", e)
                     _toastEvent.emit(e.toUserMessage(resourceProvider))
                 }
+        }
+    }
+
+    suspend fun resolveArtistAvatars(keys: List<ArtistAvatarKey>): Map<String, String> =
+        artistAvatarResolver?.resolveAvatars(keys).orEmpty()
+
+    fun downloadSong(song: CloudSong) {
+        viewModelScope.launch {
+            songDownloader.enqueueSingle(song.toDownloadTrackInfo(), CLOUD_ORIGINAL_LEVEL)
+            _toastEvent.emit(AppI18n.current.playlist.toastAddedToDownloadQueue)
         }
     }
 
@@ -605,8 +617,7 @@ class CloudViewModel(
 
     // ======================= 添加到歌单 =======================
 
-    fun openAddToPlaylist() {
-        val song = (_overlay.value as? CloudOverlay.Options)?.song ?: return
+    fun openAddToPlaylist(song: CloudSong) {
         _overlay.value = CloudOverlay.AddToPlaylist(song)
         viewModelScope.launch {
             songCollectDelegate.prepare(song.playSongId, songLikeRepository.likedSongIds.value) { _toastEvent.emit(it) }
@@ -643,9 +654,13 @@ class CloudViewModel(
                     it.copy(
                         name = target.name,
                         artist = target.ar.joinToString(" / ") { artist -> artist.name },
+                        album = target.al.name.ifBlank { it.album },
                         coverUrl = target.al.picUrl.ifBlank { null },
+                        durationMs = if (target.dt > 0) target.dt else it.durationMs,
                         isUnmatched = false,
-                        playSongId = target.id
+                        playSongId = target.id,
+                        artistIds = target.ar.map { artist -> artist.id },
+                        albumId = target.al.id
                     )
                 } else {
                     it
@@ -691,14 +706,6 @@ class CloudViewModel(
             selectedNeteaseSongs().map { it.playSongId }
         }
 
-    private fun CloudSong.toPlayTrack(): Track = Track(
-        id = playSongId,
-        name = name,
-        ar = artist.split(" / ").filter { it.isNotBlank() }.map { Artist(name = it) },
-        al = Album(name = album, picUrl = coverUrl.orEmpty()),
-        dt = durationMs
-    )
-
     fun addToPlayNext(song: CloudSong) {
         playerManager.addToPlayNext(listOf(song.toQueueItem()))
         viewModelScope.launch { _toastEvent.emit(AppI18n.current.playlist.toastAddedToPlayNext) }
@@ -742,7 +749,7 @@ class CloudViewModel(
         viewModelScope.launch {
             val ok = trackBatchActions.addToPlaylist(
                 targetPlaylistId = targetPlaylistId,
-                tracks = selected.map { it.toPlayTrack() }
+                tracks = selected.map { it.toTrack() }
             ) { _toastEvent.emit(it) }
             if (ok) exitSelection()
         }
@@ -755,7 +762,7 @@ class CloudViewModel(
             val ok = trackBatchActions.createPlaylistAndAdd(
                 name = name,
                 privacy = if (isPrivate) 10 else 0,
-                tracks = selected.map { it.toPlayTrack() }
+                tracks = selected.map { it.toTrack() }
             ) { _toastEvent.emit(it) }
             if (ok) exitSelection()
         }
@@ -765,7 +772,7 @@ class CloudViewModel(
         val selected = selectedNeteaseSongs()
         if (selected.isEmpty()) return
         viewModelScope.launch {
-            if (trackBatchActions.like(selected.map { it.toPlayTrack() }) { _toastEvent.emit(it) } > 0) {
+            if (trackBatchActions.like(selected.map { it.toTrack() }) { _toastEvent.emit(it) } > 0) {
                 exitSelection()
             }
         }
