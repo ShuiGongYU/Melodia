@@ -54,8 +54,7 @@ internal class CoalescedGesture(
     @Volatile
     private var healthy = true
 
-    @Volatile
-    private var finished = false
+    private val finished = AtomicBoolean(false)
 
     override fun update(): Boolean {
         if (!healthy) return false
@@ -65,8 +64,7 @@ internal class CoalescedGesture(
     }
 
     override fun finish() {
-        finished = true
-        executor.execute(cleanup)
+        if (finished.compareAndSet(false, true)) executor.execute(cleanup)
     }
 
     private fun schedule() {
@@ -75,7 +73,7 @@ internal class CoalescedGesture(
 
     private fun drain() {
         try {
-            while (!finished && pending.getAndSet(false)) {
+            while (!finished.get() && pending.getAndSet(false)) {
                 if (!step()) {
                     healthy = false
                     return
@@ -83,8 +81,20 @@ internal class CoalescedGesture(
             }
         } finally {
             running.set(false)
-            if (healthy && !finished && pending.get()) schedule()
+            if (healthy && !finished.get() && pending.get()) schedule()
         }
+    }
+}
+
+// 手势期间窗口地址可能被重新匹配，no_anim 需随之转移，结束时才能还原到最新地址
+private class GestureTarget(private val hypr: HyprlandIpc, initial: String) {
+    @Volatile
+    var address: String = initial
+        private set
+
+    fun switchTo(newAddress: String) {
+        address = newAddress
+        hypr.setNoAnimation(newAddress, true)
     }
 }
 
@@ -261,22 +271,21 @@ internal class LinuxWindowEffects(
             return null
         }
         val startCursor = hypr.cursorPos() ?: return null
-        var currentAddress = client.address
         var lastX = startRect.x
         var lastY = startRect.y
 
-        return startGesture(hypr, window, client.address) {
+        return startGesture(hypr, window, client.address) { target ->
             val now = hypr.cursorPos() ?: return@startGesture false
             val targetX = startRect.x + (now.x - startCursor.x)
             val targetY = startRect.y + (now.y - startCursor.y)
             if (targetX == lastX && targetY == lastY) return@startGesture true
 
-            var moved = hypr.movePosition(currentAddress, targetX, targetY)
+            var moved = hypr.movePosition(target.address, targetX, targetY)
             if (!moved) {
                 val refreshed = resolveClient(hypr, window, forceRefresh = true)?.address
-                if (refreshed != null && refreshed != currentAddress) {
-                    currentAddress = refreshed
-                    moved = hypr.movePosition(currentAddress, targetX, targetY)
+                if (refreshed != null && refreshed != target.address) {
+                    target.switchTo(refreshed)
+                    moved = hypr.movePosition(target.address, targetX, targetY)
                 }
             }
             if (moved) {
@@ -303,7 +312,6 @@ internal class LinuxWindowEffects(
         val computedMinH = (awtMin.height * ratioY).roundToInt().coerceAtLeast(MIN_LOGICAL_SIZE)
         val minWidth = min(startRect.width, computedMinW)
         val minHeight = min(startRect.height, computedMinH)
-        var currentAddress = client.address
         var lastRect = startRect
 
         // Hyprland window.resize 以窗口中心为锚点，尺寸变化后须重写左上角以固定对侧边
@@ -313,7 +321,7 @@ internal class LinuxWindowEffects(
             return true
         }
 
-        return startGesture(hypr, window, client.address) {
+        return startGesture(hypr, window, client.address) { gestureTarget ->
             val now = hypr.cursorPos() ?: return@startGesture false
             val target = HyprlandProtocol.computeResizedRect(
                 start = startRect,
@@ -327,12 +335,12 @@ internal class LinuxWindowEffects(
 
             val sizeChanged = target.width != lastRect.width || target.height != lastRect.height
             val posChanged = target.x != lastRect.x || target.y != lastRect.y
-            var applied = applyResize(currentAddress, target, sizeChanged, posChanged)
+            var applied = applyResize(gestureTarget.address, target, sizeChanged, posChanged)
             if (!applied) {
                 val refreshed = resolveClient(hypr, window, forceRefresh = true)?.address
-                if (refreshed != null && refreshed != currentAddress) {
-                    currentAddress = refreshed
-                    applied = applyResize(currentAddress, target, sizeChanged, posChanged)
+                if (refreshed != null && refreshed != gestureTarget.address) {
+                    gestureTarget.switchTo(refreshed)
+                    applied = applyResize(gestureTarget.address, target, sizeChanged, posChanged)
                 }
             }
             if (applied) lastRect = target
@@ -345,12 +353,13 @@ internal class LinuxWindowEffects(
         hypr: HyprlandIpc,
         window: Window,
         address: String,
-        step: () -> Boolean
+        step: (GestureTarget) -> Boolean
     ): NativeWindowGesture {
         synchronized(lock) { activeGestures.add(window) }
+        val target = GestureTarget(hypr, address)
         gestureExecutor.execute { hypr.setNoAnimation(address, true) }
-        return CoalescedGesture(gestureExecutor, step) {
-            hypr.setNoAnimation(address, false)
+        return CoalescedGesture(gestureExecutor, { step(target) }) {
+            hypr.setNoAnimation(target.address, false)
             synchronized(lock) { activeGestures.remove(window) }
         }
     }

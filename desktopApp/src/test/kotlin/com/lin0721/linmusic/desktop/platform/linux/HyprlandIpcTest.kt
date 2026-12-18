@@ -14,6 +14,8 @@ import java.nio.ByteBuffer
 import java.nio.channels.ServerSocketChannel
 import java.nio.file.Files
 import java.nio.file.Path
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import kotlin.concurrent.thread
 
 class HyprlandIpcTest {
@@ -297,6 +299,35 @@ class HyprlandIpcTest {
                 serverThread.join(2_000L)
             }
         } finally {
+            Files.deleteIfExists(sockPath)
+            Files.deleteIfExists(dir)
+        }
+    }
+
+    @Test
+    fun `Hyprland不响应时请求超时返回null`() {
+        val dir = Files.createTempDirectory("hypr-ipc-timeout")
+        val sockPath = dir.resolve(".socket.sock")
+        val release = CountDownLatch(1)
+        try {
+            ServerSocketChannel.open(StandardProtocolFamily.UNIX).use { server ->
+                server.bind(UnixDomainSocketAddress.of(sockPath))
+                val serverThread = thread(isDaemon = true) {
+                    server.accept().use { client ->
+                        val buf = ByteBuffer.allocate(256)
+                        while (client.read(buf) > 0) buf.clear()
+                        release.await(5, TimeUnit.SECONDS)
+                    }
+                }
+                val startNanos = System.nanoTime()
+                assertNull(UnixDomainHyprlandTransport(sockPath).request("j/cursorpos"))
+                val elapsedMs = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startNanos)
+                assertTrue("应在超时后及时返回：${elapsedMs}ms", elapsedMs in 400L..3_000L)
+                release.countDown()
+                serverThread.join(2_000L)
+            }
+        } finally {
+            release.countDown()
             Files.deleteIfExists(sockPath)
             Files.deleteIfExists(dir)
         }

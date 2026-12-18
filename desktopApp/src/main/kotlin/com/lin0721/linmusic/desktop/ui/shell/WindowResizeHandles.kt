@@ -76,9 +76,11 @@ private fun BoxScope.EdgeHandle(window: Window, effects: WindowEffects, edge: Ed
                 awaitEachGesture {
                     awaitFirstDown(requireUnconsumed = false).consume()
                     if (effects.beginSystemResize(window, edge.system)) return@awaitEachGesture
-                    val travel = PointerTravel.start(effects) ?: return@awaitEachGesture
+                    // Hyprland 原生缩放不依赖 travel，仅回退 AWT 路径才需要
+                    val travel = PointerTravel.start(effects)
                     val bounds = window.bounds
                     val nativeResize = effects.beginInteractiveResize(window, edge.system)
+                    if (nativeResize == null && travel == null) return@awaitEachGesture
                     var nativeActive = nativeResize != null
                     try {
                         while (true) {
@@ -90,7 +92,7 @@ private fun BoxScope.EdgeHandle(window: Window, effects: WindowEffects, edge: Ed
                                 nativeActive = false
                                 nativeResize?.finish()
                             }
-                            val delta = travel.delta() ?: continue
+                            val delta = travel?.delta() ?: continue
                             window.bounds = resizedBounds(bounds, window.minimumSize, edge, delta.x.roundToInt(), delta.y.roundToInt())
                         }
                     } finally {

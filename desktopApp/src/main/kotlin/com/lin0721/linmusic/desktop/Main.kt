@@ -161,6 +161,8 @@ private const val VOLUME_STEP = 5
 private const val SEEK_STEP_MS = 5_000L
 private const val EXIT_ANIMATION_MS = 250L
 private const val WINDOW_SAVE_DEBOUNCE_MS = 400L
+private const val MAXIMIZE_RESTORE_ATTEMPTS = 10
+private const val MAXIMIZE_RESTORE_RETRY_MS = 100L
 private const val BACKGROUND_RELEASE_DELAY_MS = 60_000L
 private const val BACKGROUND_RECYCLE_INTERVAL_MS = 120_000L
 private const val MAIN_WINDOW_DISPOSE_DELAY_MS = 300_000L
@@ -666,11 +668,20 @@ fun main(args: Array<String>) {
             DisposableEffect(Unit) {
                 onDispose { isNativeMainMinimized = false }
             }
+            // 恢复完成前不落盘，避免窗口尚未被合成器登记时把已保存的最大化状态覆盖掉
+            var maximizeRestorePending by remember { mutableStateOf(savedWindow.maximized) }
             LaunchedEffect(window, windowEffects) {
-                if (savedWindow.maximized) {
+                if (!savedWindow.maximized) return@LaunchedEffect
+                try {
                     while (!window.isDisplayable) delay(50L)
                     withFrameNanos { }
-                    windowEffects.setMaximized(window, true)
+                    // 冷启动时 XWayland 窗口登记到 Hyprland 略有延迟，失败后有限重试
+                    repeat(MAXIMIZE_RESTORE_ATTEMPTS) {
+                        if (windowEffects.setMaximized(window, true)) return@LaunchedEffect
+                        delay(MAXIMIZE_RESTORE_RETRY_MS)
+                    }
+                } finally {
+                    maximizeRestorePending = false
                 }
             }
             // 全屏不记；最小化时系统会把窗口挪到屏外，同样不记
@@ -687,7 +698,7 @@ fun main(args: Array<String>) {
                 }
                     .debounce(WINDOW_SAVE_DEBOUNCE_MS)
                     .collect { snapshot ->
-                        if (snapshot.minimized || snapshot.fullscreen) return@collect
+                        if (snapshot.minimized || snapshot.fullscreen || maximizeRestorePending) return@collect
                         if (snapshot.maximized) {
                             desktopPreferences.saveWindow(null, true)
                         } else {

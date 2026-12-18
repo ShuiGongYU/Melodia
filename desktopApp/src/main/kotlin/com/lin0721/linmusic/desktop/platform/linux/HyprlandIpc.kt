@@ -7,15 +7,20 @@ import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
 import java.io.ByteArrayOutputStream
 import java.io.IOException
+import java.net.SocketTimeoutException
 import java.net.UnixDomainSocketAddress
 import java.nio.ByteBuffer
+import java.nio.channels.SelectionKey
+import java.nio.channels.Selector
 import java.nio.channels.SocketChannel
 import java.nio.file.Files
 import java.nio.file.Path
+import java.util.concurrent.TimeUnit
 import kotlin.math.abs
 
 private const val TAG = "HyprlandIpc"
 private const val SOCKET_BUFFER_BYTES = 8192
+private const val SOCKET_TIMEOUT_MS = 500L
 private const val SPECIAL_MINIMIZED_WORKSPACE = "special:minimized"
 
 @Serializable
@@ -84,24 +89,33 @@ internal fun interface HyprlandSocketTransport {
 
 internal class UnixDomainHyprlandTransport(private val socketPath: Path) : HyprlandSocketTransport {
 
+    // 请求常在界面线程发起，读写统一带截止时间，Hyprland 卡住时超时返回 null 走兜底
     override fun request(command: String): String? = try {
         val address = UnixDomainSocketAddress.of(socketPath)
         SocketChannel.open(address).use { channel ->
-            val payload = ByteBuffer.wrap(command.toByteArray(Charsets.UTF_8))
-            while (payload.hasRemaining()) {
-                channel.write(payload)
+            channel.configureBlocking(false)
+            Selector.open().use { selector ->
+                val deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(SOCKET_TIMEOUT_MS)
+                val key = channel.register(selector, SelectionKey.OP_WRITE)
+                val payload = ByteBuffer.wrap(command.toByteArray(Charsets.UTF_8))
+                while (payload.hasRemaining()) {
+                    awaitReady(selector, deadline)
+                    channel.write(payload)
+                }
+                // 半关闭写端以通知 Hyprland 命令结束并等待响应
+                channel.shutdownOutput()
+                key.interestOps(SelectionKey.OP_READ)
+                val out = ByteArrayOutputStream()
+                val buffer = ByteBuffer.allocate(SOCKET_BUFFER_BYTES)
+                while (true) {
+                    awaitReady(selector, deadline)
+                    buffer.clear()
+                    val read = channel.read(buffer)
+                    if (read < 0) break
+                    out.write(buffer.array(), 0, read)
+                }
+                out.toString(Charsets.UTF_8)
             }
-            // 半关闭写端以通知 Hyprland 命令结束并等待响应
-            channel.shutdownOutput()
-            val out = ByteArrayOutputStream()
-            val buffer = ByteBuffer.allocate(SOCKET_BUFFER_BYTES)
-            while (true) {
-                buffer.clear()
-                val read = channel.read(buffer)
-                if (read <= 0) break
-                out.write(buffer.array(), 0, read)
-            }
-            out.toString(Charsets.UTF_8)
         }
     } catch (e: IOException) {
         AppLogger.w(TAG, "Hyprland Socket 通信失败：$command", e)
@@ -109,6 +123,17 @@ internal class UnixDomainHyprlandTransport(private val socketPath: Path) : Hyprl
     } catch (e: RuntimeException) {
         AppLogger.w(TAG, "Hyprland Socket 通信异常：$command", e)
         null
+    }
+
+    private fun awaitReady(selector: Selector, deadlineNanos: Long) {
+        while (true) {
+            val remainingMs = TimeUnit.NANOSECONDS.toMillis(deadlineNanos - System.nanoTime())
+            if (remainingMs <= 0) throw SocketTimeoutException("Hyprland Socket 响应超时")
+            selector.select(remainingMs)
+            val ready = selector.selectedKeys().isNotEmpty()
+            selector.selectedKeys().clear()
+            if (ready) return
+        }
     }
 }
 

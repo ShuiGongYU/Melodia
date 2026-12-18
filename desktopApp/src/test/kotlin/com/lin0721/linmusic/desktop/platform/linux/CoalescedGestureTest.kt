@@ -1,5 +1,6 @@
 package com.lin0721.linmusic.desktop.platform.linux
 
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -67,6 +68,24 @@ class CoalescedGestureTest {
             }
             assertTrue(rejected)
             assertFalse(gesture.update())
+        } finally {
+            executor.shutdownNow()
+        }
+    }
+
+    @Test
+    fun `重复结束只清理一次`() {
+        val executor = Executors.newSingleThreadExecutor()
+        try {
+            val cleanups = AtomicInteger()
+            val gesture = CoalescedGesture(executor, step = { true }, cleanup = { cleanups.incrementAndGet() })
+
+            gesture.finish()
+            gesture.finish()
+            executor.shutdown()
+
+            assertTrue(executor.awaitTermination(2, TimeUnit.SECONDS))
+            assertEquals(1, cleanups.get())
         } finally {
             executor.shutdownNow()
         }
