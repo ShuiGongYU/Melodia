@@ -45,6 +45,7 @@ import com.lin0721.linmusic.core.player.StartupAutoPlayPolicy
 import com.lin0721.linmusic.core.player.TrackLoudnessMeter
 import com.lin0721.linmusic.core.player.data.PlaybackRepository
 import com.lin0721.linmusic.core.player.data.SongPlaybackInfo
+import com.lin0721.linmusic.core.player.equalizer.EqualizerRepository
 import com.lin0721.linmusic.core.preferences.SettingsPreferences
 import com.lin0721.linmusic.feature.podcast.data.PodcastProgressPreferences
 import com.lin0721.linmusic.feature.podcast.domain.PodcastProgressEntry
@@ -74,6 +75,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
@@ -139,7 +141,8 @@ class MpvPlaybackController(
     private val userPreferences: UserPreferences? = null,
     private val platformDiscoverRouter: PlatformDiscoverRouter? = null,
     private val dlnaCastManager: DlnaCastManager? = null,
-    private val podcastProgressPreferences: PodcastProgressPreferences? = null
+    private val podcastProgressPreferences: PodcastProgressPreferences? = null,
+    private val equalizerRepository: EqualizerRepository? = null
 ) : DesktopPlaybackController, MpvEngine.Listener {
 
     private val playbackQueue = PlaybackQueue()
@@ -288,6 +291,16 @@ class MpvPlaybackController(
 
     // 必须最后创建：mpv 事件线程一启动就可能回调，此前所有状态字段须已初始化
     private val engine = MpvEnginePair(this, scope, engineOptions, onRecordingFinished = ::commitRecording)
+    // 替换 af 会同步阻塞，放到串行的 IO 线程上，避免拖动均衡器时卡住界面
+    private val equalizerApplyDispatcher = Dispatchers.IO.limitedParallelism(1)
+    private val equalizerDebouncer = EqualizerApplyDebouncer(scope) { enabled, profile ->
+        scope.launch(equalizerApplyDispatcher) {
+            runCatching { engine.setEqualizer(enabled, profile) }
+                .onFailure { AppLogger.e(TAG, "应用均衡器失败", it) }
+        }
+    }
+    private var eqDeviceJob: Job? = null
+    private var eqConfigJob: Job? = null
 
     init {
         scope.launch {
@@ -351,6 +364,26 @@ class MpvPlaybackController(
                     previousSession = newSession
                     onDlnaSessionChanged(oldSession, newSession)
                 }
+            }
+        }
+        equalizerRepository?.let { repo ->
+            eqDeviceJob = scope.launch {
+                combine(_audioDevice, _audioDevices) { name, devices ->
+                    resolveEqualizerDevice(name, devices)
+                }
+                    .distinctUntilChanged()
+                    .collect { (deviceKey, deviceName) ->
+                        repo.setActiveDevice(deviceKey, deviceName)
+                    }
+            }
+            eqConfigJob = scope.launch {
+                combine(repo.config, repo.activeDeviceKey) { cfg, key ->
+                    cfg.enabled to cfg.profileForDevice(key)
+                }
+                    .distinctUntilChanged()
+                    .collect { (enabled, profile) ->
+                        equalizerDebouncer.submit(enabled, profile)
+                    }
             }
         }
     }
@@ -964,6 +997,9 @@ class MpvPlaybackController(
         roaming.cancel()
         personalFm.cancel()
         volumeSaveJob?.cancel()
+        eqDeviceJob?.cancel()
+        eqConfigJob?.cancel()
+        equalizerDebouncer.cancel()
         finishReporting()
         val state = currentPlaybackState()
         val saveVolume = volumeReady

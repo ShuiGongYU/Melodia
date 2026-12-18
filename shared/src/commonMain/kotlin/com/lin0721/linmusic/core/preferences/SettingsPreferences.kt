@@ -28,6 +28,11 @@ import com.lin0721.linmusic.core.player.floatinglyric.FloatingLyricShadow
 import com.lin0721.linmusic.core.player.floatinglyric.FloatingLyricStyle
 import com.lin0721.linmusic.core.player.domain.LyricFilterConfig
 import com.lin0721.linmusic.core.player.domain.LyricFilterRules
+import com.lin0721.linmusic.core.player.equalizer.EqualizerConfig
+import com.lin0721.linmusic.core.player.equalizer.EqualizerJson
+import com.lin0721.linmusic.core.player.equalizer.EqualizerPreset
+import com.lin0721.linmusic.core.player.equalizer.EqualizerProfile
+import com.lin0721.linmusic.core.player.equalizer.EqualizerProfilesPayload
 import com.lin0721.linmusic.core.ui.font.FONT_ID_FOLLOW
 import com.lin0721.linmusic.core.ui.font.FONT_ID_SKIN
 import com.lin0721.linmusic.core.ui.font.FontRole
@@ -217,6 +222,9 @@ class SettingsPreferences(
         private val KEY_LYRIC_FILTER_LOCAL = booleanPreferencesKey("lyric_filter_local")
         // 用户规则 JSON，格式见 LyricFilterRules；不存在时使用内置规则
         private val KEY_LYRIC_FILTER_RULES = stringPreferencesKey("lyric_filter_rules")
+        private val KEY_EQ_ENABLED = booleanPreferencesKey("eq_enabled")
+        private val KEY_EQ_CUSTOM_PRESETS = stringPreferencesKey("eq_custom_presets")
+        private val KEY_EQ_PROFILES = stringPreferencesKey("eq_profiles")
         private val KEY_SEARCH_DEFAULT_KEYWORD_ENABLED = booleanPreferencesKey("search_default_keyword_enabled")
         private val KEY_HOT_SEARCH_ENABLED = booleanPreferencesKey("hot_search_enabled")
         private val KEY_PLAYLIST_TAGS_ENABLED = booleanPreferencesKey("playlist_tags_enabled")
@@ -1682,6 +1690,93 @@ class SettingsPreferences(
     suspend fun setAppLanguage(language: AppLanguage) {
         dataStore.edit { prefs ->
             prefs[KEY_APP_LANGUAGE] = language.storageKey
+        }
+    }
+
+    val eqEnabled: Flow<Boolean> = dataStore.data.map { prefs ->
+        prefs[KEY_EQ_ENABLED] ?: false
+    }.distinctUntilChanged()
+
+    // 先按原始字符串去重，避免其他设置项变动时重复解析均衡器 JSON
+    val eqConfig: Flow<EqualizerConfig> = dataStore.data.map { prefs ->
+        RawEqualizerConfig(
+            enabled = prefs[KEY_EQ_ENABLED] ?: false,
+            customPresetsJson = prefs[KEY_EQ_CUSTOM_PRESETS],
+            profilesJson = prefs[KEY_EQ_PROFILES]
+        )
+    }.distinctUntilChanged().map { raw ->
+        val customPresets = raw.customPresetsJson?.let { json ->
+            EqualizerJson.decodeCustomPresetsOrNull(json).also {
+                if (it == null) AppLogger.w(TAG, "均衡器自定义预设解析失败，回退默认")
+            }
+        } ?: emptyList()
+        val payload = raw.profilesJson?.let { json ->
+            EqualizerJson.decodeProfilesPayloadOrNull(json).also {
+                if (it == null) AppLogger.w(TAG, "均衡器设备配置解析失败，回退默认")
+            }
+        } ?: EqualizerProfilesPayload()
+        EqualizerConfig(
+            enabled = raw.enabled,
+            customPresets = customPresets,
+            profiles = payload.profiles,
+            defaultProfile = payload.defaultProfile
+        )
+    }
+
+    private data class RawEqualizerConfig(
+        val enabled: Boolean,
+        val customPresetsJson: String?,
+        val profilesJson: String?
+    )
+
+    suspend fun saveEqEnabled(enabled: Boolean) {
+        dataStore.edit { prefs ->
+            prefs[KEY_EQ_ENABLED] = enabled
+        }
+    }
+
+    suspend fun saveEqCustomPresets(presets: List<EqualizerPreset>) {
+        dataStore.edit { prefs ->
+            if (presets.isEmpty()) {
+                prefs.remove(KEY_EQ_CUSTOM_PRESETS)
+            } else {
+                prefs[KEY_EQ_CUSTOM_PRESETS] = EqualizerJson.encodeCustomPresets(presets)
+            }
+        }
+    }
+
+    suspend fun saveEqProfiles(
+        defaultProfile: EqualizerProfile,
+        profiles: Map<String, EqualizerProfile>
+    ) {
+        dataStore.edit { prefs -> writeEqProfiles(prefs, defaultProfile, profiles) }
+    }
+
+    // 预设与设备配置同一次写入，界面不会观察到中间态
+    suspend fun saveEqPresetsAndProfiles(
+        presets: List<EqualizerPreset>,
+        defaultProfile: EqualizerProfile,
+        profiles: Map<String, EqualizerProfile>
+    ) {
+        dataStore.edit { prefs ->
+            if (presets.isEmpty()) {
+                prefs.remove(KEY_EQ_CUSTOM_PRESETS)
+            } else {
+                prefs[KEY_EQ_CUSTOM_PRESETS] = EqualizerJson.encodeCustomPresets(presets)
+            }
+            writeEqProfiles(prefs, defaultProfile, profiles)
+        }
+    }
+
+    private fun writeEqProfiles(
+        prefs: MutablePreferences,
+        defaultProfile: EqualizerProfile,
+        profiles: Map<String, EqualizerProfile>
+    ) {
+        if (profiles.isEmpty() && defaultProfile == EqualizerProfile()) {
+            prefs.remove(KEY_EQ_PROFILES)
+        } else {
+            prefs[KEY_EQ_PROFILES] = EqualizerJson.encodeProfilesPayload(defaultProfile, profiles)
         }
     }
 }

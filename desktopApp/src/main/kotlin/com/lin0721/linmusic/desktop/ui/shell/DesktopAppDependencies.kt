@@ -46,6 +46,7 @@ import com.lin0721.linmusic.feature.playlist.domain.SongCollectDelegate
 import com.lin0721.linmusic.feature.podcast.ui.PodcastHomeViewModel
 import com.lin0721.linmusic.feature.search.ui.SearchViewModel
 import com.lin0721.linmusic.feature.settings.ui.CommonSettingsViewModel
+import com.lin0721.linmusic.feature.settings.ui.EqualizerViewModel
 import com.lin0721.linmusic.feature.settings.ui.LxPluginSettingsViewModel
 import kotlinx.coroutines.flow.StateFlow
 import kotlin.reflect.KClass
@@ -109,7 +110,8 @@ class DesktopAppDependencies internal constructor(
     val lanLink: LanLinkDesktopHost,
     val remoteCoordinator: LanLinkRemoteCoordinator,
     dlnaCastManagerLazy: Lazy<DlnaCastManager>,
-    val pageViewModels: PageViewModelFactory
+    val pageViewModels: PageViewModelFactory,
+    equalizerViewModelLazy: Lazy<EqualizerViewModel> = lazy { error("equalizerViewModel not provided") }
 ) {
     val musicViewModel: MusicViewModel by musicViewModelLazy
     val kugouMusicViewModel: KugouMusicViewModel by kugouMusicViewModelLazy
@@ -137,6 +139,7 @@ class DesktopAppDependencies internal constructor(
     val privateUnreadMonitor: PrivateUnreadMonitor by privateUnreadMonitorLazy
     val onboardingCovers: OnboardingCoverSource by onboardingCoversLazy
     val dlnaCastManager: DlnaCastManager by dlnaCastManagerLazy
+    val equalizerViewModel: EqualizerViewModel by equalizerViewModelLazy
 
     constructor(
         homeViewModel: HomeViewModel,

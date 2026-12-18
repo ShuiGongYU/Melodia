@@ -36,6 +36,10 @@ import com.lin0721.linmusic.core.download.DownloadFolderScanner
 import com.lin0721.linmusic.core.i18n.AppI18n
 import com.lin0721.linmusic.core.i18n.S
 import com.lin0721.linmusic.core.player.CrossfadePolicy
+import com.lin0721.linmusic.core.player.equalizer.EqualizerConfig
+import com.lin0721.linmusic.core.player.equalizer.EqualizerPresets
+import com.lin0721.linmusic.core.player.equalizer.EqualizerProfile
+import com.lin0721.linmusic.core.player.equalizer.EqualizerRepository
 import com.lin0721.linmusic.core.player.ffmpeg.FfmpegCatalogInfo
 import com.lin0721.linmusic.core.player.ffmpeg.FfmpegComponentState
 import com.lin0721.linmusic.core.player.ffmpeg.formatComponentSize
@@ -85,7 +89,10 @@ private fun resolveInitialFolderUri(uriString: String?): Uri {
 }
 
 @Composable
-fun PlaybackSettingsView(viewModel: SettingsViewModel) {
+fun PlaybackSettingsView(
+    viewModel: SettingsViewModel,
+    onOpenEqualizer: () -> Unit = {}
+) {
     val autoPlayNext by viewModel.autoPlayNext.collectAsStateWithLifecycle()
     val localMode by viewModel.isLocalMode.collectAsStateWithLifecycle()
     val playWithOtherApps by viewModel.playWithOtherApps.collectAsStateWithLifecycle()
@@ -105,6 +112,9 @@ fun PlaybackSettingsView(viewModel: SettingsViewModel) {
     val notificationButtons by viewModel.notificationButtons.collectAsStateWithLifecycle()
     val playerButtonLayout by viewModel.playerButtonLayout.collectAsStateWithLifecycle()
     val playbackController: com.lin0721.linmusic.core.player.PlaybackController = koinInject()
+    val equalizerRepository: EqualizerRepository = koinInject()
+    val eqConfig by equalizerRepository.config.collectAsStateWithLifecycle(initialValue = EqualizerConfig())
+    val eqProfile by equalizerRepository.activeProfile.collectAsStateWithLifecycle(initialValue = EqualizerProfile())
     val playMode by playbackController.playMode.collectAsStateWithLifecycle()
     val ffmpegState by viewModel.ffmpegComponentState.collectAsStateWithLifecycle()
     val ffmpegCatalogInfo by viewModel.ffmpegCatalogInfo.collectAsStateWithLifecycle()
@@ -206,6 +216,20 @@ fun PlaybackSettingsView(viewModel: SettingsViewModel) {
                     subtitle = pd.loudnessNormSubtitle,
                     checked = loudnessNormalizationEnabled,
                     onCheckedChange = { viewModel.updateLoudnessNormalizationEnabled(it) }
+                )
+                HorizontalDivider(color = MelodiaColors.Divider)
+                val eqAudio = S.player.audio
+                val eqSubtitle = if (eqConfig.enabled) {
+                    eqAudio.eqEntrySubtitleOn(
+                        EqualizerPresets.displayName(eqProfile.presetId, eqConfig.customPresets)
+                    )
+                } else {
+                    eqAudio.eqEntrySubtitleOff
+                }
+                SettingsRow(
+                    title = eqAudio.eqTitle,
+                    subtitle = eqSubtitle,
+                    onClick = onOpenEqualizer
                 )
                 HorizontalDivider(color = MelodiaColors.Divider)
                 SettingsSwitchRow(

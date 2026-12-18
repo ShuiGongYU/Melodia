@@ -3,6 +3,7 @@ package com.lin0721.linmusic.desktop.player
 import com.lin0721.linmusic.core.log.AppLogger
 import com.lin0721.linmusic.core.player.CrossfadePolicy
 import com.lin0721.linmusic.core.player.LoudnessPolicy
+import com.lin0721.linmusic.core.player.equalizer.EqualizerProfile
 import com.lin0721.linmusic.desktop.player.mpv.LibMpv
 import com.lin0721.linmusic.desktop.player.mpv.MpvGainFilter
 import com.lin0721.linmusic.desktop.player.mpv.MpvAudioInfo
@@ -147,6 +148,8 @@ internal class MpvEnginePair(
     private var gainJob: Job? = null
     private var userVolume = 100.0
     private var deviceName: String? = null
+    private var eqEnabled = false
+    private var eqProfile: EqualizerProfile? = null
 
     // 独占时设备只能被一个实例打开，不创建备用引擎
     @Volatile
@@ -167,6 +170,7 @@ internal class MpvEnginePair(
                         slot.engine.setVolume(userVolume)
                         if (exclusive) slot.engine.setExclusive(true)
                         deviceName?.let { slot.engine.setAudioDevice(it) }
+                        slot.engine.setEqualizer(eqEnabled, eqProfile)
                         active = slot
                     }
                 }
@@ -310,6 +314,16 @@ internal class MpvEnginePair(
         return ok
     }
 
+    fun setEqualizer(enabled: Boolean, profile: EqualizerProfile?) {
+        val normalized = profile?.normalized()
+        val slots = synchronized(stateLock) {
+            eqEnabled = enabled
+            eqProfile = normalized
+            listOfNotNull(active, spare)
+        }
+        slots.forEach { it.engine.setEqualizer(enabled, normalized) }
+    }
+
     // 开启时收尾淡化并释放备用引擎，暂停或预载中的备用引擎同样占着设备
     fun setExclusive(enabled: Boolean) {
         val slot = synchronized(stateLock) {
@@ -333,7 +347,10 @@ internal class MpvEnginePair(
         val slot = spare ?: try {
             newSlot().also { created ->
                 spare = created
-                deviceName?.let { created.engine.setAudioDevice(it) }
+                synchronized(stateLock) {
+                    deviceName?.let { created.engine.setAudioDevice(it) }
+                    created.engine.setEqualizer(eqEnabled, eqProfile)
+                }
             }
         } catch (e: LinkageError) {
             return markSpareUnavailable(e)

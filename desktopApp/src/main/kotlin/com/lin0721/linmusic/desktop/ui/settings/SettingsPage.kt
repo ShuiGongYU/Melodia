@@ -58,6 +58,7 @@ import com.lin0721.linmusic.desktop.ui.library.LibrarySearchInput
 import com.lin0721.linmusic.desktop.ui.shell.LocalDesktopNavigator
 import com.lin0721.linmusic.desktop.ui.theme.DesktopColors
 import com.lin0721.linmusic.feature.settings.ui.CommonSettingsViewModel
+import com.lin0721.linmusic.feature.settings.ui.EqualizerViewModel
 import com.lin0721.linmusic.feature.settings.ui.LxPluginSettingsViewModel
 import com.lin0721.linmusic.core.plugin.PluginRepository
 import com.lin0721.linmusic.core.source.MusicPlatform
@@ -83,6 +84,7 @@ fun SettingsPage(
     downloadScanner: DesktopDownloadFolderScanner,
     lanLink: LanLinkDesktopHost,
     modifier: Modifier = Modifier,
+    equalizer: EqualizerViewModel? = null,
     userPreferences: UserPreferences? = null,
     accountSwitcher: AccountSwitcher? = null,
     onOpenNeteaseLogin: (addAccount: Boolean) -> Unit = {},
@@ -111,6 +113,7 @@ fun SettingsPage(
         localLibrary = localLibrary,
         downloadScanner = downloadScanner,
         lanLink = lanLink,
+        equalizer = equalizer,
         userPreferences = userPreferences,
         accountSwitcher = accountSwitcher,
         onOpenNeteaseLogin = onOpenNeteaseLogin,

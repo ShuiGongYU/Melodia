@@ -52,6 +52,7 @@ import com.lin0721.linmusic.core.comment.data.CommentRepository
 import com.lin0721.linmusic.core.comment.data.CommentRepositoryImpl
 import com.lin0721.linmusic.core.player.data.PlaybackRepository
 import com.lin0721.linmusic.core.player.data.PlaybackRepositoryImpl
+import com.lin0721.linmusic.core.player.equalizer.EqualizerRepository
 import com.lin0721.linmusic.core.songlike.SongLikeRepository
 import com.lin0721.linmusic.core.songlike.SongLikeRepositoryImpl
 import com.lin0721.linmusic.core.comment.data.QQAwareCommentRepository
@@ -418,4 +419,5 @@ val repositoryModule = module {
         )
     }
     single { SongLinkRequests() }
+    single { EqualizerRepository(settingsPreferences = get()) }
 }

@@ -3,6 +3,7 @@ package com.lin0721.linmusic.di
 import com.lin0721.linmusic.core.auth.KugouLoginViewModel
 import com.lin0721.linmusic.core.auth.LoginViewModel
 import com.lin0721.linmusic.core.kugou.KugouAuthProvider
+import com.lin0721.linmusic.feature.settings.ui.EqualizerViewModel
 import com.lin0721.linmusic.feature.settings.ui.SettingsViewModel
 import com.lin0721.linmusic.core.onboarding.OnboardingCoverSource
 import com.lin0721.linmusic.feature.onboarding.OnboardingViewModel
@@ -236,6 +237,7 @@ val viewModelModule = module {
         )
     }
     viewModelOf(::SettingsViewModel)
+    viewModelOf(::EqualizerViewModel)
     viewModelOf(::LoginViewModel)
     single { OnboardingCoverSource.fromRepository(get(), File(androidContext().cacheDir, "onboarding_covers.json")) }
     viewModelOf(::OnboardingViewModel)

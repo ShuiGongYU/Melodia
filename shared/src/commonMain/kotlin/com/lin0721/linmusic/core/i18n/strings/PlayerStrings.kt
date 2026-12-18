@@ -369,6 +369,46 @@ interface PlayerAudioStrings {
     val usbFallbackNotSupported: String
     val usbFallbackOpenFailed: String
 
+    val eqPresetFlat: String
+    val eqPresetPop: String
+    val eqPresetRock: String
+    val eqPresetClassical: String
+    val eqPresetJazz: String
+    val eqPresetDance: String
+    val eqPresetVocal: String
+    val eqPresetBassBoost: String
+    val eqPresetTrebleBoost: String
+    val eqPresetCustom: String
+    val eqTitle: String
+    val eqEntrySubtitleOff: String
+    val eqCurrentDeviceLabel: String
+    val eqDefaultDeviceName: String
+    val eqManageDevices: String
+    val eqManageDevicesTitle: String
+    val eqManageDevicesEmpty: String
+    val eqClearDeviceProfile: String
+    val eqSaveAsPreset: String
+    val eqSavePresetTitle: String
+    val eqRenamePresetTitle: String
+    val eqDeletePresetTitle: String
+    val eqPresetNameHint: String
+    val eqRenameAction: String
+    val eqDeleteAction: String
+    val eqResetFlat: String
+    val eqUsbExclusiveHint: String
+    val eqSystemAudioEffectTitle: String
+    val eqSystemAudioEffectSubtitle: String
+    val eqSystemAudioEffectUsbHint: String
+    val eqSystemAudioEffectUnavailable: String
+    val eqSavePresetAction: String
+    val eqCancelAction: String
+    val eqCloseAction: String
+    val eqConfirmAction: String
+
+    fun eqEntrySubtitleOn(presetName: String): String
+    fun eqDeletePresetConfirm(name: String): String
+    fun eqAutoPreamp(dbText: String): String
+
     fun channelCount(count: Int): String
     fun sourceCommunityWithName(name: String): String
     fun currentQualityLabel(qualityName: String): String

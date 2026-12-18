@@ -73,6 +73,7 @@ fun Koin.desktopAppDependencies(): DesktopAppDependencies {
         dlnaCastManagerLazy = lazy { get() },
         pageViewModels = object : PageViewModelFactory {
             override fun <T : ViewModel> create(modelClass: KClass<T>): T = koin.get(modelClass)
-        }
+        },
+        equalizerViewModelLazy = lazy { get() }
     )
 }

@@ -1,6 +1,7 @@
 package com.lin0721.linmusic.desktop.player.mpv
 
 import com.lin0721.linmusic.core.log.AppLogger
+import com.lin0721.linmusic.core.player.equalizer.EqualizerProfile
 import com.lin0721.linmusic.desktop.player.AUTO_AUDIO_DEVICE
 import com.lin0721.linmusic.desktop.player.AudioDevice
 import com.lin0721.linmusic.desktop.player.parseAudioDevices
@@ -67,6 +68,10 @@ class MpvEngine private constructor(
     @Volatile private var cachedDeviceListJson: String? = null
     @Volatile private var afCommandUsable = true
     @Volatile private var currentHost: String = ""
+    private val filterLock = Any()
+    private var trackGainDb: Double? = null
+    private var eqEnabled: Boolean = false
+    private var eqProfile: EqualizerProfile? = null
     private var cacheStallStartMs = 0L
     private var cacheStallWarned = false
 
@@ -141,27 +146,53 @@ class MpvEngine private constructor(
     // 仅测试用
     internal fun audioFilter(): String? = getProperty("af")
 
-    // gainDb 为空时移除滤镜
+    // gainDb 为空且 EQ 未生效时移除滤镜
     fun setTrackGainFilter(gainDb: Double?) {
-        afCommandUsable = true
-        setProperty("af", gainDb?.let(MpvGainFilter::buildAfSpec).orEmpty())
+        synchronized(filterLock) {
+            trackGainDb = gainDb
+            afCommandUsable = true
+            applyAudioFilterLocked()
+        }
     }
 
-    // 实测 lavfi 滤镜不接受 af-command，失败后不再重试；volume-gain 会与滤镜重复施加，不可用
+    fun setEqualizer(enabled: Boolean, profile: EqualizerProfile?) {
+        synchronized(filterLock) {
+            val normalized = profile?.normalized()
+            if (eqEnabled == enabled && eqProfile == normalized) return
+            eqEnabled = enabled
+            eqProfile = normalized
+            applyAudioFilterLocked()
+        }
+    }
+
+    // 实测 lavfi 滤镜不接受 af-command，失败后不再重试；启用 EQ 时存在前置滤镜，无法用 af-command 精确定位曲目增益，直接回退整体替换
     fun tryLiveTrackGain(gainDb: Double): Boolean {
         if (!running.get() || !afCommandUsable) return false
-        val arg = MpvGainFilter.formatVolumeArg(gainDb)
-        val code = mpv.mpv_command(ctx, arrayOf("af-command", MpvGainFilter.LABEL, MpvGainFilter.COMMAND_VOLUME, arg, null))
-        if (code >= 0) return true
-        afCommandUsable = false
-        AppLogger.d(TAG, "af-command 不可用，改为整体替换 af：${mpv.mpv_error_string(code)}")
-        return false
+        synchronized(filterLock) {
+            if (MpvGainFilter.isEqActive(eqProfile, eqEnabled)) return false
+            val arg = MpvGainFilter.formatVolumeArg(gainDb)
+            val code = mpv.mpv_command(ctx, arrayOf("af-command", MpvGainFilter.LABEL, MpvGainFilter.COMMAND_VOLUME, arg, null))
+            if (code >= 0) {
+                trackGainDb = gainDb
+                return true
+            }
+            afCommandUsable = false
+            AppLogger.d(TAG, "af-command 不可用，改为整体替换 af：${mpv.mpv_error_string(code)}")
+            return false
+        }
     }
 
-    // 会重建滤镜链
+    // 会重建滤镜链，同时保留当前均衡器配置
     fun replaceTrackGain(gainDb: Double) {
         if (!running.get()) return
-        setProperty("af", MpvGainFilter.buildAfSpec(gainDb))
+        synchronized(filterLock) {
+            trackGainDb = gainDb
+            applyAudioFilterLocked()
+        }
+    }
+
+    private fun applyAudioFilterLocked() {
+        setProperty("af", MpvGainFilter.buildAfSpec(trackGainDb, eqProfile, eqEnabled))
     }
 
     // 播放中切换会由 mpv 自动重开输出，进度不中断

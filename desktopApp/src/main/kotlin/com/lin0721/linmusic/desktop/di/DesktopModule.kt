@@ -34,6 +34,7 @@ import com.lin0721.linmusic.core.player.data.LyricsCache
 import com.lin0721.linmusic.core.player.data.QqLyricsClient
 import com.lin0721.linmusic.core.player.data.QqLyricsSource
 import com.lin0721.linmusic.core.player.data.PlaybackRepository
+import com.lin0721.linmusic.core.player.equalizer.EqualizerRepository
 import com.lin0721.linmusic.core.preferences.PreferencesStores
 import com.lin0721.linmusic.core.preferences.SettingsPreferences
 import com.lin0721.linmusic.core.source.AudioSourceProvider
@@ -130,6 +131,7 @@ import com.lin0721.linmusic.feature.search.data.SearchHistoryPreferences
 import com.lin0721.linmusic.feature.search.ui.PlaylistCategoryViewModel
 import com.lin0721.linmusic.feature.search.ui.SearchViewModel
 import com.lin0721.linmusic.feature.settings.ui.CommonSettingsViewModel
+import com.lin0721.linmusic.feature.settings.ui.EqualizerViewModel
 import com.lin0721.linmusic.feature.settings.ui.LxPluginSettingsViewModel
 import com.lin0721.linmusic.core.songquality.SongQualityCache
 import com.lin0721.linmusic.core.songquality.warmIds
@@ -163,7 +165,8 @@ private fun createPlaybackController(
     userPreferences: UserPreferences? = null,
     platformDiscoverRouter: com.lin0721.linmusic.core.platform.repository.PlatformDiscoverRouter? = null,
     dlnaCastManager: DlnaCastManager? = null,
-    podcastProgressPreferences: PodcastProgressPreferences? = null
+    podcastProgressPreferences: PodcastProgressPreferences? = null,
+    equalizerRepository: EqualizerRepository? = null
 ): DesktopPlaybackController = try {
     MpvPlaybackController(
         repository, settingsPreferences, playbackPreferences, desktopPreferences,
@@ -183,7 +186,8 @@ private fun createPlaybackController(
         userPreferences = userPreferences,
         platformDiscoverRouter = platformDiscoverRouter,
         dlnaCastManager = dlnaCastManager,
-        podcastProgressPreferences = podcastProgressPreferences
+        podcastProgressPreferences = podcastProgressPreferences,
+        equalizerRepository = equalizerRepository
     )
 } catch (e: LinkageError) {
     AppLogger.e(TAG, "libmpv 加载失败，播放不可用", e)
@@ -320,7 +324,8 @@ val desktopPlatformModule = module {
         createPlaybackController(
             get(), get(), get(), get(), get(), get(), get(), get(), get(),
             getOrNull(), getOrNull(), getOrNull(), getOrNull<DlnaCastManager>(),
-            getOrNull<PodcastProgressPreferences>()
+            getOrNull<PodcastProgressPreferences>(),
+            getOrNull<EqualizerRepository>()
         )
     }
     single { DesktopVolumeBridge(get(named("local"))) }
@@ -649,6 +654,7 @@ val desktopViewModelModule = module {
     factoryOf(::ShareToFriendViewModel)
     factoryOf(::ArtistViewModel)
     single { CommonSettingsViewModel(get(), get(), get(), getOrNull()) }
+    singleOf(::EqualizerViewModel)
     singleOf(::LxPluginSettingsViewModel)
     single { DesktopSettingsViewModel(get(), get(), get(), get(), get(), get()) }
 }
