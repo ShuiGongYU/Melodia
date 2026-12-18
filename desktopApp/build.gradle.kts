@@ -526,7 +526,7 @@ afterEvaluate {
             val uninstallerIco = layout.projectDirectory.file("icons/uninstall.ico")
             // 覆盖 jpackage 同名资源，英文系统下也用 936 代码页
             val englishStrings = layout.projectDirectory.file("packaging/windows/MsiInstallerStrings_en.wxl")
-            val targetDir = layout.buildDirectory.dir("compose/tmp/resources").get()
+            val targetDir = layout.buildDirectory.dir("compose/tmp/msi-resources").get()
             val customProvider = project.provider {
                 // 缺任何一项都会打出不带卸载程序的 MSI，直接失败
                 val missing = listOf(customWxs, uninstallerExe, uninstallerIco, englishStrings).map { it.asFile }.filterNot { it.isFile }
@@ -543,9 +543,8 @@ afterEvaluate {
                 englishStrings.asFile.copyTo(File(dir, englishStrings.asFile.name), overwrite = true)
                 targetDir
             }
-            val field = AbstractJPackageTask::class.java.getDeclaredField("jpackageResources")
-            field.isAccessible = true
-            field.set(this, customProvider)
+            // Compose 1.13 起打安装包时不再传 --resource-dir，改为显式追加
+            freeArgs.addAll(customProvider.map { listOf("--resource-dir", it.asFile.absolutePath) })
         }
         if (isLinux && targetFormat == TargetFormat.Deb) {
             // jpackage 参数文件不加引号，值里不能有空格
@@ -566,9 +565,8 @@ afterEvaluate {
                 template.copyTo(File(dir, template.name), overwrite = true)
                 targetDir
             }
-            val field = AbstractJPackageTask::class.java.getDeclaredField("jpackageResources")
-            field.isAccessible = true
-            field.set(this, customProvider)
+            // Compose 1.13 起打安装包时不再传 --resource-dir，改为显式追加
+            freeArgs.addAll(customProvider.map { listOf("--resource-dir", it.asFile.absolutePath) })
         }
     }
     // ProGuard 改写类文件却保留签名清单会导致摘要校验失败，同时剔除纯元数据占位 JAR、非当前平台原生库与冷门 ICU 数据
