@@ -493,7 +493,12 @@ fun WindowScope.MelodiaDesktopApp(
                             AppPlayerBar(state, deps, audioOutput, fullscreen, onEnterMiniPlayer)
                         }
                     }
-                    DesktopSearchDropdownHost(searchDropdown, state, deps)
+                    DesktopSearchDropdownHost(
+                        dropdown = searchDropdown,
+                        state = state,
+                        deps = deps,
+                        isLocalMode = currentAccountPlatform == MusicPlatform.LOCAL
+                    )
                 }
             }
             DesktopCoverPreviewHost(state)
@@ -526,10 +531,11 @@ private class RectRef(var value: Rect = Rect.Zero)
 private fun DesktopSearchDropdownHost(
     dropdown: SearchDropdownState,
     state: DesktopAppState,
-    deps: DesktopAppDependencies
+    deps: DesktopAppDependencies,
+    isLocalMode: Boolean
 ) {
-    // 仅搜索框聚焦时挂载下拉层，避免首帧触发 SearchViewModel 初始化并订阅输入状态
-    if (!dropdown.focused) {
+    // 仅在线模式且搜索框聚焦时挂载下拉层，避免首帧触发 SearchViewModel 初始化并阻止本地模式弹出在线联想
+    if (!dropdown.focused || isLocalMode) {
         SideEffect {
             dropdown.visible = false
             dropdown.pointerInPanel = false

@@ -57,6 +57,7 @@ internal fun WindowScope.AppTitleBar(
 ) {
     val searchViewModel = deps.searchViewModel
     val searchInput by searchViewModel.inputState.collectAsState()
+    val localSearchState by searchViewModel.localSearchState.collectAsState()
     val discovery by searchViewModel.discoveryState.collectAsState()
     val kugouDiscovery by searchViewModel.kugouDiscoveryState.collectAsState()
     val selectedSearchPlatform by searchViewModel.selectedPlatform.collectAsState()
@@ -66,6 +67,7 @@ internal fun WindowScope.AppTitleBar(
     val allAccounts by deps.userPreferences.allAccounts.collectAsState(initial = emptyList())
     val currentAccountId by deps.userPreferences.currentAccountId.collectAsState(initial = null)
     val currentPlatform by deps.userPreferences.currentPlatform.collectAsState(initial = MusicPlatform.NETEASE)
+    val isLocalMode = currentPlatform == MusicPlatform.LOCAL
     val activeNeteaseAccount by deps.userPreferences.activeAccountOf(MusicPlatform.NETEASE).collectAsState(initial = null)
     val activeKugouAccount by deps.userPreferences.activeAccountOf(MusicPlatform.KUGOU).collectAsState(initial = null)
     val kugouPlatformEnabled by deps.settingsPreferences.kugouPlatformEnabled.collectAsState(initial = true)
@@ -87,7 +89,7 @@ internal fun WindowScope.AppTitleBar(
             currentAccountId,
             activeNeteaseAccount != null,
             kugouPlatformEnabled,
-            isLocalMode = currentPlatform == MusicPlatform.LOCAL,
+            isLocalMode = isLocalMode,
             common = common
         )
     }
@@ -108,6 +110,9 @@ internal fun WindowScope.AppTitleBar(
         }
     }
     LaunchedEffect(Unit) { searchViewModel.songHitsEnabled = true }
+    LaunchedEffect(isLocalMode) {
+        if (isLocalMode) dropdown.close()
+    }
     LaunchedEffect(Unit) {
         deps.cloudMusic.uploadRunner.batchFinished.collect { state.showMessage(uploadBatchMessage(it.succeeded, it.failed)) }
     }
@@ -219,24 +224,38 @@ internal fun WindowScope.AppTitleBar(
         // 全屏下同样禁用标题栏拖窗，并将还原按钮与双击标题栏映射为退出全屏
         isMaximized = isMaximized || isFullscreen,
         isFullscreen = isFullscreen,
-        searchQuery = searchInput.query,
+        searchQuery = if (isLocalMode) localSearchState.query else searchInput.query,
         searchPlaceholder = defaultKeyword.ifBlank { strings.search.defaultSearchHint },
         onSearchQueryChange = { query ->
             dropdown.selected = SearchDropdownState.NO_SELECTION
-            searchViewModel.updateDraft(query)
+            if (isLocalMode) {
+                // 本地模式下不更新在线输入态，避免触发在线联想与链接识别请求
+                searchViewModel.updateLocalQuery(query)
+            } else {
+                searchViewModel.updateDraft(query)
+            }
         },
         onSearchFocusChange = { focused ->
-            dropdown.onFocusChange(focused)
-            // 提交搜索后联想被清空，再次聚焦时按当前文字补拉
-            if (focused && searchInput.query.isNotBlank() && searchInput.currentSuggestions.isEmpty()) {
-                searchViewModel.updateDraft(searchInput.query)
+            if (isLocalMode) {
+                dropdown.close()
+            } else {
+                dropdown.onFocusChange(focused)
+                // 提交搜索后联想被清空，再次聚焦时按当前文字补拉
+                if (focused && searchInput.query.isNotBlank() && searchInput.currentSuggestions.isEmpty()) {
+                    searchViewModel.updateDraft(searchInput.query)
+                }
             }
         },
         onSearchBoundsChange = { dropdown.anchor = it },
         onSearchMove = dropdown::move,
         searchFocusRequests = searchFocusRequests,
         onSearchSubmit = {
-            if (!dropdown.activateSelected()) {
+            if (isLocalMode) {
+                dropdown.close()
+                if (localSearchState.query.isNotBlank()) {
+                    openSearch()
+                }
+            } else if (!dropdown.activateSelected()) {
                 dropdown.close()
                 val keyword = searchInput.query.ifBlank { defaultKeyword }
                 if (keyword.isNotBlank()) {
@@ -282,8 +301,8 @@ internal fun WindowScope.AppTitleBar(
         },
         canOpenProfile = (currentPlatform == MusicPlatform.NETEASE && userProfile != null) ||
             (currentPlatform == MusicPlatform.KUGOU && kugouPlatformEnabled && activeKugouAccount != null),
-        canOpenRecent = currentPlatform != MusicPlatform.LOCAL && currentAccountId != null,
-        isLocalMode = currentPlatform == MusicPlatform.LOCAL,
+        canOpenRecent = !isLocalMode && currentAccountId != null,
+        isLocalMode = isLocalMode,
         onEnterLocalMode = { pendingSwitch = null; pendingEnterLocal = true },
         hideMessagesButton = !capabilities.supportsPrivateMessage,
         onProfileClick = {
