@@ -111,6 +111,8 @@ import com.lin0721.linmusic.desktop.ui.shell.MelodiaDesktopApp
 import com.lin0721.linmusic.desktop.ui.shell.TaskbarThumbnailEffect
 import com.lin0721.linmusic.desktop.ui.shell.WindowChromeEffect
 import com.lin0721.linmusic.desktop.ui.shell.rememberDesktopShellSession
+import com.lin0721.linmusic.desktop.ui.shell.rememberEffectiveMaximized
+import com.lin0721.linmusic.desktop.ui.shell.rememberEffectiveMinimized
 import com.lin0721.linmusic.desktop.ui.shell.rememberFullscreenState
 import com.lin0721.linmusic.desktop.ui.theme.MelodiaDesktopTheme
 import com.lin0721.linmusic.desktop.ui.theme.SystemDarkTheme
@@ -173,7 +175,7 @@ private const val MINI_PLAYER_REACH_WIDTH = 240
 private val DEFAULT_WINDOW_SIZE = DpSize(1280.dp, 800.dp)
 
 private data class WindowSnapshot(
-    val placement: WindowPlacement,
+    val maximized: Boolean,
     val minimized: Boolean,
     val fullscreen: Boolean,
     val size: DpSize,
@@ -524,8 +526,10 @@ fun main(args: Array<String>) {
             size = restoredBounds?.let { DpSize(it.width.dp, it.height.dp) } ?: DEFAULT_WINDOW_SIZE,
             position = restoredPosition?.let { WindowPosition(it.x.dp, it.y.dp) } ?: WindowPosition(Alignment.Center)
         )
+        var isNativeMainMinimized by remember { mutableStateOf(false) }
         // 迷你窗仍在显示封面，不算后台
-        fun isMainInBackground() = (!isMainVisible && !isMiniMode) || (isMainVisible && windowState.isMinimized)
+        fun isMainInBackground() =
+            (!isMainVisible && !isMiniMode) || (isMainVisible && (windowState.isMinimized || isNativeMainMinimized))
         // 主窗口在托盘或最小化持续一段时间后释放图片内存，之后定期回收
         LaunchedEffect(windowState) {
             snapshotFlow { isMainInBackground() }
@@ -654,13 +658,28 @@ fun main(args: Array<String>) {
                     koin.get<UpdateChecker>().checkForUpdate(manual = false, showDialogOnAutoFound = true)
                 }
             }
+            val effectiveMaximized = rememberEffectiveMaximized(windowState, windowEffects)
+            val effectiveMinimized = rememberEffectiveMinimized(windowState, windowEffects)
+            LaunchedEffect(effectiveMinimized) {
+                isNativeMainMinimized = effectiveMinimized
+            }
+            DisposableEffect(Unit) {
+                onDispose { isNativeMainMinimized = false }
+            }
+            LaunchedEffect(window, windowEffects) {
+                if (savedWindow.maximized) {
+                    while (!window.isDisplayable) delay(50L)
+                    withFrameNanos { }
+                    windowEffects.setMaximized(window, true)
+                }
+            }
             // 全屏不记；最小化时系统会把窗口挪到屏外，同样不记
-            LaunchedEffect(windowState, fullscreen) {
+            LaunchedEffect(windowState, fullscreen, effectiveMaximized, effectiveMinimized) {
                 // 读 size/position 只为订阅它们的变化，防抖稳定后再取 AWT 窗口矩形，避免拖拽期间每帧创建 Rectangle
                 snapshotFlow {
                     WindowSnapshot(
-                        windowState.placement,
-                        windowState.isMinimized,
+                        effectiveMaximized,
+                        effectiveMinimized,
                         fullscreen.isFullscreen,
                         windowState.size,
                         windowState.position
@@ -669,26 +688,31 @@ fun main(args: Array<String>) {
                     .debounce(WINDOW_SAVE_DEBOUNCE_MS)
                     .collect { snapshot ->
                         if (snapshot.minimized || snapshot.fullscreen) return@collect
-                        when (snapshot.placement) {
-                            WindowPlacement.Floating -> {
-                                val bounds = window.bounds
-                                desktopPreferences.saveWindow(WindowBounds(bounds.x, bounds.y, bounds.width, bounds.height), false)
-                            }
-                            WindowPlacement.Maximized -> desktopPreferences.saveWindow(null, true)
-                            WindowPlacement.Fullscreen -> Unit
+                        if (snapshot.maximized) {
+                            desktopPreferences.saveWindow(null, true)
+                        } else {
+                            val bounds = window.bounds
+                            desktopPreferences.saveWindow(WindowBounds(bounds.x, bounds.y, bounds.width, bounds.height), false)
                         }
                     }
             }
             LaunchedEffect(isMainVisible, bringToFrontRequest) {
                 if (isMainVisible) {
-                    windowState.isMinimized = false
-                    window.toFront()
+                    if (windowState.isMinimized) windowState.isMinimized = false
+                    if (bringToFrontRequest > 0) {
+                        if (!window.isDisplayable) withFrameNanos { }
+                        if (!windowEffects.restoreWindow(window)) {
+                            window.toFront()
+                        }
+                    } else {
+                        window.toFront()
+                    }
                 }
             }
             // 全屏与最大化一样不要圆角和边框线
             WindowChromeEffect(
                 windowEffects,
-                maximized = windowState.placement != WindowPlacement.Floating || fullscreen.isFullscreen,
+                maximized = effectiveMaximized || fullscreen.isFullscreen,
                 palette = palette
             )
             CanvasClearColorEffect(palette.windowBackground)
@@ -698,7 +722,7 @@ fun main(args: Array<String>) {
                     host = backdropHost,
                     backdrop = pluginBackdrop,
                     codec = skinImageCodec,
-                    running = isMainVisible && !windowState.isMinimized,
+                    running = isMainVisible && !effectiveMinimized,
                     moving = uiAnimationsEnabled
                 )
             }

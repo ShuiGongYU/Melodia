@@ -78,12 +78,23 @@ private fun BoxScope.EdgeHandle(window: Window, effects: WindowEffects, edge: Ed
                     if (effects.beginSystemResize(window, edge.system)) return@awaitEachGesture
                     val travel = PointerTravel.start(effects) ?: return@awaitEachGesture
                     val bounds = window.bounds
-                    while (true) {
-                        val event = awaitPointerEvent()
-                        event.changes.forEach { it.consume() }
-                        if (event.changes.none { it.pressed }) break
-                        val delta = travel.delta() ?: continue
-                        window.bounds = resizedBounds(bounds, window.minimumSize, edge, delta.x.roundToInt(), delta.y.roundToInt())
+                    val nativeResize = effects.beginInteractiveResize(window, edge.system)
+                    var nativeActive = nativeResize != null
+                    try {
+                        while (true) {
+                            val event = awaitPointerEvent()
+                            event.changes.forEach { it.consume() }
+                            if (event.changes.none { it.pressed }) break
+                            if (nativeActive && nativeResize?.update() == true) continue
+                            if (nativeActive) {
+                                nativeActive = false
+                                nativeResize?.finish()
+                            }
+                            val delta = travel.delta() ?: continue
+                            window.bounds = resizedBounds(bounds, window.minimumSize, edge, delta.x.roundToInt(), delta.y.roundToInt())
+                        }
+                    } finally {
+                        if (nativeActive) nativeResize?.finish()
                     }
                 }
             }

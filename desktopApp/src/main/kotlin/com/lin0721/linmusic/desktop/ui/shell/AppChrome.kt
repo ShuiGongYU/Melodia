@@ -11,6 +11,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.lin0721.linmusic.desktop.ui.components.DesktopDialog
 import com.lin0721.linmusic.desktop.ui.components.DialogButton
+import com.lin0721.linmusic.desktop.ui.components.LocalWindowEffects
 import com.lin0721.linmusic.desktop.ui.theme.DesktopColors
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -123,8 +124,9 @@ internal fun WindowScope.AppTitleBar(
     }
     val defaultKeyword = (activeDiscovery as? DiscoveryUiState.Success)?.defaultKeyword.orEmpty()
         .ifBlank { (discovery as? DiscoveryUiState.Success)?.defaultKeyword.orEmpty() }
+    val windowEffects = LocalWindowEffects.current
     val isFullscreen = fullscreen.isFullscreen
-    val isMaximized = windowState.placement == WindowPlacement.Maximized
+    val isMaximized = rememberEffectiveMaximized(windowState, windowEffects)
     val openSearch = { state.navigate(DesktopRoute.Search) }
 
     val isHomeAll = state.isHomeAll
@@ -318,11 +320,15 @@ internal fun WindowScope.AppTitleBar(
         onCloudClick = state::openCloud,
         onSettingsClick = { state.navigate(DesktopRoute.Settings) },
         hasUpdate = availableUpdate != null,
-        onMinimize = { windowState.isMinimized = true },
+        onMinimize = {
+            if (!windowEffects.minimize(window)) {
+                windowState.isMinimized = true
+            }
+        },
         onToggleMaximize = {
             if (isFullscreen) {
                 fullscreen.exit()
-            } else {
+            } else if (!windowEffects.toggleMaximize(window)) {
                 windowState.placement = if (isMaximized) WindowPlacement.Floating else WindowPlacement.Maximized
             }
         },

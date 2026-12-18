@@ -41,6 +41,25 @@ fun WindowScope.WindowDragArea(modifier: Modifier = Modifier, content: @Composab
                     travel.delta()?.let { awtWindow.setLocation(start.x + it.x.roundToInt(), start.y + it.y.roundToInt()) }
                 }
                 if (effects.beginSystemMove(awtWindow)) return@awaitEachGesture
+                val nativeMove = effects.beginInteractiveMove(awtWindow)
+                if (nativeMove != null) {
+                    var nativeActive = true
+                    try {
+                        drag(down.id) { change ->
+                            change.consume()
+                            if (nativeActive && nativeMove.update()) return@drag
+                            if (nativeActive) {
+                                nativeActive = false
+                                nativeMove.finish()
+                            }
+                            val delta = travel.delta() ?: return@drag
+                            awtWindow.setLocation(start.x + delta.x.roundToInt(), start.y + delta.y.roundToInt())
+                        }
+                    } finally {
+                        if (nativeActive) nativeMove.finish()
+                    }
+                    return@awaitEachGesture
+                }
                 drag(down.id) { change ->
                     change.consume()
                     val delta = travel.delta() ?: return@drag
