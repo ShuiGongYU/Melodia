@@ -9,6 +9,7 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -58,11 +59,16 @@ class LocalSearchStore(
     fun updateQuery(query: String) {
         if (query.isBlank()) {
             searchJob?.cancel()
+            searchJob = null
             _state.value = LocalSearchUiState(
                 query = query,
                 result = LocalCatalogSearchResult.EMPTY,
                 isSearching = false
             )
+            return
+        }
+        val current = _state.value
+        if (current.query == query && (current.isSearching || searchJob?.isActive == true || !current.result.isEmpty)) {
             return
         }
         launchSearch(query = query, debounceMs = LOCAL_SEARCH_DEBOUNCE_MS)
@@ -77,6 +83,7 @@ class LocalSearchStore(
         _state.update { it.copy(query = query, isSearching = true) }
         val pendingIndexJob = if (indexOverride == null) indexJob else null
         searchJob = scope.launch {
+            val myJob = currentCoroutineContext()[Job]
             try {
                 if (debounceMs > 0L) delay(debounceMs)
                 pendingIndexJob?.join()
@@ -92,14 +99,18 @@ class LocalSearchStore(
                     }
                 }
             } catch (e: CancellationException) {
-                _state.update { current ->
-                    if (current.query == query && current.isSearching) {
-                        current.copy(isSearching = false)
-                    } else {
-                        current
+                if (searchJob == null || searchJob === myJob) {
+                    _state.update { current ->
+                        if (current.query == query && current.isSearching) {
+                            current.copy(isSearching = false)
+                        } else {
+                            current
+                        }
                     }
                 }
                 throw e
+            } finally {
+                if (searchJob === myJob) searchJob = null
             }
         }
     }

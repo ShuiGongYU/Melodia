@@ -59,6 +59,7 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -282,6 +283,14 @@ class SearchViewModel(
                         discoveryStore.clearKugouDiscoveryState()
                         resultsStore.clearKugouState()
                     }
+                }
+        }
+        viewModelScope.launch {
+            combine(userPreferences.activeUid, userPreferences.blockedArtistIds) { uid, blocked -> uid to blocked }
+                .distinctUntilChanged()
+                .drop(1)
+                .collect {
+                    resultsStore.clearCache()
                 }
         }
     }

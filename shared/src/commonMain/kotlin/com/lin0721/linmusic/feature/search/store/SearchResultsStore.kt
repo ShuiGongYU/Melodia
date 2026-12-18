@@ -38,6 +38,7 @@ import kotlinx.coroutines.sync.withLock
 
 private const val PAGE_SIZE = 30
 private const val RESULTS_CACHE_CAPACITY = 30
+private const val RESULTS_CACHE_TTL_MS = 120_000L
 private const val MAX_UNIFIED_TRACKS = 500
 private const val EXTERNAL_TAB_KEY = "EXTERNAL"
 
@@ -45,6 +46,11 @@ private data class ResultsCacheKey(
     val platform: MusicPlatform,
     val tabKey: String,
     val normalizedQuery: String
+)
+
+private data class TimedCachedResult(
+    val value: CachedSearchResult,
+    val savedAtMs: Long
 )
 
 private sealed interface CachedSearchResult {
@@ -81,7 +87,8 @@ class SearchResultsStore(
     private val songQualityCache: SongQualityCache?,
     private val platformSearchRouter: PlatformSearchRouter?,
     private val isKugouEnabled: StateFlow<Boolean>,
-    private val onToast: suspend (String) -> Unit
+    private val onToast: suspend (String) -> Unit,
+    private val clockMs: () -> Long = { System.currentTimeMillis() }
 ) {
 
     private val _committedQuery = MutableStateFlow("")
@@ -121,7 +128,7 @@ class SearchResultsStore(
     private val externalJobs = mutableMapOf<MusicPlatform, Job>()
 
     private val cacheMutex = Mutex()
-    private val resultsCache = LinkedHashMap<ResultsCacheKey, CachedSearchResult>()
+    private val resultsCache = LinkedHashMap<ResultsCacheKey, TimedCachedResult>()
 
     private fun isKugouNativeActive(): Boolean = isKugouEnabled.value && platformSearchRouter != null
 
@@ -358,7 +365,7 @@ class SearchResultsStore(
                     stateFlow.value = current.copy(isLoadingMore = false)
                     onToast(e.toUserMessage(resourceProvider))
                 } else {
-                    stateFlow.value = ExternalSearchUiState.Error(e.message ?: AppI18n.current.search.searchFailed)
+                    stateFlow.value = ExternalSearchUiState.Error(e.toUserMessage(resourceProvider))
                 }
             } finally {
                 if (externalJobs[platform] === myJob) externalJobs.remove(platform)
@@ -373,6 +380,13 @@ class SearchResultsStore(
         kugouNextPageByType.clear()
         _kugouResultsByType.values.forEach { it.value = SearchResultsUiState.Idle }
         _unifiedTracks.value = emptyMap()
+        scope.launch { clearCacheForPlatform(MusicPlatform.KUGOU) }
+    }
+
+    fun clearCache() {
+        scope.launch {
+            cacheMutex.withLock { resultsCache.clear() }
+        }
     }
 
     fun resetAll() {
@@ -797,21 +811,31 @@ class SearchResultsStore(
 
     private fun normalizeQuery(raw: String): String = raw.trim().lowercase()
 
+    private suspend fun clearCacheForPlatform(platform: MusicPlatform) {
+        cacheMutex.withLock {
+            resultsCache.keys.removeAll { it.platform == platform }
+        }
+    }
+
     private suspend fun getCached(key: ResultsCacheKey): CachedSearchResult? =
         cacheMutex.withLock {
             val cached = resultsCache.remove(key) ?: return@withLock null
+            if (clockMs() - cached.savedAtMs > RESULTS_CACHE_TTL_MS) {
+                return@withLock null
+            }
             resultsCache[key] = cached
-            cached
+            cached.value
         }
 
     private suspend fun putCached(key: ResultsCacheKey, entry: CachedSearchResult) {
+        val now = clockMs()
         cacheMutex.withLock {
             resultsCache.remove(key)
             while (resultsCache.size >= RESULTS_CACHE_CAPACITY) {
                 val oldestKey = resultsCache.keys.firstOrNull() ?: break
                 resultsCache.remove(oldestKey)
             }
-            resultsCache[key] = entry
+            resultsCache[key] = TimedCachedResult(value = entry, savedAtMs = now)
         }
     }
 }

@@ -292,7 +292,8 @@ private fun ExternalSearchResultsList(
             val searchStrings = S.search
             val shouldLoadMore by remember(listState, state.hasMore, state.isLoadingMore) {
                 derivedStateOf {
-                    val lastVisible = listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
+                    val lastVisible = listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index
+                        ?: return@derivedStateOf false
                     lastVisible >= state.tracks.size - 5 && state.hasMore && !state.isLoadingMore
                 }
             }
@@ -413,7 +414,8 @@ private fun SearchResultsList(
             val searchStrings = S.search
             val shouldLoadMore by remember(listState, state.hasMore, state.isLoadingMore) {
                 derivedStateOf {
-                    val lastVisible = listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
+                    val lastVisible = listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index
+                        ?: return@derivedStateOf false
                     lastVisible >= state.items.size - 5 && state.hasMore && !state.isLoadingMore
                 }
             }

@@ -144,9 +144,6 @@ private fun LocalSearchResultsContent(
     LaunchedEffect(index) {
         searchViewModel.updateLocalCatalog(index.toSearchCatalog())
     }
-    LaunchedEffect(query) {
-        searchViewModel.updateLocalQuery(query)
-    }
     if (query.isBlank()) {
         Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             Text(S.desktop.searchLocalHintDesktop, color = DesktopColors.TextGray)

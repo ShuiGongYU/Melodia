@@ -150,9 +150,9 @@ fun SearchScreen(
 
     LaunchedEffect(searchSessionId) {
         if (searchSessionId > 0L) {
-            resultListStates.values.forEach { it.scrollToItem(0) }
-            kugouResultListStates.values.forEach { it.scrollToItem(0) }
-            externalResultListStates.values.forEach { it.scrollToItem(0) }
+            resultListStates.values.forEach { it.resetScrolledToTop() }
+            kugouResultListStates.values.forEach { it.resetScrolledToTop() }
+            externalResultListStates.values.forEach { it.resetScrolledToTop() }
         }
     }
 
@@ -557,4 +557,10 @@ private fun DiscoveryUiState.nonBlankDefaultKeyword(): String? = when (this) {
     is DiscoveryUiState.Success -> defaultKeyword.takeIf { it.isNotBlank() }
     is DiscoveryUiState.Error -> defaultKeyword.takeIf { it.isNotBlank() }
     DiscoveryUiState.Loading -> null
+}
+
+private suspend fun LazyListState.resetScrolledToTop() {
+    if (firstVisibleItemIndex > 0 || firstVisibleItemScrollOffset > 0) {
+        scrollToItem(0)
+    }
 }
