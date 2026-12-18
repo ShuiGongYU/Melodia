@@ -133,6 +133,15 @@ internal class EqualizerDsp(
         }
     }
 
+    private fun clearBandState(band: Int) {
+        val start = band * channels
+        val end = (start + channels).coerceAtMost(z1.size)
+        for (idx in start until end) {
+            z1[idx] = 0.0
+            z2[idx] = 0.0
+        }
+    }
+
     fun flush() {
         z1.fill(0.0)
         z2.fill(0.0)
@@ -266,6 +275,8 @@ internal class EqualizerDsp(
         for (b in 0 until EqualizerBands.BAND_COUNT) {
             val g = currentGains[b]
             if (abs(g) < 1e-4f) {
+                // 失活时清掉延迟线，重新启用时不带入旧状态
+                if (bandActive[b]) clearBandState(b)
                 bandActive[b] = false
                 b0[b] = 1.0
                 b1[b] = 0.0

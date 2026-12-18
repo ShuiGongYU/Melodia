@@ -23,8 +23,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -73,7 +71,6 @@ internal fun EqualizerDialog(
 ) {
     val state by viewModel.uiState.collectAsState()
     val audio = S.player.audio
-    val colorScheme = MaterialTheme.colorScheme
 
     var showDeviceProfilesDialog by remember { mutableStateOf(false) }
     var showSaveDialog by remember { mutableStateOf(false) }
@@ -136,12 +133,12 @@ internal fun EqualizerDialog(
             Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
                 Text(
                     text = audio.eqCurrentDeviceLabel,
-                    color = colorScheme.onSurfaceVariant,
+                    color = DesktopColors.TextGray,
                     fontSize = 11.sp
                 )
                 Text(
                     text = state.activeDeviceName ?: audio.eqDefaultDeviceName,
-                    color = colorScheme.onSurface,
+                    color = DesktopColors.TextPrimary,
                     fontSize = 13.sp,
                     fontWeight = FontWeight.Medium,
                     maxLines = 1,
@@ -163,7 +160,7 @@ internal fun EqualizerDialog(
             Spacer(Modifier.height(8.dp))
             Text(
                 text = audio.eqUsbExclusiveHint,
-                color = colorScheme.tertiary,
+                color = DesktopColors.AccentText,
                 fontSize = 12.sp
             )
         }
@@ -174,7 +171,7 @@ internal fun EqualizerDialog(
             modifier = Modifier
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(12.dp))
-                .background(colorScheme.surfaceVariant.copy(alpha = 0.35f))
+                .background(DesktopColors.Surface)
                 .padding(horizontal = 10.dp, vertical = 12.dp)
         ) {
             EqualizerCurveEditor(
@@ -182,12 +179,12 @@ internal fun EqualizerDialog(
                 frequencies = state.frequencies,
                 qs = state.qs,
                 enabled = state.enabled,
-                curveColor = colorScheme.primary,
-                gridColor = colorScheme.outlineVariant,
-                zeroLineColor = colorScheme.outline,
-                labelColor = colorScheme.onSurfaceVariant,
-                knobFillColor = colorScheme.surface,
-                valueTextColor = colorScheme.onSurface,
+                curveColor = DesktopColors.Accent,
+                gridColor = DesktopColors.Divider,
+                zeroLineColor = DesktopColors.Outline,
+                labelColor = DesktopColors.TextGray,
+                knobFillColor = DesktopColors.PopupSurface,
+                valueTextColor = DesktopColors.TextPrimary,
                 onDragGain = viewModel::onDragGain,
                 onDragEnd = viewModel::onDragEnd,
                 onGainInput = viewModel::setBandGain,
@@ -240,7 +237,7 @@ internal fun EqualizerDialog(
         ) {
             Text(
                 text = audio.eqAutoPreamp(EqualizerCurveMath.formatGainDb(state.preampDb)),
-                color = colorScheme.onSurfaceVariant,
+                color = DesktopColors.TextGray,
                 fontSize = 12.sp
             )
             Row(
@@ -340,7 +337,6 @@ private fun DesktopDeviceProfilesDialog(
     onDismiss: () -> Unit
 ) {
     val audio = S.player.audio
-    val colorScheme = MaterialTheme.colorScheme
     val entries = profiles.entries.toList()
 
     DesktopDialog(
@@ -354,7 +350,7 @@ private fun DesktopDeviceProfilesDialog(
         if (entries.isEmpty()) {
             Text(
                 text = audio.eqManageDevicesEmpty,
-                color = colorScheme.onSurfaceVariant,
+                color = DesktopColors.TextGray,
                 fontSize = 13.sp
             )
         } else {
@@ -380,14 +376,14 @@ private fun DesktopDeviceProfilesDialog(
                         Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
                             Text(
                                 text = title,
-                                color = colorScheme.onSurface,
+                                color = DesktopColors.TextPrimary,
                                 fontSize = 13.sp,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
                             Text(
                                 text = presetName,
-                                color = colorScheme.onSurfaceVariant,
+                                color = DesktopColors.TextGray,
                                 fontSize = 11.sp
                             )
                         }

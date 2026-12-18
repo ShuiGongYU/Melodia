@@ -428,7 +428,8 @@ fun EqualizerCurveEditor(
                 highlightColor = curveColor,
                 fontSizeSp = 12f,
                 useMediumWeight = true,
-                keyboardType = KeyboardType.Decimal,
+                // 纯数字键盘在部分输入法上没有负号
+                keyboardType = KeyboardType.Ascii,
                 maxInputLength = MAX_GAIN_INPUT_LENGTH,
                 inputWidth = 52.dp,
                 frequencyProvider = { index -> animatedFrequencies[index].value },

@@ -86,6 +86,14 @@ class EqualizerSharedTest {
     @Test
     fun `EqualizerPreamp 按整体频响峰值补偿并响应频率与 Q`() {
         assertEquals(0f, EqualizerPreamp.preampDb(listOf(-4f, -2f, 0f, -1f, -3f)), 1e-6f)
+        // 高 Q 负增益低架在转折外侧过冲，仍需衰减
+        val overshoot = EqualizerPreamp.preampDb(
+            gains = listOf(-12f, 0f, 0f, 0f, 0f),
+            frequencies = listOf(100, 230, 910, 4000, 14000),
+            qs = listOf(5f, 0.9f, 0.9f, 0.9f, 0.707f)
+        )
+        assertTrue(overshoot < -5f)
+        assertEquals(0f, EqualizerPreamp.preampDb(List(5) { 0f }), 0f)
         assertEquals(-12f, EqualizerPreamp.preampDb(listOf(20f, 0f, 0f, 0f, 0f)), 0.2f)
         val mixed = EqualizerPreamp.preampDb(listOf(6f, 2f, -3f, 4f, 0f))
         assertTrue(mixed <= -5.9f && mixed >= -8f)

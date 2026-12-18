@@ -12,19 +12,22 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.AssistChip
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.Icon
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -49,16 +52,16 @@ import com.lin0721.linmusic.core.player.SystemAudioEffectHelper
 import com.lin0721.linmusic.core.player.equalizer.EqualizerCurveMath
 import com.lin0721.linmusic.core.player.equalizer.EqualizerPreset
 import com.lin0721.linmusic.core.player.equalizer.EqualizerPresets
-import com.lin0721.linmusic.core.player.equalizer.ui.EqualizerCurveEditor
 import com.lin0721.linmusic.core.player.equalizer.ui.AnimatedChipLabel
+import com.lin0721.linmusic.core.player.equalizer.ui.EqualizerCurveEditor
 import com.lin0721.linmusic.core.player.equalizer.ui.presetChipKey
 import com.lin0721.linmusic.core.player.equalizer.ui.revealItem
-import com.lin0721.linmusic.core.ui.icons.MelodiaIcons
 import com.lin0721.linmusic.core.ui.components.MelodiaSwitch
 import com.lin0721.linmusic.core.ui.components.MelodiaTextButton
 import com.lin0721.linmusic.core.ui.components.PlaceholderTextField
 import com.lin0721.linmusic.core.ui.components.SecondaryScreenScaffold
 import com.lin0721.linmusic.core.ui.components.ToastManager
+import com.lin0721.linmusic.core.ui.icons.MelodiaIcons
 import com.lin0721.linmusic.core.ui.theme.MelodiaColors
 import com.lin0721.linmusic.core.ui.theme.MelodiaSpacing
 import org.koin.androidx.compose.koinViewModel
@@ -414,7 +417,12 @@ private fun DeviceProfilesDialog(
                     fontSize = 14.sp
                 )
             } else {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(
+                    modifier = Modifier
+                        .heightIn(max = 360.dp)
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
                     entries.forEach { (key, profile) ->
                         val title = if (key == activeDeviceKey && !activeDeviceName.isNullOrBlank()) {
                             "$activeDeviceName ($key)"

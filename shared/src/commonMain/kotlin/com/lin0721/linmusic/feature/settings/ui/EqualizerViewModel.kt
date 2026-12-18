@@ -148,8 +148,8 @@ class EqualizerViewModel(
                 presetId = EqualizerPresets.CUSTOM_ID,
                 deviceKey = deviceKey
             )
-            // 等待仓库写入落盘后再释放本地预览，避免松手瞬间回弹到旧值
-            dragGains.value = null
+            // 等待仓库写入落盘后再释放本地预览，避免松手瞬间回弹到旧值；期间已开始新拖动则保留新预览
+            if (dragGains.value === finalGains) dragGains.value = null
         }
     }
 
@@ -157,17 +157,11 @@ class EqualizerViewModel(
         if (bandIndex !in 0 until EqualizerBands.BAND_COUNT || !gainDb.isFinite()) return
         throttleJob?.cancel()
         dirtyAfterLastWrite = false
-        val updated = (dragGains.value ?: uiState.value.gains).toMutableList().apply {
-            this[bandIndex] = EqualizerCurveMath.snapGain(gainDb)
-        }
         dragGains.value = null
         val deviceKey = repository.activeDeviceKey.value
+        // 在仓库锁内读取最新配置，连续输入多个频段时不会互相覆盖
         viewModelScope.launch {
-            repository.setProfileGains(
-                gains = updated,
-                presetId = EqualizerPresets.CUSTOM_ID,
-                deviceKey = deviceKey
-            )
+            repository.setBandGain(bandIndex, EqualizerCurveMath.snapGain(gainDb), deviceKey)
         }
     }
 

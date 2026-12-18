@@ -15,7 +15,8 @@ object EqualizerPreamp {
         qs: List<Float> = EqualizerBands.DEFAULT_QS
     ): Float {
         val normalizedGains = EqualizerBands.normalizeGains(gains)
-        if (normalizedGains.none { it > 0f }) return 0f
+        // 负增益架形在高 Q 下也会在转折频率外侧过冲，只有全平直才能跳过
+        if (EqualizerBands.isFlat(normalizedGains)) return 0f
         val normalizedFreqs = EqualizerBands.normalizeFrequencies(frequencies)
         val normalizedQs = EqualizerBands.normalizeQs(qs)
         val coeffs = bandCoeffs(normalizedGains, REFERENCE_SAMPLE_RATE, normalizedFreqs, normalizedQs)
@@ -30,7 +31,7 @@ object EqualizerPreamp {
             val db = responseDb(coeffs, freq.toDouble(), REFERENCE_SAMPLE_RATE)
             if (db > peak) peak = db
         }
-        return -peak.toFloat()
+        return if (peak <= 0.0) 0f else -peak.toFloat()
     }
 
     fun preampLinear(

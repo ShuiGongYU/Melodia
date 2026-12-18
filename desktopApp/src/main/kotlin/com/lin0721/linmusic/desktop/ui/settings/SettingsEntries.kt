@@ -105,10 +105,8 @@ import androidx.compose.ui.text.AnnotatedString
 import com.lin0721.linmusic.feature.cloud.domain.formatFileSize
 import com.lin0721.linmusic.core.player.equalizer.EqualizerPresets
 import com.lin0721.linmusic.feature.settings.ui.CommonSettingsViewModel
-import com.lin0721.linmusic.feature.settings.ui.EqualizerUiState
 import com.lin0721.linmusic.feature.settings.ui.EqualizerViewModel
 import com.lin0721.linmusic.feature.settings.ui.LxPluginSettingsViewModel
-import kotlinx.coroutines.flow.MutableStateFlow
 import com.lin0721.linmusic.core.plugin.PluginRepository
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
