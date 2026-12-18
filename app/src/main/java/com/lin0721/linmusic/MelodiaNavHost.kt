@@ -207,7 +207,9 @@ fun MelodiaNavHost(
                         onOpenRecognition = onOpenRecognition,
                         onNavigateToPrivateChat = onNavigateToPrivateChat,
                         onPlaylistEntityClick = onNavigateToPlaylistEntity,
-                        onArtistEntityClick = onNavigateToArtistEntity
+                        onArtistEntityClick = onNavigateToArtistEntity,
+                        onLocalAlbumClick = localMusicNavigation.openAlbum,
+                        onLocalArtistClick = localMusicNavigation.openArtist
                     )
                 }
                 is Screen.Library -> {
