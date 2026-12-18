@@ -198,7 +198,7 @@ val kugouModule = module {
     single<PlatformPlaylistRepository> { get<PlatformPlaylistRouter>() }
 
     single { NeteasePlatformSearchRepository(get()) }
-    single { KugouPlatformSearchRepository(get(), isKugouEnabled()) }
+    single { KugouPlatformSearchRepository(searchService = get(), contentFilter = getOrNull(), isEnabled = isKugouEnabled()) }
     single {
         PlatformSearchRouter(
             netease = get<NeteasePlatformSearchRepository>(),
