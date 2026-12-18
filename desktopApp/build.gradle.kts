@@ -499,23 +499,6 @@ afterEvaluate {
             task.name.startsWith("createDistributable") || task.name.startsWith("createReleaseDistributable") ||
             (task.name.startsWith("package") && task.name != "packageReleaseZip")
     }.configureEach { dependsOn(prepareNativeResources) }
-    // Windows 应用目录分发产物包含独立卸载程序
-    if (isWindows) {
-        tasks.matching { it.name.startsWith("createDistributable") || it.name.startsWith("createReleaseDistributable") }.configureEach {
-            dependsOn(buildUninstaller)
-            doLast {
-                val uninstallerSrc = layout.projectDirectory.file("native/uninstall.exe").asFile
-                if (uninstallerSrc.isFile) {
-                    listOf("main", "main-release").forEach { variant ->
-                        val melodiaDir = layout.buildDirectory.dir("compose/binaries/$variant/app/Melodia").get().asFile
-                        if (melodiaDir.isDirectory) {
-                            uninstallerSrc.copyTo(File(melodiaDir, "uninstall.exe"), overwrite = true)
-                        }
-                    }
-                }
-            }
-        }
-    }
     tasks.withType<AbstractJPackageTask>().configureEach {
         dependsOn(createCompressedRuntimeImage)
         runtimeImage.set(createCompressedRuntimeImage.flatMap { it.destinationDir })
@@ -596,8 +579,12 @@ afterEvaluate {
 // 免安装版：把发布版程序目录打成 zip
 val packageReleaseZip by tasks.registering(Zip::class) {
     onlyIf { isWindows }
-    dependsOn("createReleaseDistributable")
+    dependsOn("createReleaseDistributable", buildUninstaller)
     from(layout.buildDirectory.dir("compose/binaries/main-release/app"))
+    // 卸载程序只放进免安装包；MSI 复用同一应用目录，由 main.wxs 单独安装
+    from(buildUninstaller.flatMap { it.outputBinary }) {
+        into("Melodia")
+    }
     // 保留真实修改时间
     isPreserveFileTimestamps = true
     archiveFileName.set("Melodia-v$desktopVersion-windows-x64.zip")
