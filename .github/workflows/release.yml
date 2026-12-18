@@ -186,6 +186,11 @@ jobs:
             -PrequireUninstaller=true \
             --no-daemon
 
+      # jpackage 的具体报错只写在日志文件里
+      - name: 输出 jpackage 日志
+        if: failure()
+        run: find desktopApp/build/compose/logs -name '*.txt' -print -exec cat {} \; || true
+
       - name: 整理安装包
         run: |
           OUT=desktopApp/build/compose/binaries/main-release
