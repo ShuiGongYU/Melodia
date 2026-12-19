@@ -146,8 +146,36 @@ interface WindowEffects {
 
     fun beginSystemResize(window: Window, edge: WindowEdge): Boolean
 
+    // 接管交互式拖动/缩放（如 Hyprland 下不走 WM 接管循环时按指针位置更新）；不支持返回 null
+    fun beginInteractiveMove(window: Window): NativeWindowGesture? = null
+
+    fun beginInteractiveResize(window: Window, edge: WindowEdge): NativeWindowGesture? = null
+
+    // 最小化、恢复置前与最大化切换；返回 true 表示已由平台接管，调用方无需再改 windowState
+    fun minimize(window: Window): Boolean = false
+
+    fun restoreWindow(window: Window): Boolean = false
+
+    fun toggleMaximize(window: Window): Boolean = false
+
+    fun setMaximized(window: Window, maximized: Boolean): Boolean = false
+
+    // 原生侧缓存的真实窗口状态；不支持原生状态跟踪时返回 null
+    fun isWindowMaximized(window: Window): Boolean? = null
+
+    fun isWindowMinimized(window: Window): Boolean? = null
+
+    // 窗口原生状态变化时回调；返回注销函数
+    fun observeWindowState(window: Window, onChanged: () -> Unit): () -> Unit = {}
+
     // 光标的物理像素坐标，跨屏连续；不支持时为 null
     fun cursorPhysicalPosition(): Point?
+}
+
+// 交互式拖动或缩放会话，由指针手势循环驱动并在结束时清理
+interface NativeWindowGesture {
+    fun update(): Boolean
+    fun finish() = Unit
 }
 
 // 网页登录需要一个支持远程调试协议的 Chromium 内核浏览器

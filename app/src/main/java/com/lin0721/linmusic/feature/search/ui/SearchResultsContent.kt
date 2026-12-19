@@ -105,6 +105,7 @@ internal fun SearchResultsContent(
     kugouSelectedType: KugouSearchType = KugouSearchType.SONG,
     kugouResultsByType: Map<KugouSearchType, StateFlow<SearchResultsUiState>> = emptyMap(),
     kugouListStates: Map<KugouSearchType, LazyListState> = emptyMap(),
+    externalListStates: Map<MusicPlatform, LazyListState> = emptyMap(),
     onSelectKugouType: (KugouSearchType) -> Unit = {},
     onLoadMoreKugou: () -> Unit = {},
     onPlaylistEntityClick: (entityId: String, isAlbum: Boolean) -> Unit = { _, _ -> },
@@ -234,9 +235,11 @@ internal fun SearchResultsContent(
                 else -> {
                     val resultsStateFlow = externalResults[platform]
                     val resultsState = resultsStateFlow?.collectAsStateWithLifecycle()?.value ?: ExternalSearchUiState.Idle
+                    val listState = externalListStates[platform] ?: remember(platform) { LazyListState() }
                     ExternalSearchResultsList(
                         state = resultsState,
                         platform = platform,
+                        listState = listState,
                         currentTrackId = currentTrackId,
                         isPlaying = isPlaying,
                         onSongClick = onExternalSongClick,
@@ -256,6 +259,7 @@ internal fun SearchResultsContent(
 private fun ExternalSearchResultsList(
     state: ExternalSearchUiState,
     platform: MusicPlatform,
+    listState: LazyListState,
     currentTrackId: String?,
     isPlaying: Boolean,
     onSongClick: (ExternalTrack) -> Unit,
@@ -286,10 +290,10 @@ private fun ExternalSearchResultsList(
         }
         is ExternalSearchUiState.Success -> {
             val searchStrings = S.search
-            val listState = remember(platform) { LazyListState() }
-            val shouldLoadMore by remember(state.hasMore, state.isLoadingMore) {
+            val shouldLoadMore by remember(listState, state.hasMore, state.isLoadingMore) {
                 derivedStateOf {
-                    val lastVisible = listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
+                    val lastVisible = listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index
+                        ?: return@derivedStateOf false
                     lastVisible >= state.tracks.size - 5 && state.hasMore && !state.isLoadingMore
                 }
             }
@@ -408,9 +412,10 @@ private fun SearchResultsList(
         }
         is SearchResultsUiState.Success -> {
             val searchStrings = S.search
-            val shouldLoadMore by remember(state.hasMore, state.isLoadingMore) {
+            val shouldLoadMore by remember(listState, state.hasMore, state.isLoadingMore) {
                 derivedStateOf {
-                    val lastVisible = listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
+                    val lastVisible = listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index
+                        ?: return@derivedStateOf false
                     lastVisible >= state.items.size - 5 && state.hasMore && !state.isLoadingMore
                 }
             }

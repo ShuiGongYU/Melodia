@@ -103,7 +103,9 @@ import com.lin0721.linmusic.desktop.ui.update.openInBrowser
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.text.AnnotatedString
 import com.lin0721.linmusic.feature.cloud.domain.formatFileSize
+import com.lin0721.linmusic.core.player.equalizer.EqualizerPresets
 import com.lin0721.linmusic.feature.settings.ui.CommonSettingsViewModel
+import com.lin0721.linmusic.feature.settings.ui.EqualizerViewModel
 import com.lin0721.linmusic.feature.settings.ui.LxPluginSettingsViewModel
 import com.lin0721.linmusic.core.plugin.PluginRepository
 import kotlinx.coroutines.CoroutineScope
@@ -422,6 +424,7 @@ internal fun settingsEntries(
     localLibrary: LocalLibraryRepository,
     downloadScanner: DesktopDownloadFolderScanner,
     lanLink: LanLinkDesktopHost,
+    equalizer: EqualizerViewModel? = null,
     userPreferences: UserPreferences? = null,
     accountSwitcher: AccountSwitcher? = null,
     onOpenNeteaseLogin: (addAccount: Boolean) -> Unit = {},
@@ -711,6 +714,35 @@ internal fun settingsEntries(
                 SettingSwitch(loudnessNormalizationEnabled, onChange = common::updateLoudnessNormalizationEnabled)
             }
         )
+        if (equalizer != null) {
+            val eqState by equalizer.uiState.collectAsState()
+            val eqAudio = S.player.audio
+            val eqSubtitle = if (eqState.enabled) {
+                eqAudio.eqEntrySubtitleOn(
+                    EqualizerPresets.displayName(eqState.presetId, eqState.customPresets)
+                )
+            } else {
+                eqAudio.eqEntrySubtitleOff
+            }
+            add(
+                rowEntry(
+                    "equalizer",
+                    SettingsCategory.Playback,
+                    eqAudio.eqTitle,
+                    subtitle = eqSubtitle,
+                    keywords = listOf("eq", "equalizer", "均衡器", "音效", "频响", "调音", "预设", "bass", "treble")
+                ) {
+                    var showEqDialog by remember { mutableStateOf(false) }
+                    SettingsActionButton(eqAudio.eqTitle, onClick = { showEqDialog = true })
+                    if (showEqDialog) {
+                        EqualizerDialog(
+                            viewModel = equalizer,
+                            onDismiss = { showEqDialog = false }
+                        )
+                    }
+                }
+            )
+        }
         add(
             rowEntry(
                 "crossfade", SettingsCategory.Playback, S.desktop.songFadeInOut,

@@ -77,6 +77,7 @@ import com.lin0721.linmusic.core.ui.theme.skinBackdropRoot
 import com.lin0721.linmusic.desktop.player.AudioOutputControl
 import com.lin0721.linmusic.desktop.player.RoutingDesktopPlaybackController
 import com.lin0721.linmusic.desktop.ui.components.CoverPreviewOverlay
+import com.lin0721.linmusic.desktop.ui.components.LocalWindowEffects
 import com.lin0721.linmusic.desktop.ui.components.readTextFromClipboard
 import com.lin0721.linmusic.desktop.ui.components.registerClipboardCopyObserver
 import com.lin0721.linmusic.desktop.ui.components.uiEnter
@@ -286,7 +287,8 @@ fun WindowScope.MelodiaDesktopApp(
             .collect { frameHost.reconcile() }
     }
 
-    val isMaximized = windowState.placement == WindowPlacement.Maximized
+    val windowEffects = LocalWindowEffects.current
+    val isMaximized = rememberEffectiveMaximized(windowState, windowEffects)
     val isFullscreen = fullscreen.isFullscreen
 
     val pluginLayouts by deps.plugins.layouts.collectAsState()
@@ -453,9 +455,15 @@ fun WindowScope.MelodiaDesktopApp(
                             deps.userPreferences.setOnboardingCompleted()
                         }
                     },
-                    onMinimize = { windowState.isMinimized = true },
+                    onMinimize = {
+                        if (!windowEffects.minimize(window)) {
+                            windowState.isMinimized = true
+                        }
+                    },
                     onToggleMaximize = {
-                        windowState.placement = if (isMaximized) WindowPlacement.Floating else WindowPlacement.Maximized
+                        if (!windowEffects.toggleMaximize(window)) {
+                            windowState.placement = if (isMaximized) WindowPlacement.Floating else WindowPlacement.Maximized
+                        }
                     },
                     onClose = onClose,
                     hideWindowControls = useSystemTitleBar,
@@ -493,7 +501,12 @@ fun WindowScope.MelodiaDesktopApp(
                             AppPlayerBar(state, deps, audioOutput, fullscreen, onEnterMiniPlayer)
                         }
                     }
-                    DesktopSearchDropdownHost(searchDropdown, state, deps)
+                    DesktopSearchDropdownHost(
+                        dropdown = searchDropdown,
+                        state = state,
+                        deps = deps,
+                        isLocalMode = currentAccountPlatform == MusicPlatform.LOCAL
+                    )
                 }
             }
             DesktopCoverPreviewHost(state)
@@ -526,10 +539,11 @@ private class RectRef(var value: Rect = Rect.Zero)
 private fun DesktopSearchDropdownHost(
     dropdown: SearchDropdownState,
     state: DesktopAppState,
-    deps: DesktopAppDependencies
+    deps: DesktopAppDependencies,
+    isLocalMode: Boolean
 ) {
-    // 仅搜索框聚焦时挂载下拉层，避免首帧触发 SearchViewModel 初始化并订阅输入状态
-    if (!dropdown.focused) {
+    // 仅在线模式且搜索框聚焦时挂载下拉层，避免首帧触发 SearchViewModel 初始化并阻止本地模式弹出在线联想
+    if (!dropdown.focused || isLocalMode) {
         SideEffect {
             dropdown.visible = false
             dropdown.pointerInPanel = false

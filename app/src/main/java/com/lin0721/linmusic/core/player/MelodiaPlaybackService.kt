@@ -10,10 +10,14 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.graphics.Bitmap
+import android.media.AudioDeviceCallback
+import android.media.AudioDeviceInfo
 import android.media.AudioManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.provider.Settings
 import android.widget.Toast
 import androidx.annotation.OptIn
@@ -56,6 +60,7 @@ import com.lin0721.linmusic.core.lanlink.LanLinkAndroidClient
 import com.lin0721.linmusic.core.lanlink.PlaybackTarget
 import com.lin0721.linmusic.core.lanlink.RoutingPlaybackController
 import com.lin0721.linmusic.core.log.AppLogger
+import com.lin0721.linmusic.core.player.equalizer.EqualizerRepository
 import com.lin0721.linmusic.core.player.external.EXTRA_LYRIC_INFO
 import com.lin0721.linmusic.core.player.external.ExternalLyricCoordinator
 import com.lin0721.linmusic.core.player.external.FlymeStatusBarLyric
@@ -165,6 +170,7 @@ class MelodiaPlaybackService : MediaSessionService() {
     private val lanLinkClient: LanLinkAndroidClient by inject()
     private val lanLinkMediaRouteCoordinator: LanLinkMediaRouteCoordinator by inject()
     private val settingsPreferences: SettingsPreferences by inject()
+    private val equalizerRepository: EqualizerRepository by inject()
     private val userPreferences: UserPreferences by inject()
     private val songLikeRepository: SongLikeRepository by inject()
     private val currentTrackLike: CurrentTrackLike by inject()
@@ -194,6 +200,11 @@ class MelodiaPlaybackService : MediaSessionService() {
     private var remoteSessionPlayer: RemoteSessionPlayer? = null
     private var dlnaSessionPlayer: DlnaSessionPlayer? = null
     private var usbAudio: UsbAudioDeviceManager? = null
+    private val equalizerState = EqualizerSharedState()
+    private var sharedAudioSessionId = AudioManager.ERROR
+    private var isAudioEffectSessionOpen = false
+    private var audioDeviceCallback: AudioDeviceCallback? = null
+    private var usbAvailabilityListener: (() -> Unit)? = null
     private var mediaSession: MediaSession? = null
     private var sessionActivityPendingIntent: PendingIntent? = null
     private var currentCoverBitmap: Bitmap? = null
@@ -374,8 +385,8 @@ class MelodiaPlaybackService : MediaSessionService() {
             manager.onDeviceDetached = { crossfadePlayer?.pause() }
             this.usbAudio = manager
         }
-        val primaryGainState = TrackGainState()
-        val secondaryGainState = TrackGainState()
+        val primaryGainState = TrackGainState(equalizerState = equalizerState)
+        val secondaryGainState = TrackGainState(equalizerState = equalizerState)
         val primaryPlayer = ExoPlayer.Builder(this, MelodiaRenderersFactory(this, usbAudio, primaryGainState))
             .setMediaSourceFactory(mediaSourceFactory)
             .setLoadControl(buildMelodiaLoadControl())
@@ -386,6 +397,14 @@ class MelodiaPlaybackService : MediaSessionService() {
             .setLoadControl(buildMelodiaLoadControl())
             .setHandleAudioBecomingNoisy(true)
             .build()
+        val audioManager = getSystemService(AudioManager::class.java)
+        val sessionId = audioManager?.generateAudioSessionId() ?: AudioManager.ERROR
+        sharedAudioSessionId = sessionId
+        SystemAudioEffectHelper.currentAudioSessionId = sessionId
+        if (sessionId != AudioManager.ERROR) {
+            primaryPlayer.audioSessionId = sessionId
+            secondaryPlayer.audioSessionId = sessionId
+        }
         val sessionPlayer = CrossfadePlayer(
             primary = primaryPlayer,
             secondary = secondaryPlayer,
@@ -397,6 +416,18 @@ class MelodiaPlaybackService : MediaSessionService() {
         sessionPlayer.setMetadataTransformer { mediaId, base ->
             externalLyricCoordinator.applyToMediaMetadata(mediaId, base.buildUpon(), base)
         }
+        sessionPlayer.addListener(object : Player.Listener {
+            override fun onIsPlayingChanged(isPlaying: Boolean) {
+                if (isPlaying && !isAudioEffectSessionOpen) {
+                    SystemAudioEffectHelper.sendAudioEffectControlSession(
+                        context = this@MelodiaPlaybackService,
+                        open = true,
+                        audioSessionId = sharedAudioSessionId
+                    )
+                    isAudioEffectSessionOpen = true
+                }
+            }
+        })
         crossfadePlayer = sessionPlayer
         playerManager.attachLocalPlayer(sessionPlayer)
         playerManager.setPlaybackPositionSource(sessionPlayer::currentPositionSample)
@@ -422,20 +453,61 @@ class MelodiaPlaybackService : MediaSessionService() {
         serviceScope.launch {
             settingsPreferences.exclusiveOutput.collect { usbAudio.setEnabled(it) }
         }
-        // 卸载会绕过输出层增益与变速处理器，交叉淡化、音量平衡或播客倍速时都不能卸载
+        // 卸载会绕过输出层增益、均衡器与变速处理器，交叉淡化、音量平衡、均衡器或播客倍速时都不能卸载
         serviceScope.launch {
             combine(
-                settingsPreferences.audioOffload,
-                settingsPreferences.crossfadeEnabled,
-                settingsPreferences.loudnessNormalizationEnabled,
+                combine(
+                    settingsPreferences.audioOffload,
+                    settingsPreferences.crossfadeEnabled,
+                    settingsPreferences.loudnessNormalizationEnabled,
+                    settingsPreferences.eqEnabled
+                ) { offload, crossfade, loudness, eqEnabled ->
+                    offload && !crossfade && !loudness && !eqEnabled
+                },
                 routingPlaybackController.playContext,
                 routingPlaybackController.playbackSpeed
-            ) { offload, crossfade, loudness, ctx, speed ->
+            ) { baseAllowed, ctx, speed ->
                 val podcastSpeedActive = ctx == PlaybackController.CONTEXT_PODCAST && speed != 1.0f
-                offload && !crossfade && !loudness && !podcastSpeedActive
+                baseAllowed && !podcastSpeedActive
             }.distinctUntilChanged().collect { enabled ->
                 primaryPlayer.setAudioOffloadEnabled(enabled)
                 secondaryPlayer.setAudioOffloadEnabled(enabled)
+            }
+        }
+        val refreshActiveDevice = {
+            val (key, name) = resolveCurrentEqualizerDevice(
+                audioManager = audioManager,
+                usbAudio = usbAudio,
+                preferredDeviceId = playerManager.preferredOutputDeviceId.value
+            )
+            equalizerRepository.setActiveDevice(key, name)
+        }
+        refreshActiveDevice()
+        val deviceCallback = object : AudioDeviceCallback() {
+            override fun onAudioDevicesAdded(addedDevices: Array<out AudioDeviceInfo>?) = refreshActiveDevice()
+            override fun onAudioDevicesRemoved(removedDevices: Array<out AudioDeviceInfo>?) = refreshActiveDevice()
+        }
+        audioManager?.registerAudioDeviceCallback(deviceCallback, Handler(Looper.getMainLooper()))
+        audioDeviceCallback = deviceCallback
+        val usbListener: () -> Unit = { refreshActiveDevice() }
+        usbAudio.addAvailabilityListener(usbListener)
+        usbAvailabilityListener = usbListener
+        serviceScope.launch {
+            playerManager.preferredOutputDeviceId.collect { refreshActiveDevice() }
+        }
+        serviceScope.launch {
+            var firstSync = true
+            combine(equalizerRepository.config, equalizerRepository.activeDeviceKey) { cfg, key ->
+                cfg.enabled to cfg.profileForDevice(key)
+            }.distinctUntilChanged().collect { (enabled, profile) ->
+                equalizerState.update(
+                    enabled = enabled,
+                    gains = profile.gains,
+                    frequencies = profile.frequencies,
+                    qs = profile.qs,
+                    snap = firstSync
+                )
+                firstSync = false
             }
         }
 
@@ -886,6 +958,23 @@ class MelodiaPlaybackService : MediaSessionService() {
         crossfadePlayer?.release()
         crossfadePlayer = null
         player = null
+        audioDeviceCallback?.let { cb ->
+            getSystemService(AudioManager::class.java)?.unregisterAudioDeviceCallback(cb)
+        }
+        audioDeviceCallback = null
+        usbAvailabilityListener?.let { listener ->
+            usbAudio?.removeAvailabilityListener(listener)
+        }
+        usbAvailabilityListener = null
+        if (isAudioEffectSessionOpen) {
+            SystemAudioEffectHelper.sendAudioEffectControlSession(
+                context = this,
+                open = false,
+                audioSessionId = sharedAudioSessionId
+            )
+            isAudioEffectSessionOpen = false
+        }
+        SystemAudioEffectHelper.currentAudioSessionId = AudioManager.ERROR
         usbAudio?.stop()
         usbAudio = null
         super.onDestroy()

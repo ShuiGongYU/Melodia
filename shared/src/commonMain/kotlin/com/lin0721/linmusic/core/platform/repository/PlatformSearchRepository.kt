@@ -1,5 +1,6 @@
 package com.lin0721.linmusic.core.platform.repository
 
+import com.lin0721.linmusic.core.contentfilter.ContentFilter
 import com.lin0721.linmusic.core.kugou.KugouSearchService
 import com.lin0721.linmusic.core.kugou.KugouSearchType
 import com.lin0721.linmusic.core.platform.AlbumId
@@ -8,6 +9,7 @@ import com.lin0721.linmusic.core.platform.UnifiedAlbum
 import com.lin0721.linmusic.core.platform.UnifiedArtist
 import com.lin0721.linmusic.core.platform.UnifiedPlaylist
 import com.lin0721.linmusic.core.platform.UnifiedTrack
+import com.lin0721.linmusic.core.platform.toDeterministicLegacyId
 import com.lin0721.linmusic.core.platform.toUnified
 import com.lin0721.linmusic.core.source.MusicPlatform
 import com.lin0721.linmusic.feature.podcast.domain.PodcastProgram
@@ -257,6 +259,7 @@ class NeteasePlatformSearchRepository(
 
 class KugouPlatformSearchRepository(
     private val searchService: KugouSearchService,
+    private val contentFilter: ContentFilter? = null,
     private val isEnabled: suspend () -> Boolean = { true }
 ) : PlatformSearchRepository {
 
@@ -277,7 +280,7 @@ class KugouPlatformSearchRepository(
             val res = searchService.complexSearch(keyword = keyword, page = page, pageSize = pageSize)
             emit(
                 res.map { complex ->
-                    val items = buildList {
+                    val rawItems = buildList {
                         complex.artists.forEach {
                             add(
                                 UnifiedSearchResultItem.ArtistItem(
@@ -298,12 +301,22 @@ class KugouPlatformSearchRepository(
                             add(UnifiedSearchResultItem.SongItem(it.toUnifiedTrack()))
                         }
                     }
+                    val filteredItems = filterSearchItems(rawItems)
+                    val songsFetched = complex.rawSongsCount.coerceAtLeast(complex.songs.size)
+                    // 屏蔽过滤后本页为空或无单曲数据时停止翻页，避免跳页与死循环
+                    val hasMore = if (filteredItems.isEmpty() || songsFetched == 0) {
+                        false
+                    } else if (complex.totalSongs > 0) {
+                        (page - 1) * pageSize + songsFetched < complex.totalSongs
+                    } else {
+                        songsFetched >= pageSize
+                    }
                     UnifiedSearchPageResult(
                         platform = MusicPlatform.KUGOU,
-                        items = items,
-                        totalCount = items.size,
-                        hasMore = complex.songs.size >= pageSize,
-                        rawFetchedCount = items.size
+                        items = filteredItems,
+                        totalCount = complex.totalSongs.takeIf { it > 0 } ?: filteredItems.size,
+                        hasMore = hasMore,
+                        rawFetchedCount = songsFetched
                     )
                 }
             )
@@ -326,7 +339,7 @@ class KugouPlatformSearchRepository(
         val res = searchService.search(keyword = keyword, type = kugouType, page = page, pageSize = pageSize)
         emit(
             res.map { pageResult ->
-                val items = when (kugouType) {
+                val rawItems = when (kugouType) {
                     KugouSearchType.SONG -> pageResult.songs.map { UnifiedSearchResultItem.SongItem(it.toUnifiedTrack()) }
                     KugouSearchType.ALBUM -> pageResult.albums.map {
                         UnifiedSearchResultItem.AlbumItem(it.toUnifiedAlbum(), MusicPlatform.KUGOU)
@@ -351,12 +364,14 @@ class KugouPlatformSearchRepository(
                     }
                     KugouSearchType.MV -> emptyList()
                 }
+                val filteredItems = filterSearchItems(rawItems)
+                val rawFetchedCount = pageResult.rawFetchedCount.coerceAtLeast(rawItems.size)
                 UnifiedSearchPageResult(
                     platform = MusicPlatform.KUGOU,
-                    items = items,
+                    items = filteredItems,
                     totalCount = pageResult.totalCount,
-                    hasMore = pageResult.hasMore,
-                    rawFetchedCount = items.size
+                    hasMore = if (filteredItems.isEmpty()) false else pageResult.hasMore,
+                    rawFetchedCount = rawFetchedCount
                 )
             }
         )
@@ -387,8 +402,13 @@ class KugouPlatformSearchRepository(
             return@flow
         }
         val res = searchService.getSuggestions(keyword).map { suggest ->
+            val filteredArtists = contentFilter?.filterBlockedArtists(suggest.artists) { artist ->
+                listOfNotNull(
+                    artist.authorId.takeIf { it.isNotBlank() }?.let { ArtistId.kugou(it).toDeterministicLegacyId() }
+                )
+            } ?: suggest.artists
             buildList {
-                suggest.artists.forEach {
+                filteredArtists.forEach {
                     add(
                         UnifiedSearchSuggestion.ArtistMatch(
                             platform = MusicPlatform.KUGOU,
@@ -420,6 +440,21 @@ class KugouPlatformSearchRepository(
             }
         }
         emit(res)
+    }
+
+    private suspend fun filterSearchItems(items: List<UnifiedSearchResultItem>): List<UnifiedSearchResultItem> {
+        val filter = contentFilter ?: return items
+        return filter.filterBlockedArtists(items) { item ->
+            when (item) {
+                is UnifiedSearchResultItem.SongItem -> item.track.artists.mapNotNull { it.id?.toDeterministicLegacyId() }
+                is UnifiedSearchResultItem.LyricItem -> item.track.artists.mapNotNull { it.id?.toDeterministicLegacyId() }
+                is UnifiedSearchResultItem.AlbumItem -> item.album.artists.mapNotNull { it.id?.toDeterministicLegacyId() }
+                is UnifiedSearchResultItem.ArtistItem -> listOfNotNull(item.artist.id?.toDeterministicLegacyId())
+                is UnifiedSearchResultItem.PlaylistItem,
+                is UnifiedSearchResultItem.RadioItem,
+                is UnifiedSearchResultItem.ProgramItem -> emptyList()
+            }
+        }
     }
 
     override fun getDefaultSearchKeyword(platform: MusicPlatform): Flow<Result<String>> = flow {

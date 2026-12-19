@@ -50,6 +50,8 @@ import com.lin0721.linmusic.core.ui.theme.LocalUiMotion
 import com.lin0721.linmusic.core.ui.theme.MelodiaColors
 import com.lin0721.linmusic.core.ui.theme.ScreenSlideDurationMs
 import com.lin0721.linmusic.core.ui.theme.uiTween
+import com.lin0721.linmusic.feature.localmusic.ui.LocalLibraryStateGate
+import com.lin0721.linmusic.feature.localmusic.ui.LocalMusicViewModel
 import com.lin0721.linmusic.feature.playlist.ui.OptionRow
 import com.lin0721.linmusic.feature.playlist.ui.PlaylistSongOptionsSheet
 import com.lin0721.linmusic.feature.search.domain.SearchType
@@ -75,7 +77,9 @@ fun SearchScreen(
     onOpenRecognition: () -> Unit = {},
     onNavigateToPrivateChat: (Long) -> Unit = {},
     onPlaylistEntityClick: (entityId: String, isAlbum: Boolean) -> Unit = { _, _ -> },
-    onArtistEntityClick: (entityId: String) -> Unit = {}
+    onArtistEntityClick: (entityId: String) -> Unit = {},
+    onLocalAlbumClick: (albumKey: String) -> Unit = {},
+    onLocalArtistClick: (artistName: String) -> Unit = {}
 ) {
     val motion = LocalUiMotion.current
     val discoveryState by viewModel.discoveryState.collectAsStateWithLifecycle()
@@ -97,9 +101,19 @@ fun SearchScreen(
     val currentPlatform by viewModel.currentPlatform.collectAsStateWithLifecycle()
     val likedSongIds by viewModel.likedSongIds.collectAsStateWithLifecycle()
     val collectState by viewModel.collectState.collectAsStateWithLifecycle()
+    val searchSessionId by viewModel.searchSessionId.collectAsStateWithLifecycle()
+    val localSearchState by viewModel.localSearchState.collectAsStateWithLifecycle()
     val focusManager = LocalFocusManager.current
     val keyboardController = LocalSoftwareKeyboardController.current
     val focusRequester = remember { FocusRequester() }
+
+    val isLocalMode = currentPlatform == MusicPlatform.LOCAL
+    val localMusicViewModel: LocalMusicViewModel? = if (isLocalMode) koinViewModel() else null
+    val localIndex = if (localMusicViewModel != null) {
+        localMusicViewModel.library.collectAsStateWithLifecycle().value
+    } else {
+        null
+    }
 
     val activeKugou = kugouAccount?.takeIf { isKugouEnabled }
     val hasCloudAccount = userProfile != null || activeKugou != null
@@ -107,6 +121,7 @@ fun SearchScreen(
     // 每个 Tab 各自持有滚动位置，切换 Tab 时不丢失浏览进度
     val resultListStates = remember { SearchType.entries.associateWith { LazyListState() } }
     val kugouResultListStates = remember { KugouSearchType.entries.associateWith { LazyListState() } }
+    val externalResultListStates = remember { MusicPlatform.entries.associateWith { LazyListState() } }
 
     var optionsTrack by remember { mutableStateOf<Track?>(null) }
     var externalOptionsTrack by remember { mutableStateOf<ExternalTrack?>(null) }
@@ -124,7 +139,24 @@ fun SearchScreen(
         viewModel.toastEvent.collect { ToastManager.showToast(it) }
     }
 
-    LaunchedEffect(mode, focusRequest) {
+    if (localMusicViewModel != null && localIndex != null) {
+        LaunchedEffect(localMusicViewModel) {
+            localMusicViewModel.toastEvent.collect { ToastManager.showToast(it) }
+        }
+        LaunchedEffect(localIndex) {
+            viewModel.updateLocalCatalog(localIndex.toSearchCatalog())
+        }
+    }
+
+    LaunchedEffect(searchSessionId) {
+        if (searchSessionId > 0L) {
+            resultListStates.values.forEach { it.resetScrolledToTop() }
+            kugouResultListStates.values.forEach { it.resetScrolledToTop() }
+            externalResultListStates.values.forEach { it.resetScrolledToTop() }
+        }
+    }
+
+    LaunchedEffect(mode, focusRequest, isLocalMode) {
         if (focusRequest == null) {
             if (mode != SearchMode.Typing) focusManager.clearFocus()
             return@LaunchedEffect
@@ -132,7 +164,7 @@ fun SearchScreen(
         // 发现页只有占位文字，等输入框进入组合后再聚焦。结果页沿用编辑逻辑保留原词。
         when (mode) {
             SearchMode.Discovery -> viewModel.activateSearch()
-            SearchMode.Results -> viewModel.editQuery()
+            SearchMode.Results -> if (isLocalMode) viewModel.cancelSearch() else viewModel.editQuery()
             SearchMode.Typing -> {
                 focusRequester.requestFocus()
                 // 手动收起键盘后输入框可能仍有焦点，需要显式请求再次显示。
@@ -144,7 +176,11 @@ fun SearchScreen(
 
     // 搜索态是页面内部状态，不在导航栈里；返回手势先回发现页，而不是被外层全局 BackHandler 接住退回首页。
     // 全屏播放器/侧边栏/创建菜单开着时要让位，否则会抢先吞掉本该用来关浮层的返回事件
-    BackHandler(enabled = mode != SearchMode.Discovery && !LocalGlobalOverlayOpen.current) {
+    BackHandler(
+        enabled = (mode != SearchMode.Discovery || (isLocalMode && localSearchState.query.isNotBlank())) &&
+            !LocalGlobalOverlayOpen.current
+    ) {
+        if (isLocalMode) viewModel.updateLocalQuery("")
         viewModel.cancelSearch()
     }
 
@@ -162,9 +198,12 @@ fun SearchScreen(
     }
 
     // 返回的真实推荐词，仅用于兜底触发搜索；未加载或已关闭推荐词时为 null，不能拿占位文案当关键词去搜
-    val remoteDefaultKeyword = (activeDiscoveryState as? DiscoveryUiState.Success)?.defaultKeyword?.takeIf { it.isNotBlank() }
-        ?: (discoveryState as? DiscoveryUiState.Success)?.defaultKeyword?.takeIf { it.isNotBlank() }
-    val placeholder = remoteDefaultKeyword ?: S.search.defaultSearchHint
+    val remoteDefaultKeyword = resolveRemoteDefaultKeyword(activeDiscoveryState, discoveryState)
+    val placeholder = if (isLocalMode) {
+        S.localMusic.searchLibraryPlaceholder
+    } else {
+        remoteDefaultKeyword ?: S.search.defaultSearchHint
+    }
 
     Column(
         modifier = Modifier
@@ -173,8 +212,8 @@ fun SearchScreen(
             .statusBarsPadding()
     ) {
         SearchTopBar(
-            mode = mode,
-            query = inputState.query,
+            mode = if (isLocalMode && mode == SearchMode.Results) SearchMode.Typing else mode,
+            query = if (isLocalMode) localSearchState.query else inputState.query,
             placeholder = placeholder,
             avatarUrl = resolveCurrentPlatformAvatarUrl(
                 currentPlatform = currentPlatform,
@@ -184,15 +223,27 @@ fun SearchScreen(
                 neteaseSizeParam = "200y200"
             ),
             focusRequester = focusRequester,
-            onQueryChange = viewModel::updateQuery,
+            onQueryChange = { query ->
+                if (isLocalMode) viewModel.updateLocalQuery(query) else viewModel.updateQuery(query)
+            },
             onSubmit = {
-                // 回车/键盘搜索键只提交输入框里的原文，不能替用户挑联想词；输入框为空时退到占位显示的推荐词
-                val keyword = inputState.query.takeIf { it.isNotBlank() } ?: remoteDefaultKeyword
-                if (!keyword.isNullOrBlank()) viewModel.searchWithKeyword(keyword)
+                if (isLocalMode) {
+                    focusManager.clearFocus()
+                    keyboardController?.hide()
+                } else {
+                    // 回车/键盘搜索键只提交输入框里的原文，不能替用户挑联想词；输入框为空时退到占位显示的推荐词
+                    val keyword = inputState.query.takeIf { it.isNotBlank() } ?: remoteDefaultKeyword
+                    if (!keyword.isNullOrBlank()) viewModel.searchWithKeyword(keyword)
+                }
             },
             onActivate = onActivate,
-            onFieldFocused = viewModel::editQuery,
-            onCancel = viewModel::cancelSearch,
+            onFieldFocused = {
+                if (!isLocalMode) viewModel.editQuery()
+            },
+            onCancel = {
+                if (isLocalMode) viewModel.updateLocalQuery("")
+                viewModel.cancelSearch()
+            },
             onOpenSidebar = onOpenSidebar,
             onOpenRecognition = onOpenRecognition
         )
@@ -212,130 +263,146 @@ fun SearchScreen(
                     }
                 }
         ) {
-            AnimatedContent(
-                targetState = mode,
-                transitionSpec = {
-                    fadeIn(motion.tween(ANIM_DURATION, easing = FastOutSlowInEasing))
-                        .togetherWith(fadeOut(motion.tween(ANIM_EXIT_DURATION)))
-                },
-                label = "search_mode_switch"
-            ) { targetMode ->
-                when (targetMode) {
-                    SearchMode.Discovery -> SearchDiscoveryContent(
-                        state = activeDiscoveryState,
-                        featuredTrack = if (activeDiscoveryPlatform == MusicPlatform.KUGOU) null else featuredTrack,
-                        onHotSearchClick = viewModel::searchWithKeyword,
-                        onPlayFeatured = viewModel::playFeaturedTrack,
-                        onPlaylistTagClick = onPlaylistCategoryClick,
-                        onRetry = viewModel::retryDiscovery,
-                        discoveryPlatforms = discoveryPlatforms,
-                        selectedDiscoveryPlatform = activeDiscoveryPlatform,
-                        onSelectDiscoveryPlatform = viewModel::selectPlatform
-                    )
-                    SearchMode.Typing -> SearchTypingPanel(
-                        query = inputState.query,
-                        linkHit = inputState.currentLinkHit,
-                        suggestions = inputState.currentSuggestions,
-                        history = history,
-                        onSubmitKeyword = viewModel::searchWithKeyword,
-                        onFillQuery = viewModel::updateQuery,
-                        onPlaySongHit = { track ->
-                            focusManager.clearFocus()
-                            viewModel.playSongHit(track)
-                        },
-                        onOpenLinkTarget = { target, cachedPreview ->
-                            focusManager.clearFocus()
-                            when (target) {
-                                is com.lin0721.linmusic.core.deeplink.SongLinkTarget.Song,
-                                is com.lin0721.linmusic.core.deeplink.SongLinkTarget.ExternalSong ->
-                                    viewModel.playLinkTarget(target, cachedPreview)
-                                is com.lin0721.linmusic.core.deeplink.SongLinkTarget.Playlist ->
-                                    onPlaylistClick(target.id, target.isAlbum)
-                                is com.lin0721.linmusic.core.deeplink.SongLinkTarget.Artist ->
-                                    onArtistClick(target.id)
-                                is com.lin0721.linmusic.core.deeplink.SongLinkTarget.ExternalCollection ->
-                                    target.openEntity(onArtistEntityClick, onPlaylistEntityClick)
-                            }
-                        },
-                        onEnqueueLinkNext = { target, cachedPreview ->
-                            focusManager.clearFocus()
-                            viewModel.enqueueLinkTargetNext(target, cachedPreview)
-                        },
-                        onArtistClick = onArtistClick,
-                        onAlbumClick = { id -> onPlaylistClick(id, true) },
-                        onRemoveHistory = viewModel::removeHistory,
-                        onClearHistory = viewModel::clearHistory,
-                        suggestionArtistEntityIds = inputState.suggestionArtistEntityIds,
-                        suggestionAlbumEntityIds = inputState.suggestionAlbumEntityIds,
-                        onArtistEntityClick = onArtistEntityClick,
-                        onAlbumEntityClick = { eid -> onPlaylistEntityClick(eid, true) }
-                    )
-                    SearchMode.Results -> SearchResultsContent(
-                        searchPlatforms = searchPlatforms,
-                        selectedPlatform = selectedPlatform,
-                        selectedType = selectedType,
-                        resultsByType = viewModel.resultsByType,
-                        externalResults = viewModel.externalResults,
-                        listStates = resultListStates,
+            if (localMusicViewModel != null && localIndex != null) {
+                LocalLibraryStateGate(viewModel = localMusicViewModel) {
+                    LocalSearchResultsContent(
+                        state = localSearchState,
+                        localIndex = localIndex,
                         currentTrackId = currentTrack?.mediaId,
                         isPlaying = isPlaying,
-                        likedSongIds = likedSongIds,
-                        isLoggedIn = hasCloudAccount,
-                        onSelectPlatform = viewModel::selectPlatform,
-                        onSelectType = viewModel::selectType,
-                        onSongClick = viewModel::playSong,
-                        onSongArtistClick = { track ->
-                            // 跨平台歌手用 entityId，网易歌手直接用自带 id；无可跳转歌手时回退为播放
-                            val entityIds = unifiedTracks[track.id]?.artists?.mapNotNull { artist ->
-                                artist.id?.let { aid -> aid.toDeterministicLegacyId() to aid.canonical }
-                            }?.toMap().orEmpty()
-                            val linked = track.ar.filter { it.id > 0L || it.id in entityIds }.distinctBy { it.id }
-                            when (linked.size) {
-                                0 -> viewModel.playSong(track)
-                                1 -> {
-                                    val first = linked.first()
-                                    val eid = entityIds[first.id]
-                                    if (eid != null) onArtistEntityClick(eid) else onArtistClick(first.id)
-                                }
-                                else -> artistPickerEntries = linked.map { artist ->
-                                    ArtistPickerEntry(
-                                        id = artist.id,
-                                        name = artist.name,
-                                        avatarUrl = artist.picUrl.ifBlank { artist.img1v1Url }.takeIf { it.isNotBlank() },
-                                        entityId = entityIds[artist.id]
-                                    )
-                                }
-                            }
-                        },
-                        onAlbumClick = { id -> onPlaylistClick(id, true) },
-                        onArtistClick = onArtistClick,
-                        onPlaylistClick = { id -> onPlaylistClick(id, false) },
-                        onRadioClick = onRadioClick,
-                        onProgramClick = viewModel::playProgram,
-                        onExternalSongClick = viewModel::playExternalTrack,
-                        onOpenExternalOptions = { externalOptionsTrack = it },
-                        onLoadMore = viewModel::loadMore,
-                        onLoadMoreExternal = viewModel::loadMoreExternal,
-                        onRetry = viewModel::retrySearch,
-                        onRetryExternal = { platform -> viewModel.searchExternal(inputState.query, platform, false) },
-                        onLikeClick = { songId ->
-                            collectSongId = songId
-                            viewModel.prepareCollectDialog(songId)
-                        },
-                        onQuickLike = viewModel::quickLike,
-                        showLikedBadge = showLikedBadge,
-                        onOpenMoreOptions = { track -> optionsTrack = track },
-                        isKugouEnabled = isKugouEnabled,
-                        kugouSelectedType = kugouSelectedType,
-                        kugouResultsByType = viewModel.kugouResultsByType,
-                        kugouListStates = kugouResultListStates,
-                        onSelectKugouType = viewModel::selectKugouType,
-                        onLoadMoreKugou = viewModel::loadMoreKugou,
-                        onPlaylistEntityClick = onPlaylistEntityClick,
-                        onArtistEntityClick = onArtistEntityClick,
-                        onSongSwipeToQueue = viewModel::addTrackToPlayNext,
-                        onExternalSongSwipeToQueue = viewModel::addExternalToPlayNext
+                        onPlayTracks = { tracks, target -> localMusicViewModel.playTracks(tracks, start = target) },
+                        onSwipeToQueue = localMusicViewModel::playNext,
+                        onAlbumClick = onLocalAlbumClick,
+                        onArtistClick = onLocalArtistClick
                     )
+                }
+            } else {
+                AnimatedContent(
+                    targetState = mode,
+                    transitionSpec = {
+                        fadeIn(motion.tween(ANIM_DURATION, easing = FastOutSlowInEasing))
+                            .togetherWith(fadeOut(motion.tween(ANIM_EXIT_DURATION)))
+                    },
+                    label = "search_mode_switch"
+                ) { targetMode ->
+                    when (targetMode) {
+                        SearchMode.Discovery -> SearchDiscoveryContent(
+                            state = activeDiscoveryState,
+                            featuredTrack = if (activeDiscoveryPlatform == MusicPlatform.KUGOU) null else featuredTrack,
+                            onHotSearchClick = viewModel::searchWithKeyword,
+                            onPlayFeatured = viewModel::playFeaturedTrack,
+                            onPlaylistTagClick = onPlaylistCategoryClick,
+                            onRetry = viewModel::retryDiscovery,
+                            discoveryPlatforms = discoveryPlatforms,
+                            selectedDiscoveryPlatform = activeDiscoveryPlatform,
+                            onSelectDiscoveryPlatform = viewModel::selectPlatform
+                        )
+                        SearchMode.Typing -> SearchTypingPanel(
+                            query = inputState.query,
+                            linkHit = inputState.currentLinkHit,
+                            suggestions = inputState.currentSuggestions,
+                            history = history,
+                            onSubmitKeyword = viewModel::searchWithKeyword,
+                            onFillQuery = viewModel::updateQuery,
+                            onPlaySongHit = { track ->
+                                focusManager.clearFocus()
+                                viewModel.playSongHit(track)
+                            },
+                            onOpenLinkTarget = { target, cachedPreview ->
+                                focusManager.clearFocus()
+                                when (target) {
+                                    is com.lin0721.linmusic.core.deeplink.SongLinkTarget.Song,
+                                    is com.lin0721.linmusic.core.deeplink.SongLinkTarget.ExternalSong ->
+                                        viewModel.playLinkTarget(target, cachedPreview)
+                                    is com.lin0721.linmusic.core.deeplink.SongLinkTarget.Playlist ->
+                                        onPlaylistClick(target.id, target.isAlbum)
+                                    is com.lin0721.linmusic.core.deeplink.SongLinkTarget.Artist ->
+                                        onArtistClick(target.id)
+                                    is com.lin0721.linmusic.core.deeplink.SongLinkTarget.ExternalCollection ->
+                                        target.openEntity(onArtistEntityClick, onPlaylistEntityClick)
+                                }
+                            },
+                            onEnqueueLinkNext = { target, cachedPreview ->
+                                focusManager.clearFocus()
+                                viewModel.enqueueLinkTargetNext(target, cachedPreview)
+                            },
+                            onArtistClick = onArtistClick,
+                            onAlbumClick = { id -> onPlaylistClick(id, true) },
+                            onRemoveHistory = viewModel::removeHistory,
+                            onClearHistory = viewModel::clearHistory,
+                            suggestionArtistEntityIds = inputState.suggestionArtistEntityIds,
+                            suggestionAlbumEntityIds = inputState.suggestionAlbumEntityIds,
+                            onArtistEntityClick = onArtistEntityClick,
+                            onAlbumEntityClick = { eid -> onPlaylistEntityClick(eid, true) }
+                        )
+                        SearchMode.Results -> SearchResultsContent(
+                            searchPlatforms = searchPlatforms,
+                            selectedPlatform = selectedPlatform,
+                            selectedType = selectedType,
+                            resultsByType = viewModel.resultsByType,
+                            externalResults = viewModel.externalResults,
+                            listStates = resultListStates,
+                            currentTrackId = currentTrack?.mediaId,
+                            isPlaying = isPlaying,
+                            likedSongIds = likedSongIds,
+                            isLoggedIn = hasCloudAccount,
+                            onSelectPlatform = viewModel::selectPlatform,
+                            onSelectType = viewModel::selectType,
+                            onSongClick = viewModel::playSong,
+                            onSongArtistClick = { track ->
+                                // 跨平台歌手用 entityId，网易歌手直接用自带 id；无可跳转歌手时回退为播放
+                                val entityIds = unifiedTracks[track.id]?.artists?.mapNotNull { artist ->
+                                    artist.id?.let { aid -> aid.toDeterministicLegacyId() to aid.canonical }
+                                }?.toMap().orEmpty()
+                                val linked = track.ar.filter { it.id > 0L || it.id in entityIds }.distinctBy { it.id }
+                                when (linked.size) {
+                                    0 -> viewModel.playSong(track)
+                                    1 -> {
+                                        val first = linked.first()
+                                        val eid = entityIds[first.id]
+                                        if (eid != null) onArtistEntityClick(eid) else onArtistClick(first.id)
+                                    }
+                                    else -> artistPickerEntries = linked.map { artist ->
+                                        ArtistPickerEntry(
+                                            id = artist.id,
+                                            name = artist.name,
+                                            avatarUrl = artist.picUrl.ifBlank { artist.img1v1Url }.takeIf { it.isNotBlank() },
+                                            entityId = entityIds[artist.id]
+                                        )
+                                    }
+                                }
+                            },
+                            onAlbumClick = { id -> onPlaylistClick(id, true) },
+                            onArtistClick = onArtistClick,
+                            onPlaylistClick = { id -> onPlaylistClick(id, false) },
+                            onRadioClick = onRadioClick,
+                            onProgramClick = viewModel::playProgram,
+                            onExternalSongClick = viewModel::playExternalTrack,
+                            onOpenExternalOptions = { externalOptionsTrack = it },
+                            onLoadMore = viewModel::loadMore,
+                            onLoadMoreExternal = viewModel::loadMoreExternal,
+                            onRetry = viewModel::retrySearch,
+                            onRetryExternal = viewModel::retryExternal,
+                            onLikeClick = { songId ->
+                                collectSongId = songId
+                                viewModel.prepareCollectDialog(songId)
+                            },
+                            onQuickLike = viewModel::quickLike,
+                            showLikedBadge = showLikedBadge,
+                            onOpenMoreOptions = { track -> optionsTrack = track },
+                            isKugouEnabled = isKugouEnabled,
+                            kugouSelectedType = kugouSelectedType,
+                            kugouResultsByType = viewModel.kugouResultsByType,
+                            kugouListStates = kugouResultListStates,
+                            externalListStates = externalResultListStates,
+                            onSelectKugouType = viewModel::selectKugouType,
+                            onLoadMoreKugou = viewModel::loadMoreKugou,
+                            onPlaylistEntityClick = onPlaylistEntityClick,
+                            onArtistEntityClick = onArtistEntityClick,
+                            onSongSwipeToQueue = viewModel::addTrackToPlayNext,
+                            onExternalSongSwipeToQueue = viewModel::addExternalToPlayNext
+                        )
+                    }
                 }
             }
         }
@@ -477,5 +544,23 @@ fun SearchScreen(
                 }
             )
         }
+    }
+}
+
+internal fun resolveRemoteDefaultKeyword(
+    activeDiscoveryState: DiscoveryUiState,
+    fallbackDiscoveryState: DiscoveryUiState
+): String? = activeDiscoveryState.nonBlankDefaultKeyword()
+    ?: fallbackDiscoveryState.nonBlankDefaultKeyword()
+
+private fun DiscoveryUiState.nonBlankDefaultKeyword(): String? = when (this) {
+    is DiscoveryUiState.Success -> defaultKeyword.takeIf { it.isNotBlank() }
+    is DiscoveryUiState.Error -> defaultKeyword.takeIf { it.isNotBlank() }
+    DiscoveryUiState.Loading -> null
+}
+
+private suspend fun LazyListState.resetScrolledToTop() {
+    if (firstVisibleItemIndex > 0 || firstVisibleItemScrollOffset > 0) {
+        scrollToItem(0)
     }
 }

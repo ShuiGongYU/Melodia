@@ -207,7 +207,9 @@ fun MelodiaNavHost(
                         onOpenRecognition = onOpenRecognition,
                         onNavigateToPrivateChat = onNavigateToPrivateChat,
                         onPlaylistEntityClick = onNavigateToPlaylistEntity,
-                        onArtistEntityClick = onNavigateToArtistEntity
+                        onArtistEntityClick = onNavigateToArtistEntity,
+                        onLocalAlbumClick = localMusicNavigation.openAlbum,
+                        onLocalArtistClick = localMusicNavigation.openArtist
                     )
                 }
                 is Screen.Library -> {
@@ -238,6 +240,12 @@ fun MelodiaNavHost(
                 is Screen.LocalTagEditor -> LocalTagEditorScreen(trackUri = screen.uri, navigation = localMusicNavigation)
                 is Screen.Settings -> {
                     com.lin0721.linmusic.feature.settings.ui.SettingsScreen(
+                        onBack = onBack,
+                        onOpenEqualizer = { onNavigateToScreen(Screen.Equalizer) }
+                    )
+                }
+                is Screen.Equalizer -> {
+                    com.lin0721.linmusic.feature.settings.ui.EqualizerScreen(
                         onBack = onBack
                     )
                 }

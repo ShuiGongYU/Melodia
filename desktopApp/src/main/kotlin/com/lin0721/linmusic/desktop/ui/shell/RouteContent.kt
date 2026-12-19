@@ -181,6 +181,7 @@ internal fun RouteContent(
             common = deps.commonSettingsViewModel,
             desktop = deps.desktopSettingsViewModel,
             lxPlugins = deps.lxPluginSettingsViewModel,
+            equalizer = deps.equalizerViewModel,
             plugins = deps.plugins,
             updateChecker = deps.updateChecker,
             localLibrary = deps.localMusic.repository,

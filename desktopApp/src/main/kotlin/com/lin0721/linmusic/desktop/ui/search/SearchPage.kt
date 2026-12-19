@@ -11,8 +11,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
@@ -25,6 +25,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -37,7 +38,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import com.lin0721.linmusic.core.i18n.S
-import com.lin0721.linmusic.core.localmusic.data.LocalSearch
+import com.lin0721.linmusic.core.localmusic.data.toSearchCatalog
 import com.lin0721.linmusic.core.localmusic.domain.LocalAlbum
 import com.lin0721.linmusic.core.localmusic.domain.LocalArtist
 import com.lin0721.linmusic.core.auth.UserPreferences
@@ -59,7 +60,6 @@ import com.lin0721.linmusic.core.source.ExternalTrack
 import com.lin0721.linmusic.core.source.MusicPlatform
 import com.lin0721.linmusic.desktop.ui.components.HoverScrollbarBox
 import com.lin0721.linmusic.desktop.ui.podcast.PodcastProgramRow
-import com.lin0721.linmusic.desktop.ui.shell.LocalDesktopNavigator
 import com.lin0721.linmusic.desktop.ui.theme.DesktopColors
 import com.lin0721.linmusic.desktop.ui.track.TrackActions
 import com.lin0721.linmusic.desktop.ui.track.TrackLikeButton
@@ -101,10 +101,11 @@ fun SearchPage(
     if (currentPlatform == MusicPlatform.LOCAL) {
         val localVm = remember { getKoin().get<LocalLibraryDesktopViewModel>() }
         val navigator = LocalDesktopNavigator.current
-        val input by viewModel.inputState.collectAsState()
+        val localSearchState by viewModel.localSearchState.collectAsState()
         LocalSearchResultsContent(
-            query = input.query,
-            viewModel = localVm,
+            query = localSearchState.query,
+            searchViewModel = viewModel,
+            localVm = localVm,
             onOpenAlbum = { album ->
                 localVm.selectNav(LocalLibraryNav.ALBUMS)
                 localVm.selectAlbum(album)
@@ -132,24 +133,38 @@ fun SearchPage(
 @Composable
 private fun LocalSearchResultsContent(
     query: String,
-    viewModel: LocalLibraryDesktopViewModel,
+    searchViewModel: SearchViewModel,
+    localVm: LocalLibraryDesktopViewModel,
     onOpenAlbum: (LocalAlbum) -> Unit,
     onOpenArtist: (LocalArtist) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val index by viewModel.index.collectAsState()
-    val result = remember(query, index) { LocalSearch.search(query, index) }
+    val index by localVm.index.collectAsState()
+    val localSearchState by searchViewModel.localSearchState.collectAsState()
+    LaunchedEffect(index) {
+        searchViewModel.updateLocalCatalog(index.toSearchCatalog())
+    }
     if (query.isBlank()) {
         Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             Text(S.desktop.searchLocalHintDesktop, color = DesktopColors.TextGray)
         }
         return
     }
+    val result = localSearchState.result
+    val isWaitingResult = localSearchState.isSearching || localSearchState.query != query
     if (result.isEmpty) {
         Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            Text(S.desktop.searchLocalEmptyDesktop, color = DesktopColors.TextGray)
+            if (isWaitingResult) {
+                CircularProgressIndicator(color = DesktopColors.Accent)
+            } else {
+                Text(S.desktop.searchLocalEmptyDesktop, color = DesktopColors.TextGray)
+            }
         }
         return
+    }
+    val trackByLocation = remember(index) { index.tracks.associateBy { it.location } }
+    val matchedTracks = remember(result.songs, trackByLocation) {
+        result.songs.mapNotNull { trackByLocation[it.id] }
     }
     LazyColumn(
         modifier = modifier.fillMaxSize().padding(horizontal = 24.dp, vertical = 16.dp),
@@ -159,19 +174,30 @@ private fun LocalSearchResultsContent(
             item {
                 Text(S.localMusic.searchSectionSongs(result.songs.size), color = DesktopColors.TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.Bold)
             }
-            items(result.songs.size, key = { result.songs[it].location }) { idx ->
-                val track = result.songs[idx]
+            items(result.songs.size, key = { result.songs[it].id }) { idx ->
+                val song = result.songs[idx]
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(8.dp))
-                        .clickable { viewModel.playTracks(result.songs, idx) }
+                        .clickable {
+                            val clickedIndex = matchedTracks.indexOfFirst { it.location == song.id }
+                            if (clickedIndex >= 0) {
+                                localVm.playTracks(matchedTracks, clickedIndex)
+                            }
+                        }
                         .padding(horizontal = 12.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Column(Modifier.weight(1f)) {
-                        Text(track.title, color = DesktopColors.TextPrimary, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text(listOfNotNull(track.artist, track.album?.takeIf { it.isNotBlank() }).joinToString(" · "), color = DesktopColors.TextGray, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(song.title, color = DesktopColors.TextPrimary, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(
+                            listOfNotNull(song.artist.takeIf { it.isNotBlank() }, song.album?.takeIf { it.isNotBlank() }).joinToString(" · "),
+                            color = DesktopColors.TextGray,
+                            fontSize = 11.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
                     }
                 }
             }
@@ -180,17 +206,17 @@ private fun LocalSearchResultsContent(
             item {
                 Text(S.localMusic.searchSectionAlbums(result.albums.size), color = DesktopColors.TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 8.dp))
             }
-            items(result.albums.size, key = { "${result.albums[it].name}|${result.albums[it].artist}" }) { idx ->
+            items(result.albums.size, key = { result.albums[it].key }) { idx ->
                 val album = result.albums[idx]
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(8.dp))
-                        .clickable { onOpenAlbum(album) }
+                        .clickable { index.album(album.key)?.let(onOpenAlbum) }
                         .padding(horizontal = 12.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text(S.desktop.searchAlbumRowText(album.name, album.artist, album.tracks.size), color = DesktopColors.TextPrimary, fontSize = 13.sp)
+                    Text(S.desktop.searchAlbumRowText(album.name, album.artist, album.trackCount), color = DesktopColors.TextPrimary, fontSize = 13.sp)
                 }
             }
         }
@@ -204,11 +230,11 @@ private fun LocalSearchResultsContent(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(8.dp))
-                        .clickable { onOpenArtist(artist) }
+                        .clickable { index.artist(artist.name)?.let(onOpenArtist) }
                         .padding(horizontal = 12.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text(S.desktop.searchArtistRowText(artist.name, artist.tracks.size), color = DesktopColors.TextPrimary, fontSize = 13.sp)
+                    Text(S.desktop.searchArtistRowText(artist.name, artist.trackCount), color = DesktopColors.TextPrimary, fontSize = 13.sp)
                 }
             }
         }
@@ -232,6 +258,18 @@ private fun ResultsContent(
     val nowPlaying by controller.nowPlaying.collectAsState()
     val likedSongIds by viewModel.likedSongIds.collectAsState()
     val collectState by viewModel.collectState.collectAsState()
+    val searchSessionId by viewModel.searchSessionId.collectAsState()
+    // 各分类与外部平台各自持有滚动状态，避免切换 Tab 时串用偏移
+    val neteaseListStates = remember { SearchType.entries.associateWith { LazyListState() } }
+    val kugouListStates = remember { KugouSearchType.entries.associateWith { LazyListState() } }
+    val externalListStates = remember { MusicPlatform.entries.associateWith { LazyListState() } }
+    LaunchedEffect(searchSessionId) {
+        if (searchSessionId > 0L) {
+            neteaseListStates.values.resetScrolledToTop()
+            kugouListStates.values.resetScrolledToTop()
+            externalListStates.values.resetScrolledToTop()
+        }
+    }
     val actions = rememberTrackActions(
         likedSongIds = likedSongIds,
         collectState = collectState,
@@ -261,45 +299,59 @@ private fun ResultsContent(
                     NeteaseSearchTypes.forEach { type ->
                         SearchTypeFilterChip(
                             selected = selectedType == type,
-                            label = type.label,
+                            label = S.search.searchTypeLabel(type),
                             onClick = { viewModel.selectType(type) }
                         )
                     }
                 }
-                UnifiedResultsList(
-                    state = results,
-                    currentSongId = nowPlaying?.songId,
-                    viewModel = viewModel,
-                    actions = actions,
-                    unifiedTracks = unifiedTracks,
-                    onLoadMore = viewModel::loadMore,
-                    onRetry = viewModel::retrySearch,
-                    onOpenPlaylist = onOpenPlaylist
-                )
+                key(selectedType) {
+                    UnifiedResultsList(
+                        state = results,
+                        listState = neteaseListStates.getValue(selectedType),
+                        currentSongId = nowPlaying?.songId,
+                        viewModel = viewModel,
+                        actions = actions,
+                        unifiedTracks = unifiedTracks,
+                        onLoadMore = viewModel::loadMore,
+                        onRetry = viewModel::retrySearch,
+                        onOpenPlaylist = onOpenPlaylist
+                    )
+                }
             }
             selectedPlatform == MusicPlatform.KUGOU && isKugouEnabled -> {
                 Row(Modifier.padding(horizontal = 24.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     KugouSearchType.entries.forEach { type ->
                         SearchTypeFilterChip(
                             selected = kugouSelectedType == type,
-                            label = type.label,
+                            label = S.search.kugouSearchTypeLabel(type),
                             onClick = { viewModel.selectKugouType(type) }
                         )
                     }
                 }
-                UnifiedResultsList(
-                    state = kugouResults,
-                    currentSongId = nowPlaying?.songId,
-                    viewModel = viewModel,
-                    actions = actions,
-                    unifiedTracks = unifiedTracks,
-                    onLoadMore = viewModel::loadMoreKugou,
-                    onRetry = viewModel::retrySearch,
-                    onOpenPlaylist = onOpenPlaylist
-                )
+                key(kugouSelectedType) {
+                    UnifiedResultsList(
+                        state = kugouResults,
+                        listState = kugouListStates.getValue(kugouSelectedType),
+                        currentSongId = nowPlaying?.songId,
+                        viewModel = viewModel,
+                        actions = actions,
+                        unifiedTracks = unifiedTracks,
+                        onLoadMore = viewModel::loadMoreKugou,
+                        onRetry = viewModel::retrySearch,
+                        onOpenPlaylist = onOpenPlaylist
+                    )
+                }
             }
             else -> {
-                ExternalResultsContent(viewModel, selectedPlatform, nowPlaying?.songId, actions)
+                key(selectedPlatform) {
+                    ExternalResultsContent(
+                        viewModel = viewModel,
+                        platform = selectedPlatform,
+                        listState = externalListStates.getValue(selectedPlatform),
+                        currentSongId = nowPlaying?.songId,
+                        actions = actions
+                    )
+                }
             }
         }
     }
@@ -329,6 +381,7 @@ private fun SearchTypeFilterChip(
 @Composable
 private fun UnifiedResultsList(
     state: SearchResultsUiState,
+    listState: LazyListState,
     currentSongId: Long?,
     viewModel: SearchViewModel,
     actions: TrackActions,
@@ -348,12 +401,12 @@ private fun UnifiedResultsList(
             }
         }
         is SearchResultsUiState.Success -> {
-            val listState = rememberLazyListState()
-            val shouldLoadMore by remember(state) {
+            val shouldLoadMore by remember(state, listState) {
                 derivedStateOf {
-                    val lastVisible = listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
+                    val layoutInfo = listState.layoutInfo
+                    val lastVisible = layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: return@derivedStateOf false
                     state.hasMore && !state.isLoadingMore &&
-                        lastVisible >= listState.layoutInfo.totalItemsCount - RESULT_LOAD_MORE_THRESHOLD
+                        lastVisible >= layoutInfo.totalItemsCount - RESULT_LOAD_MORE_THRESHOLD
                 }
             }
             LaunchedEffect(shouldLoadMore) {
@@ -386,6 +439,7 @@ private fun UnifiedResultsList(
 private fun ExternalResultsContent(
     viewModel: SearchViewModel,
     platform: MusicPlatform,
+    listState: LazyListState,
     currentSongId: Long?,
     actions: TrackActions
 ) {
@@ -398,18 +452,18 @@ private fun ExternalResultsContent(
         is ExternalSearchUiState.Error -> Centered {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Text(resultsState.message, color = DesktopColors.TextGray)
-                TextButton(onClick = { viewModel.searchExternal(viewModel.committedQuery.value, platform, false) }) {
+                TextButton(onClick = { viewModel.retryExternal(platform) }) {
                     Text(S.common.retry, color = DesktopColors.TextPrimary)
                 }
             }
         }
         is ExternalSearchUiState.Success -> {
-            val listState = rememberLazyListState()
-            val shouldLoadMore by remember(resultsState) {
+            val shouldLoadMore by remember(resultsState, listState) {
                 derivedStateOf {
-                    val lastVisible = listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
+                    val layoutInfo = listState.layoutInfo
+                    val lastVisible = layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: return@derivedStateOf false
                     resultsState.hasMore && !resultsState.isLoadingMore &&
-                        lastVisible >= listState.layoutInfo.totalItemsCount - RESULT_LOAD_MORE_THRESHOLD
+                        lastVisible >= layoutInfo.totalItemsCount - RESULT_LOAD_MORE_THRESHOLD
                 }
             }
             LaunchedEffect(shouldLoadMore) {
@@ -619,6 +673,7 @@ private fun ResultEntry(
             TrackRow(
                 index = index,
                 track = item.track,
+                sourcePlatform = unified?.platform?.takeIf { it == MusicPlatform.KUGOU },
                 qualitySongId = item.track.id.takeIf { it > 0L },
                 isCurrent = currentSongId == item.track.id,
                 onPlay = { viewModel.playSong(item.track) },
@@ -691,4 +746,13 @@ internal fun buildLyricHighlightText(
 @Composable
 private fun Centered(content: @Composable () -> Unit) {
     Box(Modifier.fillMaxWidth().padding(top = 48.dp), contentAlignment = Alignment.Center) { content() }
+}
+
+// 仅对曾经滚动过的列表复位，避免未布局页签的 scrollToItem 挂起等待首帧布局
+private suspend fun Collection<LazyListState>.resetScrolledToTop() {
+    forEach { state ->
+        if (state.firstVisibleItemIndex > 0 || state.firstVisibleItemScrollOffset > 0) {
+            state.scrollToItem(0)
+        }
+    }
 }

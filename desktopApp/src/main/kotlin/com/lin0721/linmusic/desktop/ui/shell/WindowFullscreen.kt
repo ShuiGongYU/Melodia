@@ -20,6 +20,7 @@ class FullscreenState internal constructor(
     private val windowEffects: WindowEffects? = null
 ) {
     private var restorePlacement = WindowPlacement.Floating
+    private var restoreNativeMaximized = false
     private var attachedWindow: Window? = null
     private var borderlessRestore: BorderlessFullscreenRestore? = null
     private var pendingExitRestore: BorderlessFullscreenRestore? = null
@@ -81,6 +82,14 @@ class FullscreenState internal constructor(
             }
         } else if (windowState.placement == WindowPlacement.Fullscreen) {
             windowState.placement = restorePlacement
+            val window = attachedWindow
+            val effects = windowEffects
+            if (restoreNativeMaximized && window != null && effects != null && window.isDisplayable) {
+                pendingExitRestore = null
+                syncGeneration++
+            } else {
+                restoreNativeMaximized = false
+            }
         }
     }
 
@@ -92,10 +101,15 @@ class FullscreenState internal constructor(
             val restore = borderlessRestore ?: return
             effects.reapplyBorderlessFullscreen(window, restore)
         } else {
-            val exitRestore = pendingExitRestore ?: return
-            pendingExitRestore = null
-            if (windowState.placement == WindowPlacement.Maximized) {
-                effects.exitBorderlessFullscreen(window, exitRestore)
+            val exitRestore = pendingExitRestore
+            if (exitRestore != null) {
+                pendingExitRestore = null
+                if (windowState.placement == WindowPlacement.Maximized) {
+                    effects.exitBorderlessFullscreen(window, exitRestore)
+                }
+            } else if (restoreNativeMaximized) {
+                restoreNativeMaximized = false
+                effects.setMaximized(window, true)
             }
         }
     }
@@ -108,6 +122,7 @@ class FullscreenState internal constructor(
         restorePlacement = windowState.placement
         val window = attachedWindow
         val effects = windowEffects
+        restoreNativeMaximized = window != null && effects?.isWindowMaximized(window) == true
         if (window != null && effects != null && effects.supportsBorderlessFullscreen && window.isDisplayable) {
             val restore = effects.enterBorderlessFullscreen(window)
             if (restore != null) {

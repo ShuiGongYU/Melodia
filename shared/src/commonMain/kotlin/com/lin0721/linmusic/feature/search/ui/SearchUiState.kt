@@ -30,7 +30,10 @@ sealed interface DiscoveryUiState {
         val hotSearches: List<HotSearch>,
         val playlistTags: List<PlaylistTag>
     ) : DiscoveryUiState
-    data class Error(val message: String) : DiscoveryUiState
+    data class Error(
+        val message: String,
+        val defaultKeyword: String = ""
+    ) : DiscoveryUiState
 }
 
 // 单个 SearchType Tab 的结果与分页状态

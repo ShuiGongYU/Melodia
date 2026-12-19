@@ -37,6 +37,8 @@ sealed class Screen {
     @Serializable
     data object Settings : Screen()
     @Serializable
+    data object Equalizer : Screen()
+    @Serializable
     data class Artist(val id: Long, val entityId: String? = null) : Screen()
     @Serializable
     data class Radio(val id: Long) : Screen()

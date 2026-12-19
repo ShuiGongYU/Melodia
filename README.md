@@ -5,7 +5,7 @@
 
 
 [![GitHub Release](https://img.shields.io/github/v/release/ShuiGongYU/Melodia?style=flat-square&color=blue)](https://github.com/ShuiGongYU/Melodia/releases)
-[![Platform](https://img.shields.io/badge/Platform-Android%208.0%2B%20%7C%20Windows%20%7C%20Linux-green?style=flat-square)](https://github.com/ShuiGongYU/Melodia/releases)
+[![Platform](https://img.shields.io/badge/Platform-Android%208.0%2B%20%7C%20Windows%20%7C%20Linux%20%7C%20macOS-green?style=flat-square)](https://github.com/ShuiGongYU/Melodia/releases)
 [![Kotlin](https://img.shields.io/badge/Kotlin-2.x-purple?style=flat-square)](https://kotlinlang.org)
 [![License](https://img.shields.io/badge/License-GPLv3-green?style=flat-square)](LICENSE)
 
@@ -58,6 +58,7 @@
   - Android：`release.apk`
   - Windows x64：`setup.exe` 安装包或免安装 `zip`
   - Linux x64 / arm64：`deb`（Debian / Ubuntu 系）或 `AppImage`（通用）
+  - macOS 12+：Apple Silicon 选 `macos-arm64.dmg`，Intel 选 `macos-x64.dmg`；未经 Apple 公证，首次打开需在「系统设置 → 隐私与安全性」中放行
 - **蓝奏云**：https://wware.lanzn.com/b01gic8ioj 密码:cem2
 - **缺陷与建议**：[GitHub Issues](https://github.com/ShuiGongYU/Melodia/issues)
 - **交流 QQ 群也可以下载**：`331832966`
@@ -175,9 +176,9 @@ Repository 边界统一产出 Kotlin `Result<T>`，异常类型抽象为领域�
   - 系统需安装 libmpv（Debian / Ubuntu 为 `libmpv2`，Arch 为 `mpv`）与 PulseAudio 或 PipeWire-Pulse；托盘、媒体控制与全局热键经 D-Bus 接入
   - 打包 deb 需要 `dpkg-deb` 与 `fakeroot`；AppImage 额外需要 `appimagetool`，并用 `packaging/linux/build-libmpv.sh` 编译内置的精简 libmpv
   - 不需要 Android SDK，构建时加 `--configure-on-demand` 跳过 `:app` 的配置
-- **桌面端 macOS（实验性支持，目前需自行构建）**：
+- **桌面端 macOS（实验性支持）**：
   - macOS 12 及以上（同时支持 Apple Silicon 与 Intel），构建需要对应架构的 JDK 21 和 Xcode 命令行工具
-  - 首次构建由 Gradle 自动下载 [media-kit/libmpv-darwin-build v0.7.3](https://github.com/media-kit/libmpv-darwin-build/releases/tag/v0.7.3) 对应架构的 `video-encodersgpl` 包到 `desktopApp/native/` 并校验 SHA-256。该变体包含 libass 和音量平衡所需的 `volume`、`alimiter` 滤镜，采用 [GPL-3.0-or-later](https://github.com/media-kit/libmpv-darwin-build/blob/v0.7.3/LICENSE.txt#L25-L40)。当前仅用于本地构建，未接入正式发行流程
+  - 首次构建由 Gradle 自动下载 [media-kit/libmpv-darwin-build v0.7.3](https://github.com/media-kit/libmpv-darwin-build/releases/tag/v0.7.3) 对应架构的 `video-encodersgpl` 包到 `desktopApp/native/` 并校验 SHA-256。该变体包含 libass 和音量平衡所需的 `volume`、`alimiter` 滤镜，采用 [GPL-3.0-or-later](https://github.com/media-kit/libmpv-darwin-build/blob/v0.7.3/LICENSE.txt#L25-L40)
   - App 自带 Java 和播放依赖。用户数据在 `~/Library/Application Support/Melodia`，缓存在 `~/Library/Caches/Melodia`。可用 ⌘F 搜索、⌘W 关闭窗口，点 Dock 图标恢复。
   - 已接入系统媒体键与系统深浅色切换监听。全局自定义热键、开机自启、桌面歌词鼠标穿透和系统音频回环采集暂未实现。
 
