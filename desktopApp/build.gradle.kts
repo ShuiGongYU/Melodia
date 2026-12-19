@@ -1,5 +1,6 @@
 import org.jetbrains.compose.desktop.application.dsl.TargetFormat
 import org.jetbrains.compose.desktop.application.tasks.AbstractJPackageTask
+import org.jetbrains.compose.desktop.application.tasks.AbstractProguardTask
 import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.net.URI
@@ -489,6 +490,57 @@ val createCompressedRuntimeImage by tasks.registering(CompressedRuntimeImageTask
     destinationDir.set(layout.buildDirectory.dir("compose/tmp/compressed-runtime"))
 }
 
+// 在独立 JVM 中链接 ProGuard 产出的全部类，字节码校验不过时中断打包
+abstract class VerifyReleaseJarsTask @Inject constructor(
+    private val execOps: ExecOperations
+) : DefaultTask() {
+    @get:Input
+    abstract val javaHome: Property<String>
+
+    @get:InputFile
+    abstract val verifierSource: RegularFileProperty
+
+    @get:InputDirectory
+    abstract val jarsDir: DirectoryProperty
+
+    @get:OutputFile
+    abstract val reportFile: RegularFileProperty
+
+    @TaskAction
+    fun verify() {
+        val jars = jarsDir.get().asFile.listFiles { f -> f.isFile && f.extension == "jar" }.orEmpty().sortedBy { it.name }
+        if (jars.isEmpty()) {
+            throw GradleException("未找到待校验的发布版 JAR：${jarsDir.get().asFile.absolutePath}")
+        }
+        val isWindows = System.getProperty("os.name").startsWith("Windows")
+        val java = File(javaHome.get(), if (isWindows) "bin/java.exe" else "bin/java")
+        if (!java.isFile) {
+            throw GradleException("未找到 java：${java.absolutePath}")
+        }
+
+        val log = ByteArrayOutputStream()
+        val result = execOps.exec {
+            commandLine(listOf(java.absolutePath, verifierSource.get().asFile.absolutePath) + jars.map { it.absolutePath })
+            standardOutput = log
+            errorOutput = log
+            isIgnoreExitValue = true
+        }
+        if (result.exitValue != 0) {
+            throw GradleException("发布版 JAR 字节码校验未通过（退出码 ${result.exitValue}）：\n$log")
+        }
+        reportFile.get().asFile.apply { parentFile?.mkdirs() }.writeText(log.toString())
+        logger.lifecycle(log.toString().trim())
+    }
+}
+
+val verifyReleaseJars by tasks.registering(VerifyReleaseJarsTask::class) {
+    dependsOn("proguardReleaseJars")
+    javaHome.set(packagingJavaHome)
+    verifierSource.set(layout.projectDirectory.file("tools/ReleaseJarVerifier.java"))
+    jarsDir.set(layout.buildDirectory.dir("compose/tmp/main-release/proguard"))
+    reportFile.set(layout.buildDirectory.file("compose/tmp/verify-release-jars/report.txt"))
+}
+
 // 运行与所有打包任务都先同步原生库，避免产物沿用旧版本
 afterEvaluate {
     // 由 createCompressedRuntimeImage 接管 jlink，避免默认任务重复生成未深度压缩的运行时
@@ -499,6 +551,9 @@ afterEvaluate {
             task.name.startsWith("createDistributable") || task.name.startsWith("createReleaseDistributable") ||
             (task.name.startsWith("package") && task.name != "packageReleaseZip")
     }.configureEach { dependsOn(prepareNativeResources) }
+    tasks.withType<AbstractJPackageTask>().matching { it.name.contains("Release") }.configureEach {
+        dependsOn(verifyReleaseJars)
+    }
     tasks.withType<AbstractJPackageTask>().configureEach {
         dependsOn(createCompressedRuntimeImage)
         runtimeImage.set(createCompressedRuntimeImage.flatMap { it.destinationDir })
@@ -553,9 +608,15 @@ afterEvaluate {
         }
     }
     // ProGuard 改写类文件却保留签名清单会导致摘要校验失败，同时剔除纯元数据占位 JAR、非当前平台原生库与冷门 ICU 数据
-    tasks.matching { it.name == "proguardReleaseJars" }.configureEach {
+    tasks.withType<AbstractProguardTask>().matching { it.name == "proguardReleaseJars" }.configureEach {
         val proguardOutDir = layout.buildDirectory.dir("compose/tmp/main-release/proguard")
+        val inputJars = inputFiles.plus(files(mainJar))
+        val projectBuildDirs = rootProject.allprojects.map { it.layout.buildDirectory }
         doLast {
+            // ProGuard 重算 Kotlin 2.4 产出的 StackMapTable 有误导致启动 VerifyError（#364）；本仓库模块的类本就全量 keep，直接换回编译产物
+            val buildDirs = projectBuildDirs.map { it.get().asFile }
+            val projectJars = inputJars.files.filter { jar -> buildDirs.any { jar.startsWith(it) } }
+            restoreUnprocessedJars(projectJars, proguardOutDir.get().asFile)
             val target = resolveNativeTarget()
             proguardOutDir.get().asFile.listFiles { f -> f.extension == "jar" }.orEmpty().forEach { jar ->
                 if (isEmptyStubJar(jar)) {
@@ -730,6 +791,22 @@ fun shouldDropIcuEntry(entryName: String): Boolean {
         subDir in icuKeepLocaleDirs -> fileName.endsWith(".res") && !isKeepIcuLocaleRes(fileName)
         subDir == "brkitr" -> fileName in icuDroppedBrkitrDicts || (fileName.endsWith(".res") && !isKeepIcuLocaleRes(fileName))
         else -> false
+    }
+}
+
+// ProGuard 输出名为原名或“原名-哈希”，按此找回对应文件后用编译产物覆盖
+fun restoreUnprocessedJars(sourceJars: Collection<File>, proguardOutDir: File) {
+    if (sourceJars.isEmpty()) {
+        throw GradleException("ProGuard 输入中未找到本仓库模块的 JAR")
+    }
+    val outputs = proguardOutDir.listFiles { f -> f.isFile && f.extension == "jar" }.orEmpty()
+    sourceJars.forEach { source ->
+        val pattern = Regex("""${Regex.escape(source.nameWithoutExtension)}(-[0-9a-f]+)?\.jar""")
+        val matched = outputs.filter { pattern.matches(it.name) }
+        if (matched.size != 1) {
+            throw GradleException("无法在 ProGuard 输出中唯一定位 ${source.name}：${matched.map { it.name }}")
+        }
+        source.copyTo(matched.single(), overwrite = true)
     }
 }
 
