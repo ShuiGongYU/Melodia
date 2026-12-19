@@ -87,6 +87,7 @@ import com.lin0721.linmusic.desktop.di.desktopPlatformModule
 import com.lin0721.linmusic.desktop.di.desktopViewModelModule
 import com.lin0721.linmusic.di.listenTogetherModule
 import com.lin0721.linmusic.desktop.di.platformModuleFor
+import com.lin0721.linmusic.desktop.platform.DisplayScaleService
 import com.lin0721.linmusic.desktop.platform.GlobalHotkeyService
 import com.lin0721.linmusic.desktop.platform.HotkeyAction
 import com.lin0721.linmusic.desktop.platform.MediaSessionService
@@ -101,6 +102,7 @@ import com.lin0721.linmusic.desktop.ui.components.LocalUiMotion
 import com.lin0721.linmusic.desktop.ui.components.LocalWindowEffects
 import com.lin0721.linmusic.desktop.ui.components.TextInputFocus
 import com.lin0721.linmusic.desktop.ui.components.UiMotion
+import com.lin0721.linmusic.desktop.ui.components.rememberWindowDisplayScale
 import com.lin0721.linmusic.desktop.ui.lyrics.DesktopLyricWindow
 import com.lin0721.linmusic.desktop.ui.lyricsview.rememberLyricsViewState
 import com.lin0721.linmusic.desktop.ui.miniplayer.MiniPlayerInit
@@ -242,6 +244,7 @@ fun main(args: Array<String>) {
         mediaSession.onQuit = { quitRequests.trySend(Unit) }
     }
     val windowEffects = koin.get<WindowEffects>()
+    val displayScaleService = koin.get<DisplayScaleService>()
     val taskbarThumbnail = koin.get<TaskbarThumbnailService>()
     val searchFocusRequests = Channel<Unit>(Channel.CONFLATED)
     val settingsRequests = Channel<String>(Channel.CONFLATED)
@@ -619,9 +622,11 @@ fun main(args: Array<String>) {
                     fullscreen.syncBorderlessWindow()
                 }
             }
-            LaunchedEffect(uiScaleFactor) {
+            val displayScale = rememberWindowDisplayScale(window, displayScaleService)
+            val effectiveUiScale = uiScaleFactor * displayScale
+            LaunchedEffect(effectiveUiScale) {
                 val screen = window.graphicsConfiguration?.bounds
-                val (minWidth, minHeight) = scaledMinWindowSize(uiScaleFactor, screen?.width ?: 0, screen?.height ?: 0)
+                val (minWidth, minHeight) = scaledMinWindowSize(effectiveUiScale, screen?.width ?: 0, screen?.height ?: 0)
                 window.minimumSize = Dimension(minWidth, minHeight)
             }
             // 等待主窗口首帧完成绘制后再分批拉起后台服务，避免拖慢冷启动首帧
@@ -743,7 +748,7 @@ fun main(args: Array<String>) {
                 LocalWindowEffects provides windowEffects
             ) {
                 MelodiaDesktopTheme(
-                    uiScale = uiScaleFactor,
+                    uiScale = effectiveUiScale,
                     palette = palette,
                     style = skin?.style ?: MelodiaStyle.Default,
                     fonts = resolvedFonts,
@@ -782,6 +787,7 @@ fun main(args: Array<String>) {
                 controller = controller,
                 desktopPreferences = desktopPreferences,
                 windowEffects = windowEffects,
+                displayScaleService = displayScaleService,
                 persistScope = scope,
                 onLockedChange = setLyricLocked,
                 onOpenSettings = {
@@ -801,6 +807,7 @@ fun main(args: Array<String>) {
                 fonts = resolvedFonts,
                 uiMotion = uiMotion,
                 windowEffects = windowEffects,
+                displayScaleService = displayScaleService,
                 icon = appIcon,
                 isLoggedIn = hasCloudAccount,
                 playerViewModel = playerViewModel,

@@ -186,6 +186,15 @@ fun interface BrowserLocator {
 // 单声道回环音频采样块
 class LoopbackBlock(val samples: FloatArray, val sampleRate: Int)
 
+// 显示器缩放补偿服务，修正 XWayland 混合缩放等场景下 AWT 报告的缩放比例失真
+interface DisplayScaleService {
+
+    fun compensationFor(window: Window): Float = 1f
+
+    // 监听显示器配置变化，可能在任意线程回调；返回注销函数
+    fun observe(onChanged: () -> Unit): () -> Unit = {}
+}
+
 // 系统音频回环采集，供识曲与频谱共用
 interface LoopbackCaptureService {
     val isSupported: Boolean

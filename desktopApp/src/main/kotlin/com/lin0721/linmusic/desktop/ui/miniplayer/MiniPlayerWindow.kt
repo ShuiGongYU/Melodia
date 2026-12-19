@@ -34,10 +34,12 @@ import com.lin0721.linmusic.desktop.data.MiniLyricSettings
 import com.lin0721.linmusic.desktop.data.MiniPlayerPosition
 import com.lin0721.linmusic.desktop.data.MiniPlayerSize
 import com.lin0721.linmusic.desktop.data.MiniPlayerStyle
+import com.lin0721.linmusic.desktop.platform.DisplayScaleService
 import com.lin0721.linmusic.desktop.platform.WindowEffects
 import com.lin0721.linmusic.desktop.ui.components.LocalUiMotion
 import com.lin0721.linmusic.desktop.ui.components.LocalWindowEffects
 import com.lin0721.linmusic.desktop.ui.components.UiMotion
+import com.lin0721.linmusic.desktop.ui.components.rememberWindowDisplayScale
 import com.lin0721.linmusic.desktop.ui.theme.MelodiaDesktopTheme
 import com.lin0721.linmusic.desktop.ui.track.CollectToPlaylistPopup
 import com.lin0721.linmusic.feature.player.ui.PlayerViewModel
@@ -76,6 +78,7 @@ fun MiniPlayerWindow(
     fonts: ResolvedFonts = ResolvedFonts(),
     uiMotion: UiMotion,
     windowEffects: WindowEffects,
+    displayScaleService: DisplayScaleService,
     icon: Painter,
     isLoggedIn: Boolean,
     playerViewModel: PlayerViewModel,
@@ -126,14 +129,17 @@ fun MiniPlayerWindow(
         resizable = false
     ) {
         // 换样式只改大小、左上角不动；新尺寸放不下时收回工作区内。拖动中由拖动回调直接设置
-        LaunchedEffect(size) {
+        val displayScale = rememberWindowDisplayScale(window, displayScaleService)
+        val effectiveUiScale = uiScale * displayScale
+        val effectiveWindowSize = windowSizeOf(layoutSize, effectiveUiScale)
+        LaunchedEffect(effectiveWindowSize) {
             if (resizing) return@LaunchedEffect
-            windowState.size = size
+            windowState.size = effectiveWindowSize
             val position = windowState.position
             if (!position.isSpecified) return@LaunchedEffect
             val area = window.graphicsConfiguration?.let(::workArea) ?: return@LaunchedEffect
             val fitted = MiniPlayerPosition(position.x.value.roundToInt(), position.y.value.roundToInt())
-                .fitInto(size.width.value.roundToInt(), size.height.value.roundToInt(), area)
+                .fitInto(effectiveWindowSize.width.value.roundToInt(), effectiveWindowSize.height.value.roundToInt(), area)
             windowState.position = WindowPosition(fitted.x.dp, fitted.y.dp)
         }
         LaunchedEffect(windowState) {
@@ -202,7 +208,7 @@ fun MiniPlayerWindow(
         }
         val currentLayoutSize by rememberUpdatedState(layoutSize)
         val currentSavedSize by rememberUpdatedState(savedSize)
-        val resize = remember(windowState, style, uiScale) {
+        val resize = remember(windowState, style, effectiveUiScale) {
             var start: MiniResizeState? = null
             MiniResizeCallbacks(
                 onStart = {
@@ -214,10 +220,10 @@ fun MiniPlayerWindow(
                 },
                 onDrag = { handle, dx, dy ->
                     start?.let { from ->
-                        val next = MiniResize.apply(style, handle, from, dx, dy, uiScale)
+                        val next = MiniResize.apply(style, handle, from, dx, dy, effectiveUiScale)
                         dragSize = next.size
                         windowState.position = WindowPosition(next.x.dp, next.y.dp)
-                        windowState.size = windowSizeOf(next.size, uiScale)
+                        windowState.size = windowSizeOf(next.size, effectiveUiScale)
                     }
                 },
                 onEnd = {
@@ -242,13 +248,13 @@ fun MiniPlayerWindow(
             )
         }
         val baseDensity = LocalDensity.current
-        val resizeDensity = remember(baseDensity, uiScale) { Density(baseDensity.density * uiScale, baseDensity.fontScale) }
+        val resizeDensity = remember(baseDensity, effectiveUiScale) { Density(baseDensity.density * effectiveUiScale, baseDensity.fontScale) }
         CompositionLocalProvider(
             LocalStrings provides strings,
             LocalUiMotion provides uiMotion,
             LocalWindowEffects provides windowEffects
         ) {
-            MelodiaDesktopTheme(uiScale = uiScale * layoutSize.scale, palette = palette, fonts = fonts, skin = skin) {
+            MelodiaDesktopTheme(uiScale = effectiveUiScale * layoutSize.scale, palette = palette, fonts = fonts, skin = skin) {
                 MiniPlayerContent(style, lyricSettings, controller, playerViewModel, actions, resize, resizeDensity)
             }
         }
