@@ -1193,7 +1193,7 @@ class MpvPlaybackController(
     override fun onEnded(isError: Boolean) {
         scope.launch {
             if (isError) {
-                AppLogger.w(TAG, "音频解码失败，跳到下一首")
+                AppLogger.w(TAG, "播放出错，跳到下一首")
                 handleFailure(AppI18n.current.desktop.playbackTrackUnavailable)
             } else {
                 flushCurrentPodcastProgress(markFinished = true)

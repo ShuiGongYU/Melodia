@@ -68,6 +68,7 @@ class MpvEngine private constructor(
     @Volatile private var cachedDeviceListJson: String? = null
     @Volatile private var afCommandUsable = true
     @Volatile private var currentHost: String = ""
+    @Volatile private var fileLoaded: Boolean = false
     private val filterLock = Any()
     private var trackGainDb: Double? = null
     private var eqEnabled: Boolean = false
@@ -108,6 +109,7 @@ class MpvEngine private constructor(
     // recordPath 非空时把读到的流录成该文件（容器由扩展名决定），空串关闭录制
     fun load(url: String, startMs: Long, paused: Boolean = false, recordPath: String? = null) {
         lastAudioInfo = null
+        fileLoaded = false
         currentHost = hostOf(url)
         setProperty("stream-record", recordPath.orEmpty())
         // start 为全局选项，对下一个载入的文件生效
@@ -119,6 +121,7 @@ class MpvEngine private constructor(
     // 分析用：start 按 mpv 语法给出，如 "+12.5" 或 "25%"
     fun loadSegment(url: String, start: String) {
         lastAudioInfo = null
+        fileLoaded = false
         currentHost = hostOf(url)
         setProperty("stream-record", "")
         setProperty("start", start)
@@ -212,6 +215,7 @@ class MpvEngine private constructor(
 
     fun stop() {
         lastAudioInfo = null
+        fileLoaded = false
         command("stop")
     }
 
@@ -230,6 +234,7 @@ class MpvEngine private constructor(
                     MpvConst.EVENT_NONE -> Unit
                     MpvConst.EVENT_SHUTDOWN -> running.set(false)
                     MpvConst.EVENT_FILE_LOADED -> {
+                        fileLoaded = true
                         publishAudioInfo(refreshDevices = true)
                         listener.onFileLoaded()
                     }
@@ -279,7 +284,9 @@ class MpvEngine private constructor(
         runCatching { java.net.URI(url).host }.getOrNull() ?: if (url.contains("://")) "unknown" else "local"
 
     private fun handleEndFile(event: Pointer) {
+        val wasLoaded = fileLoaded
         lastAudioInfo = null
+        fileLoaded = false
         val data = event.getPointer(MpvConst.EVENT_OFFSET_DATA) ?: return
         when (data.getInt(0)) {
             MpvConst.END_FILE_REASON_EOF -> listener.onEnded(isError = false)
@@ -289,6 +296,8 @@ class MpvEngine private constructor(
                     AppLogger.w(TAG, "音频输出初始化失败 exclusive=${getProperty("audio-exclusive")}")
                     listener.onAudioOutputFailed()
                 } else {
+                    val reason = mpv.mpv_error_string(error)
+                    AppLogger.w(TAG, "播放出错 error=$error($reason) host=$currentHost fileLoaded=$wasLoaded")
                     listener.onEnded(isError = true)
                 }
             }

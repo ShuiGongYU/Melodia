@@ -158,7 +158,28 @@ class MpvGainFilterTest {
         assertEquals(12.0, deltaDb, 1.5)
     }
 
-    private suspend fun runPcmRender(input: File, output: File, gainDb: Double?) {
+    @Test
+    fun realMpvAppliesEqualizerFilterChain() = runBlocking {
+        requireLibMpv()
+        val input = writeSineWav("eq_in.wav", seconds = 2, amplitude = 16_000.0)
+        val output = File(dir, "eq_out.wav")
+        // 覆盖低架、峰值、高架、前级、曲目增益与限幅器，防止精简版 libmpv 漏编滤镜
+        val eqProfile = EqualizerProfile(
+            presetId = EqualizerPresets.CUSTOM_ID,
+            gains = listOf(6f, 0f, 6f, 0f, -6f)
+        )
+        runPcmRender(input, output, gainDb = -2.0, eqProfile = eqProfile, eqEnabled = true)
+        val (_, peak) = measureWavPeakAndLufs(output)
+        assertTrue("开启 EQ 后输出应有有效峰值，实际 $peak", peak > 0.01)
+    }
+
+    private suspend fun runPcmRender(
+        input: File,
+        output: File,
+        gainDb: Double?,
+        eqProfile: EqualizerProfile? = null,
+        eqEnabled: Boolean = false
+    ) {
         val ended = CompletableDeferred<Boolean>()
         val engine = MpvEngine(
             object : MpvEngine.Listener {
@@ -176,6 +197,7 @@ class MpvGainFilterTest {
             )
         )
         try {
+            engine.setEqualizer(eqEnabled, eqProfile)
             engine.setTrackGainFilter(gainDb)
             engine.load(input.absolutePath, 0L)
             assertEquals(false, withTimeoutOrNull(10_000) { ended.await() })
