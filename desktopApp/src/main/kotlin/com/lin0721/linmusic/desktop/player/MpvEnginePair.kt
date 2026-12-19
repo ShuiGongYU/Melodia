@@ -13,6 +13,7 @@ import java.util.concurrent.CountDownLatch
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
@@ -347,6 +348,7 @@ internal class MpvEnginePair(
         var outgoing: Slot? = null
         var swapUrl: String? = null
         var generation = 0L
+        var previousJob: Job? = null
         var fallbackSlots: List<Slot> = emptyList()
         var startSwap = false
         synchronized(stateLock) {
@@ -354,6 +356,7 @@ internal class MpvEnginePair(
             eqEnabled = enabled
             eqProfile = normalized
             generation = ++eqSwapGeneration
+            previousJob = eqSwapJob
             eqSwapJob?.cancel()
             eqSwapJob = null
             val current = active
@@ -385,7 +388,7 @@ internal class MpvEnginePair(
             val targetOutgoing = outgoing
             val targetUrl = swapUrl
             val job = scope.launch(Dispatchers.IO) {
-                crossfadeEqualizer(targetOutgoing, targetUrl, enabled, normalized, generation)
+                crossfadeEqualizer(targetOutgoing, targetUrl, enabled, normalized, generation, previousJob)
             }
             val cancelled = synchronized(stateLock) {
                 if (eqSwapGeneration == generation && !released) {
@@ -406,8 +409,12 @@ internal class MpvEnginePair(
         url: String,
         enabled: Boolean,
         profile: EqualizerProfile?,
-        generation: Long
+        generation: Long,
+        previousJob: Job?
     ) {
+        // 先等上一轮 EQ 切换完全退出，避免其 finally 误停本轮刚预载的 spare
+        previousJob?.cancelAndJoin()
+        if (!isEqSwapCurrent(outgoing, generation)) return
         val incoming = obtainSpare() ?: run {
             fallbackEqualizer(outgoing, enabled, profile, generation)
             return
@@ -549,22 +556,25 @@ internal class MpvEnginePair(
         if (released || exclusive || spareUnavailable || rampJob != null) return null
         spare
     } ?: try {
-        newSlot().also { created ->
-            val (discard, device, enabled, profile) = synchronized(stateLock) {
-                if (released || exclusive || rampJob != null) {
-                    SpareInit(true, null, false, null)
-                } else {
+        val created = newSlot()
+        val init = synchronized(stateLock) {
+            val existing = spare
+            when {
+                released || exclusive || rampJob != null -> SpareInit(discard = true, reused = null, device = null, eqEnabled = false, eqProfile = null)
+                existing != null -> SpareInit(discard = true, reused = existing, device = null, eqEnabled = false, eqProfile = null)
+                else -> {
                     spare = created
-                    SpareInit(false, deviceName, eqEnabled, eqProfile)
+                    SpareInit(discard = false, reused = null, device = deviceName, eqEnabled = eqEnabled, eqProfile = eqProfile)
                 }
             }
-            if (discard) {
-                created.engine.release()
-                return null
-            }
-            device?.let { created.engine.setAudioDevice(it) }
-            created.engine.setEqualizer(enabled, profile)
         }
+        if (init.discard) {
+            created.engine.release()
+            return init.reused
+        }
+        init.device?.let { created.engine.setAudioDevice(it) }
+        created.engine.setEqualizer(init.eqEnabled, init.eqProfile)
+        created
     } catch (e: LinkageError) {
         markSpareUnavailable(e)
         null
@@ -575,6 +585,7 @@ internal class MpvEnginePair(
 
     private data class SpareInit(
         val discard: Boolean,
+        val reused: Slot?,
         val device: String?,
         val eqEnabled: Boolean,
         val eqProfile: EqualizerProfile?
@@ -583,7 +594,7 @@ internal class MpvEnginePair(
     // 静音预载并停在 startMs，失败返回 false；从中途起播的录制必然不完整，不应传 record
     fun prepareSpare(url: String, record: RecordRequest? = null, startMs: Long = 0L, gainDb: Double? = null): Boolean {
         if (exclusive || spareUnavailable || rampJob != null) return false
-        cancelEqSwap()
+        if (cancelEqSwap()) applyCurrentEqualizerToActive()
         val slot = obtainSpare() ?: return false
         slot.discardRecord()
         slot.resetProgress()
