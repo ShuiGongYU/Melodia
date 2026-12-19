@@ -31,7 +31,7 @@ fun mapLosslessCodecToExtension(rawCodec: String?): String? {
     return when {
         codec == "flac" || codec == "x-flac" -> "flac"
         codec == "alac" || codec == "apple lossless" || codec == "tak" || codec == "tta" || codec == "mlp" -> "flac"
-        codec.startsWith("dsd") || codec == "dsf" || codec == "dff" -> "flac"
+        codec.startsWith("dsd") || codec == "x-dsd" || codec == "dsf" || codec == "x-dsf" || codec == "dff" || codec == "x-dff" -> "flac"
         codec == "wav" || codec == "x-wav" || codec == "vnd.wave" || codec == "raw" -> "wav"
         codec == "pcm" || codec.startsWith("pcm_") || codec.startsWith("pcm-") -> "wav"
         codec == "ape" || codec == "monkeys_audio" || codec == "x-ape" -> "ape"

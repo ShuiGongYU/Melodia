@@ -51,17 +51,23 @@ class RecognitionHelpersTest {
         assertTrue(isLosslessAudioExtension("dsf"))
         assertTrue(isLosslessAudioExtension(".DFF"))
         assertEquals("flac", mapLosslessCodecToExtension("dsf"))
+        assertEquals("flac", mapLosslessCodecToExtension("audio/x-dsf"))
         assertEquals("flac", mapLosslessCodecToExtension("dff"))
+        assertEquals("flac", mapLosslessCodecToExtension("audio/x-dff"))
+        assertEquals("flac", mapLosslessCodecToExtension("audio/x-dsd"))
         assertEquals("flac", mapLosslessCodecToExtension("dsd_lsbf"))
 
         assertEquals(
             "hires",
-            inferAudioQuality("dsf", codec = "dsd", bitrateKbps = 22_579_200, sampleRateHz = 11_289_600, bitDepth = 1)
+            inferAudioQuality("dsf", codec = "dsd", bitrateKbps = 22_579, sampleRateHz = 11_289_600, bitDepth = 1)
         )
         assertEquals(
             "hires",
-            inferAudioQuality("dff", codec = "dff", bitrateKbps = 5_644_800, sampleRateHz = 2_822_400, bitDepth = 1)
+            inferAudioQuality("dff", codec = "dff", bitrateKbps = 5_644, sampleRateHz = 2_822_400, bitDepth = 1)
         )
+        assertEquals("lossless", inferAudioQuality("", codec = "audio/x-dsf"))
+        assertEquals("lossless", inferAudioQuality("", codec = "audio/x-dff"))
+        assertEquals("lossless", inferAudioQuality("", codec = "audio/x-dsd"))
         assertEquals("hires", guessAudioQuality("dsf", 5645))
         assertEquals("lossless", guessAudioQuality("dff", 0))
     }
