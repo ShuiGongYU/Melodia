@@ -20,7 +20,6 @@ import org.freedesktop.dbus.messages.DBusSignal
 import org.freedesktop.dbus.types.UInt32
 import org.freedesktop.dbus.types.Variant
 import java.io.BufferedReader
-import java.io.ByteArrayOutputStream
 import java.io.EOFException
 import java.io.InputStream
 import java.io.InputStreamReader
@@ -187,47 +186,28 @@ private fun writeFully(channel: SocketChannel, bytes: ByteArray) {
     }
 }
 
-private fun readAllUtf8(channel: SocketChannel): String {
-    val out = ByteArrayOutputStream()
-    val buffer = ByteBuffer.allocate(8192)
-    while (true) {
-        buffer.clear()
-        val read = channel.read(buffer)
-        if (read <= 0) break
-        out.write(buffer.array(), 0, read)
-    }
-    return out.toString(StandardCharsets.UTF_8)
-}
-
 internal class HyprlandMonitorProvider(
     private val env: (String) -> String? = System::getenv
 ) : LinuxMonitorProvider {
 
     override val name: String = "Hyprland"
 
-    private fun socketDir(): Path? {
-        val runtimeDir = env("XDG_RUNTIME_DIR")?.takeIf { it.isNotBlank() } ?: return null
-        val signature = env("HYPRLAND_INSTANCE_SIGNATURE")?.takeIf { it.isNotBlank() } ?: return null
-        return Path.of(runtimeDir, "hypr", signature)
-    }
+    private fun socketPath(): Path? = HyprlandProtocol.resolveSocketPath(env)
 
-    override fun isAvailable(): Boolean {
-        val dir = socketDir() ?: return false
-        return Files.exists(dir.resolve(".socket.sock"))
-    }
+    override fun isAvailable(): Boolean = socketPath() != null
 
     override fun queryMonitors(): List<WaylandMonitor>? {
-        val raw = sendCommand("j/monitors") ?: return null
+        val raw = request("j/monitors") ?: return null
         return parseHyprlandMonitorsJson(raw)
     }
 
     override fun forceZeroScaling(): Boolean? {
-        val raw = sendCommand("j/getoption xwayland:force_zero_scaling") ?: return null
+        val raw = request("j/getoption xwayland:force_zero_scaling") ?: return null
         return parseHyprlandForceZeroScaling(raw)
     }
 
     override fun startWatching(onChanged: () -> Unit): () -> Unit {
-        val eventSocket = socketDir()?.resolve(".socket2.sock") ?: return {}
+        val eventSocket = socketPath()?.resolveSibling(".socket2.sock") ?: return {}
         val stopped = AtomicBoolean(false)
         val activeChannel = AtomicReference<SocketChannel?>(null)
 
@@ -271,18 +251,9 @@ internal class HyprlandMonitorProvider(
         }
     }
 
-    private fun sendCommand(command: String): String? {
-        val socketPath = socketDir()?.resolve(".socket.sock") ?: return null
-        return runCatching {
-            SocketChannel.open(StandardProtocolFamily.UNIX).use { channel ->
-                channel.connect(UnixDomainSocketAddress.of(socketPath))
-                writeFully(channel, command.toByteArray(StandardCharsets.UTF_8))
-                runCatching { channel.shutdownOutput() }
-                readAllUtf8(channel)
-            }
-        }.onFailure {
-            AppLogger.w(TAG, "Hyprland IPC 请求失败: $command", it)
-        }.getOrNull()
+    private fun request(command: String): String? {
+        val path = socketPath() ?: return null
+        return UnixDomainHyprlandTransport(path).request(command)
     }
 }
 
