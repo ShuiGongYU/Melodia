@@ -136,6 +136,9 @@ interface DesktopStrings {
     val renderFallbackOptionContinue: String
     val renderFallbackDialogMessage: String
     val renderFallbackOpenGlDialogMessage: String
+    val forceTransparentWindowsTitle: String
+    val forceTransparentWindowsSubtitle: String
+    val forceTransparentWindowsAutoDisabledToast: String
     val uiScaleSubtitleDesktop: String
     val nowPlayingCardsTitle: String
     val nowPlayingCardsSubtitle: String

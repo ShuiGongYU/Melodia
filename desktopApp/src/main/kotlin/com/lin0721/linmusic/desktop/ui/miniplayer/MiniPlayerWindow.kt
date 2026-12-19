@@ -40,6 +40,8 @@ import com.lin0721.linmusic.desktop.ui.components.LocalUiMotion
 import com.lin0721.linmusic.desktop.ui.components.LocalWindowEffects
 import com.lin0721.linmusic.desktop.ui.components.UiMotion
 import com.lin0721.linmusic.desktop.ui.components.rememberWindowDisplayScale
+import com.lin0721.linmusic.desktop.ui.shell.TransparentWindowModeEffect
+import com.lin0721.linmusic.desktop.ui.shell.rememberTransparentWindowMode
 import com.lin0721.linmusic.desktop.ui.theme.MelodiaDesktopTheme
 import com.lin0721.linmusic.desktop.ui.track.CollectToPlaylistPopup
 import com.lin0721.linmusic.feature.player.ui.PlayerViewModel
@@ -75,6 +77,7 @@ fun MiniPlayerWindow(
     uiScale: Float,
     palette: MelodiaPalette,
     skin: Skin?,
+    forceTransparent: Boolean,
     fonts: ResolvedFonts = ResolvedFonts(),
     uiMotion: UiMotion,
     windowEffects: WindowEffects,
@@ -109,6 +112,7 @@ fun MiniPlayerWindow(
             init.position?.let { WindowPosition(it.x.dp, it.y.dp) } ?: defaultPosition(size)
         }
     )
+    val transparentMode = rememberTransparentWindowMode(forceTransparent)
     // 关窗会取消防抖中的写盘，补写一次最终位置；窗口自身的协程此时已取消，借外层作用域
     DisposableEffect(windowState) {
         onDispose {
@@ -124,10 +128,11 @@ fun MiniPlayerWindow(
         title = strings.desktop.miniPlayerWindowTitle,
         icon = icon,
         undecorated = true,
-        transparent = true,
+        transparent = transparentMode.transparent,
         alwaysOnTop = alwaysOnTop,
         resizable = false
     ) {
+        TransparentWindowModeEffect(transparentMode, palette.windowBackground)
         // 换样式只改大小、左上角不动；新尺寸放不下时收回工作区内。拖动中由拖动回调直接设置
         val displayScale = rememberWindowDisplayScale(window, displayScaleService)
         val effectiveUiScale = uiScale * displayScale

@@ -136,6 +136,9 @@ internal object EnDesktopStrings : DesktopStrings {
         "Melodia exited unexpectedly during the last run, possibly due to a DirectX rendering issue.\nSwitch to OpenGL rendering? You can change this later in Settings › Interface & Lyrics › Renderer."
     override val renderFallbackOpenGlDialogMessage =
         "Melodia exited unexpectedly during the last run, possibly due to an OpenGL rendering issue.\nSwitch to software rendering? You can change this later in Settings › Interface & Lyrics › Renderer."
+    override val forceTransparentWindowsTitle = "Force Transparent Windows"
+    override val forceTransparentWindowsSubtitle = "May freeze on NVIDIA + XWayland; takes effect the next time a window opens"
+    override val forceTransparentWindowsAutoDisabledToast = "Transparent window hung last time; force transparent has been turned off"
     override val uiScaleSubtitleDesktop = "Scale the entire interface; applies on release"
     override val nowPlayingCardsTitle = "Now Playing Info Cards"
     override val nowPlayingCardsSubtitle = "Drag to reorder info cards; toggle switches to show or hide"

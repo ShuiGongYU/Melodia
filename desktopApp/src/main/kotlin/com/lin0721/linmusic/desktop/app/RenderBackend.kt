@@ -174,6 +174,8 @@ object RenderSessionGuard {
     fun end() {
         session.end()
     }
+
+    fun effectiveApi(backend: RenderBackend): String = session.effectiveApi(backend)
 }
 
 // 首帧前就可能崩，不能等 Compose 窗口，用 Swing 对话框询问
