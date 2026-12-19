@@ -76,6 +76,7 @@ class DesktopSettingsViewModel(
     val mediaKeysEnabled = desktopPreferences.mediaKeysEnabled.asState(true)
     val hotkeyMap = desktopPreferences.hotkeys.asState(HotkeyCombo.defaults)
     val renderBackend = desktopPreferences.renderBackend.asState(RenderBackend.AUTO)
+    val forceTransparentWindows = desktopPreferences.forceTransparentWindows.asState(false)
     val desktopLyricStyle = desktopPreferences.desktopLyricStyle.asState(DesktopPreferences.DEFAULT_DESKTOP_LYRIC_STYLE)
     val desktopLyricLocked = desktopPreferences.desktopLyricLocked.asState(false)
     val miniPlayerStyle = desktopPreferences.miniPlayerStyle.asState(MiniPlayerStyle.DEFAULT)
@@ -144,6 +145,10 @@ class DesktopSettingsViewModel(
             desktopPreferences.saveRenderBackend(backend)
             _messages.tryEmit(AppI18n.current.desktop.renderBackendChangedToast)
         }
+    }
+
+    fun updateForceTransparentWindows(enabled: Boolean) {
+        viewModelScope.launch { desktopPreferences.saveForceTransparentWindows(enabled) }
     }
 
     fun updateDesktopLyricStyle(transform: (FloatingLyricStyle) -> FloatingLyricStyle) {

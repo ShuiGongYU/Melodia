@@ -136,6 +136,9 @@ internal object ZhCnDesktopStrings : DesktopStrings {
         "Melodia 上次运行时意外退出，可能是 DirectX 渲染出现问题。\n是否改用 OpenGL 渲染？之后可在 设置 › 界面与歌词 › 渲染方式 中修改。"
     override val renderFallbackOpenGlDialogMessage =
         "Melodia 上次运行时意外退出，可能是 OpenGL 渲染出现问题。\n是否改用软件渲染？之后可在 设置 › 界面与歌词 › 渲染方式 中修改。"
+    override val forceTransparentWindowsTitle = "强制透明窗口"
+    override val forceTransparentWindowsSubtitle = "在 NVIDIA + XWayland 下可能卡死，切换后下次打开窗口生效"
+    override val forceTransparentWindowsAutoDisabledToast = "上次透明窗口卡死，已关闭强制透明"
     override val uiScaleSubtitleDesktop = "整体放大界面，松手后生效"
     override val nowPlayingCardsTitle = "正在播放面板信息卡片"
     override val nowPlayingCardsSubtitle = "拖动调整信息卡片的顺序，关闭开关可隐藏对应卡片"

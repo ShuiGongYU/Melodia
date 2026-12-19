@@ -23,6 +23,7 @@ import com.lin0721.linmusic.core.i18n.LocalStrings
 import com.lin0721.linmusic.core.log.AppLogger
 import com.lin0721.linmusic.core.ui.font.LocalMelodiaFonts
 import com.lin0721.linmusic.core.ui.font.ResolvedFonts
+import com.lin0721.linmusic.core.ui.theme.MelodiaPalette
 import com.lin0721.linmusic.core.player.PlaybackController
 import com.lin0721.linmusic.core.player.floatinglyric.FloatingLyricFrames
 import com.lin0721.linmusic.core.player.floatinglyric.FloatingLyricStyle
@@ -35,6 +36,8 @@ import com.lin0721.linmusic.desktop.data.DesktopPreferences
 import com.lin0721.linmusic.desktop.platform.WindowEffects
 import com.lin0721.linmusic.desktop.ui.components.LocalWindowEffects
 import com.lin0721.linmusic.desktop.ui.lyricsview.rememberLyricClock
+import com.lin0721.linmusic.desktop.ui.shell.TransparentWindowModeEffect
+import com.lin0721.linmusic.desktop.ui.shell.rememberTransparentWindowMode
 import com.lin0721.linmusic.feature.player.ui.PlayerViewModel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -58,6 +61,8 @@ fun DesktopLyricWindow(
     locked: Boolean,
     initialBounds: DesktopLyricBounds?,
     initialStyle: FloatingLyricStyle,
+    palette: MelodiaPalette,
+    forceTransparent: Boolean,
     fonts: ResolvedFonts = ResolvedFonts(),
     playerViewModel: PlayerViewModel,
     controller: PlaybackController,
@@ -74,6 +79,7 @@ fun DesktopLyricWindow(
         size = DpSize(initialWidth, InitialHeight),
         position = remember { initialBounds?.let { WindowPosition(it.x.dp, it.y.dp) } ?: defaultPosition(initialWidth) }
     )
+    val transparentMode = rememberTransparentWindowMode(forceTransparent)
     // 关窗会取消防抖中的写盘，补写一次最终位置；窗口自身的协程此时已取消，借外层作用域
     DisposableEffect(windowState) {
         onDispose {
@@ -87,11 +93,12 @@ fun DesktopLyricWindow(
         state = windowState,
         title = strings.desktop.desktopLyricWindowTitle,
         undecorated = true,
-        transparent = true,
+        transparent = transparentMode.transparent,
         alwaysOnTop = true,
         focusable = false,
         resizable = false
     ) {
+        TransparentWindowModeEffect(transparentMode, palette.windowBackground)
         // 锁定后鼠标事件穿透到下层窗口；等首帧后原生窗口才就绪
         LaunchedEffect(locked) {
             withFrameNanos { }

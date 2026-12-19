@@ -92,6 +92,8 @@ import com.lin0721.linmusic.desktop.platform.HotkeyAction
 import com.lin0721.linmusic.desktop.platform.MediaSessionService
 import com.lin0721.linmusic.desktop.platform.linux.LinuxMallocTuning
 import com.lin0721.linmusic.desktop.platform.linux.MprisMediaSession
+import com.lin0721.linmusic.desktop.platform.linux.TransparencyRiskGuard
+import com.lin0721.linmusic.desktop.platform.linux.TransparentWindowGuard
 import com.lin0721.linmusic.desktop.platform.isMacOs
 import com.lin0721.linmusic.desktop.platform.macos.installMacOsAppHandlers
 import com.lin0721.linmusic.desktop.platform.TaskbarThumbnailService
@@ -268,17 +270,25 @@ fun main(args: Array<String>) {
         )
     }
     val savedWindow = desktopStartup.savedWindow
-    val confirmFallback = if (osName.startsWith("Linux", ignoreCase = true)) {
-        ::confirmSoftwareFallback
-    } else {
-        ::confirmOpenGlFallback
+    // 上次卡在透明窗口首帧不归咎于渲染后端，交给强制透明的自动回退处理
+    val confirmFallback: () -> Boolean = when {
+        TransparentWindowGuard.hasStale() -> { { false } }
+        osName.startsWith("Linux", ignoreCase = true) -> ::confirmSoftwareFallback
+        else -> ::confirmOpenGlFallback
     }
-    applyRenderBackend(
-        RenderSessionGuard.begin(
-            requested = desktopStartup.renderBackend,
-            confirmFallback = confirmFallback,
-            persist = { fallback -> runCatching { runBlocking { desktopPreferences.saveRenderBackend(fallback) } } }
-        )
+    val chosenRenderBackend = RenderSessionGuard.begin(
+        requested = desktopStartup.renderBackend,
+        confirmFallback = confirmFallback,
+        persist = { fallback -> runCatching { runBlocking { desktopPreferences.saveRenderBackend(fallback) } } }
+    )
+    applyRenderBackend(chosenRenderBackend)
+    TransparencyRiskGuard.initialize(
+        effectiveApi = RenderSessionGuard.effectiveApi(chosenRenderBackend),
+        osName = osName
+    )
+    val transparentWindowAutoDisabled = TransparentWindowGuard.consumeAutoDisable(
+        forceTransparent = desktopStartup.forceTransparentWindows,
+        persistDisable = { runCatching { runBlocking { desktopPreferences.saveForceTransparentWindows(false) } } }
     )
     // 首帧即按已存缩放、动画与主题渲染，避免先按默认值绘制再跳变
     val (initialUiScalePercent, initialUiAnimationsEnabled, initialThemeSettings) = settingsStartup
@@ -306,6 +316,7 @@ fun main(args: Array<String>) {
         alwaysOnTop = runCatching { runBlocking { desktopPreferences.miniPlayerAlwaysOnTop.first() } }.getOrDefault(true),
         lyricSettings = runCatching { runBlocking { desktopPreferences.miniLyricSettings.first() } }.getOrDefault(MiniLyricSettings())
     )
+    fun loadForceTransparent() = runCatching { runBlocking { desktopPreferences.forceTransparentWindows.first() } }.getOrDefault(false)
 
     application {
         val scope = rememberCoroutineScope()
@@ -400,6 +411,7 @@ fun main(args: Array<String>) {
             singleInstance.close()
             // 关闭钩子也会清标记，这里提前清掉以防退出中途卡死被强杀
             RenderSessionGuard.end()
+            TransparentWindowGuard.clearAll()
         }
         val exit: () -> Unit = {
             if (!isExiting) {
@@ -629,6 +641,9 @@ fun main(args: Array<String>) {
                 if (deferredServicesStarted) return@LaunchedEffect
                 withFrameNanos { }
                 deferredServicesStarted = true
+                if (transparentWindowAutoDisabled) {
+                    shellSession.state.showMessage(AppI18n.current.desktop.forceTransparentWindowsAutoDisabledToast)
+                }
                 scope.launch(Dispatchers.IO) {
                     mediaSessionActive.value = mediaSession.start()
                 }
@@ -777,6 +792,8 @@ fun main(args: Array<String>) {
                 locked = isLyricLocked,
                 initialBounds = remember { loadLyricBounds() },
                 initialStyle = remember { loadLyricStyle() },
+                palette = basePalette,
+                forceTransparent = remember { loadForceTransparent() },
                 fonts = resolvedFonts,
                 playerViewModel = playerViewModel,
                 controller = controller,
@@ -798,6 +815,7 @@ fun main(args: Array<String>) {
                 uiScale = uiScaleFactor,
                 palette = basePalette,
                 skin = skin,
+                forceTransparent = remember { loadForceTransparent() },
                 fonts = resolvedFonts,
                 uiMotion = uiMotion,
                 windowEffects = windowEffects,

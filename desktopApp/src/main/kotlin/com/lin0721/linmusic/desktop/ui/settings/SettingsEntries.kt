@@ -89,6 +89,7 @@ import com.lin0721.linmusic.desktop.data.local.LocalScanFilter
 import com.lin0721.linmusic.desktop.data.local.LocalScanState
 import com.lin0721.linmusic.desktop.platform.HotkeyAction
 import com.lin0721.linmusic.desktop.platform.chooseDirectory
+import com.lin0721.linmusic.desktop.platform.linux.TransparencyRiskGuard
 import com.lin0721.linmusic.desktop.ui.local.musicHome
 import com.lin0721.linmusic.desktop.ui.components.DesktopDialog
 import com.lin0721.linmusic.desktop.ui.components.DialogButton
@@ -506,6 +507,7 @@ internal fun settingsEntries(
     val useSystemTitleBar by desktop.useSystemTitleBar.collectAsState()
     val isLinux = System.getProperty("os.name").orEmpty().startsWith("Linux", ignoreCase = true)
     val renderBackend by desktop.renderBackend.collectAsState()
+    val forceTransparentWindows by desktop.forceTransparentWindows.collectAsState()
     val lyricStyle by desktop.desktopLyricStyle.collectAsState()
     val lyricLocked by desktop.desktopLyricLocked.collectAsState()
     val miniPlayerStyle by desktop.miniPlayerStyle.collectAsState()
@@ -1315,6 +1317,17 @@ internal fun settingsEntries(
                 )
             }
         )
+        if (TransparencyRiskGuard.isHighRisk) {
+            add(
+                rowEntry(
+                    "forceTransparentWindows", SettingsCategory.Interface, S.desktop.forceTransparentWindowsTitle,
+                    subtitle = S.desktop.forceTransparentWindowsSubtitle,
+                    keywords = listOf("transparent", "nvidia", "xwayland", "wayland")
+                ) {
+                    SettingSwitch(forceTransparentWindows, onChange = desktop::updateForceTransparentWindows)
+                }
+            )
+        }
 
         add(
             rowEntry(
