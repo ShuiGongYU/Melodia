@@ -22,6 +22,7 @@ import com.lin0721.linmusic.desktop.ui.lyricsview.LyricsViewState
 import com.lin0721.linmusic.desktop.ui.navigation.BackStack
 import com.lin0721.linmusic.desktop.ui.navigation.DesktopRoute
 import com.lin0721.linmusic.desktop.ui.nowplaying.DockOverlay
+import com.lin0721.linmusic.desktop.ui.playlist.LISTEN_RANK_ID
 import com.lin0721.linmusic.desktop.ui.share.CollectionShareInfo
 import com.lin0721.linmusic.feature.library.ui.KUGOU_RECENT_PLAYLIST_ID
 import com.lin0721.linmusic.feature.library.ui.LibraryFilter
@@ -237,6 +238,10 @@ class DesktopAppState(
                 isAlbum = false,
                 entityId = entityId
             )
+        }
+        // 听歌排行是负数虚拟 id，下方非负校验会把它丢掉
+        if (!isAlbum && entityId == LISTEN_RANK_ID.toString()) {
+            return DesktopRoute.Playlist(LISTEN_RANK_ID, title, isAlbum = false, entityId = null)
         }
         val parsed: PlatformEntityId? = if (isAlbum) AlbumId.parseOrNull(entityId) else PlaylistId.parseOrNull(entityId)
         parsed?.neteaseIdOrNull()?.let { neteaseId ->

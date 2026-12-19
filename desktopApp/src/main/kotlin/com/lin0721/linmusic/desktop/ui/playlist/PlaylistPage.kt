@@ -87,6 +87,7 @@ import com.lin0721.linmusic.core.player.PlaybackController
 import com.lin0721.linmusic.core.source.MusicPlatform
 import com.lin0721.linmusic.core.ui.theme.paneBackdrop
 import com.lin0721.linmusic.core.userplaylist.UserPlaylist
+import com.lin0721.linmusic.desktop.ui.artist.TabBar
 import com.lin0721.linmusic.desktop.ui.comments.asCommentsHost
 import com.lin0721.linmusic.desktop.ui.components.Cover
 import com.lin0721.linmusic.desktop.ui.components.DesktopDialog
@@ -172,6 +173,14 @@ private const val PRIVATE_PLAYLIST = 10
 // PlaylistViewModel 约定的特殊歌单 id：每日推荐
 internal const val DAILY_RECOMMEND_ID = -1L
 internal val DAILY_RECOMMEND_NAME: String get() = AppI18n.current.playlist.dailyRecommendTitle
+
+// PlaylistViewModel 约定的特殊歌单 id：听歌排行
+internal const val LISTEN_RANK_ID = -2L
+
+// 听歌排行时间范围，取值即 loadUserRecord 的 type
+private const val LISTEN_RANK_WEEKLY = 1
+private const val LISTEN_RANK_ALL_TIME = 0
+private val LISTEN_RANK_RANGES = listOf(LISTEN_RANK_WEEKLY, LISTEN_RANK_ALL_TIME)
 
 // 表头项与吸顶列头占用的列表下标
 private const val LEADING_LIST_ITEMS = 2
@@ -453,6 +462,7 @@ private fun PlaylistContent(
     val selection by viewModel.selection.collectAsState()
     val externalTracks by viewModel.externalTracks.collectAsState()
     val unifiedTracks by viewModel.unifiedTracks.collectAsState()
+    val historyState by viewModel.historyRecommendState.collectAsState()
 
     val isKugou = state.platform == MusicPlatform.KUGOU
     val activeKugou = kugouAccount?.takeIf { isKugouEnabled }
@@ -668,6 +678,17 @@ private fun PlaylistContent(
                             PlaylistPill(MelodiaIcons.Plus, S.playlist.addAction) { dialogState.showAddSongs = true }
                             PlaylistPill(MelodiaIcons.Edit, S.desktop.playlistNameAndDetailsTitle) { dialogState.showEdit = true }
                         }
+                    }
+                    if (playlist.id == LISTEN_RANK_ID) {
+                        val selectedRange = if (historyState.selectedDate == "所有时间") LISTEN_RANK_ALL_TIME else LISTEN_RANK_WEEKLY
+                        TabBar(
+                            tabs = LISTEN_RANK_RANGES,
+                            selected = selectedRange,
+                            label = { if (it == LISTEN_RANK_WEEKLY) AppI18n.current.playlist.recordRecentWeek else AppI18n.current.playlist.recordAllTime },
+                            onSelect = { if (it != selectedRange) viewModel.loadUserRecord(it) },
+                            modifier = Modifier.padding(start = HeaderPadding, end = HeaderPadding, bottom = 12.dp),
+                            small = true
+                        )
                     }
                 }
             }

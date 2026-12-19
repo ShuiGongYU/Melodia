@@ -211,6 +211,8 @@ class PlaylistViewModel(
     private var loadJob: Job? = null
     // 起播/下载前补全全部曲目的任务，切换歌单时需一并取消，避免补全完成后误播上一个歌单
     private var fullTrackJob: Job? = null
+    // 听歌排行切换时间范围时取消上一次请求，避免旧结果后到覆盖
+    private var userRecordJob: Job? = null
     // 先播后补的补全任务不随页面销毁取消
     private val queueFillScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private var queueFillJob: Job? = null
@@ -557,6 +559,7 @@ class PlaylistViewModel(
         lastHandledSnapshotError = null
         loadJob?.cancel()
         fullTrackJob?.cancel()
+        userRecordJob?.cancel()
 
         if (entityId == KUGOU_DAILY_RECOMMEND_ID) {
             activeStoreKey = null
@@ -748,6 +751,7 @@ class PlaylistViewModel(
         lastHandledSnapshotError = null
         loadJob?.cancel() // 取消之前的加载任务
         fullTrackJob?.cancel()
+        userRecordJob?.cancel()
         if (id == -2L) {
             activeStoreKey = null
             setUiLoading()
@@ -2384,7 +2388,8 @@ class PlaylistViewModel(
     }
 
     fun loadUserRecord(type: Int) {
-        viewModelScope.launch {
+        userRecordJob?.cancel()
+        userRecordJob = viewModelScope.launch {
             val dateLabel = if (type == 1) "最近一周" else "所有时间"
             _historyRecommendState.update { it.copy(selectedDate = dateLabel, songsLoading = true) }
             val profile = userPreferences.userProfile.first()
