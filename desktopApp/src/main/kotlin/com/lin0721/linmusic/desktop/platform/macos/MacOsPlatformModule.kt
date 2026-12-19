@@ -2,11 +2,13 @@ package com.lin0721.linmusic.desktop.platform.macos
 
 import com.lin0721.linmusic.desktop.platform.AutoStartService
 import com.lin0721.linmusic.desktop.platform.BrowserLocator
+import com.lin0721.linmusic.desktop.platform.DisplayScaleService
 import com.lin0721.linmusic.desktop.platform.GlobalHotkeyService
 import com.lin0721.linmusic.desktop.platform.LoopbackCaptureService
 import com.lin0721.linmusic.desktop.platform.MediaSessionService
 import com.lin0721.linmusic.desktop.platform.TaskbarThumbnailService
 import com.lin0721.linmusic.desktop.platform.WindowEffects
+import com.lin0721.linmusic.desktop.platform.fallback.NoopDisplayScaleService
 import com.lin0721.linmusic.desktop.platform.fallback.NoopGlobalHotkeys
 import com.lin0721.linmusic.desktop.platform.fallback.NoopTaskbarThumbnail
 import com.lin0721.linmusic.desktop.platform.fallback.UnsupportedAutoStart
@@ -28,6 +30,7 @@ val macOsPlatformModule = module {
     single<GlobalHotkeyService> { NoopGlobalHotkeys() }
     single<TaskbarThumbnailService> { NoopTaskbarThumbnail() }
     single<LoopbackCaptureService> { UnsupportedLoopbackCapture() }
+    single<DisplayScaleService> { NoopDisplayScaleService() }
 }
 
 private fun findMacOsChromiumBrowser(): File? {

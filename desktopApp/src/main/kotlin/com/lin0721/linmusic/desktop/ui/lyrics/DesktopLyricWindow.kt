@@ -12,6 +12,8 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
@@ -32,8 +34,10 @@ import com.lin0721.linmusic.core.player.floatinglyric.LyricResizeLimits
 import com.lin0721.linmusic.core.player.floatinglyric.LyricResizeState
 import com.lin0721.linmusic.desktop.data.DesktopLyricBounds
 import com.lin0721.linmusic.desktop.data.DesktopPreferences
+import com.lin0721.linmusic.desktop.platform.DisplayScaleService
 import com.lin0721.linmusic.desktop.platform.WindowEffects
 import com.lin0721.linmusic.desktop.ui.components.LocalWindowEffects
+import com.lin0721.linmusic.desktop.ui.components.rememberWindowDisplayScale
 import com.lin0721.linmusic.desktop.ui.lyricsview.rememberLyricClock
 import com.lin0721.linmusic.feature.player.ui.PlayerViewModel
 import kotlinx.coroutines.CancellationException
@@ -63,6 +67,7 @@ fun DesktopLyricWindow(
     controller: PlaybackController,
     desktopPreferences: DesktopPreferences,
     windowEffects: WindowEffects,
+    displayScaleService: DisplayScaleService,
     persistScope: CoroutineScope,
     onLockedChange: (Boolean) -> Unit,
     onOpenSettings: () -> Unit,
@@ -154,7 +159,13 @@ fun DesktopLyricWindow(
             )
         }
 
+        val displayScale = rememberWindowDisplayScale(window, displayScaleService)
+        val baseDensity = LocalDensity.current
+        val scaledDensity = remember(baseDensity, displayScale) {
+            Density(baseDensity.density * displayScale, baseDensity.fontScale)
+        }
         CompositionLocalProvider(
+            LocalDensity provides scaledDensity,
             LocalStrings provides strings,
             LocalWindowEffects provides windowEffects,
             LocalMelodiaFonts provides fonts
@@ -167,7 +178,10 @@ fun DesktopLyricWindow(
                 positionProvider = clock,
                 actions = actions,
                 resize = resize,
-                onHeightMeasured = { height -> resizeHeight(windowState.size, height)?.let { windowState.size = it } }
+                // 测量高度基于补偿后密度，乘回 displayScale 还原为窗口坐标系的 dp，避免窗口高度回缩抖动
+                onHeightMeasured = { height ->
+                    resizeHeight(windowState.size, height * displayScale)?.let { windowState.size = it }
+                }
             )
         }
     }
