@@ -47,6 +47,26 @@ class RecognitionHelpersTest {
     }
 
     @Test
+    fun dsdFormatsAndCodecsAreRecognizedAsLossless() {
+        assertTrue(isLosslessAudioExtension("dsf"))
+        assertTrue(isLosslessAudioExtension(".DFF"))
+        assertEquals("flac", mapLosslessCodecToExtension("dsf"))
+        assertEquals("flac", mapLosslessCodecToExtension("dff"))
+        assertEquals("flac", mapLosslessCodecToExtension("dsd_lsbf"))
+
+        assertEquals(
+            "hires",
+            inferAudioQuality("dsf", codec = "dsd", bitrateKbps = 22_579_200, sampleRateHz = 11_289_600, bitDepth = 1)
+        )
+        assertEquals(
+            "hires",
+            inferAudioQuality("dff", codec = "dff", bitrateKbps = 5_644_800, sampleRateHz = 2_822_400, bitDepth = 1)
+        )
+        assertEquals("hires", guessAudioQuality("dsf", 5645))
+        assertEquals("lossless", guessAudioQuality("dff", 0))
+    }
+
+    @Test
     fun bitrateEstimatedFromSizeAndDuration() {
         assertEquals(320, estimateBitrateKbps(8_000_000L, 200_000L))
         assertEquals(0, estimateBitrateKbps(0, 200_000L))
