@@ -26,6 +26,7 @@ class UserPlaylistRepositoryImpl(
                     maxPages = MAX_USER_PLAYLIST_PAGES,
                     logTag = TAG,
                     maxItems = safeLimit,
+                    allowPartial = false,
                     keyOf = { it.id }
                 ) { _, offset ->
                     val response = apiService.getUserPlaylists(

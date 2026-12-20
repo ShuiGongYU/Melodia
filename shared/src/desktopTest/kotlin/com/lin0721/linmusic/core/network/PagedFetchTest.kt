@@ -94,6 +94,25 @@ class PagedFetchTest {
     }
 
     @Test
+    fun `禁止部分结果时中途失败返回failure`() = runBlocking {
+        val result = fetchAllPages(
+            pageSize = 2,
+            maxPages = 10,
+            logTag = "PagedFetchTest",
+            allowPartial = false,
+            keyOf = { it }
+        ) { pageIndex, _ ->
+            if (pageIndex == 0) {
+                Result.success(FetchedPage(items = listOf(1, 2), hasMore = true))
+            } else {
+                throw IOException("第二页网络异常")
+            }
+        }
+
+        assertTrue(result.isFailure)
+    }
+
+    @Test
     fun `首页失败时返回failure`() = runBlocking {
         val result = fetchAllPages<Int, Int>(
             pageSize = 10,

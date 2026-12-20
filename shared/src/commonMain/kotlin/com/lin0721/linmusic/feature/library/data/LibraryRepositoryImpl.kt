@@ -43,6 +43,7 @@ class LibraryRepositoryImpl(
                     maxPages = MAX_ALBUM_SUBLIST_PAGES,
                     logTag = TAG,
                     maxItems = safeLimit,
+                    allowPartial = false,
                     keyOf = { it.id }
                 ) { _, offset ->
                     val response = apiService.getAlbumSublist(

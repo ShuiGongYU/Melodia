@@ -36,6 +36,8 @@ suspend fun <T, K> fetchAllPages(
     maxPages: Int,
     logTag: String,
     maxItems: Int = Int.MAX_VALUE,
+    // 结果会写入离线缓存时传 false，避免截断列表覆盖完整缓存
+    allowPartial: Boolean = true,
     keyOf: (T) -> K,
     fetchPage: suspend (pageIndex: Int, offset: Int) -> Result<FetchedPage<T>>
 ): Result<List<T>> {
@@ -55,7 +57,9 @@ suspend fun <T, K> fetchAllPages(
         }
 
         val page = pageResult.getOrElse { err ->
-            if (collected.isEmpty()) {
+            if (collected.isEmpty()) return Result.failure(err)
+            if (!allowPartial) {
+                AppLogger.w(logTag, "分页中途失败，丢弃已取到的 ${collected.size} 条", err)
                 return Result.failure(err)
             }
             AppLogger.w(logTag, "分页中途失败，已取到 ${collected.size} 条", err)

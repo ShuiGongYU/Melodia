@@ -504,7 +504,13 @@ class KugouPlatformLibraryRepository(
             logTag = KUGOU_LIBRARY_TAG,
             maxItems = safeMax,
             // listId 缺失时为 0，不能直接作去重键
-            keyOf = { if (it.listId > 0L) "l:${it.listId}" else "g:${it.globalCollectionId}:${it.name}" }
+            keyOf = {
+                if (it.listId > 0L) {
+                    "l:${it.listId}"
+                } else {
+                    "g:${it.globalCollectionId.ifBlank { it.createGid }}:${it.name}"
+                }
+            }
         ) { pageIndex, _ ->
             playlistService.getUserPlaylists(page = pageIndex + 1, pageSize = pageSize).map { pageData ->
                 FetchedPage(items = pageData.playlists, hasMore = pageData.hasMore)

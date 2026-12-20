@@ -26,6 +26,7 @@ class UserArtistRepositoryImpl(
             pageSize = ARTIST_SUBLIST_PAGE_SIZE,
             maxPages = MAX_SUBLIST_PAGES,
             logTag = TAG,
+            allowPartial = false,
             keyOf = { it.id }
         ) { _, offset ->
             val response = apiService.getArtistSublist(
