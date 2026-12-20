@@ -4,6 +4,8 @@ import com.lin0721.linmusic.core.kugou.KugouArtistService
 import com.lin0721.linmusic.core.kugou.KugouPlaybackService
 import com.lin0721.linmusic.core.kugou.KugouPlaylistService
 import com.lin0721.linmusic.core.kugou.KugouUserPlaylistDto
+import com.lin0721.linmusic.core.network.FetchedPage
+import com.lin0721.linmusic.core.network.fetchAllPages
 import com.lin0721.linmusic.core.platform.AccountId
 import com.lin0721.linmusic.core.platform.AlbumId
 import com.lin0721.linmusic.core.platform.ArtistId
@@ -88,9 +90,9 @@ data class UnifiedUserSubcount(
 }
 
 interface PlatformLibraryRepository {
-    fun getUserPlaylists(accountId: AccountId, limit: Int = 1000): Flow<Result<List<UnifiedUserPlaylist>>>
+    fun getUserPlaylists(accountId: AccountId, limit: Int = Int.MAX_VALUE): Flow<Result<List<UnifiedUserPlaylist>>>
     fun getFavoriteArtists(platform: MusicPlatform): Flow<Result<List<UnifiedArtist>>>
-    fun getCollectedAlbums(platform: MusicPlatform, limit: Int = 1000): Flow<Result<List<UnifiedCollectedAlbum>>>
+    fun getCollectedAlbums(platform: MusicPlatform, limit: Int = Int.MAX_VALUE): Flow<Result<List<UnifiedCollectedAlbum>>>
     fun getUserRecord(accountId: AccountId, type: Int = 0): Flow<Result<List<UnifiedUserRecordTrack>>>
     fun getUserRecordPage(
         accountId: AccountId,
@@ -494,19 +496,20 @@ class KugouPlatformLibraryRepository(
     }
 
     private suspend fun fetchAllUserPlaylists(maxCount: Int = Int.MAX_VALUE): Result<List<KugouUserPlaylistDto>> {
-        val pageSize = minOf(maxCount.coerceAtLeast(1), USER_PLAYLIST_PAGE_SIZE)
-        val collected = ArrayList<KugouUserPlaylistDto>()
-        var page = 1
-        while (page <= MAX_USER_PLAYLIST_PAGES && collected.size < maxCount) {
-            val res = playlistService.getUserPlaylists(page = page, pageSize = pageSize)
-            val pageData = res.getOrElse { err ->
-                return if (collected.isEmpty()) Result.failure(err) else Result.success(collected)
+        val safeMax = maxCount.coerceAtLeast(1)
+        val pageSize = minOf(safeMax, USER_PLAYLIST_PAGE_SIZE)
+        return fetchAllPages(
+            pageSize = pageSize,
+            maxPages = MAX_USER_PLAYLIST_PAGES,
+            logTag = KUGOU_LIBRARY_TAG,
+            maxItems = safeMax,
+            // listId 缺失时为 0，不能直接作去重键
+            keyOf = { if (it.listId > 0L) "l:${it.listId}" else "g:${it.globalCollectionId}:${it.name}" }
+        ) { pageIndex, _ ->
+            playlistService.getUserPlaylists(page = pageIndex + 1, pageSize = pageSize).map { pageData ->
+                FetchedPage(items = pageData.playlists, hasMore = pageData.hasMore)
             }
-            collected += pageData.playlists
-            if (!pageData.hasMore || pageData.playlists.isEmpty()) break
-            page++
         }
-        return Result.success(collected)
     }
 
     private data class KugouPlaylistFallback(
@@ -516,8 +519,9 @@ class KugouPlatformLibraryRepository(
     )
 
     private companion object {
+        private const val KUGOU_LIBRARY_TAG = "KugouPlatformLibraryRepository"
         private const val USER_PLAYLIST_PAGE_SIZE = 100
-        private const val MAX_USER_PLAYLIST_PAGES = 20
+        private const val MAX_USER_PLAYLIST_PAGES = 200
         private const val MAX_PLAY_HISTORY_PAGES = 5
     }
 }
