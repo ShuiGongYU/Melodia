@@ -416,7 +416,8 @@ val repositoryModule = module {
             playbackRepository = getOrNull<PlaybackRepository>() ?: get<PlaybackRepositoryImpl>(),
             playlistRepository = get(),
             artistRepository = get(),
-            kugouPlaybackService = getOrNull()
+            kugouPlaybackService = getOrNull(),
+            qqCgiClient = getOrNull()
         )
     }
     single { SongLinkRequests() }

@@ -119,50 +119,8 @@ class QqPlaybackService(
     }
 
     companion object {
-        internal fun parseSongDetail(fallbackMid: String, trackInfo: JsonObject): QqSongDetailDto {
-            val fileObj = trackInfo["file"] as? JsonObject
-            val mediaMid = fileObj?.qqString("media_mid")?.trim().orEmpty()
-                .ifBlank { trackInfo.qqString("mid").trim() }
-                .ifBlank { fallbackMid }
-            val songMid = trackInfo.qqString("mid").trim().ifBlank { fallbackMid }
-            val title = trackInfo.qqString("title").ifBlank { trackInfo.qqString("name") }
-            val singers = (trackInfo["singer"] as? JsonArray).orEmpty()
-                .filterIsInstance<JsonObject>()
-                .mapNotNull { it.qqString("name").trim().takeIf { name -> name.isNotEmpty() } }
-            val albumName = (trackInfo["album"] as? JsonObject)
-                ?.let { it.qqString("title").ifBlank { it.qqString("name") } }
-                .orEmpty()
-            val durationMs = trackInfo.qqLong("interval").takeIf { it > 0L }?.times(1000L) ?: 0L
-
-            val fileSizes = LinkedHashMap<UnifiedAudioQuality, Long>()
-            if (fileObj != null) {
-                putPositiveSize(fileSizes, UnifiedAudioQuality.HIRES, fileObj.qqLong("size_hires"))
-                putPositiveSize(fileSizes, UnifiedAudioQuality.LOSSLESS, fileObj.qqLong("size_flac"))
-                putPositiveSize(
-                    fileSizes,
-                    UnifiedAudioQuality.EXHIGH,
-                    maxOf(fileObj.qqLong("size_320mp3"), fileObj.qqLong("size_192ogg"))
-                )
-                putPositiveSize(
-                    fileSizes,
-                    UnifiedAudioQuality.STANDARD,
-                    maxOf(fileObj.qqLong("size_128mp3"), fileObj.qqLong("size_96aac"))
-                )
-            }
-            val highestQuality = fileSizes.keys.maxByOrNull { it.rank }
-
-            return QqSongDetailDto(
-                songMid = songMid,
-                mediaMid = mediaMid,
-                songId = trackInfo.qqLong("id"),
-                title = title,
-                singers = singers,
-                albumName = albumName,
-                durationMs = durationMs,
-                fileSizes = fileSizes,
-                highestQuality = highestQuality
-            )
-        }
+        internal fun parseSongDetail(fallbackMid: String, trackInfo: JsonObject): QqSongDetailDto =
+            QqTrackMapper.parseSongDetail(fallbackMid, trackInfo)
 
         internal fun resolveSipDomain(sipArray: JsonArray?): String {
             val first = sipArray.orEmpty()
@@ -177,16 +135,6 @@ class QqPlaybackService(
             val base = sipDomain.ifBlank { QqConfig.DEFAULT_STREAM_DOMAIN }.trimEnd('/')
             val path = purl.trimStart('/')
             return "$base/$path"
-        }
-
-        private fun putPositiveSize(
-            target: MutableMap<UnifiedAudioQuality, Long>,
-            quality: UnifiedAudioQuality,
-            size: Long
-        ) {
-            if (size > 0L) {
-                target[quality] = size
-            }
         }
     }
 }

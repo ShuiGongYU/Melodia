@@ -10,6 +10,7 @@ import com.lin0721.linmusic.core.platform.TrackId
 import com.lin0721.linmusic.core.platform.UnifiedTrack
 import com.lin0721.linmusic.core.platform.repository.PlatformSearchRouter
 import com.lin0721.linmusic.core.platform.repository.UnifiedSearchResultItem
+import com.lin0721.linmusic.core.platform.repository.UnifiedSearchType
 import com.lin0721.linmusic.core.platform.toDeterministicLegacyId
 import com.lin0721.linmusic.core.platform.toDisplayPlaylistDetail
 import com.lin0721.linmusic.core.platform.toDisplayTrack
@@ -287,8 +288,9 @@ class SearchResultsStore(
             return
         }
         val stateFlow = _externalResults[platform] ?: return
-        val provider = searchProviders.find { it.platform == platform }
-        if (provider == null) {
+        val useQqPlatformRouter = platform == MusicPlatform.QQ && platformSearchRouter != null
+        val provider = if (useQqPlatformRouter) null else searchProviders.find { it.platform == platform }
+        if (!useQqPlatformRouter && provider == null) {
             stateFlow.value = ExternalSearchUiState.Error(AppI18n.current.search.externalServiceNotFound)
             return
         }
@@ -322,10 +324,42 @@ class SearchResultsStore(
                 }
 
                 val offset = if (isLoadMore) externalOffset[platform] ?: 0 else 0
-                val tracks = provider.search(keyword, offset, PAGE_SIZE)
-                if (sessionId != _searchSessionId.value) return@launch
+                val fetchedCount: Int
+                val hasMore: Boolean
+                val tracks: List<ExternalTrack>
+                if (useQqPlatformRouter) {
+                    val pageResult = platformSearchRouter.search(
+                        platform = MusicPlatform.QQ,
+                        keyword = keyword,
+                        type = UnifiedSearchType.SONG,
+                        offset = offset,
+                        limit = PAGE_SIZE
+                    ).firstOrNull()?.getOrThrow()
+                    if (sessionId != _searchSessionId.value) return@launch
+                    if (pageResult == null) {
+                        resetCancelledExternalState(stateFlow, isLoadMore)
+                        return@launch
+                    }
+                    val qqUnifiedTracks = pageResult.items
+                        .filterIsInstance<UnifiedSearchResultItem.SongItem>()
+                        .map { it.track }
+                    if (qqUnifiedTracks.isNotEmpty()) {
+                        val additions = LinkedHashMap<Long, UnifiedTrack>(qqUnifiedTracks.size)
+                        qqUnifiedTracks.forEach { additions[it.id.toDeterministicLegacyId()] = it }
+                        putUnifiedTracks(additions)
+                    }
+                    tracks = qqUnifiedTracks.map { it.toExternalTrack() }
+                    fetchedCount = pageResult.rawFetchedCount.coerceAtLeast(tracks.size)
+                    hasMore = pageResult.hasMore && fetchedCount > 0
+                } else {
+                    val providerTracks = provider!!.search(keyword, offset, PAGE_SIZE)
+                    if (sessionId != _searchSessionId.value) return@launch
+                    tracks = providerTracks
+                    fetchedCount = providerTracks.size
+                    hasMore = providerTracks.isNotEmpty() && providerTracks.size >= PAGE_SIZE
+                }
 
-                val nextOffset = offset + tracks.size
+                val nextOffset = offset + fetchedCount
                 externalOffset[platform] = nextOffset
 
                 val existing = if (isLoadMore) {
@@ -340,7 +374,7 @@ class SearchResultsStore(
                 } else {
                     ExternalSearchUiState.Success(
                         tracks = currentList,
-                        hasMore = tracks.isNotEmpty() && tracks.size >= PAGE_SIZE,
+                        hasMore = hasMore,
                         isLoadingMore = false
                     )
                 }
@@ -720,6 +754,18 @@ class SearchResultsStore(
         }
         return if (isLoadMore) existing + rankedNew else rankedNew
     }
+
+    private fun UnifiedTrack.toExternalTrack(): ExternalTrack = ExternalTrack(
+        id = id.rawId,
+        name = name,
+        artists = artistNames.ifBlank { artists.joinToString(" / ") { it.name } },
+        artistList = artists.map { it.name }.filter { it.isNotBlank() },
+        albumName = album?.name.orEmpty(),
+        durationMs = durationMs,
+        coverUrl = coverUrl,
+        platform = id.platform,
+        qqSongId = qqSongId
+    )
 
     private fun externalSignature(track: ExternalTrack): String? {
         val normName = LocalSearch.normalize(track.name)
