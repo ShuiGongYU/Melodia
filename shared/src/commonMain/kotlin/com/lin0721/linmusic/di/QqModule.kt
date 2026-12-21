@@ -3,6 +3,8 @@ package com.lin0721.linmusic.di
 import com.lin0721.linmusic.core.platform.PlatformEnablement
 import com.lin0721.linmusic.core.platform.repository.QqPlatformAlbumRepository
 import com.lin0721.linmusic.core.platform.repository.QqPlatformArtistRepository
+import com.lin0721.linmusic.core.platform.repository.QqPlatformCommentRepository
+import com.lin0721.linmusic.core.platform.repository.QqPlatformDiscoverRepository
 import com.lin0721.linmusic.core.platform.repository.QqPlatformLibraryRepository
 import com.lin0721.linmusic.core.platform.repository.QqPlatformPlaylistRepository
 import com.lin0721.linmusic.core.platform.repository.QqPlatformSearchRepository
@@ -12,13 +14,16 @@ import com.lin0721.linmusic.core.qq.QqArtistService
 import com.lin0721.linmusic.core.qq.QqAuthProvider
 import com.lin0721.linmusic.core.qq.QqAuthService
 import com.lin0721.linmusic.core.qq.QqCgiClient
+import com.lin0721.linmusic.core.qq.QqCommentService
 import com.lin0721.linmusic.core.qq.QqConfig
+import com.lin0721.linmusic.core.qq.QqDiscoverService
 import com.lin0721.linmusic.core.qq.QqLikeService
 import com.lin0721.linmusic.core.qq.QqPlaybackProvider
 import com.lin0721.linmusic.core.qq.QqPlaybackService
 import com.lin0721.linmusic.core.qq.QqPlaylistService
 import com.lin0721.linmusic.core.qq.QqSearchService
 import com.lin0721.linmusic.core.source.MusicPlatform
+import com.lin0721.linmusic.core.source.QQCommentApi
 import org.koin.dsl.module
 
 // QQ 音乐独立 Web 协议网络、鉴权、播放与目录模块
@@ -37,6 +42,8 @@ val qqModule = module {
     single { QqAlbumService(get(), get()) }
     single { QqPlaylistService(get(), get()) }
     single { QqLikeService(get(), get(), get()) }
+    single { QqDiscoverService(get(), get()) }
+    single { QqCommentService(get(), get()) }
     single {
         QqPlaybackProvider(
             playbackService = get(),
@@ -70,9 +77,22 @@ val qqModule = module {
         )
     }
     single {
+        QqPlatformDiscoverRepository(
+            discoverService = get(),
+            isEnabled = isQqEnabled()
+        )
+    }
+    single {
         QqPlatformPlaylistRepository(
             playlistService = get(),
             playbackService = get(),
+            isEnabled = isQqEnabled()
+        )
+    }
+    single {
+        QqPlatformCommentRepository(
+            qqApi = QQCommentApi(),
+            commentService = get(),
             isEnabled = isQqEnabled()
         )
     }

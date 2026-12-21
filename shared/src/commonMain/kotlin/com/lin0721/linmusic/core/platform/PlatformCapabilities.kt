@@ -78,8 +78,23 @@ data class PlatformCapabilities(
             platform = MusicPlatform.QQ,
             supportsSearch = true,
             supportsPlayback = true,
-            supportsLyrics = true,
-            supportsCommentRead = true
+            supportsLogin = true,
+            supportsQrLogin = true,
+            supportsPhoneLogin = false,
+            supportsPersonalFm = true,
+            supportsDailyRecommend = true,
+            supportsCloudDisk = false,
+            supportsCommentRead = true,
+            supportsCommentSend = true,
+            supportsCommentDelete = false,
+            supportsPrivateMessage = false,
+            supportsPodcast = false,
+            supportsListenTogether = false,
+            supportsPlaylistCreateEdit = true,
+            supportsPlaylistSort = true,
+            supportsLikeSync = true,
+            supportsDownload = true,
+            supportsLyrics = true
         )
 
         private val KUWO = PlatformCapabilities(
