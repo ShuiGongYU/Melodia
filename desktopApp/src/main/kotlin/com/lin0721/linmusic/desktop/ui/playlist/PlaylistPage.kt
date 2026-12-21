@@ -59,6 +59,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -86,6 +87,7 @@ import com.lin0721.linmusic.core.platform.repository.UnifiedUserPlaylist
 import com.lin0721.linmusic.core.player.PlaybackController
 import com.lin0721.linmusic.core.source.MusicPlatform
 import com.lin0721.linmusic.core.ui.theme.paneBackdrop
+import com.lin0721.linmusic.core.ui.theme.themedShadow
 import com.lin0721.linmusic.core.userplaylist.UserPlaylist
 import com.lin0721.linmusic.desktop.ui.artist.TabBar
 import com.lin0721.linmusic.desktop.ui.comments.asCommentsHost
@@ -156,6 +158,7 @@ import com.lin0721.linmusic.core.ui.icons.Delete
 import com.lin0721.linmusic.core.ui.icons.Download
 import com.lin0721.linmusic.core.ui.icons.Edit
 import com.lin0721.linmusic.core.ui.icons.Link
+import com.lin0721.linmusic.core.ui.icons.Locate
 import com.lin0721.linmusic.core.ui.icons.MoreHoriz
 import com.lin0721.linmusic.core.ui.icons.Share
 import com.lin0721.linmusic.core.ui.icons.PlaylistAdd
@@ -193,6 +196,8 @@ private val ActionBarVerticalPadding = 16.dp
 private val PlayButtonSize = 56.dp
 private val StickyBarHeight = 64.dp
 private val StickyPlayButtonSize = 48.dp
+private val LocateButtonSize = 48.dp
+private val LocateButtonMargin = 24.dp
 private val ControlHeight = 36.dp
 private val SearchWidth = 240.dp
 private val SortMenuWidth = 200.dp
@@ -614,6 +619,53 @@ private fun PlaylistContent(
         if (shouldLoadMore) viewModel.loadMoreTracks()
     }
 
+    var columnHeaderHeightPx by remember { mutableIntStateOf(0) }
+    var trackRowHeightPx by remember { mutableIntStateOf(0) }
+    LaunchedEffect(listState) {
+        snapshotFlow {
+            listState.layoutInfo.visibleItemsInfo.firstOrNull { (it.key as? String)?.startsWith("track_") == true }?.size ?: 0
+        }.collect { if (it > 0) trackRowHeightPx = it }
+    }
+
+    val targetTrackId = nowPlaying?.songId
+    val belongsToPlaylist = remember(playlist.trackIds, playlist.tracks, targetTrackId) {
+        targetTrackId != null && if (playlist.trackIds.isNotEmpty()) {
+            playlist.trackIds.any { it.id == targetTrackId }
+        } else {
+            playlist.tracks.any { it.id == targetTrackId }
+        }
+    }
+    val isTargetVisible by remember(shown, targetTrackId, barHeightPx) {
+        derivedStateOf {
+            val index = shown.indexOfFirst { it.id == targetTrackId }
+            if (index < 0) return@derivedStateOf false
+            val info = listState.layoutInfo
+            val visibleTop = barHeightPx + columnHeaderHeightPx
+            info.visibleItemsInfo.any {
+                it.index == LEADING_LIST_ITEMS + index && it.offset + it.size > visibleTop && it.offset < info.viewportEndOffset
+            }
+        }
+    }
+    val showLocateButton = belongsToPlaylist && !isTargetVisible && !selection.active && !reorder.isDragging
+
+    val motion = LocalUiMotion.current
+    var pendingLocateId by remember(pageKey) { mutableStateOf<Long?>(null) }
+    LaunchedEffect(pendingLocateId, shown, state.isLoadingMoreTracks) {
+        val id = pendingLocateId ?: return@LaunchedEffect
+        val index = shown.indexOfFirst { it.id == id }
+        if (index < 0) {
+            if (!state.isLoadingMoreTracks) pendingLocateId = null
+            return@LaunchedEffect
+        }
+        // 目标行中心对齐可视区（扣除标题横栏与吸顶列头）中心，行高取已测量值，一次滚动到位
+        val visibleTop = barHeightPx + columnHeaderHeightPx
+        val rowHeight = trackRowHeightPx
+        val visibleCenter = (visibleTop + listState.layoutInfo.viewportSize.height) / 2
+        val scrollOffset = if (rowHeight > 0) rowHeight / 2 - visibleCenter else -visibleTop
+        motion.scrollToItem(listState, LEADING_LIST_ITEMS + index, scrollOffset)
+        pendingLocateId = null
+    }
+
     HoverScrollbarBox(listState, horizontalState = columnState.scrollState) {
         LazyColumn(
             state = listState,
@@ -702,7 +754,7 @@ private fun PlaylistContent(
                         }
                     }
                 ) {
-                    Column(Modifier.paneBackdrop(DesktopColors.Pane)) {
+                    Column(Modifier.paneBackdrop(DesktopColors.Pane).onSizeChanged { columnHeaderHeightPx = it.height }) {
                         if (selection.active) {
                             val shownIds = shown.map { it.id }
                             TrackSelectionBar(
@@ -836,6 +888,16 @@ private fun PlaylistContent(
                 exit = fadeOut(uiTween(STICKY_BAR_ANIMATION_MS)) + slideOutVertically(uiTween(STICKY_BAR_ANIMATION_MS)) { -it / 2 }
             ) {
                 PlaylistStickyBar(playlist.name, heroColor, showPlayButton, playbackState.isCurrentlyPlayingThis, listState, playbackState.onPlayClick)
+            }
+        }
+        if (showLocateButton) {
+            Box(Modifier.fillMaxSize().padding(LocateButtonMargin), contentAlignment = Alignment.BottomEnd) {
+                LocateButton(loading = state.isLoadingMoreTracks) {
+                    val id = targetTrackId ?: return@LocateButton
+                    if (query.isNotEmpty()) query = ""
+                    pendingLocateId = id
+                    if (shown.none { it.id == id }) viewModel.ensureTrackLoaded(id)
+                }
             }
         }
     }
@@ -999,6 +1061,23 @@ internal fun PlayCircleButton(
                 tint = DesktopColors.OnAccent,
                 modifier = Modifier.size(iconSize)
             )
+        }
+    }
+}
+
+@Composable
+private fun LocateButton(loading: Boolean, onClick: () -> Unit) {
+    DesktopTooltip(S.playlist.locatePlayingDesc) {
+        Box(
+            Modifier.size(LocateButtonSize).themedShadow(8.dp, CircleShape).clip(CircleShape).background(DesktopColors.Accent)
+                .pointerHoverIcon(PointerIcon.Hand).clickable(onClick = onClick),
+            contentAlignment = Alignment.Center
+        ) {
+            if (loading) {
+                CircularProgressIndicator(Modifier.size(20.dp), color = DesktopColors.OnAccent, strokeWidth = 2.dp)
+            } else {
+                Icon(MelodiaIcons.Locate, S.playlist.locatePlayingDesc, tint = DesktopColors.OnAccent, modifier = Modifier.size(24.dp))
+            }
         }
     }
 }
