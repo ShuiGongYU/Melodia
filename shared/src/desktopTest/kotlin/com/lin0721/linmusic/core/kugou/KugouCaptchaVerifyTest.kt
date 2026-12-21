@@ -115,6 +115,22 @@ class KugouCaptchaVerifyTest {
     }
 
     @Test
+    fun `过期请求的迟到取消不触发冷却`() = runTest {
+        val broker = KugouCaptchaBroker(timeoutMs = 1_000L, cancelCooldownMs = 60_000L, nowMs = { 0L })
+        var staleId = -1L
+        val subscriber = launch {
+            broker.requests.collect { req -> staleId = req.id }
+        }
+        testScheduler.runCurrent()
+
+        assertEquals(KugouCaptchaOutcome.Timeout, broker.requestVerification("evt_1", "tx_app_1"))
+        broker.cancel(staleId)
+        subscriber.cancel()
+
+        assertFalse(broker.isInCancelCooldown)
+    }
+
+    @Test
     fun `用户关闭弹窗后冷却期内不再弹出`() = runTest {
         var now = 0L
         val broker = KugouCaptchaBroker(timeoutMs = 5_000L, cancelCooldownMs = 60_000L, nowMs = { now })

@@ -29,7 +29,7 @@ sealed interface KugouCaptchaOutcome {
 
 // 酷狗安全验证协程桥：网关挂起等待 UI 结果，并发请求合并为同一次验证
 class KugouCaptchaBroker(
-    private val timeoutMs: Long = DEFAULT_TIMEOUT_MS,
+    val timeoutMs: Long = DEFAULT_TIMEOUT_MS,
     private val cancelCooldownMs: Long = DEFAULT_CANCEL_COOLDOWN_MS,
     private val nowMs: () -> Long = { System.currentTimeMillis() }
 ) {
@@ -125,16 +125,18 @@ class KugouCaptchaBroker(
         complete(requestId, KugouCaptchaOutcome.Verified(ticket, randstr))
     }
 
+    // 仅命中当前挂起请求时计入冷却，过期弹窗的迟到取消不影响后续验证
     fun cancel(requestId: Long) {
-        lastCancelAtMs.set(nowMs())
-        complete(requestId, KugouCaptchaOutcome.Cancelled)
+        if (complete(requestId, KugouCaptchaOutcome.Cancelled)) {
+            lastCancelAtMs.set(nowMs())
+        }
     }
 
     fun fail(requestId: Long, message: String) {
         complete(requestId, KugouCaptchaOutcome.Failed(message))
     }
 
-    private fun complete(requestId: Long, outcome: KugouCaptchaOutcome) {
+    private fun complete(requestId: Long, outcome: KugouCaptchaOutcome): Boolean {
         val target = synchronized(pendingLock) {
             if (pendingId == requestId) {
                 val result = pendingResult
@@ -145,7 +147,7 @@ class KugouCaptchaBroker(
                 null
             }
         }
-        target?.complete(outcome)
+        return target?.complete(outcome) == true
     }
 
     private fun clearPending(requestId: Long) {

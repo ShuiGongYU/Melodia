@@ -27,6 +27,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -49,6 +50,7 @@ import com.lin0721.linmusic.core.kugou.buildKugouCaptchaHtml
 import com.lin0721.linmusic.core.ui.icons.Close
 import com.lin0721.linmusic.core.ui.icons.MelodiaIcons
 import com.lin0721.linmusic.core.ui.theme.MelodiaColors
+import kotlinx.coroutines.delay
 import java.util.concurrent.atomic.AtomicBoolean
 
 private const val CAPTCHA_USER_AGENT =
@@ -65,27 +67,37 @@ fun KugouCaptchaHost(broker: KugouCaptchaBroker) {
     }
 
     val request = activeRequest ?: return
-    KugouCaptchaDialog(
-        request = request,
-        onVerified = { ticket, randstr ->
-            if (activeRequest?.id == request.id) {
-                activeRequest = null
-            }
-            broker.submitVerified(request.id, ticket, randstr)
-        },
-        onCancel = {
-            if (activeRequest?.id == request.id) {
-                activeRequest = null
-            }
-            broker.cancel(request.id)
-        },
-        onError = { message ->
-            if (activeRequest?.id == request.id) {
-                activeRequest = null
-            }
-            broker.fail(request.id, message)
+    // broker 超时后已放弃等待，仅关闭弹窗，不计入取消冷却
+    LaunchedEffect(request.id) {
+        delay(broker.timeoutMs)
+        if (activeRequest?.id == request.id) {
+            activeRequest = null
         }
-    )
+    }
+    // 按请求重建弹窗，避免连续请求复用已销毁的 WebView
+    key(request.id) {
+        KugouCaptchaDialog(
+            request = request,
+            onVerified = { ticket, randstr ->
+                if (activeRequest?.id == request.id) {
+                    activeRequest = null
+                }
+                broker.submitVerified(request.id, ticket, randstr)
+            },
+            onCancel = {
+                if (activeRequest?.id == request.id) {
+                    activeRequest = null
+                }
+                broker.cancel(request.id)
+            },
+            onError = { message ->
+                if (activeRequest?.id == request.id) {
+                    activeRequest = null
+                }
+                broker.fail(request.id, message)
+            }
+        )
+    }
 }
 
 @SuppressLint("SetJavaScriptEnabled")
