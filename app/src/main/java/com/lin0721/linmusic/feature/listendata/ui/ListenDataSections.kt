@@ -43,7 +43,6 @@ import coil3.compose.SubcomposeAsyncImage
 import com.lin0721.linmusic.core.i18n.S
 import com.lin0721.linmusic.core.ui.components.CoverPlaceholder
 import com.lin0721.linmusic.core.ui.interaction.pressable
-import com.lin0721.linmusic.core.ui.theme.DataEnterStaggerFraction
 import com.lin0721.linmusic.core.ui.theme.MelodiaColors
 import com.lin0721.linmusic.core.ui.theme.MelodiaPress
 import com.lin0721.linmusic.core.ui.theme.MelodiaSpacing
@@ -77,18 +76,6 @@ private const val CoverWallCount = 6
 
 // 柱顶数值与柱体之间的呼吸。
 private val BarValueGap = 2.dp
-
-// 把总进度换算成组内第 index 项的进度：前 DataEnterStaggerFraction 用于错开各项起始，
-// 余下比例是单项自身的生长时长，于是首项先动、末项收尾时整组同时结束
-internal fun itemProgress(total: Float, index: Int, count: Int): Float {
-    if (count <= 1) return total
-    val start = DataEnterStaggerFraction * index / (count - 1)
-    val span = 1f - DataEnterStaggerFraction
-    return ((total - start) / span).coerceIn(0f, 1f)
-}
-
-// 数值按进度递增；进度未走完时向下取整，避免提前显示终值
-internal fun Int.byProgress(progress: Float): Int = (this * progress).toInt()
 
 // ======================= 通用小件 =======================
 
