@@ -100,6 +100,7 @@ import com.lin0721.linmusic.feature.home.ui.DailyRecommendViewModel
 import com.lin0721.linmusic.feature.home.ui.HomeViewModel
 import com.lin0721.linmusic.feature.library.data.LibraryPreferences
 import com.lin0721.linmusic.feature.library.ui.LibraryViewModel
+import com.lin0721.linmusic.feature.listendata.ui.ListenDataViewModel
 import com.lin0721.linmusic.feature.music.ui.KugouCategoryPlaylistsViewModel
 import com.lin0721.linmusic.feature.music.ui.KugouFollowNewViewModel
 import com.lin0721.linmusic.feature.music.ui.KugouMusicViewModel
@@ -557,6 +558,7 @@ val desktopViewModelModule = module {
     factoryOf(::ProfileViewModel)
     factory { KugouProfileViewModel(get(), get<KugouAuthProvider>(), get()) }
     factoryOf(::FollowListViewModel)
+    factory { ListenDataViewModel(get(), get(), get(), getOrNull()) }
     single {
         SearchViewModel(
             repository = get(),

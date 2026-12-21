@@ -204,7 +204,7 @@ val viewModelModule = module {
     }
     viewModelOf(::CloudViewModel)
     viewModelOf(::DownloadsViewModel)
-    viewModelOf(::ListenDataViewModel)
+    viewModel { ListenDataViewModel(get(), get(), get(), getOrNull()) }
     viewModelOf(::LocalMusicViewModel)
     viewModelOf(::LocalMusicSettingsViewModel)
     viewModelOf(::LocalTagEditorViewModel)

@@ -90,6 +90,14 @@ private val EnListenDataStrings: ListenDataStrings = object : ListenDataStrings 
     override val friendsListeningTitle = "Friends Listening"
     override val yearlyStatsTitle = "Yearly Stats"
     override val loadFailed = "Failed to load. Please try again later."
+    override val periodLastWeek = "Last Week"
+    override val periodLastMonth = "Last Month"
+    override val periodEmptyTitle = "No listening data for this period"
+    override val periodEmptySubtitle = "Listen to some songs and check back"
+    override val prevPeriodDesc = "Previous period"
+    override val nextPeriodDesc = "Next period"
+    override val dailyAverageLabel = "Daily Avg"
+    override val vsPreviousPeriodLabel = "vs Prev"
 
     override val periodEarlyMorning = "Late Night"
     override val periodMorning = "Morning"
@@ -128,6 +136,18 @@ private val EnListenDataStrings: ListenDataStrings = object : ListenDataStrings 
 
     override fun beyondPercentText(percent: String) = "Ahead of $percent% of listeners"
     override fun monthDayDate(month: Int, day: Int) = "$month/$day"
+    override fun periodDateRange(startMonth: Int, startDay: Int, endMonth: Int, endDay: Int) =
+        "$startMonth/$startDay – $endMonth/$endDay"
+    override fun periodDateRangeCrossYear(
+        startYear: Int,
+        startMonth: Int,
+        startDay: Int,
+        endYear: Int,
+        endMonth: Int,
+        endDay: Int
+    ) = "$startYear/$startMonth/$startDay – $endYear/$endMonth/$endDay"
+    override fun yearHeroTitle(year: Int) = "$year"
+    override fun vsPreviousYear(year: Int) = "vs $year"
 }
 
 private val EnMessageStrings: MessageStrings = object : MessageStrings {

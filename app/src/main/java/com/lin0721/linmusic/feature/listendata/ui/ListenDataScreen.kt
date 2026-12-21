@@ -131,7 +131,7 @@ fun ListenDataScreen(
                         // 取动画帧自己的快照，退场那一份才不会串到新 Tab 的标签
                         totalSeconds = state.totalSeconds,
                         selectedTab = state.selectedTab,
-                        periodLabel = state.selectedTab.localizedLabel(ld),
+                        periodLabel = content.periodLabel.ifBlank { state.selectedTab.localizedLabel(ld) },
                         currentTrackId = currentTrack?.mediaId,
                         isPlaying = isPlaying,
                         onSongClick = { viewModel.playSongAt(it) },

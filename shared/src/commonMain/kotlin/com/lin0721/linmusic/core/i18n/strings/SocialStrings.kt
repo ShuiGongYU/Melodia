@@ -89,6 +89,14 @@ interface ListenDataStrings {
     val friendsListeningTitle: String
     val yearlyStatsTitle: String
     val loadFailed: String
+    val periodLastWeek: String
+    val periodLastMonth: String
+    val periodEmptyTitle: String
+    val periodEmptySubtitle: String
+    val prevPeriodDesc: String
+    val nextPeriodDesc: String
+    val dailyAverageLabel: String
+    val vsPreviousPeriodLabel: String
 
     val periodEarlyMorning: String
     val periodMorning: String
@@ -115,6 +123,17 @@ interface ListenDataStrings {
     fun periodLabel(periodKey: String): String
     fun beyondPercentText(percent: String): String
     fun monthDayDate(month: Int, day: Int): String
+    fun periodDateRange(startMonth: Int, startDay: Int, endMonth: Int, endDay: Int): String
+    fun periodDateRangeCrossYear(
+        startYear: Int,
+        startMonth: Int,
+        startDay: Int,
+        endYear: Int,
+        endMonth: Int,
+        endDay: Int
+    ): String
+    fun yearHeroTitle(year: Int): String
+    fun vsPreviousYear(year: Int): String
 }
 
 // 消息中心、私信聊天与分享给好友文案

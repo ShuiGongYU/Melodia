@@ -58,8 +58,8 @@ private val ZhCnProfileStrings: ProfileStrings = object : ProfileStrings {
 private val ZhCnListenDataStrings: ListenDataStrings = object : ListenDataStrings {
     override val title = "听歌数据"
     override val tabToday = "今日"
-    override val tabWeek = "本周"
-    override val tabMonth = "本月"
+    override val tabWeek = "周"
+    override val tabMonth = "月"
     override val tabYear = "年度"
     override val todayEmptyTitle = "今天还没有收听记录"
     override val todayEmptySubtitle = "听几首歌之后再回来看看"
@@ -85,6 +85,14 @@ private val ZhCnListenDataStrings: ListenDataStrings = object : ListenDataString
     override val friendsListeningTitle = "好友在听"
     override val yearlyStatsTitle = "历年收听"
     override val loadFailed = "加载失败，请稍后重试"
+    override val periodLastWeek = "上周"
+    override val periodLastMonth = "上月"
+    override val periodEmptyTitle = "这段时间没有收听记录"
+    override val periodEmptySubtitle = "听几首歌之后再回来看看"
+    override val prevPeriodDesc = "上一期"
+    override val nextPeriodDesc = "下一期"
+    override val dailyAverageLabel = "日均"
+    override val vsPreviousPeriodLabel = "比上一期"
 
     override val periodEarlyMorning = "凌晨"
     override val periodMorning = "早上"
@@ -121,6 +129,18 @@ private val ZhCnListenDataStrings: ListenDataStrings = object : ListenDataString
 
     override fun beyondPercentText(percent: String) = "超过了 $percent% 的用户"
     override fun monthDayDate(month: Int, day: Int) = "${month}月${day}日"
+    override fun periodDateRange(startMonth: Int, startDay: Int, endMonth: Int, endDay: Int) =
+        "$startMonth/$startDay – $endMonth/$endDay"
+    override fun periodDateRangeCrossYear(
+        startYear: Int,
+        startMonth: Int,
+        startDay: Int,
+        endYear: Int,
+        endMonth: Int,
+        endDay: Int
+    ) = "$startYear/$startMonth/$startDay – $endYear/$endMonth/$endDay"
+    override fun yearHeroTitle(year: Int) = "${year}年"
+    override fun vsPreviousYear(year: Int) = "比 ${year} 年"
 }
 
 private val ZhCnMessageStrings: MessageStrings = object : MessageStrings {

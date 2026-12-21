@@ -488,6 +488,10 @@ class AppI18nTest {
             sortedPeriodKeys().forEach { key -> assertTrue(s.social.listenData.periodLabel(key).isNotBlank()) }
             assertTrue(s.social.listenData.beyondPercentText("88").contains("88"))
             assertTrue(s.social.listenData.monthDayDate(12, 7).contains("12"))
+            assertTrue(s.social.listenData.periodDateRange(12, 6, 12, 12).contains("12"))
+            assertTrue(s.social.listenData.periodDateRangeCrossYear(2025, 12, 28, 2026, 1, 3).contains("2026"))
+            assertTrue(s.social.listenData.yearHeroTitle(2025).contains("2025"))
+            assertTrue(s.social.listenData.vsPreviousYear(2024).contains("2024"))
 
             MessageTab.entries.forEach { tab ->
                 assertTrue(s.social.message.tabLabel(tab).isNotBlank())
@@ -790,6 +794,10 @@ class AppI18nTest {
             sortedPeriodKeys().forEach { add(EnStrings.social.listenData.periodLabel(it)) }
             add(EnStrings.social.listenData.beyondPercentText("88"))
             add(EnStrings.social.listenData.monthDayDate(12, 7))
+            add(EnStrings.social.listenData.periodDateRange(12, 6, 12, 12))
+            add(EnStrings.social.listenData.periodDateRangeCrossYear(2025, 12, 28, 2026, 1, 3))
+            add(EnStrings.social.listenData.yearHeroTitle(2025))
+            add(EnStrings.social.listenData.vsPreviousYear(2024))
 
             MessageTab.entries.forEach { add(EnStrings.social.message.tabLabel(it)) }
             PrivateCardKind.entries.forEach { add(EnStrings.social.message.cardKindLabel(it)) }
