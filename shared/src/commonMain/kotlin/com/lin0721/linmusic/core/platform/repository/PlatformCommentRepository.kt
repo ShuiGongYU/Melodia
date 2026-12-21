@@ -7,6 +7,7 @@ import com.lin0721.linmusic.core.log.AppLogger
 import com.lin0721.linmusic.core.kugou.KugouCommentService
 import com.lin0721.linmusic.core.kugou.KugouPlaybackService
 import com.lin0721.linmusic.core.platform.AlbumId
+import com.lin0721.linmusic.core.platform.PlatformEnablement
 import com.lin0721.linmusic.core.platform.PlaylistId
 import com.lin0721.linmusic.core.platform.TrackId
 import com.lin0721.linmusic.core.platform.UnifiedComment
@@ -17,7 +18,7 @@ import com.lin0721.linmusic.core.source.QQComment
 import com.lin0721.linmusic.core.source.QQCommentApi
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
@@ -608,10 +609,8 @@ class QQPlatformCommentRepository(
 
 // 跨平台评论路由：网易走原生评论、酷狗原生通道、QQ 与外部匹配曲目保留 QQ 只读兜底
 class PlatformCommentRouter(
-    private val netease: PlatformCommentRepository,
-    private val kugou: PlatformCommentRepository,
-    private val qq: PlatformCommentRepository,
-    private val isKugouEnabled: suspend () -> Boolean = { true }
+    private val repositories: Map<MusicPlatform, PlatformCommentRepository>,
+    private val enablement: PlatformEnablement = PlatformEnablement.AlwaysEnabled
 ) : PlatformCommentRepository {
 
     override fun getComments(
@@ -665,19 +664,30 @@ class PlatformCommentRouter(
     private fun <T> route(
         target: CommentTarget,
         call: (PlatformCommentRepository) -> Flow<Result<T>>
-    ): Flow<Result<T>> = when (target.platform) {
-        MusicPlatform.NETEASE -> call(netease)
-        MusicPlatform.KUGOU -> flow {
-            if (!isKugouEnabled()) {
-                emit(Result.failure(IllegalStateException("酷狗音乐平台已关闭")))
-            } else {
-                emit(call(kugou).first())
+    ): Flow<Result<T>> {
+        val platform = target.platform
+        val repo = repositories[platform]
+            ?: return flowOf(
+                Result.failure(
+                    UnsupportedOperationException(
+                        if (platform == MusicPlatform.LOCAL) {
+                            "本地曲目不支持评论"
+                        } else {
+                            "暂不支持该平台评论: ${platform.key}"
+                        }
+                    )
+                )
+            )
+        return if (platform == MusicPlatform.NETEASE) {
+            call(repo)
+        } else {
+            flow {
+                if (!enablement.isEnabled(platform)) {
+                    emit(Result.failure(IllegalStateException("${platform.displayName}平台已关闭")))
+                } else {
+                    emitAll(call(repo))
+                }
             }
         }
-        MusicPlatform.QQ,
-        MusicPlatform.KUWO,
-        MusicPlatform.MIGU,
-        MusicPlatform.LX -> call(qq)
-        MusicPlatform.LOCAL -> flowOf(Result.failure(UnsupportedOperationException("本地曲目不支持评论")))
     }
 }

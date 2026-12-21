@@ -32,7 +32,6 @@ import com.lin0721.linmusic.feature.podcast.ui.PodcastPlayerController
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.firstOrNull
 import com.lin0721.linmusic.core.platform.toUnified
 import com.lin0721.linmusic.feature.music.data.MusicRepository
@@ -159,11 +158,7 @@ val repositoryModule = module {
             dataStore = getOrNull(org.koin.core.qualifier.named(com.lin0721.linmusic.core.preferences.PreferencesStores.SONG_QUALITY)),
             isOnline = { onlineState?.isOnline() ?: true },
             platformFetcher = { platform, ids ->
-                val enabled = if (platform == com.lin0721.linmusic.core.source.MusicPlatform.KUGOU) {
-                    settingsPreferences.kugouPlatformEnabled.first()
-                } else {
-                    true
-                }
+                val enabled = getOrNull<com.lin0721.linmusic.core.platform.PlatformEnablement>()?.isEnabled(platform) ?: true
                 val router = getOrNull<com.lin0721.linmusic.core.player.PlatformPlaybackRouter>()
                 if (enabled && router != null && router.supports(platform)) {
                     router.getQualityLevels(ids)
@@ -247,7 +242,10 @@ val repositoryModule = module {
                         getOrNull<PlayerRepository>()?.getSongDetail(id)?.firstOrNull()?.getOrNull()?.toUnified()
                     }
             },
-            isKugouEnabled = { getOrNull<SettingsPreferences>()?.kugouPlatformEnabled?.first() ?: true },
+            isKugouEnabled = {
+                getOrNull<com.lin0721.linmusic.core.platform.PlatformEnablement>()
+                    ?.isEnabled(com.lin0721.linmusic.core.source.MusicPlatform.KUGOU) ?: true
+            },
             playlistContentStoreProvider = { getOrNull<PlaylistContentStore>() }
         )
     }
@@ -373,7 +371,10 @@ val repositoryModule = module {
             playbackControllerProvider = { getOrNull<PlaybackController>() },
             metadataCache = getOrNull(),
             platformSessionRegistry = getOrNull(),
-            isKugouEnabled = { getOrNull<SettingsPreferences>()?.kugouPlatformEnabled?.first() ?: true },
+            isKugouEnabled = {
+                getOrNull<com.lin0721.linmusic.core.platform.PlatformEnablement>()
+                    ?.isEnabled(com.lin0721.linmusic.core.source.MusicPlatform.KUGOU) ?: true
+            },
             ensureKugouModeSynced = { getOrNull<com.lin0721.linmusic.core.kugou.KugouConfig>()?.ensureModeSynced() }
         )
     }

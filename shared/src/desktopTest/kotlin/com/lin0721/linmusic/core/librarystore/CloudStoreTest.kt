@@ -316,8 +316,10 @@ class CloudStoreTest {
         val deleteGate = CompletableDeferred<Result<Unit>>()
         kugouRepo.deleteHandler = { deleteGate.await() }
         val router = PlatformCloudRouter(
-            netease = FakeKugouCloudRepo(),
-            kugou = kugouRepo
+            mapOf(
+                MusicPlatform.NETEASE to FakeKugouCloudRepo(),
+                MusicPlatform.KUGOU to kugouRepo
+            )
         )
         val store = CloudStore(
             platformCloudRouter = router,

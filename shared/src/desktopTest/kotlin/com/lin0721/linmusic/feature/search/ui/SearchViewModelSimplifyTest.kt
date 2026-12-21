@@ -99,7 +99,9 @@ class SearchViewModelSimplifyTest {
         )
     }
 
-    private fun kugouRouter() = PlatformSearchRouter(StubPlatformSearchRepo(), StubPlatformSearchRepo())
+    private fun kugouRouter() = PlatformSearchRouter(
+        mapOf(MusicPlatform.NETEASE to StubPlatformSearchRepo(), MusicPlatform.KUGOU to StubPlatformSearchRepo())
+    )
 
     private suspend fun prefsOnKugou(): UserPreferences {
         val prefs = UserPreferences(InMemoryPreferencesStore())

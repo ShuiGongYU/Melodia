@@ -235,12 +235,21 @@ class Phase4BViewModelsTest {
             resourceProvider = testResourceProvider,
             externalStore = externalStore,
             externalSongLikes = ExternalSongLikes(externalStore, prefs) { listOf(queueItem) },
-            platformLibraryRouter = PlatformLibraryRouter(StubPlatformLibraryRepo(), StubPlatformLibraryRepo()) {
-                settings.kugouPlatformEnabled.first()
-            },
+            platformLibraryRouter = PlatformLibraryRouter(
+                repositories = mapOf(
+                    MusicPlatform.NETEASE to StubPlatformLibraryRepo(),
+                    MusicPlatform.KUGOU to StubPlatformLibraryRepo()
+                ),
+                enablement = com.lin0721.linmusic.core.platform.PlatformEnablement(settings)
+            ),
             platformPlaylistRouter = PlatformPlaylistRouter(
-                StubPlatformPlaylistRepo(), StubPlatformPlaylistRepo(), externalStore
-            ) { settings.kugouPlatformEnabled.first() },
+                repositories = mapOf(
+                    MusicPlatform.NETEASE to StubPlatformPlaylistRepo(),
+                    MusicPlatform.KUGOU to StubPlatformPlaylistRepo()
+                ),
+                externalStore = externalStore,
+                enablement = com.lin0721.linmusic.core.platform.PlatformEnablement(settings)
+            ),
             settingsPreferences = settings
         )
 
@@ -281,12 +290,15 @@ class Phase4BViewModelsTest {
             records = listOf(UnifiedUserRecordTrack(kugouTrack("HASH_REC").copy(coverUrl = "https://kg/rec.jpg"), playCount = 5))
         }
         val kugouPlaylistRepo = FakeKugouPlaylistRepo()
-        val libraryRouter = PlatformLibraryRouter(StubPlatformLibraryRepo(), kugouLib) {
-            settings.kugouPlatformEnabled.first()
-        }
-        val playlistRouter = PlatformPlaylistRouter(StubPlatformPlaylistRepo(), kugouPlaylistRepo, externalStore) {
-            settings.kugouPlatformEnabled.first()
-        }
+        val libraryRouter = PlatformLibraryRouter(
+            repositories = mapOf(MusicPlatform.NETEASE to StubPlatformLibraryRepo(), MusicPlatform.KUGOU to kugouLib),
+            enablement = com.lin0721.linmusic.core.platform.PlatformEnablement(settings)
+        )
+        val playlistRouter = PlatformPlaylistRouter(
+            repositories = mapOf(MusicPlatform.NETEASE to StubPlatformPlaylistRepo(), MusicPlatform.KUGOU to kugouPlaylistRepo),
+            externalStore = externalStore,
+            enablement = com.lin0721.linmusic.core.platform.PlatformEnablement(settings)
+        )
 
         val vm = trackVm {
             LibraryViewModel(
@@ -456,9 +468,10 @@ class Phase4BViewModelsTest {
         val playlistRepo = FakePlaylistRepository()
         val player = FakePlaybackController()
         val kugouSearchRepo = FakeKugouSearchRepo(kugouTrack("HASH_SEARCH_1", "稻香"))
-        val searchRouter = PlatformSearchRouter(StubPlatformSearchRepo(), kugouSearchRepo) {
-            settings.kugouPlatformEnabled.first()
-        }
+        val searchRouter = PlatformSearchRouter(
+            repositories = mapOf(MusicPlatform.NETEASE to StubPlatformSearchRepo(), MusicPlatform.KUGOU to kugouSearchRepo),
+            enablement = com.lin0721.linmusic.core.platform.PlatformEnablement(settings)
+        )
 
         val vm = trackVm {
             SearchViewModel(
@@ -530,9 +543,10 @@ class Phase4BViewModelsTest {
         prefs.setCurrentPlatform(MusicPlatform.KUGOU)
 
         val kugouArtistRepo = FakeKugouArtistRepo(kugouTrack("HASH_ART_1", "以父之名"))
-        val artistRouter = PlatformArtistRouter(StubPlatformArtistRepo(), kugouArtistRepo) {
-            settings.kugouPlatformEnabled.first()
-        }
+        val artistRouter = PlatformArtistRouter(
+            repositories = mapOf(MusicPlatform.NETEASE to StubPlatformArtistRepo(), MusicPlatform.KUGOU to kugouArtistRepo),
+            enablement = com.lin0721.linmusic.core.platform.PlatformEnablement(settings)
+        )
         val vm = trackVm {
             ArtistViewModel(
                 songCollectDelegate = SongCollectDelegate(
@@ -772,9 +786,10 @@ class Phase4BViewModelsTest {
         val likeRepo = RecordingSongLikeRepository()
         val playlistRepo = FakePlaylistRepository()
         val kugouArtistRepo = FakeKugouArtistRepo(kugouTrack("HASH_A1", "夜曲"))
-        val artistRouter = PlatformArtistRouter(StubPlatformArtistRepo(), kugouArtistRepo) {
-            artistSettings.kugouPlatformEnabled.first()
-        }
+        val artistRouter = PlatformArtistRouter(
+            repositories = mapOf(MusicPlatform.NETEASE to StubPlatformArtistRepo(), MusicPlatform.KUGOU to kugouArtistRepo),
+            enablement = com.lin0721.linmusic.core.platform.PlatformEnablement(artistSettings)
+        )
         val aVm = trackVm {
             ArtistViewModel(
                 songCollectDelegate = SongCollectDelegate(
@@ -845,21 +860,32 @@ class Phase4BViewModelsTest {
         val player = FakePlaybackController()
         val createRepo = FakeCreateRepository()
         val createAndAdd = CreatePlaylistAndAddSongUseCase(createRepo, playlistRepo, PlaylistMutationBus())
-        val playlistRouter = PlatformPlaylistRouter(StubPlatformPlaylistRepo(), kugouPlaylistRepo, externalStore) {
-            settings.kugouPlatformEnabled.first()
-        }
-        val albumRouter = PlatformAlbumRouter(StubPlatformAlbumRepo(), kugouAlbumRepo) {
-            settings.kugouPlatformEnabled.first()
-        }
-        val commentRouter = PlatformCommentRouter(
-            netease = NeteasePlatformCommentRepository(StubCommentRepo()),
-            kugou = kugouCommentRepo,
-            qq = StubPlatformCommentRepo(),
-            isKugouEnabled = { settings.kugouPlatformEnabled.first() }
+        val enablement = com.lin0721.linmusic.core.platform.PlatformEnablement(settings)
+        val playlistRouter = PlatformPlaylistRouter(
+            repositories = mapOf(MusicPlatform.NETEASE to StubPlatformPlaylistRepo(), MusicPlatform.KUGOU to kugouPlaylistRepo),
+            externalStore = externalStore,
+            enablement = enablement
         )
-        val libraryRouter = PlatformLibraryRouter(StubPlatformLibraryRepo(), FakeKugouLibraryRepo()) {
-            settings.kugouPlatformEnabled.first()
-        }
+        val albumRouter = PlatformAlbumRouter(
+            repositories = mapOf(MusicPlatform.NETEASE to StubPlatformAlbumRepo(), MusicPlatform.KUGOU to kugouAlbumRepo),
+            enablement = enablement
+        )
+        val qqCommentStub = StubPlatformCommentRepo()
+        val commentRouter = PlatformCommentRouter(
+            repositories = mapOf(
+                MusicPlatform.NETEASE to NeteasePlatformCommentRepository(StubCommentRepo()),
+                MusicPlatform.KUGOU to kugouCommentRepo,
+                MusicPlatform.QQ to qqCommentStub,
+                MusicPlatform.KUWO to qqCommentStub,
+                MusicPlatform.MIGU to qqCommentStub,
+                MusicPlatform.LX to qqCommentStub
+            ),
+            enablement = enablement
+        )
+        val libraryRouter = PlatformLibraryRouter(
+            repositories = mapOf(MusicPlatform.NETEASE to StubPlatformLibraryRepo(), MusicPlatform.KUGOU to FakeKugouLibraryRepo()),
+            enablement = enablement
+        )
         val recognizer = DownloadRecognizer(
             indexStore = LocalAudioIndexStore(File(System.getProperty("java.io.tmpdir"), "melodia-test-idx.json")),
             records = { emptyList() },

@@ -571,8 +571,13 @@ class KugouParityPhase2SharedTest {
             override fun getAlbumSongs(albumId: AlbumId, offset: Int, limit: Int) = flowOf(Result.success(kugouAlbum.tracks))
             override fun subscribeAlbum(albumId: AlbumId, subscribe: Boolean) = flowOf(Result.success(Unit))
         }
-        val playlistRouter = PlatformPlaylistRouter(stubProxy(), kugouPlaylistRepo, externalStore)
-        val albumRouter = PlatformAlbumRouter(stubProxy(), kugouAlbumRepo)
+        val playlistRouter = PlatformPlaylistRouter(
+            repositories = mapOf(MusicPlatform.NETEASE to stubProxy(), MusicPlatform.KUGOU to kugouPlaylistRepo),
+            externalStore = externalStore
+        )
+        val albumRouter = PlatformAlbumRouter(
+            mapOf(MusicPlatform.NETEASE to stubProxy(), MusicPlatform.KUGOU to kugouAlbumRepo)
+        )
         val playlistRepo = FakePlaylistRepository()
         val batchActions = TrackBatchActionsDelegate(
             playlistRepository = playlistRepo,
@@ -848,8 +853,13 @@ class KugouParityPhase2SharedTest {
                 externalStore = externalStore,
                 pluginContent = PluginContent(ExtensionRegistry()),
                 downloadRecognizer = DownloadRecognizer(LocalAudioIndexStore(File("nonexistent_rec_idx")), { emptyList() }, {}, { false }),
-                platformPlaylistRouter = PlatformPlaylistRouter(stubProxy(), kugouPlaylistRepo, externalStore),
-                platformDiscoverRouter = PlatformDiscoverRouter(stubProxy(), kugouDiscoverRepo, isKugouEnabled = { true }),
+                platformPlaylistRouter = PlatformPlaylistRouter(
+                    repositories = mapOf(MusicPlatform.NETEASE to stubProxy(), MusicPlatform.KUGOU to kugouPlaylistRepo),
+                    externalStore = externalStore
+                ),
+                platformDiscoverRouter = PlatformDiscoverRouter(
+                    mapOf(MusicPlatform.NETEASE to stubProxy(), MusicPlatform.KUGOU to kugouDiscoverRepo)
+                ),
                 settingsPreferences = settings
             )
         }
@@ -984,7 +994,9 @@ class KugouParityPhase2SharedTest {
                 playlistMutationBus = PlaylistMutationBus(),
                 settingsPreferences = settings,
                 playbackPreferences = playbackPrefs,
-                platformDiscoverRouter = PlatformDiscoverRouter(discoverRepo, discoverRepo)
+                platformDiscoverRouter = PlatformDiscoverRouter(
+                    mapOf(MusicPlatform.NETEASE to discoverRepo, MusicPlatform.KUGOU to discoverRepo)
+                )
             )
         }
         advanceUntilIdle()
@@ -1096,7 +1108,9 @@ class KugouParityPhase2SharedTest {
                 ids.associateWith { "exhigh" }
             }
         )
-        val searchRouter = PlatformSearchRouter(stubProxy(), kugouSearchRepo)
+        val searchRouter = PlatformSearchRouter(
+            mapOf(MusicPlatform.NETEASE to stubProxy(), MusicPlatform.KUGOU to kugouSearchRepo)
+        )
         val searchHistory = com.lin0721.linmusic.feature.search.data.SearchHistoryPreferences(store)
         val likeRepo = FakeSongLikeRepository()
         val playlistRepo = FakePlaylistRepository()
@@ -1187,7 +1201,16 @@ class KugouParityPhase2SharedTest {
             repository = stubProxy(),
             onToast = {},
             resourceProvider = testResourceProvider,
-            platformCommentRouter = PlatformCommentRouter(repo, repo, repo)
+            platformCommentRouter = PlatformCommentRouter(
+                mapOf(
+                    MusicPlatform.NETEASE to repo,
+                    MusicPlatform.KUGOU to repo,
+                    MusicPlatform.QQ to repo,
+                    MusicPlatform.KUWO to repo,
+                    MusicPlatform.MIGU to repo,
+                    MusicPlatform.LX to repo
+                )
+            )
         )
 
         controller.loadTarget(CommentTarget.TrackTarget(TrackId.kugou("HASH_CMT"), kugouMixSongId = 12345L))
@@ -1337,8 +1360,13 @@ class KugouParityPhase2SharedTest {
                 onlineState = AlwaysOnline(),
                 updatePlaylistCoverUseCase = UpdatePlaylistCoverUseCase(stubProxy(), NosUploadClient(), FakePlaylistRepository()),
                 externalStore = externalStore,
-                platformLibraryRouter = PlatformLibraryRouter(stubProxy(), kugouLibStub),
-                platformPlaylistRouter = PlatformPlaylistRouter(stubProxy(), kugouPlaylistStub, externalStore),
+                platformLibraryRouter = PlatformLibraryRouter(
+                    mapOf(MusicPlatform.NETEASE to stubProxy(), MusicPlatform.KUGOU to kugouLibStub)
+                ),
+                platformPlaylistRouter = PlatformPlaylistRouter(
+                    repositories = mapOf(MusicPlatform.NETEASE to stubProxy(), MusicPlatform.KUGOU to kugouPlaylistStub),
+                    externalStore = externalStore
+                ),
                 settingsPreferences = settings,
                 playbackPreferences = playbackPrefs
             )
@@ -1447,7 +1475,9 @@ class KugouParityPhase2SharedTest {
                     settingsPreferences = settings
                 ),
                 songQualityCache = qualityCache,
-                platformArtistRouter = PlatformArtistRouter(stubProxy(), kugouArtistRepo),
+                platformArtistRouter = PlatformArtistRouter(
+                    mapOf(MusicPlatform.NETEASE to stubProxy(), MusicPlatform.KUGOU to kugouArtistRepo)
+                ),
                 settingsPreferences = settings
             )
         }

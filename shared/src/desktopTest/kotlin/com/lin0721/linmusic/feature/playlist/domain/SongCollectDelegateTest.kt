@@ -402,8 +402,15 @@ class SongCollectDelegateTest {
             resourceProvider = testResourceProvider,
             externalStore = externalStore,
             externalSongLikes = ExternalSongLikes(externalStore, userPreferences) { emptyList() },
-            platformLibraryRouter = PlatformLibraryRouter(stubLib, kugouLib) { runBlocking { settings.kugouPlatformEnabled.first() } },
-            platformPlaylistRouter = PlatformPlaylistRouter(stubPl, kugouPlaylistRepo, externalStore) { runBlocking { settings.kugouPlatformEnabled.first() } },
+            platformLibraryRouter = PlatformLibraryRouter(
+                repositories = mapOf(MusicPlatform.NETEASE to stubLib, MusicPlatform.KUGOU to kugouLib),
+                enablement = com.lin0721.linmusic.core.platform.PlatformEnablement(settings)
+            ),
+            platformPlaylistRouter = PlatformPlaylistRouter(
+                repositories = mapOf(MusicPlatform.NETEASE to stubPl, MusicPlatform.KUGOU to kugouPlaylistRepo),
+                externalStore = externalStore,
+                enablement = com.lin0721.linmusic.core.platform.PlatformEnablement(settings)
+            ),
             settingsPreferences = settings
         )
 
@@ -542,8 +549,13 @@ class SongCollectDelegateTest {
                 resourceProvider = testResourceProvider,
                 externalStore = externalStore,
                 externalSongLikes = externalLikes,
-                platformLibraryRouter = PlatformLibraryRouter(kugouLib, kugouLib) { true },
-                platformPlaylistRouter = PlatformPlaylistRouter(kugouPlaylistRepo, kugouPlaylistRepo, externalStore) { true },
+                platformLibraryRouter = PlatformLibraryRouter(
+                    mapOf(MusicPlatform.NETEASE to kugouLib, MusicPlatform.KUGOU to kugouLib)
+                ),
+                platformPlaylistRouter = PlatformPlaylistRouter(
+                    repositories = mapOf(MusicPlatform.NETEASE to kugouPlaylistRepo, MusicPlatform.KUGOU to kugouPlaylistRepo),
+                    externalStore = externalStore
+                ),
                 settingsPreferences = settings
             )
 

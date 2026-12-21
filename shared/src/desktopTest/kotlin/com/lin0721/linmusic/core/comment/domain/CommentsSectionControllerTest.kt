@@ -429,7 +429,16 @@ class CommentsSectionControllerTest {
             override fun deleteComment(target: CommentTarget, commentId: String, tid: String?, kugouSpecialId: String?) = flowOf(Result.success(Unit))
             override fun likeComment(target: CommentTarget, commentId: String, like: Boolean) = flowOf(Result.success(Unit))
         }
-        val router = PlatformCommentRouter(netease = stubRepo, kugou = kugouCommentsRepo, qq = stubRepo)
+        val router = PlatformCommentRouter(
+            mapOf(
+                MusicPlatform.NETEASE to stubRepo,
+                MusicPlatform.KUGOU to kugouCommentsRepo,
+                MusicPlatform.QQ to stubRepo,
+                MusicPlatform.KUWO to stubRepo,
+                MusicPlatform.MIGU to stubRepo,
+                MusicPlatform.LX to stubRepo
+            )
+        )
         val controller = CommentsSectionController(
             scope = this,
             repository = FakeCommentRepository(),

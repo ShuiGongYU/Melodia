@@ -91,7 +91,7 @@ class SharedModulesResolveTest {
             single { MetadataCache(File(dir, "meta_cache")) { 0L } }
             single<CachedAudioIndex> { CachedAudioIndex { emptySet() } }
         }
-        val koin = koinApplication { modules(platformModule, networkModule, repositoryModule, kugouModule) }.koin
+        val koin = koinApplication { modules(platformModule, networkModule, repositoryModule, kugouModule, platformRouterModule) }.koin
         try {
             listOf(
                 AuthRepositoryImpl::class, AccountSwitcher::class, SessionMonitor::class,
@@ -129,6 +129,7 @@ class SharedModulesResolveTest {
                 com.lin0721.linmusic.core.kugou.KugouCommentService::class,
                 com.lin0721.linmusic.core.kugou.KugouDiscoverService::class,
                 com.lin0721.linmusic.core.kugou.KugouCloudService::class,
+                com.lin0721.linmusic.core.platform.PlatformEnablement::class,
                 com.lin0721.linmusic.core.platform.repository.PlatformLibraryRepository::class,
                 com.lin0721.linmusic.core.platform.repository.PlatformPlaylistRepository::class,
                 com.lin0721.linmusic.core.platform.repository.PlatformSearchRepository::class,

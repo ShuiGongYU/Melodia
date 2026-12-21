@@ -441,8 +441,10 @@ class LibraryListStoreTest {
             override fun setPlaylistTop(playlistId: PlaylistId, top: Boolean) = flowOf(Result.success(Unit))
         }
         val router = com.lin0721.linmusic.core.platform.repository.PlatformLibraryRouter(
-            netease = fakeKugouRepo,
-            kugou = fakeKugouRepo
+            mapOf(
+                com.lin0721.linmusic.core.source.MusicPlatform.NETEASE to fakeKugouRepo,
+                com.lin0721.linmusic.core.source.MusicPlatform.KUGOU to fakeKugouRepo
+            )
         )
         val store = LibraryListStore(
             userPlaylistRepository = FakeUserPlaylistsRepo { Result.success(emptyList()) },

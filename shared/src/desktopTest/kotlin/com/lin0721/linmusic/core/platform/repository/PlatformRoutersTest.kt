@@ -18,6 +18,7 @@ import com.lin0721.linmusic.core.platform.AccountId
 import com.lin0721.linmusic.core.platform.AlbumId
 import com.lin0721.linmusic.core.platform.ArtistId
 import com.lin0721.linmusic.core.platform.KugouTrackMeta
+import com.lin0721.linmusic.core.platform.PlatformEnablement
 import com.lin0721.linmusic.core.platform.PlaylistId
 import com.lin0721.linmusic.core.platform.TrackId
 import com.lin0721.linmusic.core.platform.UnifiedAlbum
@@ -172,7 +173,10 @@ class PlatformRoutersTest {
         val artistSvc = KugouArtistService(config, deviceStore, gatewayClient, userPreferences)
         val playbackSvc = KugouPlaybackService(config, deviceStore, gatewayClient, userPreferences)
         val kugouRepo = KugouPlatformLibraryRepository(playlistSvc, artistSvc, playbackSvc) { kugouEnabled }
-        val router = PlatformLibraryRouter(fakeNetease, kugouRepo) { kugouEnabled }
+        val router = PlatformLibraryRouter(
+            repositories = mapOf(MusicPlatform.NETEASE to fakeNetease, MusicPlatform.KUGOU to kugouRepo),
+            enablement = PlatformEnablement { it != MusicPlatform.KUGOU || kugouEnabled }
+        )
 
         val nList = router.getUserPlaylists(AccountId.netease(1001L)).first().getOrThrow()
         assertEquals("网易歌单", nList.single().name)
@@ -329,7 +333,11 @@ class PlatformRoutersTest {
         }
 
         val kugouRepo = KugouPlatformPlaylistRepository(KugouPlaylistService(config, gatewayClient, userPreferences)) { kugouEnabled }
-        val router = PlatformPlaylistRouter(fakeNetease, kugouRepo, externalStore) { kugouEnabled }
+        val router = PlatformPlaylistRouter(
+            repositories = mapOf(MusicPlatform.NETEASE to fakeNetease, MusicPlatform.KUGOU to kugouRepo),
+            externalStore = externalStore,
+            enablement = PlatformEnablement { it != MusicPlatform.KUGOU || kugouEnabled }
+        )
 
         // 1. 酷狗双路径：云歌单 listid 保留 fileid；公开歌单 collection_3_... 走 pubsongs
         val cloudDetail = router.getPlaylistDetail(PlaylistId.kugou("3001")).first().getOrThrow()
@@ -402,47 +410,54 @@ class PlatformRoutersTest {
             }
         }
 
+        val enablement = PlatformEnablement { it != MusicPlatform.KUGOU || kugouEnabled }
         val searchRouter = PlatformSearchRouter(
-            netease = object : PlatformSearchRepository {
-                override fun search(platform: MusicPlatform, keyword: String, type: UnifiedSearchType, offset: Int, limit: Int) =
-                    flowOf(Result.success(UnifiedSearchPageResult(MusicPlatform.NETEASE, emptyList(), 0, false, 0)))
-                override fun getHotSearches(platform: MusicPlatform) = flowOf(Result.success(emptyList<UnifiedHotSearch>()))
-                override fun getSuggestions(platform: MusicPlatform, keyword: String) = flowOf(Result.success(emptyList<UnifiedSearchSuggestion>()))
-                override fun getDefaultSearchKeyword(platform: MusicPlatform) = flowOf(Result.success(""))
-            },
-            kugou = KugouPlatformSearchRepository(KugouSearchService(config, gatewayClient)) { kugouEnabled },
-            isKugouEnabled = { kugouEnabled }
+            repositories = mapOf(
+                MusicPlatform.NETEASE to object : PlatformSearchRepository {
+                    override fun search(platform: MusicPlatform, keyword: String, type: UnifiedSearchType, offset: Int, limit: Int) =
+                        flowOf(Result.success(UnifiedSearchPageResult(MusicPlatform.NETEASE, emptyList(), 0, false, 0)))
+                    override fun getHotSearches(platform: MusicPlatform) = flowOf(Result.success(emptyList<UnifiedHotSearch>()))
+                    override fun getSuggestions(platform: MusicPlatform, keyword: String) = flowOf(Result.success(emptyList<UnifiedSearchSuggestion>()))
+                    override fun getDefaultSearchKeyword(platform: MusicPlatform) = flowOf(Result.success(""))
+                },
+                MusicPlatform.KUGOU to KugouPlatformSearchRepository(KugouSearchService(config, gatewayClient)) { kugouEnabled }
+            ),
+            enablement = enablement
         )
         val searchRes = searchRouter.search(MusicPlatform.KUGOU, "周杰伦", UnifiedSearchType.COMPLEX).first().getOrThrow()
         assertEquals(1, searchRes.items.size)
         assertTrue(searchRouter.search(MusicPlatform.KUGOU, "x", UnifiedSearchType.RADIO).first().isFailure)
 
         val artistRouter = PlatformArtistRouter(
-            netease = object : PlatformArtistRepository {
-                override fun getArtistDetail(artistId: ArtistId) = flowOf(Result.failure<UnifiedArtistDetail>(IllegalStateException()))
-                override fun getArtistTopSongs(artistId: ArtistId) = flowOf(Result.success(emptyList<UnifiedTrack>()))
-                override fun getArtistAllSongs(artistId: ArtistId, offset: Int, limit: Int, order: String) =
-                    flowOf(Result.success(UnifiedArtistSongsPage(emptyList(), false)))
-                override fun getArtistAlbums(artistId: ArtistId, offset: Int, limit: Int, order: String) =
-                    flowOf(Result.success(UnifiedArtistAlbumsPage(emptyList(), false)))
-                override fun subscribeArtist(artistId: ArtistId, subscribe: Boolean) = flowOf(Result.success(Unit))
-                override fun checkArtistFollowed(artistId: ArtistId) = flowOf(Result.success(false))
-                override fun getArtistFansCount(artistId: ArtistId) = flowOf(Result.success(0L))
-                override fun getSimilarArtists(artistId: ArtistId) = flowOf(Result.success(emptyList<UnifiedArtist>()))
-            },
-            kugou = KugouPlatformArtistRepository(KugouArtistService(config, deviceStore, gatewayClient, userPreferences)) { kugouEnabled },
-            isKugouEnabled = { kugouEnabled }
+            repositories = mapOf(
+                MusicPlatform.NETEASE to object : PlatformArtistRepository {
+                    override fun getArtistDetail(artistId: ArtistId) = flowOf(Result.failure<UnifiedArtistDetail>(IllegalStateException()))
+                    override fun getArtistTopSongs(artistId: ArtistId) = flowOf(Result.success(emptyList<UnifiedTrack>()))
+                    override fun getArtistAllSongs(artistId: ArtistId, offset: Int, limit: Int, order: String) =
+                        flowOf(Result.success(UnifiedArtistSongsPage(emptyList(), false)))
+                    override fun getArtistAlbums(artistId: ArtistId, offset: Int, limit: Int, order: String) =
+                        flowOf(Result.success(UnifiedArtistAlbumsPage(emptyList(), false)))
+                    override fun subscribeArtist(artistId: ArtistId, subscribe: Boolean) = flowOf(Result.success(Unit))
+                    override fun checkArtistFollowed(artistId: ArtistId) = flowOf(Result.success(false))
+                    override fun getArtistFansCount(artistId: ArtistId) = flowOf(Result.success(0L))
+                    override fun getSimilarArtists(artistId: ArtistId) = flowOf(Result.success(emptyList<UnifiedArtist>()))
+                },
+                MusicPlatform.KUGOU to KugouPlatformArtistRepository(KugouArtistService(config, deviceStore, gatewayClient, userPreferences)) { kugouEnabled }
+            ),
+            enablement = enablement
         )
         assertEquals("周杰伦", artistRouter.getArtistDetail(ArtistId.kugou("3520")).first().getOrThrow().name)
 
         val albumRouter = PlatformAlbumRouter(
-            netease = object : PlatformAlbumRepository {
-                override fun getAlbumDetail(albumId: AlbumId) = flowOf(Result.failure<UnifiedAlbumDetail>(IllegalStateException()))
-                override fun getAlbumSongs(albumId: AlbumId, offset: Int, limit: Int) = flowOf(Result.success(emptyList<UnifiedTrack>()))
-                override fun subscribeAlbum(albumId: AlbumId, subscribe: Boolean) = flowOf(Result.success(Unit))
-            },
-            kugou = KugouPlatformAlbumRepository(KugouAlbumService(gatewayClient)) { kugouEnabled },
-            isKugouEnabled = { kugouEnabled }
+            repositories = mapOf(
+                MusicPlatform.NETEASE to object : PlatformAlbumRepository {
+                    override fun getAlbumDetail(albumId: AlbumId) = flowOf(Result.failure<UnifiedAlbumDetail>(IllegalStateException()))
+                    override fun getAlbumSongs(albumId: AlbumId, offset: Int, limit: Int) = flowOf(Result.success(emptyList<UnifiedTrack>()))
+                    override fun subscribeAlbum(albumId: AlbumId, subscribe: Boolean) = flowOf(Result.success(Unit))
+                },
+                MusicPlatform.KUGOU to KugouPlatformAlbumRepository(KugouAlbumService(gatewayClient)) { kugouEnabled }
+            ),
+            enablement = enablement
         )
         val albumDetail = albumRouter.getAlbumDetail(AlbumId.kugou("1001")).first().getOrThrow()
         assertEquals("范特西", albumDetail.name)
@@ -452,24 +467,30 @@ class PlatformRoutersTest {
         val qqApi = QQCommentApi(
             baseUrl = server.url("/fcgi-bin/music_global_comment.fcg").toString()
         )
+        val qqCommentRepo = QQPlatformCommentRepository(qqApi)
         val commentRouter = PlatformCommentRouter(
-            netease = object : PlatformCommentRepository {
-                override fun getComments(target: CommentTarget, pageNo: Int, pageSize: Int, cursor: String, sortType: CommentSortType) =
-                    flowOf(Result.success(UnifiedCommentsPage(emptyList())))
-                override fun getFloorComments(target: CommentTarget, parentCommentId: String, cursorOrTime: Long, pageNo: Int, limit: Int, kugouSpecialId: String?) =
-                    flowOf(Result.success(UnifiedFloorCommentsPage(emptyList())))
-                override fun addComment(target: CommentTarget, content: String) = flowOf(Result.success<UnifiedComment?>(null))
-                override fun replyComment(target: CommentTarget, commentId: String, content: String, pid: String, replyUserName: String?, replyContent: String?, kugouSpecialId: String?) =
-                    flowOf(Result.success<UnifiedComment?>(null))
-                override fun deleteComment(target: CommentTarget, commentId: String, tid: String?, kugouSpecialId: String?) = flowOf(Result.success(Unit))
-                override fun likeComment(target: CommentTarget, commentId: String, like: Boolean) = flowOf(Result.success(Unit))
-            },
-            kugou = KugouPlatformCommentRepository(
-                KugouCommentService(config, deviceStore, gatewayClient, userPreferences),
-                KugouPlaybackService(config, deviceStore, gatewayClient, userPreferences)
-            ) { kugouEnabled },
-            qq = QQPlatformCommentRepository(qqApi),
-            isKugouEnabled = { kugouEnabled }
+            repositories = mapOf(
+                MusicPlatform.NETEASE to object : PlatformCommentRepository {
+                    override fun getComments(target: CommentTarget, pageNo: Int, pageSize: Int, cursor: String, sortType: CommentSortType) =
+                        flowOf(Result.success(UnifiedCommentsPage(emptyList())))
+                    override fun getFloorComments(target: CommentTarget, parentCommentId: String, cursorOrTime: Long, pageNo: Int, limit: Int, kugouSpecialId: String?) =
+                        flowOf(Result.success(UnifiedFloorCommentsPage(emptyList())))
+                    override fun addComment(target: CommentTarget, content: String) = flowOf(Result.success<UnifiedComment?>(null))
+                    override fun replyComment(target: CommentTarget, commentId: String, content: String, pid: String, replyUserName: String?, replyContent: String?, kugouSpecialId: String?) =
+                        flowOf(Result.success<UnifiedComment?>(null))
+                    override fun deleteComment(target: CommentTarget, commentId: String, tid: String?, kugouSpecialId: String?) = flowOf(Result.success(Unit))
+                    override fun likeComment(target: CommentTarget, commentId: String, like: Boolean) = flowOf(Result.success(Unit))
+                },
+                MusicPlatform.KUGOU to KugouPlatformCommentRepository(
+                    KugouCommentService(config, deviceStore, gatewayClient, userPreferences),
+                    KugouPlaybackService(config, deviceStore, gatewayClient, userPreferences)
+                ) { kugouEnabled },
+                MusicPlatform.QQ to qqCommentRepo,
+                MusicPlatform.KUWO to qqCommentRepo,
+                MusicPlatform.MIGU to qqCommentRepo,
+                MusicPlatform.LX to qqCommentRepo
+            ),
+            enablement = enablement
         )
 
         // 酷狗曲目不传 mixSongId 时自动调 privilege/lite 补全并查到评论

@@ -613,7 +613,7 @@ class SearchStoresRefactorTest {
                 flowOf(Result.success(emptyList<UnifiedSearchSuggestion>()))
             override fun getDefaultSearchKeyword(platform: MusicPlatform) = flowOf(Result.success(""))
         }
-        val router = PlatformSearchRouter(kugouRepo, kugouRepo)
+        val router = PlatformSearchRouter(mapOf(MusicPlatform.NETEASE to kugouRepo, MusicPlatform.KUGOU to kugouRepo))
         val vm = createViewModel(platformSearchRouter = router)
         advanceUntilIdle()
 

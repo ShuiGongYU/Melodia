@@ -332,16 +332,17 @@ class HomeSectionsTest {
             creator = UnifiedCreator(nickname = "官号")
         )
         val discoverRouter = PlatformDiscoverRouter(
-            netease = object : com.lin0721.linmusic.core.platform.repository.PlatformDiscoverRepository {
-                override fun getDiscoverFeed(platform: MusicPlatform, refresh: Boolean) = flowOf(Result.success(UnifiedDiscoverFeed(platform = MusicPlatform.NETEASE)))
-                override fun getDailyRecommendSongs(platform: MusicPlatform) = flowOf(Result.success(emptyList<UnifiedDailySong>()))
-                override fun getRecommendedPlaylists(platform: MusicPlatform, page: Int, pageSize: Int, categoryId: Int, sort: Int) = flowOf(Result.failure<com.lin0721.linmusic.core.platform.repository.UnifiedDiscoverPlaylistPage>(IllegalStateException()))
-                override fun getRankList(platform: MusicPlatform) = flowOf(Result.success(emptyList<UnifiedRank>()))
-                override fun getRankTracks(rank: UnifiedRank, page: Int, pageSize: Int) = flowOf(Result.failure<UnifiedRankTracksPage>(IllegalStateException()))
+            mapOf(
+                MusicPlatform.NETEASE to object : com.lin0721.linmusic.core.platform.repository.PlatformDiscoverRepository {
+                    override fun getDiscoverFeed(platform: MusicPlatform, refresh: Boolean) = flowOf(Result.success(UnifiedDiscoverFeed(platform = MusicPlatform.NETEASE)))
+                    override fun getDailyRecommendSongs(platform: MusicPlatform) = flowOf(Result.success(emptyList<UnifiedDailySong>()))
+                    override fun getRecommendedPlaylists(platform: MusicPlatform, page: Int, pageSize: Int, categoryId: Int, sort: Int) = flowOf(Result.failure<com.lin0721.linmusic.core.platform.repository.UnifiedDiscoverPlaylistPage>(IllegalStateException()))
+                    override fun getRankList(platform: MusicPlatform) = flowOf(Result.success(emptyList<UnifiedRank>()))
+                    override fun getRankTracks(rank: UnifiedRank, page: Int, pageSize: Int) = flowOf(Result.failure<UnifiedRankTracksPage>(IllegalStateException()))
                 override fun getPersonalFmSongs(platform: MusicPlatform, mode: com.lin0721.linmusic.core.player.PersonalFmMode) = flowOf(Result.success(emptyList<UnifiedTrack>()))
                 override fun trashFmSong(platform: MusicPlatform, track: UnifiedTrack, playedSeconds: Long) = flowOf(Result.success(Unit))
             },
-            kugou = object : com.lin0721.linmusic.core.platform.repository.PlatformDiscoverRepository {
+            MusicPlatform.KUGOU to object : com.lin0721.linmusic.core.platform.repository.PlatformDiscoverRepository {
                 override fun getDiscoverFeed(platform: MusicPlatform, refresh: Boolean) = flowOf(
                     Result.success(
                         UnifiedDiscoverFeed(
@@ -363,8 +364,8 @@ class HomeSectionsTest {
                     flowOf(Result.success(UnifiedRankTracksPage(rank = rank, tracks = listOf(discoverTrack), hasMore = false)))
                 override fun getPersonalFmSongs(platform: MusicPlatform, mode: com.lin0721.linmusic.core.player.PersonalFmMode) = flowOf(Result.success(emptyList<UnifiedTrack>()))
                 override fun trashFmSong(platform: MusicPlatform, track: UnifiedTrack, playedSeconds: Long) = flowOf(Result.success(Unit))
-            },
-            isKugouEnabled = { true }
+            }
+            )
         )
         val libraryRepo = object : PlatformLibraryRepository {
             override fun getUserPlaylists(accountId: AccountId, limit: Int) = flowOf(
@@ -504,7 +505,9 @@ class HomeSectionsTest {
                 flowOf(Result.success(emptyList<UnifiedTrack>()))
             override fun trashFmSong(platform: MusicPlatform, track: UnifiedTrack, playedSeconds: Long) = flowOf(Result.success(Unit))
         }
-        val discoverRouter = PlatformDiscoverRouter(netease = emptyDiscoverRepo, kugou = emptyDiscoverRepo, isKugouEnabled = { true })
+        val discoverRouter = PlatformDiscoverRouter(
+            mapOf(MusicPlatform.NETEASE to emptyDiscoverRepo, MusicPlatform.KUGOU to emptyDiscoverRepo)
+        )
         val vm = buildHomeViewModel(prefs, settings, playbackPrefs, RecordingPlaybackController(), discoverRouter = discoverRouter)
         scheduler.advanceUntilIdle()
 

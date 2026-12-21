@@ -458,7 +458,10 @@ val desktopPlatformModule = module {
                 )?.getOrNull().orEmpty()
             },
             kugouMetaOf = { songId -> queueOf().firstOrNull { it.songId == songId }?.kugouMeta },
-            isKugouEnabled = { settingsPreferences.kugouPlatformEnabled.first() }
+            isKugouEnabled = {
+                getOrNull<com.lin0721.linmusic.core.platform.PlatformEnablement>()
+                    ?.isEnabled(com.lin0721.linmusic.core.source.MusicPlatform.KUGOU) ?: true
+            }
         )
     }
 }
