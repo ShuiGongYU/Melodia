@@ -41,15 +41,16 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.lin0721.linmusic.core.i18n.S
+import com.lin0721.linmusic.core.kugou.KUGOU_CAPTCHA_BASE_URL
+import com.lin0721.linmusic.core.kugou.KUGOU_CAPTCHA_BRIDGE_NAME
 import com.lin0721.linmusic.core.kugou.KugouCaptchaBroker
 import com.lin0721.linmusic.core.kugou.KugouCaptchaRequest
+import com.lin0721.linmusic.core.kugou.buildKugouCaptchaHtml
 import com.lin0721.linmusic.core.ui.icons.Close
 import com.lin0721.linmusic.core.ui.icons.MelodiaIcons
 import com.lin0721.linmusic.core.ui.theme.MelodiaColors
 import java.util.concurrent.atomic.AtomicBoolean
 
-private const val CAPTCHA_BRIDGE_NAME = "MelodiaCaptcha"
-private const val CAPTCHA_BASE_URL = "https://kugou.com"
 private const val CAPTCHA_USER_AGENT =
     "Mozilla/5.0 (Linux; Android 13; Pixel 7 Pro) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/112.0.0.0 Mobile Safari/537.36"
 
@@ -110,13 +111,14 @@ private fun KugouCaptchaDialog(
         onDispose {
             webViewRef?.apply {
                 stopLoading()
-                removeJavascriptInterface(CAPTCHA_BRIDGE_NAME)
+                removeJavascriptInterface(KUGOU_CAPTCHA_BRIDGE_NAME)
                 destroy()
             }
             webViewRef = null
         }
     }
 
+    val captchaTitle = S.auth.kugouCaptchaTitle
     Dialog(
         onDismissRequest = { finishOnce(onCancel) },
         properties = DialogProperties(
@@ -210,11 +212,11 @@ private fun KugouCaptchaDialog(
                                             finishOnce { onError(message.orEmpty().ifBlank { "验证码加载失败" }) }
                                         }
                                     },
-                                    CAPTCHA_BRIDGE_NAME
+                                    KUGOU_CAPTCHA_BRIDGE_NAME
                                 )
                                 loadDataWithBaseURL(
-                                    CAPTCHA_BASE_URL,
-                                    buildCaptchaHtml(request.txAppId),
+                                    KUGOU_CAPTCHA_BASE_URL,
+                                    buildKugouCaptchaHtml(request.txAppId, captchaTitle),
                                     "text/html",
                                     "UTF-8",
                                     null
@@ -237,64 +239,4 @@ private fun KugouCaptchaDialog(
             }
         }
     }
-}
-
-private fun buildCaptchaHtml(txAppId: String): String {
-    val escapedAppId = txAppId
-        .replace("\\", "\\\\")
-        .replace("'", "\\'")
-        .replace("\"", "\\\"")
-        .replace("\n", "")
-        .replace("\r", "")
-    return """
-        <!DOCTYPE html>
-        <html lang="zh-CN">
-        <head>
-          <meta charset="UTF-8" />
-          <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-          <style>
-            html, body {
-              margin: 0;
-              padding: 0;
-              width: 100%;
-              height: 100%;
-              overflow: hidden;
-              background: #ffffff;
-            }
-          </style>
-        </head>
-        <body>
-          <script>
-            function reportError(msg) {
-              if (window.$CAPTCHA_BRIDGE_NAME && window.$CAPTCHA_BRIDGE_NAME.onError) {
-                window.$CAPTCHA_BRIDGE_NAME.onError(String(msg || '验证码加载失败'));
-              }
-            }
-            function openCaptcha() {
-              try {
-                if (typeof window.TencentCaptcha === 'undefined') {
-                  reportError('腾讯验证码加载失败');
-                  return;
-                }
-                var captcha = new window.TencentCaptcha(
-                  '$escapedAppId',
-                  function (res) {
-                    if (res && Number(res.ret) === 0 && res.ticket && res.randstr) {
-                      window.$CAPTCHA_BRIDGE_NAME.onSuccess(String(res.ticket), String(res.randstr));
-                    } else {
-                      window.$CAPTCHA_BRIDGE_NAME.onCancel();
-                    }
-                  },
-                  { type: '', showHeader: false }
-                );
-                captcha.show();
-              } catch (e) {
-                reportError(e && e.message ? e.message : '验证码初始化失败');
-              }
-            }
-          </script>
-          <script src="https://turing.captcha.qcloud.com/TCaptcha.js" onload="openCaptcha()" onerror="reportError('腾讯验证码脚本加载失败')"></script>
-        </body>
-        </html>
-    """.trimIndent()
 }
