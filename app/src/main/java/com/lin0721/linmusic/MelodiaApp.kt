@@ -1210,7 +1210,6 @@ fun MelodiaApp() {
                             isPlaying = miniPlayerShowPause,
                             currentPositionProvider = currentPositionProvider,
                             duration = duration,
-                            hazeState = hazeState,
                             onTogglePlay = { viewModel.togglePlayPause() },
                             onNext = { viewModel.playerManager.playNext() },
                             onMiniPlayerClick = {

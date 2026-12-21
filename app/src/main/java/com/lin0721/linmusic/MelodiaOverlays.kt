@@ -49,7 +49,6 @@ import com.lin0721.linmusic.core.ui.theme.uiExit
 import com.lin0721.linmusic.core.ui.theme.uiTween
 import com.lin0721.linmusic.feature.player.ui.FullPlayerScreen
 import com.lin0721.linmusic.feature.settings.ui.UpdateBanner
-import dev.chrisbanes.haze.HazeState
 import com.lin0721.linmusic.core.preferences.BottomBarItemSetting
 import com.lin0721.linmusic.core.preferences.BottomBarLayout
 import com.lin0721.linmusic.core.ui.theme.MelodiaColors
@@ -116,7 +115,6 @@ fun MelodiaBottomOverlay(
     isPlaying: Boolean,
     currentPositionProvider: () -> Long,
     duration: Long,
-    hazeState: HazeState,
     onTogglePlay: () -> Unit,
     onNext: () -> Unit,
     onMiniPlayerClick: () -> Unit,
@@ -217,7 +215,6 @@ fun MelodiaBottomOverlay(
                                 modifier = Modifier.fillMaxHeight()
                             ) {
                                 MiniPlayerCard(
-                                    hazeState = hazeState,
                                     currentTrack = currentTrack,
                                     isPlaying = isPlaying,
                                     currentPositionProvider = currentPositionProvider,
@@ -285,7 +282,6 @@ fun MelodiaBottomOverlay(
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             MiniPlayerCard(
-                                hazeState = hazeState,
                                 currentTrack = currentTrack,
                                 isPlaying = isPlaying,
                                 currentPositionProvider = currentPositionProvider,
