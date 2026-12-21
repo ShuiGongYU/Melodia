@@ -5,6 +5,8 @@ import com.lin0721.linmusic.core.dlna.AndroidDlnaStreamOpener
 import com.lin0721.linmusic.core.dlna.DlnaCastManager
 import com.lin0721.linmusic.core.lanlink.LanLinkSyncState
 import com.lin0721.linmusic.core.lanlink.PlaybackTarget
+import com.lin0721.linmusic.core.platform.PlatformEnablement
+import com.lin0721.linmusic.core.source.MusicPlatform
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.map
@@ -159,7 +161,7 @@ val playerModule = module {
                 )?.getOrNull().orEmpty()
             },
             kugouMetaOf = { songId -> playbackController.queue.value.firstOrNull { it.songId == songId }?.kugouMeta },
-            isKugouEnabled = { settingsPreferences.kugouPlatformEnabled.first() }
+            isKugouEnabled = { getOrNull<PlatformEnablement>()?.isEnabled(MusicPlatform.KUGOU) ?: true }
         )
     }
     single { ExternalLyricCoordinator(androidContext(), get(), get(), get()) }

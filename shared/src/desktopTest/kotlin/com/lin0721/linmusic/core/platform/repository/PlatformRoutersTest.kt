@@ -199,6 +199,37 @@ class PlatformRoutersTest {
     }
 
     @Test
+    fun `PlatformLibraryRouter 非酷狗平台关闭时提示平台名，未注册平台返回不支持`() = runTest {
+        val fakeQq = object : PlatformLibraryRepository {
+            override fun getUserPlaylists(accountId: AccountId, limit: Int) =
+                flowOf(Result.success(listOf(UnifiedUserPlaylist(PlaylistId.of(MusicPlatform.QQ, "qq_1"), "QQ歌单"))))
+            override fun getFavoriteArtists(platform: MusicPlatform) = flowOf(Result.success(emptyList<UnifiedArtist>()))
+            override fun getCollectedAlbums(platform: MusicPlatform, limit: Int) = flowOf(Result.success(emptyList<UnifiedCollectedAlbum>()))
+            override fun getUserRecord(accountId: AccountId, type: Int) = flowOf(Result.success(emptyList<UnifiedUserRecordTrack>()))
+            override fun getUserSubcount(platform: MusicPlatform) = flowOf(Result.success(UnifiedUserSubcount()))
+            override fun updatePlaylistOrder(platform: MusicPlatform, playlistIds: List<PlaylistId>) = flowOf(Result.success(Unit))
+            override fun setPlaylistTop(playlistId: PlaylistId, top: Boolean) = flowOf(Result.success(Unit))
+        }
+        var qqEnabled = true
+        val router = PlatformLibraryRouter(
+            repositories = mapOf(MusicPlatform.QQ to fakeQq),
+            enablement = PlatformEnablement { it != MusicPlatform.QQ || qqEnabled }
+        )
+        val qqAccount = AccountId(MusicPlatform.QQ, "10001")
+
+        assertEquals("QQ歌单", router.getUserPlaylists(qqAccount).first().getOrThrow().single().name)
+
+        qqEnabled = false
+        val blocked = router.getUserPlaylists(qqAccount).first().exceptionOrNull()
+        assertTrue(blocked is IllegalStateException)
+        assertEquals("QQ音乐平台已关闭", blocked?.message)
+
+        val unsupported = router.getUserSubcount(MusicPlatform.KUWO).first().exceptionOrNull()
+        assertTrue(unsupported is UnsupportedOperationException)
+        assertTrue(unsupported?.message.orEmpty().contains(MusicPlatform.KUWO.key))
+    }
+
+    @Test
     fun `酷狗歌单无封面时取第一首歌封面，空歌单不补请求`() = runTest {
         val trackRequests = AtomicInteger(0)
         server.dispatcher = object : Dispatcher() {

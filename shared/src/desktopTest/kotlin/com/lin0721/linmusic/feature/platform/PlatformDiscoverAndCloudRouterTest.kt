@@ -208,6 +208,29 @@ class PlatformDiscoverAndCloudRouterTest {
     }
 
     @Test
+    fun `PlatformDiscoverRouter 与 PlatformCloudRouter 请求未注册平台时回退网易`() = runTest(scheduler) {
+        val neteaseDiscover = FakeDiscoverRepo(MusicPlatform.NETEASE)
+        val discoverRouter = PlatformDiscoverRouter(
+            repositories = mapOf(MusicPlatform.NETEASE to neteaseDiscover),
+            enablement = PlatformEnablement.AlwaysEnabled
+        )
+        val neteaseCloud = FakeCloudRepo(MusicPlatform.NETEASE)
+        val cloudRouter = PlatformCloudRouter(
+            repositories = mapOf(MusicPlatform.NETEASE to neteaseCloud),
+            enablement = PlatformEnablement.AlwaysEnabled
+        )
+
+        assertEquals(MusicPlatform.NETEASE, discoverRouter.resolveBrowsePlatform(MusicPlatform.QQ))
+        val feed = discoverRouter.getDiscoverFeed(MusicPlatform.QQ).first().getOrThrow()
+        assertEquals(MusicPlatform.NETEASE, feed.platform)
+        assertEquals(1, neteaseDiscover.feedCalls)
+
+        val cloud = cloudRouter.getCloudTracks(MusicPlatform.QQ).first().getOrThrow()
+        assertEquals(MusicPlatform.NETEASE, cloud.platform)
+        assertEquals(1, neteaseCloud.listCalls)
+    }
+
+    @Test
     fun `KugouPlaybackProvider 云盘曲目优先走酷狗云盘直链通道`() = runTest(scheduler) {
         val server = MockWebServer()
         server.start()

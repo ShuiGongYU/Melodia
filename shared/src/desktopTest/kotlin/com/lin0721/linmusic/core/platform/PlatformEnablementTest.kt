@@ -42,4 +42,13 @@ class PlatformEnablementTest {
         assertFalse(enablement.isEnabled(MusicPlatform.KUGOU))
         assertFalse(enablement.isEnabled(MusicPlatform.QQ))
     }
+
+    @Test
+    fun `自定义 checker 可单独关闭 QQ 而不影响其他平台`() = runTest {
+        val enablement = PlatformEnablement { it != MusicPlatform.QQ }
+
+        assertFalse(enablement.isEnabled(MusicPlatform.QQ))
+        assertTrue(enablement.isEnabled(MusicPlatform.KUGOU))
+        assertTrue(enablement.isEnabled(MusicPlatform.NETEASE))
+    }
 }

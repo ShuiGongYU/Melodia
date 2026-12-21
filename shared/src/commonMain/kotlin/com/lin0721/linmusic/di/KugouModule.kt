@@ -38,7 +38,7 @@ import org.koin.dsl.module
 // 酷狗独立网络/加密/鉴权/播放/业务服务与平台仓库
 val kugouModule = module {
     val isKugouEnabled: org.koin.core.scope.Scope.() -> (suspend () -> Boolean) = {
-        { get<PlatformEnablement>().isEnabled(MusicPlatform.KUGOU) }
+        { getOrNull<PlatformEnablement>()?.isEnabled(MusicPlatform.KUGOU) ?: true }
     }
 
     single {
