@@ -123,6 +123,7 @@ import com.lin0721.linmusic.core.ui.icons.Check
 import com.lin0721.linmusic.core.ui.icons.Close
 import com.lin0721.linmusic.core.ui.icons.Download
 import com.lin0721.linmusic.core.ui.icons.Drag
+import com.lin0721.linmusic.core.ui.icons.Insights
 import com.lin0721.linmusic.core.ui.icons.Remove
 import com.lin0721.linmusic.core.ui.icons.ChevronLeft
 import com.lin0721.linmusic.core.ui.icons.ChevronRight
@@ -234,6 +235,7 @@ internal fun WindowScope.TitleBar(
     onEnterLocalMode: () -> Unit = {},
     hideMessagesButton: Boolean = false,
     onProfileClick: () -> Unit,
+    onListenDataClick: () -> Unit,
     onRecentClick: () -> Unit,
     onCloudClick: () -> Unit,
     onSettingsClick: () -> Unit,
@@ -508,6 +510,7 @@ internal fun WindowScope.TitleBar(
                     isLocalMode = isLocalMode,
                     onEnterLocalMode = onEnterLocalMode,
                     onProfileClick = onProfileClick,
+                    onListenDataClick = onListenDataClick,
                     onRecentClick = onRecentClick,
                     onCloudClick = onCloudClick,
                     onSettingsClick = onSettingsClick,
@@ -1016,6 +1019,7 @@ private fun AvatarMenu(
     isLocalMode: Boolean,
     onEnterLocalMode: () -> Unit,
     onProfileClick: () -> Unit,
+    onListenDataClick: () -> Unit,
     onRecentClick: () -> Unit,
     onCloudClick: () -> Unit,
     onSettingsClick: () -> Unit,
@@ -1129,6 +1133,10 @@ private fun AvatarMenu(
 
             MenuDivider()
             if (canOpenRecent) {
+                AvatarMenuItem(MelodiaIcons.Insights, nav.sidebarListenData) {
+                    expanded = false
+                    onListenDataClick()
+                }
                 AvatarMenuItem(MelodiaIcons.History, nav.sidebarRecentPlay) {
                     expanded = false
                     onRecentClick()
