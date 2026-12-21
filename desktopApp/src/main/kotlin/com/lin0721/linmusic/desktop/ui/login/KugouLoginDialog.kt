@@ -50,7 +50,7 @@ import com.lin0721.linmusic.core.i18n.strings.DesktopStrings
 import com.lin0721.linmusic.core.ui.icons.CheckCircle
 import com.lin0721.linmusic.core.ui.icons.MelodiaIcons
 import com.lin0721.linmusic.core.ui.icons.Warning
-import com.lin0721.linmusic.desktop.ui.artist.TabBar
+import com.lin0721.linmusic.desktop.ui.components.TabBar
 import com.lin0721.linmusic.desktop.ui.components.DialogButton
 import com.lin0721.linmusic.desktop.ui.components.DialogTextField
 import com.lin0721.linmusic.desktop.ui.theme.DesktopColors

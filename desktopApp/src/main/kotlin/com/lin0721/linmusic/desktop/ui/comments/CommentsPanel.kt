@@ -44,7 +44,7 @@ import com.lin0721.linmusic.core.comment.presentation.allComments
 import com.lin0721.linmusic.core.comment.ui.CommentsState
 import com.lin0721.linmusic.core.model.CommentItem
 import com.lin0721.linmusic.core.ui.theme.paneBackdrop
-import com.lin0721.linmusic.desktop.ui.artist.TabBar
+import com.lin0721.linmusic.desktop.ui.components.TabBar
 import com.lin0721.linmusic.desktop.ui.components.DesktopDialog
 import com.lin0721.linmusic.desktop.ui.components.DialogButton
 import com.lin0721.linmusic.desktop.ui.components.HoverScrollbarBox

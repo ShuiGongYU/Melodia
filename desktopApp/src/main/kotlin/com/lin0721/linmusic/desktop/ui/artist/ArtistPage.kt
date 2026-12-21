@@ -80,6 +80,7 @@ import com.lin0721.linmusic.core.player.PlaybackController
 import com.lin0721.linmusic.core.source.MusicPlatform
 import com.lin0721.linmusic.core.ui.theme.paneBackdrop
 import com.lin0721.linmusic.desktop.ui.components.Cover
+import com.lin0721.linmusic.desktop.ui.components.TabBar
 import com.lin0721.linmusic.desktop.ui.components.DesktopTooltip
 import com.lin0721.linmusic.desktop.ui.components.HoverScrollbarBox
 import com.lin0721.linmusic.desktop.ui.components.uiSpring
@@ -650,34 +651,6 @@ private fun HeaderButton(text: String, onClick: () -> Unit) {
         colors = ButtonDefaults.outlinedButtonColors(contentColor = DesktopColors.TextPrimary)
     ) {
         Text(text, fontSize = 14.sp)
-    }
-}
-
-@Composable
-internal fun <T> TabBar(
-    tabs: List<T>,
-    selected: T,
-    label: (T) -> String,
-    onSelect: (T) -> Unit,
-    modifier: Modifier = Modifier,
-    small: Boolean = false
-) {
-    Row(modifier, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        tabs.forEach { tab ->
-            val active = tab == selected
-            Box(
-                Modifier.clip(RoundedCornerShape(16.dp))
-                    .background(if (active) DesktopColors.TextPrimary else DesktopColors.Surface)
-                    .clickable { onSelect(tab) }
-                    .padding(horizontal = if (small) 12.dp else 16.dp, vertical = if (small) 4.dp else 6.dp)
-            ) {
-                Text(
-                    label(tab),
-                    color = if (active) DesktopColors.Pane else DesktopColors.TextPrimary,
-                    fontSize = if (small) 13.sp else 14.sp
-                )
-            }
-        }
     }
 }
 

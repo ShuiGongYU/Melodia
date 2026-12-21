@@ -316,6 +316,7 @@ internal fun WindowScope.AppTitleBar(
                 else -> Unit
             }
         },
+        onListenDataClick = { state.navigate(DesktopRoute.ListenData) },
         onRecentClick = { state.navigate(DesktopRoute.RecentPlay) },
         onCloudClick = state::openCloud,
         onSettingsClick = { state.navigate(DesktopRoute.Settings) },
