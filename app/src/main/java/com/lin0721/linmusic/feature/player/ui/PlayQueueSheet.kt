@@ -177,8 +177,8 @@ fun PlayQueueSheet(
         localCandidate != null && isLocalOrderCompatible(localCandidate, queue, upcomingStart)
     }
     val usableLocal = localCandidate.takeIf { isLocalCompatible }
-    // 歌曲集合或当前位置变了，本地顺序作废
-    if (localCandidate != null && usableLocal == null) {
+    // 歌曲集合变了，或拖拽行因切歌落到"接下来播放"段之外，本地顺序与拖拽状态作废
+    if ((localCandidate != null && usableLocal == null) || draggedIndex in 0 until upcomingStart) {
         localQueue = null
         draggedIndex = -1
         settlingIndex = -1
