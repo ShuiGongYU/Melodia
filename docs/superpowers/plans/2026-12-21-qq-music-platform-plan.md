@@ -78,16 +78,18 @@
 
 ## 业务接口映射
 
+参考实现位于 L-1124/QQMusicApi 的 `qqmusic_api/modules/`：`search.py`、`user.py`、`songlist.py`、`singer.py`、`album.py`、`recommend.py`、`comment.py`、`song.py`、`login.py`；日推见 QQMusicApi-rs 的 `crates/qqmusic-api/src/modules/recommend.rs`。接口均以 `module.method` 的完整形式列出。
+
 | 仓库 / 能力 | 接口 |
 |---|---|
-| Search | `music.search.SearchCgiService.DoSearchForQQMusicMobile`（单曲/歌手/专辑/歌单）、`SmartBoxCgi.GetSmartBoxResult`、`HotkeyService.GetHotkeyForQQMusicMobile` |
-| Library | 自建歌单 `PlaylistBaseRead.GetPlaylistByUin`；我喜欢 `DissInfo.CgiGetDiss dirid=201`；收藏歌单 `PlaylistFavRead.CgiGetPlaylistFavInfo`；收藏专辑 `AlbumFavRead.CgiGetAlbumFavInfo`；关注歌手 `concern.RelationList.GetFollowSingerList` |
-| Playlist | 详情 `DissInfo.CgiGetDiss`；建/删 `PlaylistBaseWrite.AddPlaylist/DelPlaylist`；增/删/排序歌曲 `PlaylistDetailWrite.AddSonglist/DelSonglist/SeqSonglist`；收藏 `PlaylistFavWrite.FavPlaylist/CancelFavPlaylist` |
-| 红心同步 | `AddSonglist/DelSonglist` 作用于 `dirid=201` |
-| Artist | `SingerInfoInter.GetSingerDetail`、`song_list_server.GetSingerSongList`、`AlbumListServer.GetAlbumList`、`SimilarSingerSvr.GetSimilarSingerList` |
-| Album | `AlbumInfoServer.GetAlbumDetail`、`AlbumSongList.GetAlbumSongList`、`AlbumFavWrite.FavAlbum/CancelFavAlbum` |
-| Discover | 日推 `CgiGetDiss dirid=202`；私人电台 `radioProxy.MbTrackRadioSvr.get_radio_track`；推荐歌单 `playlist.PlaylistSquare.GetRecommendFeed`；新歌 `newsong.NewSongServer`；新碟 `newalbum.NewAlbumServer`；首页卡片 `recommend.RecommendFeed.get_recommend_feed` |
-| Comment | 读：沿用并扩展 `QQPlatformCommentRepository`（`globalComment.CommentRead`）；写：`CommentWriteServer.AddComment`；删除参考实现未覆盖，`supportsCommentDelete=false` |
+| Search | `music.search.SearchCgiService.DoSearchForQQMusicMobile`（单曲/歌手/专辑/歌单）、`music.smartboxCgi.SmartBoxCgi.GetSmartBoxResult`、`music.musicsearch.HotkeyService.GetHotkeyForQQMusicMobile` |
+| Library | 自建歌单 `music.musicasset.PlaylistBaseRead.GetPlaylistByUin`；我喜欢 `music.srfDissInfo.DissInfo.CgiGetDiss dirid=201`；收藏歌单 `music.musicasset.PlaylistFavRead.CgiGetPlaylistFavInfo`；收藏专辑 `music.musicasset.AlbumFavRead.CgiGetAlbumFavInfo`；关注歌手 `music.concern.RelationList.GetFollowSingerList` |
+| Playlist | 详情 `music.srfDissInfo.DissInfo.CgiGetDiss`；建/删 `music.musicasset.PlaylistBaseWrite.AddPlaylist/DelPlaylist`；增/删/排序歌曲 `music.musicasset.PlaylistDetailWrite.AddSonglist/DelSonglist/SeqSonglist`；收藏 `music.musicasset.PlaylistFavWrite.FavPlaylist/CancelFavPlaylist` |
+| 红心同步 | `PlaylistDetailWrite.AddSonglist/DelSonglist` 作用于 `dirid=201` |
+| Artist | `music.musichallSinger.SingerInfoInter.GetSingerDetail`、`musichall.song_list_server.GetSingerSongList`、`music.musichallAlbum.AlbumListServer.GetAlbumList`、`music.SimilarSingerSvr.GetSimilarSingerList` |
+| Album | `music.musichallAlbum.AlbumInfoServer.GetAlbumDetail`、`music.musichallAlbum.AlbumSongList.GetAlbumSongList`、`music.musicasset.AlbumFavWrite.FavAlbum/CancelFavAlbum` |
+| Discover | 日推 `music.srfDissInfo.DissInfo.CgiGetDiss dirid=202`；私人电台 `music.radioProxy.MbTrackRadioSvr.get_radio_track`；推荐歌单 `music.playlist.PlaylistSquare.GetRecommendFeed`；新歌 `newsong.NewSongServer`；新碟 `newalbum.NewAlbumServer`；首页卡片 `music.recommend.RecommendFeed.get_recommend_feed` |
+| Comment | 读：沿用并扩展 `QQPlatformCommentRepository`（`music.globalComment.CommentRead`）；写：`music.globalComment.CommentWriteServer.AddComment`；删除参考实现未覆盖，`supportsCommentDelete=false` |
 | Cloud | 参考实现无云盘接口，不注册，`supportsCloudDisk=false` |
 
 ## 分阶段计划
