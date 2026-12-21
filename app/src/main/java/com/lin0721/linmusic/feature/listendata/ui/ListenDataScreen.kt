@@ -1,34 +1,56 @@
 package com.lin0721.linmusic.feature.listendata.ui
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
-import androidx.compose.material3.MaterialTheme
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -44,21 +66,28 @@ import com.lin0721.linmusic.core.ui.components.SecondaryScreenScaffold
 import com.lin0721.linmusic.core.ui.components.SongRow
 import com.lin0721.linmusic.core.ui.components.SongRowData
 import com.lin0721.linmusic.core.ui.components.ToastManager
-import com.lin0721.linmusic.feature.listendata.domain.RankSong
-import com.lin0721.linmusic.feature.listendata.domain.TodaySong
+import com.lin0721.linmusic.core.ui.icons.ChevronDown
+import com.lin0721.linmusic.core.ui.icons.Insights
+import com.lin0721.linmusic.core.ui.icons.MelodiaIcons
+import com.lin0721.linmusic.core.ui.icons.Play
 import com.lin0721.linmusic.core.ui.interaction.pressable
 import com.lin0721.linmusic.core.ui.theme.DataEnterSpec
+import com.lin0721.linmusic.core.ui.theme.LightStatusBarIconsWhile
 import com.lin0721.linmusic.core.ui.theme.LocalUiMotion
+import com.lin0721.linmusic.core.ui.theme.MelodiaColors
 import com.lin0721.linmusic.core.ui.theme.MelodiaPress
 import com.lin0721.linmusic.core.ui.theme.MelodiaSpacing
+import com.lin0721.linmusic.core.ui.theme.PillRadius
+import com.lin0721.linmusic.feature.listendata.domain.RankSong
+import com.lin0721.linmusic.feature.listendata.domain.TodaySong
 import org.koin.androidx.compose.koinViewModel
-import com.lin0721.linmusic.core.ui.icons.MelodiaIcons
-import com.lin0721.linmusic.core.ui.icons.Insights
 
 private const val SKELETON_ROW_COUNT = 6
 private const val COLLAPSED_RANK_COUNT = 5
+private val TOP_BAR_FADE_DISTANCE = 140.dp
+private val TOP_BAR_CLEARANCE = 112.dp
 
-// Tab 过渡比数据入场短，切换要跟手不能拖沓
+// Tab 与周期翻页共用的横向过渡规格
 private val TabSwitchSpec = tween<Float>(220, easing = FastOutSlowInEasing)
 private val TabSwitchOffsetSpec = tween<IntOffset>(220, easing = FastOutSlowInEasing)
 
@@ -72,45 +101,94 @@ fun ListenDataScreen(
     val currentTrack by viewModel.playerManager.nowPlaying.collectAsStateWithLifecycle()
     val isPlaying by viewModel.playerManager.playWhenReady.collectAsStateWithLifecycle()
     val ld = S.social.listenData
+    val motion = LocalUiMotion.current
     val tabLabels = remember(ld) { ListenTab.entries.map { it.localizedLabel(ld) } }
 
-    SecondaryScreenScaffold(title = ld.title, onBack = onBack) {
-        FilterChipsRow(
-            items = tabLabels,
-            selectedIndex = uiState.selectedTab.ordinal,
-            onSelected = { index -> viewModel.selectTab(ListenTab.entries[index]) }
-        )
+    var heroScrollProgress by remember { mutableFloatStateOf(0f) }
+    val showHero = when (val content = uiState.content) {
+        is ListenDataContent.Period -> true
+        is ListenDataContent.Today -> content.songs.isNotEmpty()
+        is ListenDataContent.Year -> content.stats.isNotEmpty()
+        ListenDataContent.Loading, is ListenDataContent.Error -> false
+    }
+    val topBarProgress = if (showHero) heroScrollProgress else 1f
+    val chipContainerColor = lerp(
+        Color.Black.copy(alpha = 0.28f),
+        MelodiaColors.Overlay.copy(alpha = 0.08f),
+        topBarProgress
+    )
+    val chipInactiveTextColor = lerp(
+        Color.White.copy(alpha = 0.80f),
+        MelodiaColors.PillContent,
+        topBarProgress
+    )
 
-        // 药丸行固定在顶部，列表须限定在剩余空间内，否则滚动内容会画到药丸上
-        Box(modifier = Modifier.weight(1f)) {
-            val motion = LocalUiMotion.current
+    LightStatusBarIconsWhile(active = showHero && topBarProgress < 0.6f)
+
+    SecondaryScreenScaffold(
+        title = ld.title,
+        onBack = onBack,
+        transparentTopBar = true,
+        topBarScrollProgress = topBarProgress,
+        topBarContentColor = if (showHero) Color.White else null,
+        topBarBottomContent = {
+            FilterChipsRow(
+                items = tabLabels,
+                selectedIndex = uiState.selectedTab.ordinal,
+                onSelected = { index -> viewModel.selectTab(ListenTab.entries[index]) },
+                slidingIndicator = true,
+                indicatorContainerColor = chipContainerColor,
+                inactiveContentColor = chipInactiveTextColor,
+                modifier = Modifier.padding(bottom = MelodiaSpacing.sm)
+            )
+        }
+    ) {
+        Box(modifier = Modifier.fillMaxSize()) {
             AnimatedContent(
                 targetState = uiState,
-                // 顺着药丸的左右次序滑动，切走的方向和手指选中的方向一致
                 transitionSpec = {
-                    val forward = targetState.selectedTab.ordinal >= initialState.selectedTab.ordinal
-                    val offset = if (forward) 1 else -1
+                    val forward = when {
+                        targetState.selectedTab != initialState.selectedTab ->
+                            targetState.selectedTab.ordinal >= initialState.selectedTab.ordinal
+                        targetState.content is ListenDataContent.Period &&
+                            initialState.content is ListenDataContent.Period ->
+                            (targetState.content as ListenDataContent.Period).offset >=
+                                (initialState.content as ListenDataContent.Period).offset
+                        else -> true
+                    }
+                    val dir = if (forward) 1 else -1
                     motion.transform(
-                        (slideInHorizontally(TabSwitchOffsetSpec) { it / 6 * offset } + fadeIn(TabSwitchSpec))
+                        (slideInHorizontally(TabSwitchOffsetSpec) { it / 6 * dir } + fadeIn(TabSwitchSpec))
                             .togetherWith(
-                                slideOutHorizontally(TabSwitchOffsetSpec) { -it / 6 * offset } +
+                                slideOutHorizontally(TabSwitchOffsetSpec) { -it / 6 * dir } +
                                     fadeOut(TabSwitchSpec)
                             )
                     )
                 },
-                // Tab 与内容之外的字段（如累计时长后到）变化时不重播过渡
+                // 仅按 Tab 与内容变化触发过渡，避免累计时长后到时重播
                 contentKey = { it.selectedTab to it.content },
                 label = "listen_data_content"
             ) { state ->
                 when (val content = state.content) {
                     ListenDataContent.Loading -> {
-                        Column(modifier = Modifier.padding(top = MelodiaSpacing.md)) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .statusBarsPadding()
+                                .padding(top = TOP_BAR_CLEARANCE + MelodiaSpacing.sm)
+                        ) {
                             repeat(SKELETON_ROW_COUNT) { SearchResultRowSkeleton() }
                         }
                     }
 
                     is ListenDataContent.Error -> {
-                        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .statusBarsPadding()
+                                .padding(top = TOP_BAR_CLEARANCE),
+                            contentAlignment = Alignment.Center
+                        ) {
                             ErrorState(message = content.message, onRetry = { viewModel.retry() })
                         }
                     }
@@ -119,6 +197,7 @@ fun ListenDataScreen(
                         content = content,
                         currentTrackId = currentTrack?.mediaId,
                         isPlaying = isPlaying,
+                        onScrollProgress = { heroScrollProgress = it },
                         onSongClick = { viewModel.playSongAt(it) },
                         onSongSwipeToQueue = { song ->
                             viewModel.addToPlayNext(song.id, song.name, song.artistName, song.coverUrl)
@@ -128,12 +207,16 @@ fun ListenDataScreen(
 
                     is ListenDataContent.Period -> PeriodList(
                         content = content,
-                        // 取动画帧自己的快照，退场那一份才不会串到新 Tab 的标签
                         totalSeconds = state.totalSeconds,
                         selectedTab = state.selectedTab,
                         periodLabel = content.periodLabel.ifBlank { state.selectedTab.localizedLabel(ld) },
+                        canPrev = state.canPrev,
+                        canNext = state.canNext,
+                        onPrevPeriod = { viewModel.prevPeriod() },
+                        onNextPeriod = { viewModel.nextPeriod() },
                         currentTrackId = currentTrack?.mediaId,
                         isPlaying = isPlaying,
+                        onScrollProgress = { heroScrollProgress = it },
                         onSongClick = { viewModel.playSongAt(it) },
                         onSongSwipeToQueue = { song ->
                             viewModel.addToPlayNext(song.id, song.name, song.artistName, song.coverUrl)
@@ -143,21 +226,41 @@ fun ListenDataScreen(
                         onArtistClick = onArtistClick
                     )
 
-                    is ListenDataContent.Year -> YearList(content)
+                    is ListenDataContent.Year -> YearList(
+                        content = content,
+                        totalSeconds = state.totalSeconds,
+                        onScrollProgress = { heroScrollProgress = it }
+                    )
                 }
             }
         }
     }
 }
 
+// 滚动偏移转为 0..1 进度驱动顶栏变实
+@Composable
+private fun ReportScrollProgress(listState: LazyListState, onProgress: (Float) -> Unit) {
+    val fadePx = with(LocalDensity.current) { TOP_BAR_FADE_DISTANCE.toPx().coerceAtLeast(1f) }
+    val progress by remember(listState, fadePx) {
+        derivedStateOf {
+            if (listState.firstVisibleItemIndex > 0) 1f
+            else (listState.firstVisibleItemScrollOffset / fadePx).coerceIn(0f, 1f)
+        }
+    }
+    LaunchedEffect(progress) { onProgress(progress) }
+}
+
 // 入场进度：在列表外层持有，避免 LazyColumn 回收 item 后动画重播
 @Composable
 private fun rememberDataEnterProgress(key: Any?): Float {
     val motion = LocalUiMotion.current
-    val progress = remember { Animatable(0f) }
-    LaunchedEffect(key) {
-        progress.snapTo(0f)
-        progress.animateTo(1f, motion.spec(DataEnterSpec))
+    val progress = remember(key) { Animatable(if (motion.enabled) 0f else 1f) }
+    LaunchedEffect(key, motion.enabled) {
+        if (!motion.enabled) {
+            progress.snapTo(1f)
+        } else if (progress.value < 1f) {
+            progress.animateTo(1f, motion.spec(DataEnterSpec))
+        }
     }
     return progress.value
 }
@@ -169,12 +272,20 @@ private fun TodayList(
     content: ListenDataContent.Today,
     currentTrackId: String?,
     isPlaying: Boolean,
+    onScrollProgress: (Float) -> Unit,
     onSongClick: (Int) -> Unit,
     onSongSwipeToQueue: (TodaySong) -> Unit
 ) {
     val ld = S.social.listenData
     if (content.songs.isEmpty()) {
-        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        LaunchedEffect(Unit) { onScrollProgress(1f) }
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .statusBarsPadding()
+                .padding(top = TOP_BAR_CLEARANCE),
+            contentAlignment = Alignment.Center
+        ) {
             EmptyState(
                 icon = MelodiaIcons.Insights,
                 title = ld.todayEmptyTitle,
@@ -184,22 +295,29 @@ private fun TodayList(
         return
     }
 
-    LazyColumn(contentPadding = bottomInsetPadding()) {
-        paddedItem("today_header") {
-            Column(modifier = Modifier.fillMaxWidth().padding(top = MelodiaSpacing.sm)) {
-                Text(
-                    text = ld.todayPlayLabel,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    fontSize = 12.sp
-                )
-                Text(
-                    text = ld.songCount(content.songs.size),
-                    color = MaterialTheme.colorScheme.onSurface,
-                    fontSize = 34.sp
-                )
-            }
+    val listState = rememberLazyListState()
+    ReportScrollProgress(listState, onScrollProgress)
+    val enterProgress = rememberDataEnterProgress(content)
+
+    LazyColumn(
+        state = listState,
+        contentPadding = bottomInsetPadding()
+    ) {
+        item(key = "today_hero") {
+            TodayHero(songs = content.songs, progress = enterProgress)
         }
-        itemsIndexed(content.songs.size) { index ->
+        item(key = "today_header") {
+            SectionEyebrow(
+                text = ld.todayPlayLabel,
+                trailing = { PlayAllAction(onClick = { onSongClick(0) }) },
+                modifier = Modifier.padding(
+                    start = MelodiaSpacing.md,
+                    end = MelodiaSpacing.md,
+                    top = MelodiaSpacing.lg
+                )
+            )
+        }
+        items(count = content.songs.size, key = { "today_${content.songs[it].id}_$it" }) { index ->
             val song = content.songs[index]
             SongRow(
                 data = SongRowData(
@@ -227,53 +345,98 @@ private fun PeriodList(
     totalSeconds: Long,
     selectedTab: ListenTab,
     periodLabel: String,
+    canPrev: Boolean,
+    canNext: Boolean,
+    onPrevPeriod: () -> Unit,
+    onNextPeriod: () -> Unit,
     currentTrackId: String?,
     isPlaying: Boolean,
+    onScrollProgress: (Float) -> Unit,
     onSongClick: (Int) -> Unit,
     onSongSwipeToQueue: (RankSong) -> Unit,
     onHighlightClick: (Long) -> Unit,
     onArtistClick: (Long) -> Unit
 ) {
     val ld = S.social.listenData
+    val motion = LocalUiMotion.current
     val report = content.report
     val rank = content.rank
-    var expanded by rememberSaveable(selectedTab) { mutableStateOf(false) }
     val rankSongs = rank?.songs.orEmpty()
-    val visibleSongs = if (expanded) rankSongs else rankSongs.take(COLLAPSED_RANK_COUNT)
-    val enterProgress = rememberDataEnterProgress(content)
-    // 图表选中是纯展示状态，不入 ViewModel；切 Tab 时随 selectedTab 重置
-    var selectedDay by rememberSaveable(selectedTab) { mutableStateOf<Int?>(null) }
-    var selectedPeriod by rememberSaveable(selectedTab) { mutableStateOf<Int?>(null) }
+    val periodKey = selectedTab to content.offset
+    var expanded by rememberSaveable(selectedTab, content.offset) { mutableStateOf(false) }
+    var selectedDay by rememberSaveable(selectedTab, content.offset) { mutableStateOf<Int?>(null) }
+    var selectedPeriod by rememberSaveable(selectedTab, content.offset) { mutableStateOf<Int?>(null) }
 
-    LazyColumn(contentPadding = bottomInsetPadding()) {
-        if (report != null) {
-            paddedItem("hero") {
-                HeroSection(
-                    playMinutes = report.playMinutes,
-                    beyondPercentText = report.beyondPercentText,
-                    achievementTitle = report.achievementTitle,
-                    achievementSubtitle = report.achievementSubtitle,
-                    listenDays = report.listenDays,
-                    songCount = report.songCount,
-                    wallpaperUrls = report.wallpaperUrls,
-                    totalSeconds = totalSeconds,
-                    periodLabel = periodLabel,
-                    progress = enterProgress
-                )
+    val listState = rememberLazyListState()
+    ReportScrollProgress(listState, onScrollProgress)
+    val enterProgress = rememberDataEnterProgress(periodKey)
+
+    val isCompletelyEmpty = (report == null || report.isEmpty) && rankSongs.isEmpty()
+
+    LazyColumn(
+        state = listState,
+        contentPadding = bottomInsetPadding()
+    ) {
+        item(key = "period_hero") {
+            PeriodHero(
+                report = report,
+                periodLabel = periodLabel,
+                canPrev = canPrev,
+                canNext = canNext,
+                onPrevPeriod = onPrevPeriod,
+                onNextPeriod = onNextPeriod,
+                progress = enterProgress
+            )
+        }
+
+        if (isCompletelyEmpty) {
+            item(key = "period_empty") {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = MelodiaSpacing.xl),
+                    contentAlignment = Alignment.Center
+                ) {
+                    EmptyState(
+                        icon = MelodiaIcons.Insights,
+                        title = ld.periodEmptyTitle,
+                        subtitle = ld.periodEmptySubtitle
+                    )
+                }
             }
-            paddedItem("highlight") {
-                HighlightSection(report.highlights, periodLabel, onHighlightClick)
+            paddedItem("footer") {
+                ListenTotalFooter(totalSeconds = totalSeconds)
             }
+            return@LazyColumn
+        }
+
+        if (report != null && !report.isEmpty) {
             paddedItem("daily") {
-                DailyChartSection(
+                ListenDailyChartSection(
                     days = report.dailyDurations,
+                    listenDays = report.listenDays,
+                    peakDayIndex = report.peakDayIndex,
+                    dailyAverageMinutes = content.dailyAverageMinutes,
+                    vsPreviousPercent = content.vsPreviousPercent,
+                    songCount = report.songCount,
                     progress = enterProgress,
                     selectedIndex = selectedDay,
                     onSelect = { selectedDay = it }
                 )
             }
-            paddedItem("period") {
-                TimePeriodSection(
+
+            if (report.highlights.isNotEmpty()) {
+                item(key = "highlights") {
+                    ListenHighlightsSection(
+                        highlights = report.highlights,
+                        periodLabel = periodLabel,
+                        onSongClick = onHighlightClick
+                    )
+                }
+            }
+
+            paddedItem("period_ring") {
+                ListenPeriodRingSection(
                     periods = report.timePeriods,
                     progress = enterProgress,
                     selectedIndex = selectedPeriod,
@@ -283,11 +446,20 @@ private fun PeriodList(
         }
 
         if (rankSongs.isNotEmpty()) {
+            val headSongs = rankSongs.take(COLLAPSED_RANK_COUNT)
+            val extraSongs = rankSongs.drop(COLLAPSED_RANK_COUNT)
+
             paddedItem("rank_title") {
-                SectionTitle(ld.mostPlayedTitle, ld.totalSongCount(rank?.totalCount ?: rankSongs.size))
+                Box(modifier = Modifier.padding(top = MelodiaSpacing.lg)) {
+                    SectionEyebrow(
+                        text = ld.mostPlayedTitle,
+                        trailing = { PlayAllAction(onClick = { onSongClick(0) }) }
+                    )
+                }
             }
-            itemsIndexed(visibleSongs.size) { index ->
-                val song = visibleSongs[index]
+
+            items(count = headSongs.size, key = { "rank_head_${headSongs[it].id}_$it" }) { index ->
+                val song = headSongs[index]
                 SongRow(
                     data = SongRowData(
                         id = song.id,
@@ -304,30 +476,88 @@ private fun PeriodList(
                     onSwipeToQueue = { onSongSwipeToQueue(song) }
                 )
             }
-            if (rankSongs.size > COLLAPSED_RANK_COUNT) {
+
+            if (extraSongs.isNotEmpty()) {
+                item(key = "rank_extra") {
+                    AnimatedVisibility(
+                        visible = expanded,
+                        enter = motion.enter(expandVertically() + fadeIn()),
+                        exit = motion.exit(shrinkVertically() + fadeOut())
+                    ) {
+                        Column(modifier = Modifier.fillMaxWidth()) {
+                            extraSongs.forEachIndexed { idx, song ->
+                                val actualIndex = COLLAPSED_RANK_COUNT + idx
+                                SongRow(
+                                    data = SongRowData(
+                                        id = song.id,
+                                        title = song.name,
+                                        artist = song.artistName,
+                                        coverUrl = song.coverUrl,
+                                        durationText = ld.playCountText(song.playCount),
+                                        qualitySongId = song.id
+                                    ),
+                                    isActive = currentTrackId == song.id.toString(),
+                                    isPlaying = isPlaying,
+                                    index = actualIndex + 1,
+                                    onClick = { onSongClick(actualIndex) },
+                                    onSwipeToQueue = { onSongSwipeToQueue(song) }
+                                )
+                            }
+                        }
+                    }
+                }
+
                 item(key = "rank_expand") {
-                    Text(
-                        text = if (expanded) ld.collapseAction else ld.expandAllSongs(rankSongs.size),
-                        color = MaterialTheme.colorScheme.primary,
-                        fontSize = 13.sp,
-                        textAlign = TextAlign.Center,
+                    val chevronRotation by animateFloatAsState(
+                        targetValue = if (expanded) 180f else 0f,
+                        animationSpec = motion.tween(240),
+                        label = "rank_expand_chevron"
+                    )
+                    Row(
                         modifier = Modifier
                             .fillMaxWidth()
+                            .padding(horizontal = MelodiaSpacing.md, vertical = MelodiaSpacing.xs)
+                            .clip(RoundedCornerShape(PillRadius))
                             .pressable(MelodiaPress.Row) { expanded = !expanded }
-                            .padding(vertical = MelodiaSpacing.sm + MelodiaSpacing.xs)
-                    )
+                            .padding(vertical = MelodiaSpacing.sm + MelodiaSpacing.xxs),
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = if (expanded) ld.collapseAction else ld.expandAllSongs(rankSongs.size),
+                            color = MelodiaColors.TextSecondary,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Medium
+                        )
+                        Spacer(Modifier.width(MelodiaSpacing.xs))
+                        Icon(
+                            imageVector = MelodiaIcons.ChevronDown,
+                            contentDescription = null,
+                            tint = MelodiaColors.TextSecondary,
+                            modifier = Modifier.size(16.dp).rotate(chevronRotation)
+                        )
+                    }
                 }
             }
         }
 
-        if (report != null) {
-            paddedItem("artists") { TopArtistsSection(report.topArtists, onArtistClick) }
-            paddedItem("preference") {
-                PreferenceSection(report.genreName, report.ageLabel, report.languageName)
+        if (report != null && !report.isEmpty) {
+            if (report.topArtists.isNotEmpty()) {
+                item(key = "artists") {
+                    ListenTopArtistsSection(
+                        artists = report.topArtists,
+                        onArtistClick = onArtistClick
+                    )
+                }
             }
-            paddedItem("podcast_vip") {
+            paddedItem("taste") {
                 val vip = report.vipItems.firstOrNull()
-                PodcastVipSection(
+                ListenTasteSection(
+                    genreName = report.genreName,
+                    genrePercent = report.genrePercent,
+                    ageLabel = report.ageLabel,
+                    languageName = report.languageName,
+                    languagePercent = report.languagePercent,
                     podcastMinutes = report.podcastMinutes,
                     podcastEpisodes = report.podcastEpisodes,
                     vipMainText = vip?.mainText.orEmpty(),
@@ -336,8 +566,15 @@ private fun PeriodList(
                 )
             }
             paddedItem("friends") {
-                FriendsSection(report.friendsListening, report.friendKeywords)
+                ListenFriendsSection(
+                    friends = report.friendsListening,
+                    keywords = report.friendKeywords
+                )
             }
+        }
+
+        paddedItem("footer") {
+            ListenTotalFooter(totalSeconds = totalSeconds)
         }
     }
 }
@@ -345,36 +582,91 @@ private fun PeriodList(
 // ======================= 年度 =======================
 
 @Composable
-private fun YearList(content: ListenDataContent.Year) {
+private fun YearList(
+    content: ListenDataContent.Year,
+    totalSeconds: Long,
+    onScrollProgress: (Float) -> Unit
+) {
     val ld = S.social.listenData
     if (content.stats.isEmpty()) {
-        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        LaunchedEffect(Unit) { onScrollProgress(1f) }
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .statusBarsPadding()
+                .padding(top = TOP_BAR_CLEARANCE),
+            contentAlignment = Alignment.Center
+        ) {
             EmptyState(icon = MelodiaIcons.Insights, title = ld.yearEmptyTitle)
         }
         return
     }
 
+    val listState = rememberLazyListState()
+    ReportScrollProgress(listState, onScrollProgress)
     val enterProgress = rememberDataEnterProgress(content)
-    LazyColumn(contentPadding = bottomInsetPadding()) {
-        paddedItem("years") { YearStatsSection(content.stats, enterProgress) }
+
+    LazyColumn(
+        state = listState,
+        contentPadding = bottomInsetPadding()
+    ) {
+        item(key = "year_hero") {
+            YearHero(
+                displayYear = content.displayYear,
+                currentStat = content.currentYearStat,
+                previousStat = content.previousYearStat,
+                vsPreviousPercent = content.vsPreviousPercent,
+                progress = enterProgress
+            )
+        }
+        paddedItem("year_bars") {
+            ListenYearBarsSection(
+                stats = content.stats,
+                displayYear = content.displayYear,
+                progress = enterProgress
+            )
+        }
+        paddedItem("footer") {
+            ListenTotalFooter(totalSeconds = totalSeconds)
+        }
     }
 }
 
-// ======================= 布局工具 =======================
+// ======================= 公共小件 =======================
 
-// 各区块自带水平边距，SongRow 内部已有同宽 padding，故列表只处理上下留白
+@Composable
+private fun PlayAllAction(onClick: () -> Unit) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier
+            .clip(RoundedCornerShape(PillRadius))
+            .background(MelodiaColors.CardSurface)
+            .pressable(MelodiaPress.Pill, onClick = onClick)
+            .padding(horizontal = 10.dp, vertical = 5.dp)
+    ) {
+        Icon(
+            imageVector = MelodiaIcons.Play,
+            contentDescription = null,
+            tint = MelodiaColors.TextSecondary,
+            modifier = Modifier.size(13.dp)
+        )
+        Spacer(Modifier.width(MelodiaSpacing.xs))
+        Text(
+            text = S.download.playAll,
+            color = MelodiaColors.TextSecondary,
+            fontSize = 12.sp,
+            fontWeight = FontWeight.Medium
+        )
+    }
+}
+
 @Composable
 private fun bottomInsetPadding(): PaddingValues = PaddingValues(
-    top = MelodiaSpacing.sm,
-    bottom = LocalBottomOverlayInset.current + 16.dp
+    bottom = LocalBottomOverlayInset.current + MelodiaSpacing.lg
 )
 
 private fun LazyListScope.paddedItem(key: String, content: @Composable () -> Unit) {
     item(key = key) {
         Column(modifier = Modifier.padding(horizontal = MelodiaSpacing.md)) { content() }
     }
-}
-
-private fun LazyListScope.itemsIndexed(count: Int, itemContent: @Composable (Int) -> Unit) {
-    items(count = count, key = { "row_$it" }) { index -> itemContent(index) }
 }
