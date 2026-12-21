@@ -270,7 +270,7 @@ private class FakeKugouAuthProvider : PlatformAuthProvider {
     var pollCalls = 0
     var sendCaptchaCalls = 0
 
-    override suspend fun createQrLogin(): Result<PlatformQrKey> = createQrResult
+    override suspend fun createQrLogin(method: QrLoginMethod): Result<PlatformQrKey> = createQrResult
 
     override suspend fun pollQrLogin(key: String): Result<PlatformQrPollResult> {
         pollCalls++

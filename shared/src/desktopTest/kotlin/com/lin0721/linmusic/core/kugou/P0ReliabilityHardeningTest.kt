@@ -9,6 +9,7 @@ import com.lin0721.linmusic.core.auth.PlatformQrPollResult
 import com.lin0721.linmusic.core.auth.PlatformRiskChallenge
 import com.lin0721.linmusic.core.auth.PlatformSessionRegistry
 import com.lin0721.linmusic.core.auth.PlatformUserDetail
+import com.lin0721.linmusic.core.auth.QrLoginMethod
 import com.lin0721.linmusic.core.auth.SessionMonitor
 import com.lin0721.linmusic.core.auth.StoredAccount
 import com.lin0721.linmusic.core.auth.UserPreferences
@@ -214,7 +215,7 @@ class P0ReliabilityHardeningTest {
         override val platform: MusicPlatform = MusicPlatform.KUGOU
         var refreshCalls = 0
 
-        override suspend fun createQrLogin(): Result<PlatformQrKey> =
+        override suspend fun createQrLogin(method: QrLoginMethod): Result<PlatformQrKey> =
             Result.failure(UnsupportedOperationException())
 
         override suspend fun pollQrLogin(key: String): Result<PlatformQrPollResult> =
@@ -229,5 +230,7 @@ class P0ReliabilityHardeningTest {
             Result.failure(UnsupportedOperationException())
 
         override suspend fun logout(account: StoredAccount): Result<Unit> = Result.success(Unit)
+
+        override fun isSessionInvalid(error: Throwable): Boolean = isExplicitKugouTokenInvalid(error)
     }
 }

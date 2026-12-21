@@ -1,6 +1,7 @@
 package com.lin0721.linmusic.core.auth
 
 import com.lin0721.linmusic.core.cache.MetadataCache
+import com.lin0721.linmusic.core.kugou.isExplicitKugouTokenInvalid
 import com.lin0721.linmusic.core.network.AppError
 import com.lin0721.linmusic.core.platform.AccountId
 import com.lin0721.linmusic.core.source.MusicPlatform
@@ -417,7 +418,7 @@ private class RecordingKugouAuthProvider : PlatformAuthProvider {
     var detailCalls = 0
     val logoutAccounts = mutableListOf<StoredAccount>()
 
-    override suspend fun createQrLogin(): Result<PlatformQrKey> =
+    override suspend fun createQrLogin(method: QrLoginMethod): Result<PlatformQrKey> =
         Result.failure(UnsupportedOperationException())
 
     override suspend fun pollQrLogin(key: String): Result<PlatformQrPollResult> =
@@ -437,4 +438,6 @@ private class RecordingKugouAuthProvider : PlatformAuthProvider {
         logoutAccounts.add(account)
         return Result.success(Unit)
     }
+
+    override fun isSessionInvalid(error: Throwable): Boolean = isExplicitKugouTokenInvalid(error)
 }

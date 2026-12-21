@@ -371,9 +371,9 @@ val repositoryModule = module {
             playbackControllerProvider = { getOrNull<PlaybackController>() },
             metadataCache = getOrNull(),
             platformSessionRegistry = getOrNull(),
-            isKugouEnabled = {
+            isPlatformEnabled = { platform ->
                 getOrNull<com.lin0721.linmusic.core.platform.PlatformEnablement>()
-                    ?.isEnabled(com.lin0721.linmusic.core.source.MusicPlatform.KUGOU) ?: true
+                    ?.isEnabled(platform) ?: true
             },
             ensureKugouModeSynced = { getOrNull<com.lin0721.linmusic.core.kugou.KugouConfig>()?.ensureModeSynced() }
         )

@@ -5,6 +5,7 @@ import com.lin0721.linmusic.core.auth.PlatformAuthResult
 import com.lin0721.linmusic.core.auth.PlatformQrKey
 import com.lin0721.linmusic.core.auth.PlatformQrPollResult
 import com.lin0721.linmusic.core.auth.PlatformUserDetail
+import com.lin0721.linmusic.core.auth.QrLoginMethod
 import com.lin0721.linmusic.core.auth.StoredAccount
 import com.lin0721.linmusic.core.auth.UserPreferences
 import com.lin0721.linmusic.core.platform.AccountId
@@ -221,7 +222,7 @@ class KugouProfileViewModelTest {
         private val onFetchDetail: suspend (StoredAccount) -> Result<PlatformUserDetail>
     ) : PlatformAuthProvider {
         override val platform: MusicPlatform = MusicPlatform.KUGOU
-        override suspend fun createQrLogin(): Result<PlatformQrKey> = error("unused")
+        override suspend fun createQrLogin(method: QrLoginMethod): Result<PlatformQrKey> = error("unused")
         override suspend fun pollQrLogin(key: String): Result<PlatformQrPollResult> = error("unused")
         override suspend fun sendPhoneCaptcha(mobile: String): Result<Unit> = error("unused")
         override suspend fun loginByPhone(mobile: String, code: String, userid: String?): Result<PlatformAuthResult> = error("unused")
