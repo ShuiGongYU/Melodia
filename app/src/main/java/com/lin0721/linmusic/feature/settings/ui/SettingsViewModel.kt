@@ -730,7 +730,7 @@ class SettingsViewModel(
     // 退出当前账户：停播清队列、注销远端会话、移除本地账户并切换到最近剩余账户
     fun executeLogout(onFinished: () -> Unit) {
         viewModelScope.launch {
-            accountSwitcher.logoutCurrent()
+            accountSwitcher.logoutCurrentAccount()
             _toastEvent.emit(AppI18n.current.settingsDetail.accountAbout.toastLoggedOutCurrent)
             onFinished()
         }

@@ -194,6 +194,16 @@ class AccountSwitcher(
     // 兼容旧入口：切换到指定网易账号
     suspend fun switchTo(uid: Long): Boolean = switchToAccount(AccountId.netease(uid))
 
+    // 退出当前所在账号（任意平台）；网易游客/本地模式沿用 logoutCurrent
+    suspend fun logoutCurrentAccount(): AccountId? {
+        val current = userPreferences.currentAccountId.first()
+        if (current == null) {
+            logoutCurrent()
+            return null
+        }
+        return logout(current)
+    }
+
     // 兼容旧入口：退出当前活跃网易账号，返回退出后的活跃网易账号资料
     suspend fun logoutCurrent(): UserProfile? {
         val currentUid = userPreferences.activeUid.first()
