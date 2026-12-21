@@ -22,6 +22,13 @@ class QqConfig(
         const val WEB_CHID = "0"
         const val DEFAULT_G_TK = 5381
 
+        // 桌面端 comm 参数（vkey 接口专用，ct=19 可返回 320/OGG）
+        const val DESKTOP_CT = 19
+        const val DESKTOP_CV = 2201
+
+        // vkey 响应 sip 为空时的缺省 CDN 域名
+        const val DEFAULT_STREAM_DOMAIN = "https://isure.stream.qqmusic.qq.com/"
+
         // QQ 互联扫码常量
         const val QQ_PTQR_SHOW_URL = "https://ssl.ptlogin2.qq.com/ptqrshow"
         const val QQ_PTQR_LOGIN_URL = "https://ssl.ptlogin2.qq.com/ptqrlogin"
