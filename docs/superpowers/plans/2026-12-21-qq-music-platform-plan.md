@@ -1,0 +1,176 @@
+# QQ 音乐平台接入规划（Issue #259）
+
+## 目标与范围
+
+- QQ 音乐按酷狗同等深度接入：登录、会员状态、个人歌单/收藏、日推与首页发现、官方播放链接、红心与歌单编辑、评论。
+- 双端对齐酷狗：Android 与桌面端都接入，提供「启用 QQ 音乐平台」开关。
+- 第一期登录方式：QQ 扫码、微信扫码（Web 协议）。第二期：QQ 音乐 App 扫码、手机号验证码（Android 协议）。
+- 播放：登录态下走 `music.vkey.GetVkey.UrlGetVkey` 官方链接，取不到时回退插件源（`tx`）。
+
+已确认的决策：
+
+| 决策 | 结论 |
+|---|---|
+| 8 个 `Platform*Router` 接入方式 | 先重构为按平台注册表分发（`Map<MusicPlatform, Repo>` + 统一启用态） |
+| QQ 搜索 | 新建 `QqPlatformSearchRepository` 走 Unified 模型；旧 `QQSearchProvider` 仅保留给歌词/评论/匹配用 |
+
+## 协议参考
+
+| 来源 | 许可证 | 用途 |
+|---|---|---|
+| [L-1124/QQMusicApi](https://github.com/L-1124/QQMusicApi)（Python） | GPL-3.0 | 主参考：登录、comm 组装、vkey、业务接口 |
+| [jinzhongjia/QQMusicApi-rs](https://github.com/jinzhongjia/QQMusicApi-rs)（Rust） | GPL-3.0 | 副参考：类型结构、日推 `dirid=202` |
+
+与本项目 GPL-3.0 兼容，移植后在 `OpenSourceCredits` 补致谢。
+
+## 现状要点
+
+- `MusicPlatform.QQ` 已存在，`TrackId.qq(songMid)` 规范串为 `qq:<songmid>`，搜索/分享/深链/历史已在用，接入后格式不变，无需迁移。
+- 已表驱动：`PlatformPlaybackRouter`、`PlatformSessionRegistry`；QQ 注册即生效。`DownloadUrlResolver.platformResolver` 取不到链接时返回 null，自然回退插件源。
+- 硬编码两平台：8 个 `Platform*Router`（Library/Playlist/Search/Artist/Album/Comment/Discover/Cloud）；酷狗启用态判断散落在 `KugouModule`、`PluginModule`（`isPlatformEnabled`）、`RepositoryModule`（`SongQualityCache.platformFetcher`）。
+- 酷狗专属、需泛化：`SessionMonitor`（失效检测与冷却只认酷狗）、`KugouLoginViewModel`（`activeAccountOf(KUGOU)` 写死）、`PlatformAuthProvider.createQrLogin()`（无扫码类型参数）。
+- 已有 QQ 只读组件：`QqLyricsClient`、`QQCommentApi`/`QQPlatformCommentRepository`、`QQSearchProvider`、`LinkPreviewResolver.resolveQqSong`。
+
+## 协议设计（第一期 Web 协议）
+
+### 请求层
+
+- 统一 POST `https://u.y.qq.com/cgi-bin/musicu.fcg`，body `{comm, req_0, req_1, ...}`，支持多请求合并。
+- Web `comm`：`ct=24`、`cv`、`g_tk`（`hash33(musickey, 5381)`）、`uin`；Cookie：`uin`、`qqmusic_uin`、`qm_keyst`、`qqmusic_key`。
+- 签名通道 `musics.fcg?sign=zzc...&_=<ms>`（`zzc_sign`：SHA1 大写 hex 取位 + 异或表 + Base64 去符号），仅个别接口需要。
+- 业务码：`0` 成功；`1000/104401/104400` 凭证失效；`20271` 验证码错误；`20277/20278/20450` 账号受限；`20279` 设备超限；`104604` 频率限制。
+
+### QQ 扫码
+
+1. `GET ssl.ptlogin2.qq.com/ptqrshow?appid=716027609&daid=383&pt_3rd_aid=100497308...` → PNG 字节 + Cookie `qrsig`
+2. 轮询 `GET ssl.ptlogin2.qq.com/ptqrlogin?ptqrtoken=hash33(qrsig)...`，解析 `ptuiCB('code',...,'url')`：`66` 等待、`67` 已扫待确认、`68` 拒绝、`65` 过期、`0` 成功
+3. 成功后从 url 取 `uin`、`ptsigx` → `GET ssl.ptlogin2.graph.qq.com/check_sig`（不跟随重定向）取 `p_skey`
+4. `POST graph.qq.com/oauth2.0/authorize`（`client_id=100497308`，`g_tk=hash33(p_skey,5381)`）→ 302 `Location` 中取 `code`
+5. CGI `QQConnectLogin.LoginServer.QQLogin {code}`，`comm.tmeLoginType=2` → 凭证
+
+### 微信扫码
+
+1. `GET open.weixin.qq.com/connect/qrconnect?appid=wx48db31d50e334801...` → 正则取 `uuid`；`GET open.weixin.qq.com/connect/qrcode/{uuid}` → JPEG 字节
+2. 长轮询 `GET lp.open.weixin.qq.com/connect/l/qrconnect?uuid=...`（超时约 35s，超时视为等待中）→ `window.wx_errcode=...;window.wx_code='...'`：`408` 等待、`404` 已扫待确认、`403` 拒绝、`402` 过期、`405` 成功
+3. CGI `music.login.LoginServer.Login {code, strAppid}`，`comm.tmeLoginType=1` → 凭证
+
+### 凭证与续期
+
+- 凭证字段：`musicid`、`str_musicid`、`musickey`、`refresh_key`、`refresh_token`、`access_token`、`openid`、`unionid`、`login_type`、`keyExpiresIn`、`musickeyCreateTime`、`encryptUin`，存入 `StoredAccount.credentials`。
+- 续期：`music.login.LoginServer.Login {..., refresh_key, loginMode=2}`，按 `login_type` 组装参数。
+- 校验：`music.UserInfo.userInfoServer.GetLoginUserInfo`；退出：`music.login.LoginServer.Logout`。
+- 会员：`VipLogin.VipLoginInter.vip_login_base`。
+
+### 播放链接
+
+- `music.vkey.GetVkey.UrlGetVkey {uin, filename[], guid, songmid[], songtype[], ctx=0}`；`filename = 前缀 + mediaMid + 扩展名`。
+- 只用明文格式，不接 `EncryptedSongFileType`（mflac/mgg 需解密，另行讨论见 #381）：
+
+| UnifiedAudioQuality | 文件类型（降级顺序） |
+|---|---|
+| 母带 / Hi-Res | `AI00.flac` → `F000.flac` |
+| 无损 | `F000.flac` |
+| 极高 | `M800.mp3` → `O800.ogg` |
+| 标准 | `M500.mp3` → `C400.m4a` |
+
+- `purl` 为空即该档无权限，按表逐档降级；全部为空返回失败，由 `DownloadUrlResolver` 回退插件源。
+- 拼接域名取响应 `sip`，缺省 `https://isure.stream.qqmusic.qq.com/`。
+
+## 业务接口映射
+
+| 仓库 / 能力 | 接口 |
+|---|---|
+| Search | `music.search.SearchCgiService.DoSearchForQQMusicMobile`（单曲/歌手/专辑/歌单）、`SmartBoxCgi.GetSmartBoxResult`、`HotkeyService.GetHotkeyForQQMusicMobile` |
+| Library | 自建歌单 `PlaylistBaseRead.GetPlaylistByUin`；我喜欢 `DissInfo.CgiGetDiss dirid=201`；收藏歌单 `PlaylistFavRead.CgiGetPlaylistFavInfo`；收藏专辑 `AlbumFavRead.CgiGetAlbumFavInfo`；关注歌手 `concern.RelationList.GetFollowSingerList` |
+| Playlist | 详情 `DissInfo.CgiGetDiss`；建/删 `PlaylistBaseWrite.AddPlaylist/DelPlaylist`；增/删/排序歌曲 `PlaylistDetailWrite.AddSonglist/DelSonglist/SeqSonglist`；收藏 `PlaylistFavWrite.FavPlaylist/CancelFavPlaylist` |
+| 红心同步 | `AddSonglist/DelSonglist` 作用于 `dirid=201` |
+| Artist | `SingerInfoInter.GetSingerDetail`、`song_list_server.GetSingerSongList`、`AlbumListServer.GetAlbumList`、`SimilarSingerSvr.GetSimilarSingerList` |
+| Album | `AlbumInfoServer.GetAlbumDetail`、`AlbumSongList.GetAlbumSongList`、`AlbumFavWrite.FavAlbum/CancelFavAlbum` |
+| Discover | 日推 `CgiGetDiss dirid=202`；私人电台 `radioProxy.MbTrackRadioSvr.get_radio_track`；推荐歌单 `playlist.PlaylistSquare.GetRecommendFeed`；新歌 `newsong.NewSongServer`；新碟 `newalbum.NewAlbumServer`；首页卡片 `recommend.RecommendFeed.get_recommend_feed` |
+| Comment | 读：沿用并扩展 `QQPlatformCommentRepository`（`globalComment.CommentRead`）；写：`CommentWriteServer.AddComment`；删除参考实现未覆盖，`supportsCommentDelete=false` |
+| Cloud | 参考实现无云盘接口，不注册，`supportsCloudDisk=false` |
+
+## 分阶段计划
+
+每阶段独立 PR，主会话负责编译、测试验收与代码审核。
+
+### 阶段 0：协议验证（不入库）
+
+- 在 desktopTest 临时用例或独立脚本中验证：
+  - QQ / 微信扫码全链路在 OkHttp 下可跑通（Cookie 携带、302 不跟随、`p_skey` 提取）。
+  - **Web 登录态 `UrlGetVkey` 对 VIP 曲目与 320/FLAC 是否返回 `purl`**。
+  - 未登录时免费曲目 vkey 是否可用。
+- 结论处理：若 Web 登录态拿不到 VIP/高音质，Android 协议（设备指纹 + QIMEI + 会话）前移到第一期阶段 2。
+- 验证用的临时文件结束前删除。
+
+### 阶段 1：路由注册表重构（行为不变）
+
+- 新增 `PlatformEnablement`：`suspend fun isEnabled(platform): Boolean`，内部读 `kugouPlatformEnabled`（阶段 5 再加 `qqPlatformEnabled`），网易云恒为 true。
+- 8 个 `Platform*Router` 构造参数改为 `repositories: Map<MusicPlatform, Platform*Repository>` + `enablement`；`route()` 统一为「查表 → 启用检查 → 未注册返回 `UnsupportedOperationException`」。`PlatformPlaylistRouter` 的 `externalStore`、`PlatformCommentRouter` 的 `qq` 只读仓库纳入表中。
+- `KugouModule` 拆为平台无关的 `platformRouterModule` + `kugouModule`，各平台模块只注册自己的仓库。
+- `PluginModule.isPlatformEnabled`、`RepositoryModule.platformFetcher`、`KugouModule.isKugouEnabled` 改用 `PlatformEnablement`。
+- 回归：`PlatformRoutersTest`、`PlatformDiscoverAndCloudRouterTest`、`KugouParity*Test` 全绿，网易云与酷狗行为零变化。
+
+### 阶段 2：QQ 网络与鉴权层
+
+新增 `core/qq` 包，按 `core/kugou` 的分层命名：
+
+- `QqConfig`（UA、ct/cv、appid 常量）、`QqCgiClient`（musicu/musics 合并请求、comm 组装、Cookie、业务码映射为 `AppError`）、`QqSigner`（`zzc_sign`、`hash33`）
+- `QqAuthDtos`、`QqAuthService`（QQ 扫码、微信扫码、续期、校验、退出、用户资料、会员）
+- `QqAuthProvider : PlatformAuthProvider`，登录/续期成功后 `upsertPlatformAccount(QQ)`
+- 契约泛化：
+  - `PlatformAuthProvider.createQrLogin(method: QrLoginMethod = QrLoginMethod.DEFAULT)`，`QrLoginMethod` 含 `DEFAULT/QQ/WECHAT`（第二期加 `APP`）；网易云、酷狗忽略参数。
+  - `SessionMonitor`：失效检测与冷却从写死酷狗改为遍历 `PlatformSessionRegistry`，由 provider 声明 `isSessionInvalid(error)`；酷狗现有失效码逻辑迁入 `KugouAuthProvider`。
+  - `KugouLoginViewModel` 泛化为 `PlatformLoginViewModel(platform)`，酷狗沿用，QQ 第一期只开放扫码方式。
+- `PlatformSessionRegistry` 注册 `QqAuthProvider`；新增 `qqModule`。
+- 测试：签名/hash33 固定向量、`ptuiCB` 与 `wx_errcode` 解析、凭证落盘、续期、失效码映射（MockWebServer）。
+
+### 阶段 3：播放
+
+- `QqPlaybackService`：vkey 请求、音质映射与逐档降级、`sip` 拼接；歌曲详情 `music.pf_song_detail_svr` 取文件尺寸以计算可用音质。
+- `QqPlaybackProvider : PlatformPlaybackProvider`：`resolvePlayback`、`getLyrics`（复用 `QqLyricsClient`）、`getQualityLevels`；注册到 `PlatformPlaybackRouter`。
+- `UnifiedAudioQuality.fromCode` 增加 QQ 映射。
+- 测试：音质降级、无权限回退返回失败、未登录路径。
+
+### 阶段 4：QQ 平台仓库
+
+- `QqPlaylistService`、`QqSearchService`、`QqArtistService`、`QqAlbumService`、`QqDiscoverService`、`QqLikeService`、`QqCommentService`
+- `QqPlatform{Search,Library,Playlist,Artist,Album,Discover,Comment}Repository` 注册进阶段 1 的路由表；`QQPlatformCommentRepository` 并入 `QqPlatformCommentRepository`。
+- 搜索页 QQ Tab 从 `QQSearchProvider` 外部链路切换到平台链路；`SongLinkPlayback`、`LinkPreviewResolver` 的 QQ 分支改走 Unified 模型。
+- `PlatformCapabilities.QQ` 按实际能力更新（`supportsQrLogin`、`supportsDailyRecommend`、`supportsPersonalFm`、`supportsLikeSync`、`supportsPlaylistCreateEdit`、`supportsCommentSend` 等）。
+- `SongLikeRepositoryImpl` 接入 QQ 红心同步。
+- 测试：各 DTO 解析、分页、`QqParitySharedTest`（对照 `KugouParitySharedTest`）。
+
+### 阶段 5：双端界面
+
+| 酷狗现有 | QQ 对应 |
+|---|---|
+| `SettingsPreferences.kugouPlatformEnabled` | `qqPlatformEnabled`，接入 `PlatformEnablement` |
+| Android `KugouLoginBottomSheet` / 桌面 `KugouLoginDialog` | 泛化为平台登录组件，QQ 显示 QQ/微信扫码切换 |
+| Android `MultiPlatformAccountSettingsScreen` / 桌面 `SettingsPage` | 增加 QQ 账号与平台开关 |
+| Android `OnboardingScreen` | 增加 QQ 登录入口 |
+| `KugouMusicViewModel` + `KugouMusicContent` / `KugouMusicTab` | `QqMusicViewModel` + 双端页面（日推、电台、推荐歌单、新歌新碟） |
+| `KugouCategoryPlaylistsViewModel` + 分类页 | `QqCategoryPlaylistsViewModel` + 双端分类页 |
+| `KugouProfileViewModel` + `KugouProfileScreen` / `KugouProfilePage` | QQ 个人页（会员标识、歌单、收藏） |
+| 桌面 `ui/shell`、`LibraryShortcuts`，Android `feature/library` | QQ 平台入口与音乐库分组 |
+
+- i18n：`ZhCn*Strings` / `En*Strings` 补全 QQ 文案。
+- `OpenSourceCredits` 增加 QQMusicApi 致谢。
+- UI 一律复用现有组件，与酷狗页面结构保持一致。
+
+### 阶段 6（第二期）：Android 协议与其余登录方式
+
+- `QqDeviceStore`（设备指纹持久化）、`QqQimeiManager`（RSA + AES，JDK 自带）、Android 会话 uid/sid 按东八区日轮换；`QqCgiClient` 增加 Android `comm`。
+- 手机验证码：`LoginServer.SendPhoneAuthCode` / `Login loginMode=1`；返回 `securityURL` 时走 `PlatformRiskChallenge` + WebView 验证。
+- QQ 音乐 App 扫码：`LoginServer.CreateQRCode` + OkHttp WebSocket `wss://mu.y.qq.com/ws/handshake` 上手写 MQTT 5（CONNECT/SUBSCRIBE/PUBLISH/PING），订阅 `management.qrcode_login/{id}`，收到 cookies 后 `Login tmeLoginType=6`。
+- 不引入新依赖。
+
+## 风险
+
+| 风险 | 应对 |
+|---|---|
+| Web 登录态无法取 VIP/高音质 vkey | 阶段 0 先验证，必要时 Android 协议前移 |
+| 接口风控/参数变动 | 版本常量集中在 `QqConfig`；失败统一回退插件源 |
+| 阶段 1 重构波及面大 | 独立 PR，行为零变化，现有路由与酷狗测试兜底 |
+| QQ 搜索切换链路影响现有搜索/深链 | 阶段 4 回归搜索、分享、深链、播放历史 |
+| 加密音频格式 | 本期不支持，降级到明文格式；后续讨论见 #381 |
