@@ -117,6 +117,7 @@ class SharedModulesResolveTest {
                 com.lin0721.linmusic.core.dislike.DislikeCache::class,
                 com.lin0721.linmusic.core.kugou.KugouConfig::class,
                 com.lin0721.linmusic.core.kugou.KugouDeviceStore::class,
+                com.lin0721.linmusic.core.kugou.KugouCaptchaBroker::class,
                 com.lin0721.linmusic.core.kugou.KugouGatewayClient::class,
                 com.lin0721.linmusic.core.kugou.KugouAuthService::class,
                 com.lin0721.linmusic.core.kugou.KugouAuthProvider::class,

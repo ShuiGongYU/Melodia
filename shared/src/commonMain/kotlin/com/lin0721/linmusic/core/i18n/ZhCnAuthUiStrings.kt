@@ -48,6 +48,7 @@ internal object ZhCnAuthUiStrings : AuthUiStrings {
     override val kugouQrRiskRetry = "酷狗触发安全验证，建议稍后重试扫码"
     override val kugouQrEmptyRetry = "二维码内容为空，请重试"
     override val kugouRiskUseQr = "酷狗触发安全验证，建议改用扫码登录"
+    override val kugouCaptchaTitle = "安全验证"
     override val kugouQrLoginFailedRetry = "酷狗二维码登录失败，请重试"
     override val kugouInvalidMobileError = "请输入正确的手机号"
     override val kugouSendCaptchaFailedRetry = "验证码发送失败，请重试"

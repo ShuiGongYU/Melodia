@@ -197,6 +197,7 @@ object EnStrings : MelodiaStrings {
         override val unauthorized = "Please sign in first."
         override val parse = "Failed to parse data."
         override val bizDefault = "Operation failed. Please try again."
+        override val kugouVerifyRequired = "Account verification is required. Please complete it in the official Kugou app and try again."
     }
 
     override val nav: NavStrings = object : NavStrings {

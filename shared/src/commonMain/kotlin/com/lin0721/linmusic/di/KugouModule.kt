@@ -7,6 +7,7 @@ import com.lin0721.linmusic.core.kugou.KugouArtistService
 import com.lin0721.linmusic.core.kugou.KugouAudioMeta
 import com.lin0721.linmusic.core.kugou.KugouAuthProvider
 import com.lin0721.linmusic.core.kugou.KugouAuthService
+import com.lin0721.linmusic.core.kugou.KugouCaptchaBroker
 import com.lin0721.linmusic.core.kugou.KugouCloudService
 import com.lin0721.linmusic.core.kugou.KugouCommentService
 import com.lin0721.linmusic.core.kugou.KugouConfig
@@ -19,6 +20,7 @@ import com.lin0721.linmusic.core.kugou.KugouPlaybackService
 import com.lin0721.linmusic.core.kugou.KugouPlaylistService
 import com.lin0721.linmusic.core.kugou.KugouSearchService
 import com.lin0721.linmusic.core.kugou.KugouTrackLinkResolver
+import com.lin0721.linmusic.core.kugou.verifyKugouChallenge
 import com.lin0721.linmusic.core.log.AppLogger
 import com.lin0721.linmusic.core.platform.PlatformEnablement
 import com.lin0721.linmusic.core.platform.repository.KugouPlatformAlbumRepository
@@ -49,7 +51,21 @@ val kugouModule = module {
         )
     }
     single { KugouDeviceStore(get<UserPreferences>().preferencesDataStore) }
-    single { KugouGatewayClient(get(), get(), get()) }
+    single { KugouCaptchaBroker() }
+    single {
+        KugouGatewayClient(
+            config = get(),
+            deviceStore = get(),
+            userPreferences = get(),
+            riskVerifier = { challenge ->
+                verifyKugouChallenge(
+                    challenge = challenge,
+                    authService = get<KugouAuthService>(),
+                    broker = get<KugouCaptchaBroker>()
+                )
+            }
+        )
+    }
     single { KugouAuthService(get(), get(), get(), get()) }
     single { KugouAuthProvider(get(), get()) }
     single {

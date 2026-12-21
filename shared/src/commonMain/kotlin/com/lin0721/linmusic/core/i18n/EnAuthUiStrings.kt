@@ -49,6 +49,7 @@ internal object EnAuthUiStrings : AuthUiStrings {
     override val kugouQrRiskRetry = "Kugou security check triggered. Try QR code again later"
     override val kugouQrEmptyRetry = "QR code payload is empty. Please try again"
     override val kugouRiskUseQr = "Kugou security check triggered. Try QR code sign-in instead"
+    override val kugouCaptchaTitle = "Security verification"
     override val kugouQrLoginFailedRetry = "Kugou QR sign-in failed. Please try again"
     override val kugouInvalidMobileError = "Enter a valid phone number"
     override val kugouSendCaptchaFailedRetry = "Failed to send verification code. Please try again"

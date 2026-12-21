@@ -191,6 +191,7 @@ object ZhCnStrings : MelodiaStrings {
         override val unauthorized = "请先登录"
         override val parse = "数据解析失败"
         override val bizDefault = "操作失败，请重试"
+        override val kugouVerifyRequired = "账号需要安全验证，请在酷狗官方 App 中完成后重试"
     }
 
     override val nav: NavStrings = object : NavStrings {

@@ -50,6 +50,7 @@ interface AuthUiStrings {
     val kugouQrRiskRetry: String
     val kugouQrEmptyRetry: String
     val kugouRiskUseQr: String
+    val kugouCaptchaTitle: String
     val kugouQrLoginFailedRetry: String
     val kugouInvalidMobileError: String
     val kugouSendCaptchaFailedRetry: String

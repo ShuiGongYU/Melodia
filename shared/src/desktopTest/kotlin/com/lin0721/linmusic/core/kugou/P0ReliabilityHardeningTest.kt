@@ -70,17 +70,17 @@ class P0ReliabilityHardeningTest {
     }
 
     @Test
-    fun kugouRiskException_toUserMessage_returnsUnifiedRiskControlString() {
+    fun kugouRiskException_toUserMessage_returnsVerifyRequiredString() {
         val resourceProvider = object : ResourceProvider() {
             override fun getString(key: AppString): String =
-                if (key == AppString.ErrorRiskControl) "当前操作触发风控，请稍后再试" else key.name
+                if (key == AppString.ErrorKugouVerifyRequired) "账号需要安全验证，请在酷狗官方 App 中完成后重试" else key.name
         }
         val challenge = PlatformRiskChallenge(
             platform = MusicPlatform.KUGOU,
             message = "raw internal risk detail"
         )
         val msg = KugouRiskException(challenge).toUserMessage(resourceProvider)
-        assertEquals("当前操作触发风控，请稍后再试", msg)
+        assertEquals("账号需要安全验证，请在酷狗官方 App 中完成后重试", msg)
     }
 
     @Test
