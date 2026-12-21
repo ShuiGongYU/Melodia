@@ -5,7 +5,6 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.hoverable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -15,8 +14,10 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -345,31 +346,13 @@ internal fun TopArtistsSection(
                         .padding(vertical = 8.dp, horizontal = 4.dp),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
-                    Box(modifier = Modifier.size(64.dp)) {
-                        Cover(artist.coverUrl, 64.dp, shape = CircleShape)
-                        Box(
-                            modifier = Modifier
-                                .align(Alignment.BottomStart)
-                                .size(22.dp)
-                                .clip(CircleShape)
-                                .background(DesktopColors.Accent)
-                                .border(2.dp, DesktopColors.Pane, CircleShape),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(
-                                text = (idx + 1).toString(),
-                                color = DesktopColors.OnAccent,
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.Bold,
-                                style = numericTextStyle()
-                            )
-                        }
-                    }
+                    Cover(artist.coverUrl, 64.dp, shape = CircleShape)
                     Spacer(Modifier.height(8.dp))
                     Text(
-                        text = artist.name,
+                        text = "${idx + 1}. ${artist.name}",
                         color = DesktopColors.TextPrimary,
                         fontSize = 12.sp,
+                        fontWeight = FontWeight.Medium,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -379,109 +362,133 @@ internal fun TopArtistsSection(
                             color = DesktopColors.TextTertiary,
                             fontSize = 11.sp,
                             style = numericTextStyle(),
-                            maxLines = 1
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                 }
-            }
-            repeat(TOP_ARTIST_GRID_COLUMNS - shown.size) {
-                Spacer(Modifier.weight(1f))
             }
         }
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun TasteSection(
     report: ListenReport,
     modifier: Modifier = Modifier
 ) {
     val strings = S.social.listenData
-    val hasGenre = report.genreName.isNotBlank()
-    val hasAge = report.ageLabel.isNotBlank()
-    val hasLang = report.languageName.isNotBlank()
+    val tasteItems = buildList {
+        if (report.genreName.isNotBlank()) {
+            add(Triple(strings.prefGenre, report.genreName, report.genrePercent?.takeIf { it > 0 }?.let { "$it%" }))
+        }
+        if (report.ageLabel.isNotBlank()) {
+            add(Triple(strings.prefEra, report.ageLabel, null))
+        }
+        if (report.languageName.isNotBlank()) {
+            add(Triple(strings.prefLanguage, report.languageName, report.languagePercent?.takeIf { it > 0 }?.let { "$it%" }))
+        }
+    }
+    val hasTaste = tasteItems.isNotEmpty()
     val hasPodcast = report.podcastMinutes > 0 || report.podcastEpisodes > 0
     val hasVip = report.vipItems.isNotEmpty()
-    if (!hasGenre && !hasAge && !hasLang && !hasPodcast && !hasVip) return
+    if (!hasTaste && !hasPodcast && !hasVip) return
 
     val cardShape = RoundedCornerShape(styledCardRadius(14.dp))
 
     Column(modifier = modifier.fillMaxWidth()) {
         SectionHeader(strings.preferencesTitle)
-        if (hasGenre || hasAge || hasLang) {
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
+        if (hasTaste) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(IntrinsicSize.Min),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                if (hasGenre) {
-                    TastePill(
-                        label = strings.prefGenre,
-                        value = report.genreName,
-                        highlight = report.genrePercent?.let { "$it%" }
-                    )
-                }
-                if (hasAge) {
-                    TastePill(
-                        label = strings.prefEra,
-                        value = report.ageLabel,
-                        highlight = null
-                    )
-                }
-                if (hasLang) {
-                    TastePill(
-                        label = strings.prefLanguage,
-                        value = report.languageName,
-                        highlight = report.languagePercent?.let { "$it%" }
+                tasteItems.forEach { (label, value, highlight) ->
+                    TasteCell(
+                        label = label,
+                        value = value,
+                        highlight = highlight,
+                        shape = cardShape,
+                        modifier = Modifier.weight(1f).fillMaxHeight()
                     )
                 }
             }
         }
-        if (hasPodcast || hasVip) {
-            Spacer(Modifier.height(12.dp))
+        if (hasPodcast && hasVip) {
+            Spacer(Modifier.height(10.dp))
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                if (hasPodcast) {
-                    MiniStatCard(
-                        title = strings.podcastLabel,
-                        value = report.podcastMinutes.toString(),
-                        unit = strings.unitMinutes,
-                        subtitle = if (report.podcastEpisodes > 0) strings.podcastEpisodesCount(report.podcastEpisodes) else "",
-                        shape = cardShape,
-                        modifier = Modifier.weight(1f)
-                    )
-                }
-                if (hasVip) {
-                    val vip = report.vipItems.first()
-                    MiniStatCard(
-                        title = strings.vipUnlimitedLabel,
-                        value = vip.mainText,
-                        unit = "",
-                        subtitle = vip.subText,
-                        shape = cardShape,
-                        modifier = Modifier.weight(1f)
-                    )
-                }
+                MiniStatCard(
+                    title = strings.podcastLabel,
+                    value = report.podcastMinutes.toString(),
+                    unit = strings.unitMinutes,
+                    subtitle = if (report.podcastEpisodes > 0) strings.podcastEpisodesCount(report.podcastEpisodes) else "",
+                    shape = cardShape,
+                    modifier = Modifier.weight(1f)
+                )
+                val vip = report.vipItems.first()
+                MiniStatCard(
+                    title = strings.vipUnlimitedLabel,
+                    value = vip.mainText,
+                    unit = "",
+                    subtitle = vip.subText,
+                    shape = cardShape,
+                    modifier = Modifier.weight(1f)
+                )
             }
+        } else if (hasPodcast) {
+            Spacer(Modifier.height(10.dp))
+            CompactStatRow(
+                title = strings.podcastLabel,
+                subtitle = if (report.podcastEpisodes > 0) strings.podcastEpisodesCount(report.podcastEpisodes) else "",
+                value = report.podcastMinutes.toString(),
+                unit = strings.unitMinutes,
+                shape = cardShape
+            )
+        } else if (hasVip) {
+            val vip = report.vipItems.first()
+            Spacer(Modifier.height(10.dp))
+            CompactStatRow(
+                title = strings.vipUnlimitedLabel,
+                subtitle = vip.subText,
+                value = vip.mainText,
+                unit = "",
+                shape = cardShape
+            )
         }
     }
 }
 
 @Composable
-private fun TastePill(label: String, value: String, highlight: String?) {
-    Row(
-        modifier = Modifier
-            .clip(PillShape)
-            .border(1.dp, DesktopColors.Divider, PillShape)
-            .padding(horizontal = 14.dp, vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(6.dp)
+private fun TasteCell(
+    label: String,
+    value: String,
+    highlight: String?,
+    shape: RoundedCornerShape,
+    modifier: Modifier = Modifier
+) {
+    Column(
+        modifier = modifier
+            .clip(shape)
+            .background(DesktopColors.CardSurface)
+            .padding(horizontal = 14.dp, vertical = 12.dp)
     ) {
-        Text(text = label, color = DesktopColors.TextTertiary, fontSize = 11.sp)
-        Text(text = value, color = DesktopColors.TextPrimary, fontSize = 13.sp)
+        Text(text = label, color = DesktopColors.TextTertiary, fontSize = 11.sp, maxLines = 1)
+        Spacer(Modifier.height(4.dp))
+        Text(
+            text = value,
+            color = DesktopColors.TextPrimary,
+            fontSize = 15.sp,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
         if (!highlight.isNullOrBlank()) {
+            Spacer(Modifier.height(2.dp))
             Text(
                 text = highlight,
                 color = DesktopColors.AccentText,
@@ -489,6 +496,52 @@ private fun TastePill(label: String, value: String, highlight: String?) {
                 fontWeight = FontWeight.SemiBold,
                 style = numericTextStyle()
             )
+        }
+    }
+}
+
+@Composable
+private fun CompactStatRow(
+    title: String,
+    subtitle: String,
+    value: String,
+    unit: String,
+    shape: RoundedCornerShape,
+    modifier: Modifier = Modifier
+) {
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .background(DesktopColors.CardSurface)
+            .padding(horizontal = 14.dp, vertical = 12.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(text = title, color = DesktopColors.TextPrimary, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+            if (subtitle.isNotBlank()) {
+                Text(
+                    text = subtitle,
+                    color = DesktopColors.TextTertiary,
+                    fontSize = 11.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+        Row(verticalAlignment = Alignment.Bottom) {
+            Text(
+                text = value,
+                color = DesktopColors.TextPrimary,
+                fontSize = 18.sp,
+                fontWeight = FontWeight.Bold,
+                style = numericTextStyle()
+            )
+            if (unit.isNotBlank()) {
+                Spacer(Modifier.width(4.dp))
+                Text(text = unit, color = DesktopColors.TextGray, fontSize = 11.sp, modifier = Modifier.padding(bottom = 2.dp))
+            }
         }
     }
 }
@@ -596,29 +649,30 @@ internal fun TotalFooter(totalSeconds: Long, modifier: Modifier = Modifier) {
     if (totalSeconds <= 0L) return
     val strings = S.social.listenData
     val totalHours = remember(totalSeconds) { toHours(totalSeconds).toInt() }
-    Column(
+    Row(
         modifier = modifier
             .fillMaxWidth()
-            .padding(top = 28.dp, bottom = 16.dp),
-        horizontalAlignment = Alignment.CenterHorizontally
+            .padding(top = 20.dp, bottom = 12.dp),
+        horizontalArrangement = Arrangement.Center,
+        verticalAlignment = Alignment.CenterVertically
     ) {
         Text(
             text = strings.totalListeningLabel,
             color = DesktopColors.TextTertiary,
             fontSize = 12.sp
         )
-        Spacer(Modifier.height(6.dp))
+        Spacer(Modifier.width(8.dp))
         AnimatedCountText(
             target = totalHours,
             style = numericTextStyle(
                 TextStyle(
-                    color = DesktopColors.TextPrimary,
-                    fontSize = 32.sp,
-                    fontWeight = FontWeight.ExtraBold,
-                    letterSpacing = (-1).sp
+                    color = DesktopColors.TextGray,
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.SemiBold
                 )
             )
         )
+        Spacer(Modifier.width(4.dp))
         Text(
             text = strings.unitHours,
             color = DesktopColors.TextTertiary,

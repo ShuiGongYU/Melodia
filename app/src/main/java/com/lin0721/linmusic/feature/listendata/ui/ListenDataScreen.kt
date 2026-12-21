@@ -60,7 +60,6 @@ import com.lin0721.linmusic.core.i18n.AppI18n
 import com.lin0721.linmusic.core.i18n.S
 import com.lin0721.linmusic.core.ui.components.EmptyState
 import com.lin0721.linmusic.core.ui.components.ErrorState
-import com.lin0721.linmusic.core.ui.components.FilterChipsRow
 import com.lin0721.linmusic.core.ui.components.SearchResultRowSkeleton
 import com.lin0721.linmusic.core.ui.components.SecondaryScreenScaffold
 import com.lin0721.linmusic.core.ui.components.SongRow
@@ -85,7 +84,7 @@ import org.koin.androidx.compose.koinViewModel
 private const val SKELETON_ROW_COUNT = 6
 private const val COLLAPSED_RANK_COUNT = 5
 private val TOP_BAR_FADE_DISTANCE = 140.dp
-private val TOP_BAR_CLEARANCE = 112.dp
+private val TOP_BAR_CLEARANCE = 104.dp
 
 // Tab 与周期翻页共用的横向过渡规格
 private val TabSwitchSpec = tween<Float>(220, easing = FastOutSlowInEasing)
@@ -112,16 +111,21 @@ fun ListenDataScreen(
         ListenDataContent.Loading, is ListenDataContent.Error -> false
     }
     val topBarProgress = if (showHero) heroScrollProgress else 1f
-    val chipContainerColor = lerp(
-        Color.Black.copy(alpha = 0.28f),
-        MelodiaColors.Overlay.copy(alpha = 0.08f),
-        topBarProgress
-    )
-    val chipInactiveTextColor = lerp(
-        Color.White.copy(alpha = 0.80f),
-        MelodiaColors.PillContent,
-        topBarProgress
-    )
+    val tabActiveColor = if (showHero) {
+        lerp(Color.White, MelodiaColors.TextPrimary, topBarProgress)
+    } else {
+        MelodiaColors.TextPrimary
+    }
+    val tabInactiveColor = if (showHero) {
+        lerp(Color.White.copy(alpha = 0.62f), MelodiaColors.TextSecondary, topBarProgress)
+    } else {
+        MelodiaColors.TextSecondary
+    }
+    val tabIndicatorColor = if (showHero) {
+        lerp(Color.White, MelodiaColors.TextPrimary, topBarProgress)
+    } else {
+        MelodiaColors.TextPrimary
+    }
 
     LightStatusBarIconsWhile(active = showHero && topBarProgress < 0.6f)
 
@@ -132,14 +136,13 @@ fun ListenDataScreen(
         topBarScrollProgress = topBarProgress,
         topBarContentColor = if (showHero) Color.White else null,
         topBarBottomContent = {
-            FilterChipsRow(
-                items = tabLabels,
+            ListenDataTabBar(
+                labels = tabLabels,
                 selectedIndex = uiState.selectedTab.ordinal,
-                onSelected = { index -> viewModel.selectTab(ListenTab.entries[index]) },
-                slidingIndicator = true,
-                indicatorContainerColor = chipContainerColor,
-                inactiveContentColor = chipInactiveTextColor,
-                modifier = Modifier.padding(bottom = MelodiaSpacing.sm)
+                activeColor = tabActiveColor,
+                inactiveColor = tabInactiveColor,
+                indicatorColor = tabIndicatorColor,
+                onSelected = { index -> viewModel.selectTab(ListenTab.entries[index]) }
             )
         }
     ) {
@@ -307,15 +310,20 @@ private fun TodayList(
             TodayHero(songs = content.songs, progress = enterProgress)
         }
         item(key = "today_header") {
-            SectionEyebrow(
-                text = ld.todayPlayLabel,
-                trailing = { PlayAllAction(onClick = { onSongClick(0) }) },
-                modifier = Modifier.padding(
-                    start = MelodiaSpacing.md,
-                    end = MelodiaSpacing.md,
-                    top = MelodiaSpacing.lg
-                )
-            )
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(
+                        start = MelodiaSpacing.md,
+                        end = MelodiaSpacing.md,
+                        top = MelodiaSpacing.sm,
+                        bottom = MelodiaSpacing.xs
+                    ),
+                horizontalArrangement = Arrangement.End,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                PlayAllAction(onClick = { onSongClick(0) })
+            }
         }
         items(count = content.songs.size, key = { "today_${content.songs[it].id}_$it" }) { index ->
             val song = content.songs[index]
@@ -633,6 +641,53 @@ private fun YearList(
 }
 
 // ======================= 公共小件 =======================
+
+// 对齐项目 ProfileTabBar 的极简文字 + 底部 2dp 指示条风格
+@Composable
+private fun ListenDataTabBar(
+    labels: List<String>,
+    selectedIndex: Int,
+    activeColor: Color,
+    inactiveColor: Color,
+    indicatorColor: Color,
+    onSelected: (Int) -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = MelodiaSpacing.md + MelodiaSpacing.xs, vertical = MelodiaSpacing.xs),
+        horizontalArrangement = Arrangement.spacedBy(26.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        labels.forEachIndexed { index, title ->
+            val isSelected = index == selectedIndex
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                modifier = Modifier
+                    .pressable(MelodiaPress.Tab) { onSelected(index) }
+                    .padding(vertical = MelodiaSpacing.xs)
+            ) {
+                Text(
+                    text = title,
+                    color = if (isSelected) activeColor else inactiveColor,
+                    fontSize = 15.sp,
+                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                    maxLines = 1
+                )
+                Spacer(Modifier.height(5.dp))
+                Box(
+                    modifier = Modifier
+                        .height(2.dp)
+                        .width(22.dp)
+                        .background(
+                            if (isSelected) indicatorColor else Color.Transparent,
+                            shape = RoundedCornerShape(1.dp)
+                        )
+                )
+            }
+        }
+    }
+}
 
 @Composable
 private fun PlayAllAction(onClick: () -> Unit) {

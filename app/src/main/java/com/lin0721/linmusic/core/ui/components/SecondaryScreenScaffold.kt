@@ -102,14 +102,6 @@ fun SecondaryScreenScaffold(
                     colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent)
                 )
                 topBarBottomContent?.invoke(this)
-                if (progress > 0f) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(0.5.dp)
-                            .background(MelodiaColors.Divider.copy(alpha = progress))
-                    )
-                }
             }
         }
         return

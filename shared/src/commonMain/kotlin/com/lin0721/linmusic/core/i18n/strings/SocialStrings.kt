@@ -72,8 +72,6 @@ interface ListenDataStrings {
     val collapseAction: String
     val yearEmptyTitle: String
     val unitMinutes: String
-    val listenDaysLabel: String
-    val unitDays: String
     val totalListeningLabel: String
     val unitHours: String
     val dailyDurationTitle: String
@@ -111,12 +109,9 @@ interface ListenDataStrings {
     fun totalSongCount(count: Int): String
     fun playCountText(count: Int): String
     fun expandAllSongs(count: Int): String
-    fun periodListeningTitle(periodLabel: String): String
-    fun heardSongsSuffix(count: Int): String
     fun periodHighlightsTitle(periodLabel: String): String
     fun dailyDetailTrailing(fullLabel: String, minutes: Int): String
     fun shortMinutes(minutes: Int): String
-    fun periodShareTrailing(label: String, percent: Int): String
     fun podcastEpisodesCount(count: Int): String
     fun friendSongPlayCount(songName: String, count: Int): String
     fun yearStatSummary(playCount: Int, hoursText: String): String

@@ -9,7 +9,6 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -36,20 +35,18 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
@@ -69,7 +66,6 @@ import com.lin0721.linmusic.core.ui.theme.MelodiaColors
 import com.lin0721.linmusic.core.ui.theme.MelodiaPress
 import com.lin0721.linmusic.core.ui.theme.MelodiaSpacing
 import com.lin0721.linmusic.core.ui.theme.PillRadius
-import com.lin0721.linmusic.core.ui.theme.extractBaseColorFromUrl
 import com.lin0721.linmusic.core.ui.theme.melodiaNumberStyle
 import com.lin0721.linmusic.feature.listendata.domain.ListenReport
 import com.lin0721.linmusic.feature.listendata.domain.TodaySong
@@ -80,24 +76,12 @@ import kotlin.math.roundToInt
 private const val WALL_COLUMNS = 5
 private const val WALL_ROWS = 5
 private const val WALL_TILE_COUNT = WALL_COLUMNS * WALL_ROWS
-private const val HERO_TOP_CLEARANCE_DP = 132
-private const val HERO_MIN_HEIGHT_DP = 400
+private const val HERO_TOP_CLEARANCE_DP = 118
+private const val HERO_MIN_HEIGHT_DP = 360
 private const val NUMBER_ROLL_DURATION_MS = 850
 private const val WALL_DRIFT_DURATION_MS = 38_000
-
-@Composable
-private fun rememberExtractedCoverBase(url: String?): Color? {
-    val context = LocalContext.current
-    var extracted by remember(url) { mutableStateOf<Color?>(null) }
-    LaunchedEffect(url) {
-        extracted = if (!url.isNullOrBlank()) {
-            extractBaseColorFromUrl(context, url)
-        } else {
-            null
-        }
-    }
-    return extracted
-}
+private val HeroDarkBase = Color(0xFF121212)
+private val HeroBadgeSolidBg = Color(0xFF242424)
 
 // 数字从旧值平滑滚动到新值；关闭动效时直接落到目标值
 @Composable
@@ -154,13 +138,10 @@ fun PeriodHero(
 ) {
     val ld = S.social.listenData
     val outerPageFill = MelodiaColors.PageFill
-    val outerAccent = MelodiaColors.Accent
     val wallUrls = report?.wallpaperUrls.orEmpty().filter { it.isNotBlank() }
-    val extractedBase = rememberExtractedCoverBase(wallUrls.firstOrNull())
-    val heroBase = extractedBase ?: outerAccent
 
-    ImmersiveTheme(base = heroBase) {
-        val heroBg = MaterialTheme.colorScheme.background
+    ImmersiveTheme(base = HeroDarkBase) {
+        val heroBg = HeroDarkBase
         val onHero = MelodiaColors.OnPlayer
         val onHeroSecondary = MelodiaColors.OnCoverSecondary
         val onHeroAccent = MelodiaColors.OnCoverAccent
@@ -169,13 +150,13 @@ fun PeriodHero(
             modifier = modifier
                 .fillMaxWidth()
                 .heightIn(min = HERO_MIN_HEIGHT_DP.dp)
+                .clipToBounds()
                 .background(heroBg)
         ) {
             if (wallUrls.isNotEmpty()) {
                 AnimatedCoverWall(urls = wallUrls, progress = progress)
             }
             HeroShadeOverlay(
-                accent = outerAccent,
                 baseFill = heroBg,
                 bottomPageFill = outerPageFill,
                 hasWall = wallUrls.isNotEmpty()
@@ -202,29 +183,16 @@ fun PeriodHero(
                     textColor = onHero
                 )
 
-                Spacer(Modifier.height(MelodiaSpacing.lg))
+                Spacer(Modifier.height(MelodiaSpacing.md))
 
                 if (report != null && !report.isEmpty) {
-                    val eyebrowAlpha = itemProgress(progress, 0, 4)
-                    val bigAlpha = itemProgress(progress, 1, 4)
-                    val textAlpha = itemProgress(progress, 2, 4)
-                    val badgeAlpha = itemProgress(progress, 3, 4)
-
-                    Text(
-                        text = periodLabel,
-                        color = onHeroSecondary,
-                        fontSize = 13.sp,
-                        letterSpacing = 0.6.sp,
-                        modifier = Modifier.graphicsLayer {
-                            alpha = eyebrowAlpha
-                            translationY = (1f - eyebrowAlpha) * 14f
-                        }
-                    )
+                    val bigAlpha = itemProgress(progress, 0, 3)
+                    val textAlpha = itemProgress(progress, 1, 3)
+                    val badgeAlpha = itemProgress(progress, 2, 3)
 
                     Row(
                         verticalAlignment = Alignment.Bottom,
                         modifier = Modifier
-                            .padding(top = MelodiaSpacing.sm)
                             .graphicsLayer {
                                 alpha = bigAlpha
                                 translationY = (1f - bigAlpha) * 18f
@@ -306,10 +274,8 @@ fun PeriodHero(
                             HeroBadge(
                                 text = report.achievementTitle,
                                 icon = MelodiaIcons.Trophy,
-                                highlight = true,
-                                accent = outerAccent,
                                 contentColor = onHero,
-                                accentTextColor = onHeroAccent
+                                iconTint = onHeroAccent
                             )
                         }
                         if (report.beyondPercentText.isNotBlank()) {
@@ -352,18 +318,15 @@ fun TodayHero(
 ) {
     val ld = S.social.listenData
     val outerPageFill = MelodiaColors.PageFill
-    val outerAccent = MelodiaColors.Accent
     val latestSong = remember(songs) {
         songs.maxByOrNull { it.lastPlayTime }?.takeIf { it.lastPlayTime > 0L } ?: songs.firstOrNull()
     }
     val wallUrls = remember(songs) {
         songs.map { it.coverUrl }.filter { it.isNotBlank() }.distinct()
     }
-    val extractedBase = rememberExtractedCoverBase(latestSong?.coverUrl?.takeIf { it.isNotBlank() } ?: wallUrls.firstOrNull())
-    val heroBase = extractedBase ?: outerAccent
 
-    ImmersiveTheme(base = heroBase) {
-        val heroBg = MaterialTheme.colorScheme.background
+    ImmersiveTheme(base = HeroDarkBase) {
+        val heroBg = HeroDarkBase
         val onHero = MelodiaColors.OnPlayer
         val onHeroSecondary = MelodiaColors.OnCoverSecondary
         val onHeroAccent = MelodiaColors.OnCoverAccent
@@ -371,14 +334,14 @@ fun TodayHero(
         Box(
             modifier = modifier
                 .fillMaxWidth()
-                .heightIn(min = 360.dp)
+                .heightIn(min = 320.dp)
+                .clipToBounds()
                 .background(heroBg)
         ) {
             if (wallUrls.isNotEmpty()) {
                 AnimatedCoverWall(urls = wallUrls, progress = progress)
             }
             HeroShadeOverlay(
-                accent = outerAccent,
                 baseFill = heroBg,
                 bottomPageFill = outerPageFill,
                 hasWall = wallUrls.isNotEmpty()
@@ -462,12 +425,11 @@ fun YearHero(
 ) {
     val ld = S.social.listenData
     val outerPageFill = MelodiaColors.PageFill
-    val outerAccent = MelodiaColors.Accent
     val hours = currentStat?.let { toHours(it.durationSeconds).toInt() } ?: 0
 
-    // 年度接口无封面数据，直接用主题主色沉浸铺底
-    ImmersiveTheme(base = outerAccent) {
-        val heroBg = MaterialTheme.colorScheme.background
+    // 年度接口无封面数据，采用暗黑沉浸铺底
+    ImmersiveTheme(base = HeroDarkBase) {
+        val heroBg = HeroDarkBase
         val onHero = MelodiaColors.OnPlayer
         val onHeroSecondary = MelodiaColors.OnCoverSecondary
         val onHeroAccent = MelodiaColors.OnCoverAccent
@@ -475,11 +437,11 @@ fun YearHero(
         Box(
             modifier = modifier
                 .fillMaxWidth()
-                .heightIn(min = 340.dp)
+                .heightIn(min = 310.dp)
+                .clipToBounds()
                 .background(heroBg)
         ) {
             HeroShadeOverlay(
-                accent = outerAccent,
                 baseFill = heroBg,
                 bottomPageFill = outerPageFill,
                 hasWall = false
@@ -555,10 +517,7 @@ fun YearHero(
                         val sign = if (vsPreviousPercent >= 0) "+" else ""
                         HeroBadge(
                             text = "${ld.vsPreviousYear(previousStat.year)} $sign$vsPreviousPercent%",
-                            highlight = vsPreviousPercent >= 0,
-                            accent = outerAccent,
-                            contentColor = onHero,
-                            accentTextColor = onHeroAccent
+                            contentColor = onHero
                         )
                     }
                 }
@@ -622,7 +581,7 @@ private fun PeriodArrowButton(
             .size(32.dp)
             .alpha(if (enabled) 1f else 0.28f)
             .clip(CircleShape)
-            .background(Color.White.copy(alpha = 0.14f))
+            .background(HeroBadgeSolidBg)
             .then(if (enabled) Modifier.pressable(MelodiaPress.Icon, onClick = onClick) else Modifier),
         contentAlignment = Alignment.Center
     ) {
@@ -640,35 +599,29 @@ private fun HeroBadge(
     text: String,
     contentColor: Color,
     icon: ImageVector? = null,
-    highlight: Boolean = false,
-    accent: Color = Color.Transparent,
-    accentTextColor: Color = contentColor
+    iconTint: Color = contentColor
 ) {
     val shape = RoundedCornerShape(PillRadius)
-    val bg = if (highlight) accent.copy(alpha = 0.24f) else Color.White.copy(alpha = 0.12f)
-    val borderColor = if (highlight) accent.copy(alpha = 0.4f) else Color.White.copy(alpha = 0.10f)
-    val fg = if (highlight) accentTextColor else contentColor.copy(alpha = 0.9f)
 
     Row(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(MelodiaSpacing.xs + 2.dp),
         modifier = Modifier
             .clip(shape)
-            .background(bg)
-            .border(0.5.dp, borderColor, shape)
+            .background(HeroBadgeSolidBg)
             .padding(horizontal = 12.dp, vertical = 6.dp)
     ) {
         if (icon != null) {
             Icon(
                 imageVector = icon,
                 contentDescription = null,
-                tint = fg,
+                tint = iconTint,
                 modifier = Modifier.size(13.dp)
             )
         }
         Text(
             text = text,
-            color = fg,
+            color = contentColor.copy(alpha = 0.9f),
             fontSize = 12.sp,
             fontWeight = FontWeight.Medium,
             maxLines = 1
@@ -734,7 +687,6 @@ private fun BoxScope.AnimatedCoverWall(urls: List<String>, progress: Float) {
 
 @Composable
 private fun BoxScope.HeroShadeOverlay(
-    accent: Color,
     baseFill: Color,
     bottomPageFill: Color,
     hasWall: Boolean
@@ -745,20 +697,10 @@ private fun BoxScope.HeroShadeOverlay(
                 .matchParentSize()
                 .background(
                     Brush.verticalGradient(
-                        0f to baseFill.copy(alpha = 0.42f),
-                        0.45f to baseFill.copy(alpha = 0.60f),
-                        0.82f to baseFill.copy(alpha = 0.90f),
+                        0f to baseFill.copy(alpha = 0.56f),
+                        0.45f to baseFill.copy(alpha = 0.72f),
+                        0.82f to baseFill.copy(alpha = 0.94f),
                         1f to bottomPageFill
-                    )
-                )
-        )
-        Box(
-            modifier = Modifier
-                .matchParentSize()
-                .background(
-                    Brush.radialGradient(
-                        colors = listOf(accent.copy(alpha = 0.28f), Color.Transparent),
-                        radius = 700f
                     )
                 )
         )
@@ -768,8 +710,8 @@ private fun BoxScope.HeroShadeOverlay(
                 .matchParentSize()
                 .background(
                     Brush.verticalGradient(
-                        0f to accent.copy(alpha = 0.34f),
-                        0.6f to baseFill.copy(alpha = 0.85f),
+                        0f to baseFill.copy(alpha = 0.92f),
+                        0.65f to baseFill.copy(alpha = 0.96f),
                         1f to bottomPageFill
                     )
                 )

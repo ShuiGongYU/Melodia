@@ -24,10 +24,10 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -45,17 +45,13 @@ import com.lin0721.linmusic.desktop.ui.components.TabBar
 import com.lin0721.linmusic.desktop.ui.components.uiTween
 import com.lin0721.linmusic.desktop.ui.shell.LocalDesktopNavigator
 import com.lin0721.linmusic.desktop.ui.theme.DesktopColors
+import com.lin0721.linmusic.desktop.ui.theme.ImmersiveTheme
 import com.lin0721.linmusic.feature.listendata.ui.ListenDataContent
 import com.lin0721.linmusic.feature.listendata.ui.ListenDataUiState
 import com.lin0721.linmusic.feature.listendata.ui.ListenDataViewModel
 import com.lin0721.linmusic.feature.listendata.ui.ListenTab
 
 private const val TOP_BAR_SOLID_SCROLL_PX = 200
-
-private data class ContentTransitionKey(
-    val tab: ListenTab,
-    val offset: Int
-)
 
 @Composable
 fun ListenDataPage(
@@ -68,42 +64,41 @@ fun ListenDataPage(
     val strings = S.social.listenData
     val motion = LocalUiMotion.current
 
-    var lastTabIndex by remember { mutableIntStateOf(uiState.selectedTab.ordinal) }
-    var lastOffset by remember { mutableIntStateOf(uiState.currentOffset) }
     var lastScrollSolid by remember { mutableStateOf(false) }
+    val showHero = when (uiState.content) {
+        is ListenDataContent.Today, is ListenDataContent.Period, is ListenDataContent.Year -> true
+        ListenDataContent.Loading, is ListenDataContent.Error -> false
+    }
+    LaunchedEffect(showHero) {
+        if (!showHero) lastScrollSolid = false
+    }
 
+    val topBarSolid = !showHero || lastScrollSolid
     val topBarBg by animateColorAsState(
-        targetValue = if (lastScrollSolid) DesktopColors.PageFill else Color.Transparent,
+        targetValue = if (topBarSolid) DesktopColors.PageFill else Color.Transparent,
         animationSpec = uiTween(260),
         label = "listenTopBarBg"
     )
-    val dividerColor by animateColorAsState(
-        targetValue = if (lastScrollSolid) DesktopColors.Divider else Color.Transparent,
-        animationSpec = uiTween(260),
-        label = "listenTopBarDivider"
-    )
-
-    val transitionKey = ContentTransitionKey(uiState.selectedTab, uiState.currentOffset)
-    val direction = when {
-        uiState.selectedTab.ordinal != lastTabIndex -> if (uiState.selectedTab.ordinal > lastTabIndex) 1 else -1
-        uiState.currentOffset != lastOffset -> if (uiState.currentOffset > lastOffset) 1 else -1
-        else -> 1
-    }
 
     Box(modifier = modifier.fillMaxSize()) {
         AnimatedContent(
-            targetState = transitionKey,
+            targetState = uiState,
             transitionSpec = {
+                val direction = when {
+                    targetState.selectedTab != initialState.selectedTab ->
+                        if (targetState.selectedTab.ordinal >= initialState.selectedTab.ordinal) 1 else -1
+                    targetState.currentOffset != initialState.currentOffset ->
+                        if (targetState.currentOffset >= initialState.currentOffset) 1 else -1
+                    else -> 1
+                }
                 val enter = slideInHorizontally(motion.tween(300)) { fullWidth -> direction * fullWidth / 12 } + fadeIn(motion.tween(240))
                 val exit = slideOutHorizontally(motion.tween(260)) { fullWidth -> -direction * fullWidth / 12 } + fadeOut(motion.tween(180))
                 motion.transform(enter togetherWith exit)
             },
+            contentKey = { it.selectedTab to it.content },
             label = "listenDataTab"
-        ) { target ->
-            lastTabIndex = target.tab.ordinal
-            lastOffset = target.offset
-
-            when (val content = uiState.content) {
+        ) { state ->
+            when (val content = state.content) {
                 ListenDataContent.Loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     CircularProgressIndicator(color = DesktopColors.Accent)
                 }
@@ -117,14 +112,14 @@ fun ListenDataPage(
                 }
                 is ListenDataContent.Today -> TodayScrollBody(
                     state = content,
-                    totalSeconds = uiState.totalSeconds,
+                    totalSeconds = state.totalSeconds,
                     currentSongId = nowPlaying?.songId,
                     onPlayAt = viewModel::playSongAt,
                     onScrollSolidChange = { lastScrollSolid = it }
                 )
                 is ListenDataContent.Period -> PeriodScrollBody(
                     state = content,
-                    uiState = uiState,
+                    uiState = state,
                     currentSongId = nowPlaying?.songId,
                     onPrev = viewModel::prevPeriod,
                     onNext = viewModel::nextPeriod,
@@ -134,17 +129,13 @@ fun ListenDataPage(
                 )
                 is ListenDataContent.Year -> YearScrollBody(
                     state = content,
-                    totalSeconds = uiState.totalSeconds,
+                    totalSeconds = state.totalSeconds,
                     onScrollSolidChange = { lastScrollSolid = it }
                 )
             }
         }
 
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .background(topBarBg)
-        ) {
+        val topBarContent: @Composable () -> Unit = {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -165,7 +156,18 @@ fun ListenDataPage(
                     onSelect = viewModel::selectTab
                 )
             }
-            Box(Modifier.fillMaxWidth().height(1.dp).background(dividerColor))
+        }
+
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(topBarBg)
+        ) {
+            if (showHero && !lastScrollSolid) {
+                ImmersiveTheme { topBarContent() }
+            } else {
+                topBarContent()
+            }
         }
     }
 }
@@ -186,7 +188,7 @@ private fun PeriodScrollBody(
     val isSolid by remember {
         derivedStateOf { listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > TOP_BAR_SOLID_SCROLL_PX }
     }
-    onScrollSolidChange(isSolid)
+    LaunchedEffect(isSolid) { onScrollSolidChange(isSolid) }
 
     val report = state.report
     val rankSongs = state.rank?.songs.orEmpty()
@@ -340,7 +342,7 @@ private fun TodayScrollBody(
     val isSolid by remember {
         derivedStateOf { listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > TOP_BAR_SOLID_SCROLL_PX }
     }
-    onScrollSolidChange(isSolid)
+    LaunchedEffect(isSolid) { onScrollSolidChange(isSolid) }
 
     HoverScrollbarBox(listState) {
         LazyColumn(
@@ -382,7 +384,7 @@ private fun YearScrollBody(
     val isSolid by remember {
         derivedStateOf { listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > TOP_BAR_SOLID_SCROLL_PX }
     }
-    onScrollSolidChange(isSolid)
+    LaunchedEffect(isSolid) { onScrollSolidChange(isSolid) }
 
     HoverScrollbarBox(listState) {
         LazyColumn(

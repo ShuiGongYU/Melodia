@@ -9,7 +9,6 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.hoverable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -37,14 +36,12 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
@@ -67,9 +64,6 @@ import com.lin0721.linmusic.core.ui.theme.DataEnterDurationMs
 import com.lin0721.linmusic.desktop.app.AppVisibility
 import com.lin0721.linmusic.desktop.ui.components.LocalUiMotion
 import com.lin0721.linmusic.desktop.ui.components.sizedCoverUrl
-import com.lin0721.linmusic.desktop.ui.palette.FallbackCoverPalette
-import com.lin0721.linmusic.desktop.ui.palette.extractCoverPaletteFromUrl
-import com.lin0721.linmusic.desktop.ui.palette.rememberImmersiveColors
 import com.lin0721.linmusic.desktop.ui.theme.DesktopColors
 import com.lin0721.linmusic.desktop.ui.theme.ImmersiveTheme
 import com.lin0721.linmusic.desktop.ui.theme.numericTextStyle
@@ -90,6 +84,9 @@ private const val COUNT_UP_MS = 1_000
 internal val ListenDataHeroHeight = 360.dp
 internal val ListenDataPagePadding = 32.dp
 private val PillShape = RoundedCornerShape(999.dp)
+private val HeroDarkBase = Color(0xFF121212)
+private val HeroBadgeSolidBg = Color(0xFF242424)
+private val HeroBadgeHoverBg = Color(0xFF303030)
 
 @Composable
 internal fun ListenDataPeriodHero(
@@ -105,11 +102,9 @@ internal fun ListenDataPeriodHero(
     val report = state.report
     val isEmpty = report == null || report.isEmpty
     val coverUrls = report?.wallpaperUrls.orEmpty()
-    val seedUrl = coverUrls.firstOrNull().orEmpty()
 
     HeroImmersiveShell(
         coverUrls = if (isEmpty) emptyList() else coverUrls,
-        seedUrl = seedUrl,
         fadeToColor = onHeroHeightBottomColor,
         modifier = modifier
     ) {
@@ -119,14 +114,7 @@ internal fun ListenDataPeriodHero(
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
             Column(modifier = Modifier.weight(1f).padding(end = 24.dp)) {
-                Text(
-                    text = state.periodLabel,
-                    color = DesktopColors.TextPrimary.copy(alpha = 0.78f),
-                    fontSize = 13.sp,
-                    letterSpacing = 0.8.sp
-                )
                 if (isEmpty) {
-                    Spacer(Modifier.height(12.dp))
                     Text(
                         text = strings.periodEmptyTitle,
                         color = DesktopColors.TextPrimary,
@@ -140,7 +128,6 @@ internal fun ListenDataPeriodHero(
                         fontSize = 15.sp
                     )
                 } else {
-                    Spacer(Modifier.height(8.dp))
                     Row(verticalAlignment = Alignment.Bottom) {
                         AnimatedCountText(
                             target = report.playMinutes,
@@ -229,7 +216,6 @@ private fun HeroBadgesRow(report: com.lin0721.linmusic.feature.listendata.domain
         if (report.achievementTitle.isNotBlank()) {
             HeroBadge(
                 text = report.achievementTitle,
-                highlighted = true,
                 leadingIcon = {
                     Icon(
                         imageVector = MelodiaIcons.Trophy,
@@ -252,31 +238,23 @@ private fun HeroBadgesRow(report: com.lin0721.linmusic.feature.listendata.domain
 @Composable
 private fun HeroBadge(
     text: String,
-    highlighted: Boolean = false,
     leadingIcon: (@Composable () -> Unit)? = null
 ) {
-    val bg = if (highlighted) {
-        DesktopColors.Accent.copy(alpha = 0.22f)
-    } else {
-        DesktopColors.TextPrimary.copy(alpha = 0.1f)
-    }
-    val border = if (highlighted) {
-        DesktopColors.Accent.copy(alpha = 0.35f)
-    } else {
-        DesktopColors.TextPrimary.copy(alpha = 0.08f)
-    }
-    val fg = if (highlighted) DesktopColors.AccentText else DesktopColors.TextPrimary.copy(alpha = 0.88f)
     Row(
         modifier = Modifier
             .clip(PillShape)
-            .background(bg)
-            .border(1.dp, border, PillShape)
+            .background(HeroBadgeSolidBg)
             .padding(horizontal = 12.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp)
     ) {
         leadingIcon?.invoke()
-        Text(text = text, color = fg, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+        Text(
+            text = text,
+            color = DesktopColors.TextPrimary.copy(alpha = 0.9f),
+            fontSize = 12.sp,
+            fontWeight = FontWeight.Medium
+        )
     }
 }
 
@@ -295,7 +273,6 @@ internal fun ListenDataTodayHero(
 
     HeroImmersiveShell(
         coverUrls = coverUrls,
-        seedUrl = coverUrls.firstOrNull().orEmpty(),
         fadeToColor = fadeToColor,
         modifier = modifier
     ) {
@@ -377,10 +354,9 @@ internal fun ListenDataYearHero(
     val previous = state.previousYearStat
     val isEmpty = state.stats.isEmpty() || current == null
 
-    // 年度接口不返回封面，仅使用主色沉浸底
+    // 年度接口不返回封面，仅使用暗黑沉浸底
     HeroImmersiveShell(
         coverUrls = emptyList(),
-        seedUrl = "",
         fadeToColor = fadeToColor,
         modifier = modifier
     ) {
@@ -455,24 +431,12 @@ internal fun ListenDataYearHero(
 @Composable
 private fun HeroImmersiveShell(
     coverUrls: List<String>,
-    seedUrl: String,
     fadeToColor: Color,
     modifier: Modifier = Modifier,
     content: @Composable () -> Unit
 ) {
-    var heroBase by remember { mutableStateOf(FallbackCoverPalette.base) }
-    LaunchedEffect(seedUrl) {
-        heroBase = if (seedUrl.isBlank()) {
-            FallbackCoverPalette.base
-        } else {
-            extractCoverPaletteFromUrl(seedUrl).base
-        }
-    }
-    val immersive = rememberImmersiveColors(heroBase)
-
     ImmersiveTheme {
-        val accent = DesktopColors.Accent
-        val baseFill = immersive.fill
+        val baseFill = HeroDarkBase
         Box(
             modifier = modifier
                 .fillMaxWidth()
@@ -486,21 +450,10 @@ private fun HeroImmersiveShell(
                     Modifier
                         .fillMaxSize()
                         .background(
-                            Brush.radialGradient(
-                                colors = listOf(accent.copy(alpha = 0.30f), Color.Transparent),
-                                center = Offset(220f, 920f),
-                                radius = 1100f
-                            )
-                        )
-                )
-                Box(
-                    Modifier
-                        .fillMaxSize()
-                        .background(
                             Brush.verticalGradient(
-                                0f to baseFill.copy(alpha = 0.32f),
-                                0.45f to baseFill.copy(alpha = 0.58f),
-                                0.80f to fadeToColor.copy(alpha = 0.90f),
+                                0f to baseFill.copy(alpha = 0.54f),
+                                0.45f to baseFill.copy(alpha = 0.72f),
+                                0.82f to fadeToColor.copy(alpha = 0.94f),
                                 1f to fadeToColor
                             )
                         )
@@ -510,20 +463,9 @@ private fun HeroImmersiveShell(
                     Modifier
                         .fillMaxSize()
                         .background(
-                            Brush.radialGradient(
-                                colors = listOf(accent.copy(alpha = 0.36f), Color.Transparent),
-                                center = Offset(520f, 260f),
-                                radius = 920f
-                            )
-                        )
-                )
-                Box(
-                    Modifier
-                        .fillMaxSize()
-                        .background(
                             Brush.verticalGradient(
-                                0f to Color.Transparent,
-                                0.72f to fadeToColor.copy(alpha = 0.7f),
+                                0f to baseFill.copy(alpha = 0.92f),
+                                0.68f to fadeToColor.copy(alpha = 0.85f),
                                 1f to fadeToColor
                             )
                         )
@@ -663,16 +605,16 @@ private fun HeroIconCircleButton(
 ) {
     val interaction = remember { MutableInteractionSource() }
     val hovered by interaction.collectIsHoveredAsState()
-    val alpha = when {
-        !enabled -> 0.25f
-        hovered -> 0.22f
-        else -> 0.12f
+    val bg = when {
+        !enabled -> HeroBadgeSolidBg.copy(alpha = 0.45f)
+        hovered -> HeroBadgeHoverBg
+        else -> HeroBadgeSolidBg
     }
     Box(
         modifier = Modifier
             .size(32.dp)
             .clip(CircleShape)
-            .background(DesktopColors.TextPrimary.copy(alpha = alpha))
+            .background(bg)
             .then(if (enabled) Modifier.hoverable(interaction).pointerHoverIcon(PointerIcon.Hand) else Modifier)
             .clickable(enabled = enabled, onClickLabel = contentDescription, onClick = onClick),
         contentAlignment = Alignment.Center

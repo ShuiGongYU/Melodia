@@ -1,15 +1,16 @@
 package com.lin0721.linmusic.feature.listendata.ui
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -189,79 +190,90 @@ fun ListenTopArtistsSection(
             text = S.social.listenData.topArtistsTitle,
             modifier = Modifier.padding(horizontal = MelodiaSpacing.md)
         )
-        LazyRow(
-            contentPadding = PaddingValues(horizontal = MelodiaSpacing.md),
-            horizontalArrangement = Arrangement.spacedBy(MelodiaSpacing.md)
-        ) {
-            itemsIndexed(artists, key = { index, artist -> "${artist.id}_$index" }) { index, artist ->
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    modifier = Modifier
-                        .width(72.dp)
-                        .pressable(MelodiaPress.Card) { onArtistClick(artist.id) }
-                ) {
-                    Box(modifier = Modifier.size(72.dp)) {
-                        SubcomposeAsyncImage(
-                            model = "${artist.coverUrl}?param=200y200",
-                            contentDescription = artist.name,
-                            contentScale = ContentScale.Crop,
-                            loading = { CoverPlaceholder() },
-                            error = { CoverPlaceholder() },
-                            modifier = Modifier
-                                .size(72.dp)
-                                .clip(CircleShape)
-                        )
-                        Box(
-                            modifier = Modifier
-                                .align(Alignment.BottomStart)
-                                .size(22.dp)
-                                .clip(CircleShape)
-                                .background(MelodiaColors.Accent)
-                                .border(2.dp, MelodiaColors.PageFill, CircleShape),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(
-                                text = (index + 1).toString(),
-                                style = melodiaNumberStyle(
-                                    LocalTextStyle.current.copy(
-                                        color = MelodiaColors.OnAccent,
-                                        fontSize = 11.sp,
-                                        fontWeight = FontWeight.Bold
-                                    )
-                                )
-                            )
-                        }
-                    }
-                    Text(
-                        text = artist.name,
-                        color = MelodiaColors.TextPrimary,
-                        fontSize = 12.sp,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        textAlign = TextAlign.Center,
-                        modifier = Modifier.padding(top = MelodiaSpacing.sm)
+        if (artists.size <= 4) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = MelodiaSpacing.md),
+                horizontalArrangement = Arrangement.spacedBy(MelodiaSpacing.sm)
+            ) {
+                artists.forEachIndexed { index, artist ->
+                    TopArtistItem(
+                        rank = index + 1,
+                        artist = artist,
+                        onClick = { onArtistClick(artist.id) },
+                        modifier = Modifier.weight(1f)
                     )
-                    if (artist.countText.isNotBlank()) {
-                        Text(
-                            text = artist.countText,
-                            style = melodiaNumberStyle(
-                                LocalTextStyle.current.copy(
-                                    color = MelodiaColors.TextTertiary,
-                                    fontSize = 11.sp
-                                )
-                            ),
-                            maxLines = 1
-                        )
-                    }
+                }
+            }
+        } else {
+            LazyRow(
+                contentPadding = PaddingValues(horizontal = MelodiaSpacing.md),
+                horizontalArrangement = Arrangement.spacedBy(MelodiaSpacing.md)
+            ) {
+                itemsIndexed(artists, key = { index, artist -> "${artist.id}_$index" }) { index, artist ->
+                    TopArtistItem(
+                        rank = index + 1,
+                        artist = artist,
+                        onClick = { onArtistClick(artist.id) },
+                        modifier = Modifier.width(76.dp)
+                    )
                 }
             }
         }
     }
 }
 
+@Composable
+private fun TopArtistItem(
+    rank: Int,
+    artist: TopArtist,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        modifier = modifier.pressable(MelodiaPress.Card, onClick = onClick)
+    ) {
+        SubcomposeAsyncImage(
+            model = "${artist.coverUrl}?param=200y200",
+            contentDescription = artist.name,
+            contentScale = ContentScale.Crop,
+            loading = { CoverPlaceholder() },
+            error = { CoverPlaceholder() },
+            modifier = Modifier
+                .size(68.dp)
+                .clip(CircleShape)
+        )
+        Text(
+            text = "$rank. ${artist.name}",
+            color = MelodiaColors.TextPrimary,
+            fontSize = 12.sp,
+            fontWeight = FontWeight.Medium,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.padding(top = MelodiaSpacing.sm)
+        )
+        if (artist.countText.isNotBlank()) {
+            Text(
+                text = artist.countText,
+                style = melodiaNumberStyle(
+                    LocalTextStyle.current.copy(
+                        color = MelodiaColors.TextTertiary,
+                        fontSize = 11.sp
+                    )
+                ),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                textAlign = TextAlign.Center
+            )
+        }
+    }
+}
+
 // ======================= 你的口味 + 播客 / VIP =======================
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ListenTasteSection(
     genreName: String,
@@ -276,7 +288,18 @@ fun ListenTasteSection(
     progress: Float
 ) {
     val ld = S.social.listenData
-    val hasTaste = genreName.isNotBlank() || ageLabel.isNotBlank() || languageName.isNotBlank()
+    val tasteItems = buildList {
+        if (genreName.isNotBlank()) {
+            add(Triple(ld.prefGenre, genreName, genrePercent?.takeIf { it > 0 }?.let { "$it%" }))
+        }
+        if (ageLabel.isNotBlank()) {
+            add(Triple(ld.prefEra, ageLabel, null))
+        }
+        if (languageName.isNotBlank()) {
+            add(Triple(ld.prefLanguage, languageName, languagePercent?.takeIf { it > 0 }?.let { "$it%" }))
+        }
+    }
+    val hasTaste = tasteItems.isNotEmpty()
     val hasPodcast = podcastMinutes > 0 || podcastEpisodes > 0
     val hasVip = vipMainText.isNotBlank()
     if (!hasTaste && !hasPodcast && !hasVip) return
@@ -285,102 +308,198 @@ fun ListenTasteSection(
         SectionEyebrow(text = ld.preferencesTitle)
 
         if (hasTaste) {
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(MelodiaSpacing.sm),
-                verticalArrangement = Arrangement.spacedBy(MelodiaSpacing.sm)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(IntrinsicSize.Min),
+                horizontalArrangement = Arrangement.spacedBy(MelodiaSpacing.sm)
             ) {
-                if (genreName.isNotBlank()) {
-                    TastePill(
-                        label = ld.prefGenre,
-                        value = genreName,
-                        highlight = genrePercent?.takeIf { it > 0 }?.let { "$it%" }
-                    )
-                }
-                if (ageLabel.isNotBlank()) {
-                    TastePill(
-                        label = ld.prefEra,
-                        value = ageLabel,
-                        highlight = null
-                    )
-                }
-                if (languageName.isNotBlank()) {
-                    TastePill(
-                        label = ld.prefLanguage,
-                        value = languageName,
-                        highlight = languagePercent?.takeIf { it > 0 }?.let { "$it%" }
+                tasteItems.forEach { (label, value, highlight) ->
+                    TasteCell(
+                        label = label,
+                        value = value,
+                        highlight = highlight,
+                        modifier = Modifier.weight(1f).fillMaxHeight()
                     )
                 }
             }
         }
 
-        if (hasPodcast || hasVip) {
+        if (hasPodcast && hasVip) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(top = if (hasTaste) MelodiaSpacing.sm + MelodiaSpacing.xs else 0.dp),
-                horizontalArrangement = Arrangement.spacedBy(MelodiaSpacing.sm + MelodiaSpacing.xs)
+                    .padding(top = if (hasTaste) MelodiaSpacing.sm else 0.dp),
+                horizontalArrangement = Arrangement.spacedBy(MelodiaSpacing.sm)
             ) {
-                if (hasPodcast) {
-                    MiniStatCard(
-                        icon = MelodiaIcons.Mic,
-                        label = ld.podcastLabel,
-                        value = podcastMinutes.byProgress(progress).toString(),
-                        unit = ld.unitMinutes,
-                        subtitle = ld.podcastEpisodesCount(podcastEpisodes),
-                        modifier = Modifier.weight(1f)
-                    )
+                MiniStatCard(
+                    icon = MelodiaIcons.Mic,
+                    label = ld.podcastLabel,
+                    value = podcastMinutes.byProgress(progress).toString(),
+                    unit = ld.unitMinutes,
+                    subtitle = ld.podcastEpisodesCount(podcastEpisodes),
+                    modifier = Modifier.weight(1f)
+                )
+                val numeric = vipMainText.filter { it.isDigit() }.toIntOrNull()
+                val valueStr = numeric?.byProgress(progress)?.toString() ?: vipMainText
+                val unitStr = if (numeric != null) {
+                    vipMainText.filter { !it.isDigit() }.trim().ifBlank { ld.unitSongsFallback }
+                } else {
+                    ""
                 }
-                if (hasVip) {
-                    val numeric = vipMainText.filter { it.isDigit() }.toIntOrNull()
-                    val valueStr = numeric?.byProgress(progress)?.toString() ?: vipMainText
-                    val unitStr = if (numeric != null) {
-                        vipMainText.filter { !it.isDigit() }.trim().ifBlank { ld.unitSongsFallback }
-                    } else {
-                        ""
-                    }
-                    MiniStatCard(
-                        icon = MelodiaIcons.Medal,
-                        label = ld.vipUnlimitedLabel,
-                        value = valueStr,
-                        unit = unitStr,
-                        subtitle = vipSubText,
-                        modifier = Modifier.weight(1f)
-                    )
-                }
+                MiniStatCard(
+                    icon = MelodiaIcons.Medal,
+                    label = ld.vipUnlimitedLabel,
+                    value = valueStr,
+                    unit = unitStr,
+                    subtitle = vipSubText,
+                    modifier = Modifier.weight(1f)
+                )
             }
+        } else if (hasPodcast) {
+            CompactStatRow(
+                icon = MelodiaIcons.Mic,
+                label = ld.podcastLabel,
+                subtitle = ld.podcastEpisodesCount(podcastEpisodes),
+                value = podcastMinutes.byProgress(progress).toString(),
+                unit = ld.unitMinutes,
+                modifier = Modifier.padding(top = if (hasTaste) MelodiaSpacing.sm else 0.dp)
+            )
+        } else if (hasVip) {
+            val numeric = vipMainText.filter { it.isDigit() }.toIntOrNull()
+            val valueStr = numeric?.byProgress(progress)?.toString() ?: vipMainText
+            val unitStr = if (numeric != null) {
+                vipMainText.filter { !it.isDigit() }.trim().ifBlank { ld.unitSongsFallback }
+            } else {
+                ""
+            }
+            CompactStatRow(
+                icon = MelodiaIcons.Medal,
+                label = ld.vipUnlimitedLabel,
+                subtitle = vipSubText,
+                value = valueStr,
+                unit = unitStr,
+                modifier = Modifier.padding(top = if (hasTaste) MelodiaSpacing.sm else 0.dp)
+            )
         }
     }
 }
 
 @Composable
-private fun TastePill(
+private fun TasteCell(
     label: String,
     value: String,
-    highlight: String?
+    highlight: String?,
+    modifier: Modifier = Modifier
 ) {
-    val shape = RoundedCornerShape(PillRadius)
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        modifier = Modifier
-            .clip(shape)
-            .border(1.dp, MelodiaColors.Divider, shape)
-            .padding(horizontal = 14.dp, vertical = 9.dp)
+    Column(
+        modifier = modifier
+            .clip(RoundedCornerShape(InfoCardRadius))
+            .background(MelodiaColors.CardSurface)
+            .padding(horizontal = 12.dp, vertical = 12.dp)
     ) {
-        Text(text = label, color = MelodiaColors.TextTertiary, fontSize = 11.sp)
-        Spacer(Modifier.width(MelodiaSpacing.xs + 2.dp))
-        Text(text = value, color = MelodiaColors.TextPrimary, fontSize = 13.sp, maxLines = 1)
+        Text(
+            text = label,
+            color = MelodiaColors.TextTertiary,
+            fontSize = 11.sp,
+            maxLines = 1
+        )
+        Text(
+            text = value,
+            color = MelodiaColors.TextPrimary,
+            fontSize = 15.sp,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(top = MelodiaSpacing.xs)
+        )
         if (!highlight.isNullOrBlank()) {
-            Spacer(Modifier.width(MelodiaSpacing.xs + 2.dp))
             Text(
                 text = highlight,
                 style = melodiaNumberStyle(
                     LocalTextStyle.current.copy(
                         color = MelodiaColors.AccentText,
-                        fontSize = 13.sp,
+                        fontSize = 12.sp,
                         fontWeight = FontWeight.SemiBold
                     )
-                )
+                ),
+                maxLines = 1,
+                modifier = Modifier.padding(top = 2.dp)
             )
+        }
+    }
+}
+
+@Composable
+private fun CompactStatRow(
+    icon: ImageVector,
+    label: String,
+    subtitle: String,
+    value: String,
+    unit: String,
+    modifier: Modifier = Modifier
+) {
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(InfoCardRadius))
+            .background(MelodiaColors.CardSurface)
+            .padding(horizontal = MelodiaSpacing.md, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.weight(1f)
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = MelodiaColors.TextSecondary,
+                modifier = Modifier.size(16.dp)
+            )
+            Spacer(Modifier.width(MelodiaSpacing.sm))
+            Column {
+                Text(
+                    text = label,
+                    color = MelodiaColors.TextPrimary,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Medium,
+                    maxLines = 1
+                )
+                if (subtitle.isNotBlank()) {
+                    Text(
+                        text = subtitle,
+                        color = MelodiaColors.TextTertiary,
+                        fontSize = 11.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+        }
+        Row(verticalAlignment = Alignment.Bottom) {
+            Text(
+                text = value,
+                style = melodiaNumberStyle(
+                    LocalTextStyle.current.copy(
+                        color = MelodiaColors.TextPrimary,
+                        fontSize = 18.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                ),
+                maxLines = 1
+            )
+            if (unit.isNotBlank()) {
+                Spacer(Modifier.width(MelodiaSpacing.xs))
+                Text(
+                    text = unit,
+                    color = MelodiaColors.TextSecondary,
+                    fontSize = 11.sp,
+                    maxLines = 1,
+                    modifier = Modifier.padding(bottom = 2.dp)
+                )
+            }
         }
     }
 }
@@ -620,24 +739,27 @@ fun ListenTotalFooter(
     val ld = S.social.listenData
     val totalHours = toHours(totalSeconds).toInt()
 
-    Column(
+    Row(
         modifier = modifier
             .fillMaxWidth()
-            .padding(top = MelodiaSpacing.xl, bottom = MelodiaSpacing.sm),
-        horizontalAlignment = Alignment.CenterHorizontally
+            .padding(top = MelodiaSpacing.lg, bottom = MelodiaSpacing.xs),
+        horizontalArrangement = Arrangement.Center,
+        verticalAlignment = Alignment.CenterVertically
     ) {
         Text(
             text = ld.totalListeningLabel,
             color = MelodiaColors.TextTertiary,
             fontSize = 12.sp
         )
+        Spacer(Modifier.width(MelodiaSpacing.sm))
         AnimatedCountText(
             target = totalHours,
-            fontSize = 32.sp,
-            color = MelodiaColors.TextPrimary,
-            letterSpacing = (-1).sp,
-            modifier = Modifier.padding(top = MelodiaSpacing.xs)
+            fontSize = 15.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = MelodiaColors.TextSecondary,
+            letterSpacing = 0.sp
         )
+        Spacer(Modifier.width(3.dp))
         Text(
             text = ld.unitHours,
             color = MelodiaColors.TextTertiary,

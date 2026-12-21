@@ -147,7 +147,7 @@ fun ListenPeriodRingSection(
                         maxLines = 1
                     )
                     val subtitle = if (activeIndex == null) {
-                        "$displayPercent% · ${ld.mostPlayedTitle}"
+                        "$displayPercent%"
                     } else {
                         "${ld.shortMinutes(displayPeriod.minutes)} · $displayPercent%"
                     }
