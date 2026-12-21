@@ -81,6 +81,7 @@ class FullPlayerLayoutParts(
     val duration: Long,
     val playMode: PlayMode,
     val animateLyricsMesh: Boolean,
+    val showLyricsCardTranslation: Boolean = true,
     val connectedDevice: AudioDeviceInfo?,
     val remoteDeviceName: String? = null,
     val qualityLabel: String?,
@@ -343,6 +344,7 @@ class FullPlayerLayoutParts(
                         animateMesh = animateLyricsMesh,
                         isAmll = songState.lyricsSource == LyricsSource.AMLL,
                         isQrc = (songState.lyricsSource == LyricsSource.QQ || songState.lyricsSource == LyricsSource.KUGOU) && songState.lyrics.any { it.words.isNotEmpty() },
+                        showTranslation = showLyricsCardTranslation,
                         onOpenFullScreen = onOpenFullScreenLyrics
                     )
                 }

@@ -77,6 +77,7 @@ fun LazyListScope.fullPlayerInfoSection(
     commentsState: CommentsState,
     currentLyricIndex: Int,
     animateLyricsMesh: Boolean,
+    showLyricsCardTranslation: Boolean = true,
     cardLayout: List<FullPlayerCardSetting>,
     // 含插件卡片的完整顺序
     cardEntries: List<PlayerCardEntry>,
@@ -105,6 +106,7 @@ fun LazyListScope.fullPlayerInfoSection(
                     commentsState = commentsState,
                     currentLyricIndex = currentLyricIndex,
                     animateLyricsMesh = animateLyricsMesh,
+                    showLyricsCardTranslation = showLyricsCardTranslation,
                     onOpenFullScreenLyrics = onOpenFullScreenLyrics,
                     onCommentsClick = onCommentsClick,
                     onRetryComments = onRetryComments,
@@ -223,6 +225,7 @@ private fun FullPlayerInfoCard(
     commentsState: CommentsState,
     currentLyricIndex: Int,
     animateLyricsMesh: Boolean,
+    showLyricsCardTranslation: Boolean = true,
     onOpenFullScreenLyrics: () -> Unit,
     onCommentsClick: () -> Unit,
     onRetryComments: () -> Unit,
@@ -242,6 +245,7 @@ private fun FullPlayerInfoCard(
                 animateMesh = animateLyricsMesh,
                 isAmll = songState.lyricsSource == LyricsSource.AMLL,
                 isQrc = (songState.lyricsSource == LyricsSource.QQ || songState.lyricsSource == LyricsSource.KUGOU) && songState.lyrics.any { it.words.isNotEmpty() },
+                showTranslation = showLyricsCardTranslation,
                 onOpenFullScreen = onOpenFullScreenLyrics
             )
         }

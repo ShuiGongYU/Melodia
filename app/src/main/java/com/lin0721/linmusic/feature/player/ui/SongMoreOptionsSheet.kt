@@ -91,6 +91,8 @@ fun SongMoreOptionsSheet(
     askDownloadQuality: Boolean = true,
     showMiniLyric: Boolean = true,
     onToggleMiniLyric: (Boolean) -> Unit,
+    showLyricsCardTranslation: Boolean = true,
+    onToggleLyricsCardTranslation: (Boolean) -> Unit = {},
     mvBackgroundEnabled: Boolean = false,
     onToggleMvBackground: (Boolean) -> Unit = {},
     onToggleLike: () -> Unit,
@@ -590,7 +592,36 @@ fun SongMoreOptionsSheet(
                     )
                 }
 
-                // 11. MV 背景开关
+                // 11. 歌词卡片显示翻译开关
+                if (!isPodcast) Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { onToggleLyricsCardTranslation(!showLyricsCardTranslation) }
+                        .padding(horizontal = 20.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        imageVector = MelodiaIcons.Subtitles,
+                        contentDescription = null,
+                        tint = MelodiaColors.TextPrimary.copy(alpha = 0.7f),
+                        modifier = Modifier.size(24.dp)
+                    )
+                    Spacer(modifier = Modifier.width(16.dp))
+                    Text(
+                        text = coreStrings.lyricsCardShowTranslation,
+                        color = MelodiaColors.TextPrimary,
+                        fontSize = 15.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
+                    )
+                    MelodiaSwitch(
+                        checked = showLyricsCardTranslation,
+                        onCheckedChange = onToggleLyricsCardTranslation
+                    )
+                }
+
+                // 12. MV 背景开关
                 if (!isPodcast) Row(
                     modifier = Modifier
                         .fillMaxWidth()

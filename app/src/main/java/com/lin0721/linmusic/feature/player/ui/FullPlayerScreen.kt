@@ -497,6 +497,7 @@ private fun FullPlayerScreenContent(
     }
     val storedShowMiniLyric by viewModel.showMiniLyric.collectAsStateWithLifecycle()
     val showMiniLyric = storedShowMiniLyric && !podcast.isPodcast
+    val lyricsCardShowTranslation by viewModel.lyricsCardShowTranslation.collectAsStateWithLifecycle()
     val dynamicCoverEnabled by viewModel.dynamicCoverEnabled.collectAsStateWithLifecycle()
     val dynamicCoverUrl by viewModel.dynamicCoverUrl.collectAsStateWithLifecycle()
     val dynamicCoverCacheKey by viewModel.dynamicCoverCacheKey.collectAsStateWithLifecycle()
@@ -940,6 +941,7 @@ private fun FullPlayerScreenContent(
             duration = duration,
             playMode = playMode,
             animateLyricsMesh = isPlaying && !isLyricsFullScreen,
+            showLyricsCardTranslation = lyricsCardShowTranslation,
             connectedDevice = connectedDevice,
             remoteDeviceName = remoteDeviceName,
             qualityLabel = qualityLabel,
@@ -1305,6 +1307,7 @@ private fun FullPlayerScreenContent(
                         currentLyricIndex = currentLyricIndex,
                         // 全屏歌词盖住播放页时歌词卡不可见，光斑无需游走
                         animateLyricsMesh = isPlaying && !isLyricsFullScreen,
+                        showLyricsCardTranslation = lyricsCardShowTranslation,
                         // 插件布局已放了歌词卡时，下方列表不再重复
                         cardLayout = if (pluginFullLayout?.contains(LayoutNodeType.LYRICS_CARD) == true) {
                             cardLayout.filter { it.card != FullPlayerCard.LYRICS }
@@ -1652,6 +1655,7 @@ private fun FullPlayerScreenContent(
             defaultDownloadQuality = defaultDownloadQuality,
             askDownloadQuality = askDownloadQuality,
             showMiniLyric = showMiniLyric,
+            showLyricsCardTranslation = lyricsCardShowTranslation,
             mvBackgroundEnabled = mvBackgroundEnabled,
             isPodcast = podcast.isPodcast,
             isCloudSong = matchedQueueItem?.cloudFileId != null,
@@ -1668,6 +1672,7 @@ private fun FullPlayerScreenContent(
             qualityDetail = if (showQualityDetailSheet) qualityDisplay else null,
             onQualityDetailDismiss = { showQualityDetailSheet = false },
             onToggleMiniLyric = viewModel::toggleMiniLyric,
+            onToggleLyricsCardTranslation = viewModel::setLyricsCardShowTranslation,
             onToggleMvBackground = viewModel::toggleMvBackground,
             onPlayAtIndex = { viewModel.playerManager.playAtIndex(it) },
             onRemoveSong = { songId ->

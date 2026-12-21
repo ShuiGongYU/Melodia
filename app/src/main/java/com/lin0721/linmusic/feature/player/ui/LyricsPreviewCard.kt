@@ -62,6 +62,7 @@ fun LyricsCard(
     animateMesh: Boolean,
     isAmll: Boolean = false,
     isQrc: Boolean = false,
+    showTranslation: Boolean = true,
     onOpenFullScreen: () -> Unit
 ) {
     val meshPhaseMs = rememberMeshPhaseMs(animateMesh)
@@ -74,7 +75,7 @@ fun LyricsCard(
 
     // 当前行实际换行数，由 LyricsPreview 里当前行 Text 的 onTextLayout 回报，用来动态撑高预览区
     var currentLineWrapLines by remember { mutableIntStateOf(1) }
-    val hasCurrentTranslation = lyrics.getOrNull(currentIndex)?.translation != null
+    val hasCurrentTranslation = showTranslation && lyrics.getOrNull(currentIndex)?.translation != null
     val extraWrapLines = (currentLineWrapLines - 1).coerceAtLeast(0)
     val targetViewportHeight = LyricsBaseViewportHeight +
         LyricItemHeightNoTransEst * extraWrapLines +
@@ -149,6 +150,7 @@ fun LyricsCard(
                         lyrics = lyrics,
                         currentIndex = currentIndex,
                         inactiveColor = inactiveLyricColor,
+                        showTranslation = showTranslation,
                         onCurrentLineLayout = { currentLineWrapLines = it }
                     )
                 }
@@ -166,6 +168,7 @@ fun LyricsPreview(
     lyrics: List<LyricLine>,
     currentIndex: Int,
     inactiveColor: Color,
+    showTranslation: Boolean = true,
     onCurrentLineLayout: (Int) -> Unit
 ) {
     val itemSpacingDp = LyricItemSpacing
@@ -177,7 +180,7 @@ fun LyricsPreview(
     val lazyListState = rememberLazyListState()
     var cardHeightPx by remember { mutableFloatStateOf(0f) }
 
-    LaunchedEffect(currentIndex, lyrics) {
+    LaunchedEffect(currentIndex, lyrics, showTranslation) {
         // 新歌前奏或歌词重载时当前行尚未开始：回到顶部，否则停在上一首的位置
         if (currentIndex < 0) {
             if (lyrics.isNotEmpty()) lazyListState.animateScrollToItem(index = 0, scrollOffset = 0)
@@ -192,7 +195,7 @@ fun LyricsPreview(
             lazyListState.animateScrollToItem(index = 0, scrollOffset = 0)
             return@LaunchedEffect
         }
-        val hasTranslation   = lyrics[currentIndex].translation != null
+        val hasTranslation = showTranslation && lyrics[currentIndex].translation != null
         val itemHeightPx     = with(density) {
             if (hasTranslation) itemHeightWithTransDpEst.toPx() else itemHeightNoDpEst.toPx()
         }
@@ -267,7 +270,7 @@ fun LyricsPreview(
                     modifier   = Modifier.fillMaxWidth()
                 )
                 val translation = line.translation
-                if (translation != null) {
+                if (showTranslation && translation != null) {
                     Spacer(modifier = Modifier.height(MelodiaSpacing.xs))
                     Text(
                         text      = translation,

@@ -111,6 +111,7 @@ internal val ZhCnPlayerStrings: PlayerStrings = object : PlayerStrings {
         override val listenTogether = "一起听"
         override val downloadEpisode = "下载节目"
         override val miniPlayerLyricsToggle = "播放页小歌词"
+        override val lyricsCardShowTranslation = "歌词卡片显示翻译"
         override val dynamicCoverToggle = "动态封面"
         override val mvBackgroundToggle = "MV 背景"
 

@@ -119,6 +119,7 @@ interface PlayerCoreStrings {
     val listenTogether: String
     val downloadEpisode: String
     val miniPlayerLyricsToggle: String
+    val lyricsCardShowTranslation: String
     val dynamicCoverToggle: String
     val mvBackgroundToggle: String
 
