@@ -134,6 +134,13 @@ interface ListenDataStrings {
     ): String
     fun yearHeroTitle(year: Int): String
     fun vsPreviousYear(year: Int): String
+    fun peakMoment(day: String, dayPart: String): String
+    fun heroPeakSentence(moment: String): String
+    fun heroAchievementSentence(title: String): String
+    fun dailyStatement(listenDays: Int, peakDay: String, peakMinutes: Int): String
+    fun dayPartStatement(dayPart: String, percent: Int): String
+    fun todayLatestSong(songName: String): String
+    fun yearBestStatement(year: Int, hoursText: String): String
 }
 
 // 消息中心、私信聊天与分享给好友文案

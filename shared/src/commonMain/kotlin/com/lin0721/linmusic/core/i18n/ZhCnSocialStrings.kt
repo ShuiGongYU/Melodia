@@ -141,6 +141,14 @@ private val ZhCnListenDataStrings: ListenDataStrings = object : ListenDataString
     ) = "$startYear/$startMonth/$startDay – $endYear/$endMonth/$endDay"
     override fun yearHeroTitle(year: Int) = "${year}年"
     override fun vsPreviousYear(year: Int) = "比 ${year} 年"
+    override fun peakMoment(day: String, dayPart: String) = "${day}${dayPart}"
+    override fun heroPeakSentence(moment: String) = "你在 $moment 听得最多"
+    override fun heroAchievementSentence(title: String) = "你是「$title」"
+    override fun dailyStatement(listenDays: Int, peakDay: String, peakMinutes: Int) =
+        "听了 $listenDays 天，${peakDay}的 $peakMinutes 分钟最多"
+    override fun dayPartStatement(dayPart: String, percent: Int) = "${dayPart}占了你 $percent% 的收听时间"
+    override fun todayLatestSong(songName: String) = "最近一首是 $songName"
+    override fun yearBestStatement(year: Int, hoursText: String) = "$year 年是你听得最多的一年，共 $hoursText 小时"
 }
 
 private val ZhCnMessageStrings: MessageStrings = object : MessageStrings {

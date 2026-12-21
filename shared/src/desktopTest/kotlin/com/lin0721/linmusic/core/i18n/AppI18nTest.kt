@@ -492,6 +492,13 @@ class AppI18nTest {
             assertTrue(s.social.listenData.periodDateRangeCrossYear(2025, 12, 28, 2026, 1, 3).contains("2026"))
             assertTrue(s.social.listenData.yearHeroTitle(2025).contains("2025"))
             assertTrue(s.social.listenData.vsPreviousYear(2024).contains("2024"))
+            assertTrue(s.social.listenData.peakMoment("D", "P").let { it.contains("D") && it.contains("P", ignoreCase = true) })
+            assertTrue(s.social.listenData.heroPeakSentence("M").contains("M"))
+            assertTrue(s.social.listenData.heroAchievementSentence("T").contains("T"))
+            assertTrue(s.social.listenData.dailyStatement(5, "D", 188).contains("188"))
+            assertTrue(s.social.listenData.dayPartStatement("P", 34).contains("34"))
+            assertTrue(s.social.listenData.todayLatestSong("SongA").contains("SongA"))
+            assertTrue(s.social.listenData.yearBestStatement(2023, "810.6").contains("810.6"))
 
             MessageTab.entries.forEach { tab ->
                 assertTrue(s.social.message.tabLabel(tab).isNotBlank())
@@ -798,6 +805,14 @@ class AppI18nTest {
             add(EnStrings.social.listenData.periodDateRangeCrossYear(2025, 12, 28, 2026, 1, 3))
             add(EnStrings.social.listenData.yearHeroTitle(2025))
             add(EnStrings.social.listenData.vsPreviousYear(2024))
+            add(EnStrings.social.listenData.peakMoment("Thursday", "Night"))
+            add(EnStrings.social.listenData.heroPeakSentence("Thursday night"))
+            add(EnStrings.social.listenData.heroAchievementSentence("Superfan"))
+            add(EnStrings.social.listenData.dailyStatement(1, "Thursday", 188))
+            add(EnStrings.social.listenData.dailyStatement(5, "Thursday", 188))
+            add(EnStrings.social.listenData.dayPartStatement("Night", 34))
+            add(EnStrings.social.listenData.todayLatestSong("SongA"))
+            add(EnStrings.social.listenData.yearBestStatement(2023, "810.6"))
 
             MessageTab.entries.forEach { add(EnStrings.social.message.tabLabel(it)) }
             PrivateCardKind.entries.forEach { add(EnStrings.social.message.cardKindLabel(it)) }

@@ -148,6 +148,14 @@ private val EnListenDataStrings: ListenDataStrings = object : ListenDataStrings 
     ) = "$startYear/$startMonth/$startDay – $endYear/$endMonth/$endDay"
     override fun yearHeroTitle(year: Int) = "$year"
     override fun vsPreviousYear(year: Int) = "vs $year"
+    override fun peakMoment(day: String, dayPart: String) = "$day ${dayPart.lowercase()}"
+    override fun heroPeakSentence(moment: String) = "You listened most on $moment"
+    override fun heroAchievementSentence(title: String) = "You're a “$title”"
+    override fun dailyStatement(listenDays: Int, peakDay: String, peakMinutes: Int) =
+        "Listened on $listenDays ${if (listenDays == 1) "day" else "days"}, most on $peakDay with $peakMinutes min"
+    override fun dayPartStatement(dayPart: String, percent: Int) = "$dayPart took $percent% of your listening"
+    override fun todayLatestSong(songName: String) = "Latest: $songName"
+    override fun yearBestStatement(year: Int, hoursText: String) = "$year was your biggest year: $hoursText hours"
 }
 
 private val EnMessageStrings: MessageStrings = object : MessageStrings {
