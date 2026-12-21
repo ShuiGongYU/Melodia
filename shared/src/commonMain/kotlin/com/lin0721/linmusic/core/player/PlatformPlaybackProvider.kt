@@ -125,6 +125,7 @@ class KugouPlaybackProvider(
         val fallbackResult = playbackService.getSongUrlLegacy(
             hash = hash,
             albumId = albumId,
+            albumAudioId = albumAudioId,
             quality = preferredQuality
         )
         val fallback = fallbackResult.getOrNull()
