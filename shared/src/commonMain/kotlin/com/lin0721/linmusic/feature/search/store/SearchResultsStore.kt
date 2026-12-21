@@ -288,9 +288,9 @@ class SearchResultsStore(
             return
         }
         val stateFlow = _externalResults[platform] ?: return
-        val useQqPlatformRouter = platform == MusicPlatform.QQ && platformSearchRouter != null
-        val provider = if (useQqPlatformRouter) null else searchProviders.find { it.platform == platform }
-        if (!useQqPlatformRouter && provider == null) {
+        val canTryQqRouter = platform == MusicPlatform.QQ && platformSearchRouter != null
+        val provider = searchProviders.find { it.platform == platform }
+        if (!canTryQqRouter && provider == null) {
             stateFlow.value = ExternalSearchUiState.Error(AppI18n.current.search.externalServiceNotFound)
             return
         }
@@ -321,6 +321,12 @@ class SearchResultsStore(
                 if (!isLoadMore) {
                     stateFlow.value = ExternalSearchUiState.Loading
                     externalOffset[platform] = 0
+                }
+
+                val useQqPlatformRouter = canTryQqRouter && platformSearchRouter.isPlatformAvailable(MusicPlatform.QQ)
+                if (!useQqPlatformRouter && provider == null) {
+                    stateFlow.value = ExternalSearchUiState.Error(AppI18n.current.search.externalServiceNotFound)
+                    return@launch
                 }
 
                 val offset = if (isLoadMore) externalOffset[platform] ?: 0 else 0
@@ -359,7 +365,8 @@ class SearchResultsStore(
                     hasMore = providerTracks.isNotEmpty() && providerTracks.size >= PAGE_SIZE
                 }
 
-                val nextOffset = offset + fetchedCount
+                // QQ 平台仓库按页码 (offset / PAGE_SIZE + 1) 换算，需按整页步长推进避免少于 PAGE_SIZE 时重复请求同页
+                val nextOffset = if (useQqPlatformRouter) offset + PAGE_SIZE else offset + fetchedCount
                 externalOffset[platform] = nextOffset
 
                 val existing = if (isLoadMore) {

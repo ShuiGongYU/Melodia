@@ -5,6 +5,7 @@ import com.lin0721.linmusic.core.auth.UserPreferences
 import com.lin0721.linmusic.core.deeplink.LinkPreviewResolver
 import com.lin0721.linmusic.core.deeplink.SongLinkTarget
 import com.lin0721.linmusic.core.network.AppError
+import com.lin0721.linmusic.core.network.ResourceProvider
 import com.lin0721.linmusic.core.platform.AlbumId
 import com.lin0721.linmusic.core.platform.ArtistId
 import com.lin0721.linmusic.core.platform.PlatformEnablement
@@ -21,10 +22,16 @@ import com.lin0721.linmusic.core.platform.repository.UnifiedSearchResultItem
 import com.lin0721.linmusic.core.platform.repository.UnifiedSearchSuggestion
 import com.lin0721.linmusic.core.platform.repository.UnifiedSearchType
 import com.lin0721.linmusic.core.player.data.PlaybackRepository
+import com.lin0721.linmusic.core.source.ExternalTrack
 import com.lin0721.linmusic.core.source.MusicPlatform
+import com.lin0721.linmusic.core.source.PlatformSearchProvider
 import com.lin0721.linmusic.feature.artist.data.ArtistRepository
 import com.lin0721.linmusic.feature.playlist.data.PlaylistRepository
 import com.lin0721.linmusic.feature.podcast.ui.InMemoryPreferencesStore
+import com.lin0721.linmusic.feature.search.data.SearchRepository
+import com.lin0721.linmusic.feature.search.store.SearchResultsStore
+import com.lin0721.linmusic.feature.search.ui.ExternalSearchUiState
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
@@ -601,6 +608,116 @@ class QqCatalogTest {
         assertEquals("周杰伦 · 叶惠美", preview.subtitle)
         assertEquals(TrackId.qq("0039MnYb0qxYhV"), preview.queueItem?.effectiveTrackId)
         assertEquals(97773L, preview.queueItem?.external?.qqSongId)
+    }
+
+    @Test
+    fun `SearchResultsStore QQ Tab 少于整页返回时翻页仍推进到第2页`() = runTest {
+        server.enqueue(
+            MockResponse().setBody(
+                """
+                {
+                  "code": 0,
+                  "req_0": {
+                    "code": 0,
+                    "data": {
+                      "meta": {"nextpage": 2, "sum": 50},
+                      "body": {
+                        "item_song": [
+                          {"id": 1, "mid": "S1", "title": "第一页曲目", "singer": [{"mid": "A1", "name": "歌手"}], "interval": 200}
+                        ]
+                      }
+                    }
+                  }
+                }
+                """.trimIndent()
+            )
+        )
+        server.enqueue(
+            MockResponse().setBody(
+                """
+                {
+                  "code": 0,
+                  "req_0": {
+                    "code": 0,
+                    "data": {
+                      "meta": {"nextpage": -1, "sum": 50},
+                      "body": {
+                        "item_song": [
+                          {"id": 2, "mid": "S2", "title": "第二页曲目", "singer": [{"mid": "A1", "name": "歌手"}], "interval": 210}
+                        ]
+                      }
+                    }
+                  }
+                }
+                """.trimIndent()
+            )
+        )
+
+        val searchRouter = PlatformSearchRouter(
+            repositories = mapOf(MusicPlatform.QQ to QqPlatformSearchRepository(searchService))
+        )
+        val store = SearchResultsStore(
+            scope = this,
+            repository = unsupportedProxy<SearchRepository>(),
+            resourceProvider = ResourceProvider(),
+            searchProviders = emptyList(),
+            songQualityCache = null,
+            platformSearchRouter = searchRouter,
+            isKugouEnabled = MutableStateFlow(false),
+            onToast = {}
+        )
+
+        store.searchExternal("周杰伦", MusicPlatform.QQ, isLoadMore = false)
+        val firstState = store.externalResults.getValue(MusicPlatform.QQ)
+            .first { it is ExternalSearchUiState.Success && !it.isLoadingMore } as ExternalSearchUiState.Success
+        assertEquals(1, firstState.tracks.size)
+        assertTrue(firstState.hasMore)
+
+        store.searchExternal("周杰伦", MusicPlatform.QQ, isLoadMore = true)
+        val secondState = store.externalResults.getValue(MusicPlatform.QQ)
+            .first { it is ExternalSearchUiState.Success && !it.isLoadingMore && it.tracks.size == 2 } as ExternalSearchUiState.Success
+        assertEquals(2, secondState.tracks.size)
+        assertFalse(secondState.hasMore)
+
+        val req1 = json.parseToJsonElement(server.takeRequest().body.readUtf8()).jsonObject["req_0"]!!.jsonObject
+        val req2 = json.parseToJsonElement(server.takeRequest().body.readUtf8()).jsonObject["req_0"]!!.jsonObject
+        assertEquals(1, req1["param"]!!.jsonObject["page_num"]!!.jsonPrimitive.int)
+        assertEquals(2, req2["param"]!!.jsonObject["page_num"]!!.jsonPrimitive.int)
+    }
+
+    @Test
+    fun `SearchResultsStore QQ 平台关闭时回退到旧外部搜索提供方`() = runTest {
+        val disabledRouter = PlatformSearchRouter(
+            repositories = mapOf(MusicPlatform.QQ to QqPlatformSearchRepository(searchService)),
+            enablement = PlatformEnablement { platform -> platform != MusicPlatform.QQ }
+        )
+        val fallbackProvider = object : PlatformSearchProvider {
+            override val platform: MusicPlatform = MusicPlatform.QQ
+            override suspend fun search(keyword: String, offset: Int, limit: Int): List<ExternalTrack> = listOf(
+                ExternalTrack(
+                    id = "FALLBACK_MID",
+                    name = "回退曲目",
+                    artists = "回退歌手",
+                    platform = MusicPlatform.QQ
+                )
+            )
+        }
+        val store = SearchResultsStore(
+            scope = this,
+            repository = unsupportedProxy<SearchRepository>(),
+            resourceProvider = ResourceProvider(),
+            searchProviders = listOf(fallbackProvider),
+            songQualityCache = null,
+            platformSearchRouter = disabledRouter,
+            isKugouEnabled = MutableStateFlow(false),
+            onToast = {}
+        )
+
+        store.searchExternal("回退", MusicPlatform.QQ, isLoadMore = false)
+        val state = store.externalResults.getValue(MusicPlatform.QQ)
+            .first { it is ExternalSearchUiState.Success } as ExternalSearchUiState.Success
+        assertEquals("FALLBACK_MID", state.tracks.first().id)
+        assertEquals(0, server.requestCount)
     }
 
     private inline fun <reified T> unsupportedProxy(): T =

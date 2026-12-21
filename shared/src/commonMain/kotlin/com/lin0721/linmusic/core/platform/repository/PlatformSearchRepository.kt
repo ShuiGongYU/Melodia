@@ -473,6 +473,9 @@ class PlatformSearchRouter(
     private val enablement: PlatformEnablement = PlatformEnablement.AlwaysEnabled
 ) : PlatformSearchRepository {
 
+    suspend fun isPlatformAvailable(platform: MusicPlatform): Boolean =
+        repositories.containsKey(platform) && (platform == MusicPlatform.NETEASE || enablement.isEnabled(platform))
+
     override fun search(
         platform: MusicPlatform,
         keyword: String,
