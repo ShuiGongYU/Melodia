@@ -148,6 +148,27 @@ class MultiPlatformAccountSwitcherAndSessionTest {
     }
 
     @Test
+    fun logoutCurrentAccountInLocalModeKeepsNeteaseAccount() = runTest {
+        val prefs = UserPreferences(InMemoryPreferencesStore(), nowMs = { now })
+        val netease = StoredAccount(uid = 1L, nickname = "网易号", cookies = "MUSIC_U=n1")
+        prefs.upsertPlatformAccount(netease, activate = true)
+        val switcher = AccountSwitcher(
+            userPreferences = prefs,
+            authRepository = FakeAuthRepository(prefs),
+            playbackControllerProvider = { RecordingPlaybackController() },
+            platformSessionRegistry = PlatformSessionRegistry(listOf(RecordingKugouAuthProvider()))
+        )
+        assertTrue(switcher.enterLocalMode())
+        assertNull(prefs.currentAccountId.first())
+
+        assertNull(switcher.logoutCurrentAccount())
+
+        assertEquals(1L, prefs.activeUid.first())
+        assertEquals(listOf(netease.accountId), prefs.accountsOf(MusicPlatform.NETEASE).first().map { it.accountId })
+        assertEquals(MusicPlatform.LOCAL, prefs.currentPlatform.first())
+    }
+
+    @Test
     fun logoutPlatformAccountKugouCallsProviderLogoutRemovesOnlyKugouAndKeepsNetease() = runTest {
         val prefs = UserPreferences(InMemoryPreferencesStore(), nowMs = { now })
         val netease = StoredAccount(uid = 1L, nickname = "网易号", cookies = "MUSIC_U=n1")
