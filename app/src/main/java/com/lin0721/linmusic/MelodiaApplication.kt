@@ -42,6 +42,7 @@ import com.lin0721.linmusic.core.widget.WidgetUpdateCoordinator
 import com.lin0721.linmusic.di.widgetModule
 import com.lin0721.linmusic.di.downloadModule
 import com.lin0721.linmusic.di.kugouModule
+import com.lin0721.linmusic.di.qqModule
 import com.lin0721.linmusic.di.platformRouterModule
 import com.lin0721.linmusic.di.localModule
 import com.lin0721.linmusic.di.localMusicModule
@@ -133,7 +134,7 @@ class MelodiaApplication : Application() {
             androidLogger(if (BuildConfig.DEBUG) Level.DEBUG else Level.ERROR)
             androidContext(this@MelodiaApplication)
             modules(
-                networkModule, localModule, repositoryModule, kugouModule, platformRouterModule, sourceModule, lxPluginModule, viewModelModule, playerModule,
+                networkModule, localModule, repositoryModule, kugouModule, qqModule, platformRouterModule, sourceModule, lxPluginModule, viewModelModule, playerModule,
                 updateModule(BuildConfig.VERSION_CODE), downloadModule, localMusicModule, recognitionModule,
                 pluginModule { File(androidContext().filesDir, "plugins") },
                 listenTogetherModule(Dispatchers.Main), widgetModule

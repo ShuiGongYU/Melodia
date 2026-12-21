@@ -16,6 +16,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import java.util.concurrent.ConcurrentHashMap
 
 private const val TAG = "SessionMonitor"
 private const val CONFIRM_DELAY_MS = 1_500L
@@ -68,7 +69,7 @@ class SessionMonitor(
     private val checkMutex = Mutex()
     private val platformMutexes = HashMap<MusicPlatform, Mutex>()
     private val platformMutexGuard = Mutex()
-    private val lastPlatformUnauthorizedCheckMs = HashMap<MusicPlatform, Long>()
+    private val lastPlatformUnauthorizedCheckMs = ConcurrentHashMap<MusicPlatform, Long>()
 
     private val _expiredNotices = MutableSharedFlow<ExpiredAccountNotice>(
         extraBufferCapacity = 4,

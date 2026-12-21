@@ -3,6 +3,7 @@ package com.lin0721.linmusic.di
 import com.lin0721.linmusic.core.auth.NeteaseAuthProvider
 import com.lin0721.linmusic.core.auth.PlatformSessionRegistry
 import com.lin0721.linmusic.core.kugou.KugouAuthProvider
+import com.lin0721.linmusic.core.qq.QqAuthProvider
 import com.lin0721.linmusic.core.librarystore.RecentStore
 import com.lin0721.linmusic.core.platform.PlatformEnablement
 import com.lin0721.linmusic.core.platform.repository.ArtistAvatarResolver
@@ -69,7 +70,8 @@ val platformRouterModule = module {
         PlatformSessionRegistry(
             providers = listOfNotNull(
                 get<NeteaseAuthProvider>(),
-                getOrNull<KugouAuthProvider>()
+                getOrNull<KugouAuthProvider>(),
+                getOrNull<QqAuthProvider>()
             )
         )
     }
