@@ -246,7 +246,12 @@ val repositoryModule = module {
                 getOrNull<com.lin0721.linmusic.core.platform.PlatformEnablement>()
                     ?.isEnabled(com.lin0721.linmusic.core.source.MusicPlatform.KUGOU) ?: true
             },
-            playlistContentStoreProvider = { getOrNull<PlaylistContentStore>() }
+            playlistContentStoreProvider = { getOrNull<PlaylistContentStore>() },
+            qqLikeService = getOrNull(),
+            isQqEnabled = {
+                getOrNull<com.lin0721.linmusic.core.platform.PlatformEnablement>()
+                    ?.isEnabled(com.lin0721.linmusic.core.source.MusicPlatform.QQ) ?: true
+            }
         )
     }
     single<SongLikeRepository> { get<SongLikeRepositoryImpl>() }

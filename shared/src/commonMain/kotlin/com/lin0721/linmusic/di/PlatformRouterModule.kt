@@ -43,6 +43,8 @@ import com.lin0721.linmusic.core.platform.repository.PlatformSearchRouter
 import com.lin0721.linmusic.core.platform.repository.QQPlatformCommentRepository
 import com.lin0721.linmusic.core.platform.repository.QqPlatformAlbumRepository
 import com.lin0721.linmusic.core.platform.repository.QqPlatformArtistRepository
+import com.lin0721.linmusic.core.platform.repository.QqPlatformLibraryRepository
+import com.lin0721.linmusic.core.platform.repository.QqPlatformPlaylistRepository
 import com.lin0721.linmusic.core.platform.repository.QqPlatformSearchRepository
 import com.lin0721.linmusic.core.player.KugouPlaybackProvider
 import com.lin0721.linmusic.core.player.PlatformPlaybackRouter
@@ -87,6 +89,7 @@ val platformRouterModule = module {
             repositories = buildMap {
                 put(MusicPlatform.NETEASE, get<NeteasePlatformLibraryRepository>())
                 getOrNull<KugouPlatformLibraryRepository>()?.let { put(MusicPlatform.KUGOU, it) }
+                getOrNull<QqPlatformLibraryRepository>()?.let { put(MusicPlatform.QQ, it) }
             },
             enablement = get()
         )
@@ -109,6 +112,7 @@ val platformRouterModule = module {
             repositories = buildMap {
                 put(MusicPlatform.NETEASE, get<NeteasePlatformPlaylistRepository>())
                 getOrNull<KugouPlatformPlaylistRepository>()?.let { put(MusicPlatform.KUGOU, it) }
+                getOrNull<QqPlatformPlaylistRepository>()?.let { put(MusicPlatform.QQ, it) }
             },
             externalStore = get(),
             enablement = get()

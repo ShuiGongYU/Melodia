@@ -3,6 +3,8 @@ package com.lin0721.linmusic.di
 import com.lin0721.linmusic.core.platform.PlatformEnablement
 import com.lin0721.linmusic.core.platform.repository.QqPlatformAlbumRepository
 import com.lin0721.linmusic.core.platform.repository.QqPlatformArtistRepository
+import com.lin0721.linmusic.core.platform.repository.QqPlatformLibraryRepository
+import com.lin0721.linmusic.core.platform.repository.QqPlatformPlaylistRepository
 import com.lin0721.linmusic.core.platform.repository.QqPlatformSearchRepository
 import com.lin0721.linmusic.core.player.data.QqLyricsClient
 import com.lin0721.linmusic.core.qq.QqAlbumService
@@ -11,8 +13,10 @@ import com.lin0721.linmusic.core.qq.QqAuthProvider
 import com.lin0721.linmusic.core.qq.QqAuthService
 import com.lin0721.linmusic.core.qq.QqCgiClient
 import com.lin0721.linmusic.core.qq.QqConfig
+import com.lin0721.linmusic.core.qq.QqLikeService
 import com.lin0721.linmusic.core.qq.QqPlaybackProvider
 import com.lin0721.linmusic.core.qq.QqPlaybackService
+import com.lin0721.linmusic.core.qq.QqPlaylistService
 import com.lin0721.linmusic.core.qq.QqSearchService
 import com.lin0721.linmusic.core.source.MusicPlatform
 import org.koin.dsl.module
@@ -31,6 +35,8 @@ val qqModule = module {
     single { QqSearchService(get()) }
     single { QqArtistService(get()) }
     single { QqAlbumService(get(), get()) }
+    single { QqPlaylistService(get(), get()) }
+    single { QqLikeService(get(), get(), get()) }
     single {
         QqPlaybackProvider(
             playbackService = get(),
@@ -54,6 +60,19 @@ val qqModule = module {
     single {
         QqPlatformAlbumRepository(
             albumService = get(),
+            isEnabled = isQqEnabled()
+        )
+    }
+    single {
+        QqPlatformLibraryRepository(
+            playlistService = get(),
+            isEnabled = isQqEnabled()
+        )
+    }
+    single {
+        QqPlatformPlaylistRepository(
+            playlistService = get(),
+            playbackService = get(),
             isEnabled = isQqEnabled()
         )
     }
