@@ -93,7 +93,9 @@ class QqPlaybackService(
 
         for ((index, fileType) in candidates.withIndex()) {
             val expectedName = filenames[index]
-            val item = infoByFilename[expectedName] ?: midUrlInfo.getOrNull(index) ?: continue
+            // 服务端带回 filename 时只按文件名匹配，避免跳档后按下标错配音质
+            val item = (if (infoByFilename.isNotEmpty()) infoByFilename[expectedName] else midUrlInfo.getOrNull(index))
+                ?: continue
             val purl = item.qqString("purl").trim()
             if (purl.isNotEmpty()) {
                 val url = joinStreamUrl(sipDomain, purl)

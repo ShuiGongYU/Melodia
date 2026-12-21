@@ -208,6 +208,37 @@ class QqPlaybackServiceTest {
     }
 
     @Test
+    fun `服务端跳过无权限档位时按文件名匹配而非下标`() = runTest {
+        loginQqAccount()
+        server.enqueue(
+            MockResponse().setBody(
+                """
+                {
+                  "code": 0,
+                  "req_0": {
+                    "code": 0,
+                    "data": {
+                      "sip": [],
+                      "midurlinfo": [
+                        {"filename": "O800MEDIA_SKIP.ogg", "purl": "O800MEDIA_SKIP.ogg?vkey=V_OGG"}
+                      ]
+                    }
+                  }
+                }
+                """.trimIndent()
+            )
+        )
+
+        val result = playbackService.getSongUrl(
+            songMid = "SONG_SKIP",
+            quality = UnifiedAudioQuality.EXHIGH,
+            mediaMid = "MEDIA_SKIP"
+        ).getOrThrow()
+
+        assertEquals(QqFileType.OGG_320, result.fileType)
+    }
+
+    @Test
     fun `标准音质 M500 无权限时降级至 C400`() = runTest {
         loginQqAccount()
         server.enqueue(

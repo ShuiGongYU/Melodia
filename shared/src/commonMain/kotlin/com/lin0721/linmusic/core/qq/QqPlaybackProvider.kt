@@ -1,5 +1,6 @@
 package com.lin0721.linmusic.core.qq
 
+import com.lin0721.linmusic.core.kugou.runCatchingCancellable
 import com.lin0721.linmusic.core.model.Album
 import com.lin0721.linmusic.core.model.Artist
 import com.lin0721.linmusic.core.model.Track
@@ -68,10 +69,10 @@ class QqPlaybackProvider(
     }
 
     override suspend fun getQualityLevels(tracks: List<TrackId>): Result<Map<TrackId, UnifiedAudioQuality>> =
-        runCatching {
-            if (!isEnabled()) return@runCatching emptyMap()
+        runCatchingCancellable {
+            if (!isEnabled()) return@runCatchingCancellable emptyMap()
             val qqTracks = tracks.filter { it.platform == MusicPlatform.QQ }.distinct()
-            if (qqTracks.isEmpty()) return@runCatching emptyMap()
+            if (qqTracks.isEmpty()) return@runCatchingCancellable emptyMap()
 
             val result = LinkedHashMap<TrackId, UnifiedAudioQuality>(qqTracks.size)
             for (trackId in qqTracks) {
