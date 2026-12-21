@@ -26,13 +26,15 @@ import kotlin.math.abs
 class QqLyricsClient internal constructor(
     private val client: OkHttpClient,
     private val endpoint: String,
-    private val publicSearchEndpoint: String? = null
+    private val publicSearchEndpoint: String? = null,
+    private val suggestionEndpoint: String? = null
 ) {
     constructor() : this(
         OkHttpClient.Builder().cookieJar(CookieJar.NO_COOKIES)
             .callTimeout(4, TimeUnit.SECONDS).connectTimeout(2, TimeUnit.SECONDS).build(),
         "https://u.y.qq.com/cgi-bin/musicu.fcg",
-        "https://c.y.qq.com/soso/fcgi-bin/search_for_qq_cp"
+        "https://c.y.qq.com/soso/fcgi-bin/search_for_qq_cp",
+        "https://c.y.qq.com/splcloud/fcgi-bin/smartbox_new.fcg"
     )
 
     private companion object {
@@ -108,7 +110,40 @@ class QqLyricsClient internal constructor(
             throw e
         } catch (_: Exception) { null }
         val items = data?.get("body")?.jsonObject?.get("item_song")?.jsonArray
-        if (items.isNullOrEmpty()) return searchPublic(keyword)
+        if (!items.isNullOrEmpty()) return parseSongs(items)
+        val suggestions = optionalSearch { searchSuggestions(keyword) }
+        return suggestions.ifEmpty { searchPublic(keyword) }
+    }
+
+    private suspend fun optionalSearch(block: suspend () -> List<ExternalTrack>) = try {
+        block()
+    } catch (e: CancellationException) {
+        throw e
+    } catch (_: Exception) {
+        emptyList()
+    }
+
+    // 搜索建议没有时长，补查歌曲详情后再交给原有匹配器。
+    private suspend fun searchSuggestions(keyword: String): List<ExternalTrack> {
+        val url = suggestionEndpoint?.toHttpUrl()?.newBuilder()
+            ?.addQueryParameter("key", keyword)?.addQueryParameter("format", "json")?.build()
+            ?: return emptyList()
+        val body = execute(Request.Builder().url(url).header("Referer", "https://y.qq.com/")
+            .header("User-Agent", "Mozilla/5.0").build())
+        val root = json.parseToJsonElement(body).jsonObject
+        if (root.string("code") != "0") return emptyList()
+        val items = root["data"]?.jsonObject?.get("song")?.jsonObject?.get("itemlist")?.jsonArray.orEmpty()
+        return items.mapNotNull { it.jsonObject.string("id").toLongOrNull() }
+            .filter { it > 0 }.distinct().take(2).flatMap { id ->
+                optionalSearch {
+                    val detail = request("detail", "music.pf_song_detail_svr", "get_song_detail_yqq",
+                        buildJsonObject { put("song_id", id) })
+                    parseSongs(listOfNotNull(detail["track_info"])).filter { it.id == id.toString() }
+                }
+            }
+    }
+
+    private fun parseSongs(items: List<JsonElement>): List<ExternalTrack> {
         return items.mapNotNull { item ->
             val song = item.jsonObject
             val id = song.string("id").takeIf { it.toLongOrNull() != null } ?: return@mapNotNull null

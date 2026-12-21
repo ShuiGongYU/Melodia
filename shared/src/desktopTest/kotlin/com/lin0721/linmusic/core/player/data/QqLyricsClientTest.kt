@@ -73,6 +73,31 @@ class QqLyricsClientTest {
         }
     }
 
+    @Test fun liveWordTimingWhenRequested() = runTest {
+        org.junit.Assume.assumeTrue(System.getenv("MELODIA_LIVE_QQ_TEST") == "1")
+        val song = Track(id = 1, name = "又三郎", ar = listOf(Artist(name = "ヨルシカ")), dt = 227000)
+        val lines = QqLyricsClient().fetch(song)
+        assertTrue(lines.any { it.words.isNotEmpty() })
+    }
+
+    @Test fun suggestionUsesVerifiedTrackDetails() = runTest {
+        MockWebServer().use { server ->
+            server.enqueue(MockResponse().setBody("""{"code":0,"search":{"code":2001}}"""))
+            server.enqueue(MockResponse().setBody("""{"code":0,"data":{"song":{"itemlist":[{"id":"42"}]}}}"""))
+            server.enqueue(MockResponse().setBody("""{"detail":{"code":0,"data":{"track_info":{"id":42,"title":"测试","interval":100,"singer":[{"name":"歌手"}]}}}}"""))
+            server.enqueue(MockResponse().setBody("""{"lyric":{"code":0,"data":{"lyric":"${encrypt("[1000,1000]你好(1000,1000)")}"}}}"""))
+            val client = QqLyricsClient(OkHttpClient(), server.url("/musicu").toString(), null, server.url("/suggest").toString())
+            assertEquals("你好", client.fetch(target).single().text)
+            server.takeRequest()
+            val fallback = server.takeRequest()
+            assertEquals("GET", fallback.method)
+            assertEquals("测试 歌手", fallback.requestUrl!!.queryParameter("key"))
+            server.takeRequest() // detail
+            val params = Json.parseToJsonElement(server.takeRequest().body.readUtf8()).jsonObject["lyric"]!!.jsonObject["param"]!!.jsonObject
+            assertEquals(42, params["songID"]!!.jsonPrimitive.int)
+        }
+    }
+
     @Test fun litePermissionErrorFallsBackToPublicSearchWithNumericSongId() = runTest {
         MockWebServer().use { server ->
             server.enqueue(MockResponse().setBody("""{"code":0,"search":{"code":2001}}"""))
