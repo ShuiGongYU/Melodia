@@ -186,12 +186,13 @@ fun PlaylistContent(
 
     // ── 定位当前播放歌曲：目标不在已加载/未过滤出的范围内时展示悬浮按钮
     val targetTrackId = currentTrackId?.toLongOrNull()
-    val belongsToPlaylist = remember(playlist.trackIds, playlist.tracks, targetTrackId) {
-        targetTrackId != null && if (playlist.trackIds.isNotEmpty()) {
-            playlist.trackIds.any { it.id == targetTrackId }
-        } else {
-            playlist.tracks.any { it.id == targetTrackId }
-        }
+    // 混排的外部歌曲不在 trackIds 里，插入点未加载时也不在 tracks 里
+    val belongsToPlaylist = remember(playlist.trackIds, playlist.tracks, externalPlatforms, targetTrackId) {
+        targetTrackId != null && (
+            playlist.trackIds.any { it.id == targetTrackId } ||
+                playlist.tracks.any { it.id == targetTrackId } ||
+                externalPlatforms.containsKey(targetTrackId)
+            )
     }
     // 曲目行在 LazyColumn 里的起始下标：header + 视条件出现的胶囊行/日期行
     val trackListStartIndex = 1 +

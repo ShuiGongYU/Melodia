@@ -628,12 +628,13 @@ private fun PlaylistContent(
     }
 
     val targetTrackId = nowPlaying?.songId
-    val belongsToPlaylist = remember(playlist.trackIds, playlist.tracks, targetTrackId) {
-        targetTrackId != null && if (playlist.trackIds.isNotEmpty()) {
-            playlist.trackIds.any { it.id == targetTrackId }
-        } else {
-            playlist.tracks.any { it.id == targetTrackId }
-        }
+    // 混排的外部歌曲不在 trackIds 里，插入点未加载时也不在 tracks 里
+    val belongsToPlaylist = remember(playlist.trackIds, playlist.tracks, externalTracks, targetTrackId) {
+        targetTrackId != null && (
+            playlist.trackIds.any { it.id == targetTrackId } ||
+                playlist.tracks.any { it.id == targetTrackId } ||
+                externalTracks.containsKey(targetTrackId)
+            )
     }
     val isTargetVisible by remember(shown, targetTrackId, barHeightPx) {
         derivedStateOf {
@@ -649,12 +650,13 @@ private fun PlaylistContent(
     val showLocateButton = belongsToPlaylist && !isTargetVisible && !selection.active && !reorder.isDragging
 
     val motion = LocalUiMotion.current
-    var pendingLocateId by remember(pageKey) { mutableStateOf<Long?>(null) }
-    LaunchedEffect(pendingLocateId, shown, state.isLoadingMoreTracks) {
+    var pendingLocateId by remember(pageKey, targetTrackId) { mutableStateOf<Long?>(null) }
+    LaunchedEffect(pendingLocateId, shown, state.isLoadingMoreTracks, state.hasMoreTracks) {
         val id = pendingLocateId ?: return@LaunchedEffect
         val index = shown.indexOfFirst { it.id == id }
         if (index < 0) {
-            if (!state.isLoadingMoreTracks) pendingLocateId = null
+            // 补载的加载态要到下一次重组才回流，只在确认无可补载时放弃
+            if (!state.isLoadingMoreTracks && !state.hasMoreTracks) pendingLocateId = null
             return@LaunchedEffect
         }
         // 目标行中心对齐可视区（扣除标题横栏与吸顶列头）中心，行高取已测量值，一次滚动到位
@@ -892,7 +894,7 @@ private fun PlaylistContent(
         }
         if (showLocateButton) {
             Box(Modifier.fillMaxSize().padding(LocateButtonMargin), contentAlignment = Alignment.BottomEnd) {
-                LocateButton(loading = state.isLoadingMoreTracks) {
+                LocateButton(loading = pendingLocateId != null && state.isLoadingMoreTracks) {
                     val id = targetTrackId ?: return@LocateButton
                     if (query.isNotEmpty()) query = ""
                     pendingLocateId = id
@@ -1070,7 +1072,7 @@ private fun LocateButton(loading: Boolean, onClick: () -> Unit) {
     DesktopTooltip(S.playlist.locatePlayingDesc) {
         Box(
             Modifier.size(LocateButtonSize).themedShadow(8.dp, CircleShape).clip(CircleShape).background(DesktopColors.Accent)
-                .pointerHoverIcon(PointerIcon.Hand).clickable(onClick = onClick),
+                .pointerHoverIcon(PointerIcon.Hand).clickable(enabled = !loading, onClick = onClick),
             contentAlignment = Alignment.Center
         ) {
             if (loading) {
