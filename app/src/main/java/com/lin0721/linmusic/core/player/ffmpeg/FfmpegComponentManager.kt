@@ -5,6 +5,7 @@ import android.os.Build
 import androidx.annotation.OptIn
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.decoder.ffmpeg.FfmpegLibrary
+import com.lin0721.linmusic.core.component.isValidHttpsUrl
 import com.lin0721.linmusic.core.i18n.AppI18n
 import com.lin0721.linmusic.core.log.AppLogger
 import com.lin0721.linmusic.core.plugin.DEFAULT_PLUGIN_CATALOG_URL
