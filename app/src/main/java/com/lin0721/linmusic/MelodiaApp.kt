@@ -1406,6 +1406,10 @@ fun MelodiaApp() {
                             isPanelFullscreen = false
                             navigation.openPrivateChat(uid)
                         },
+                        onOpenAiGuideSettings = {
+                            isPanelFullscreen = false
+                            navigation.navigateTo(Screen.AiGuideSettings)
+                        },
                         isFullscreen = isPanelFullscreen,
                         onToggleFullscreen = { isPanelFullscreen = !isPanelFullscreen },
                         fullscreenProgress = { panelFullscreen.value },
@@ -1489,6 +1493,12 @@ fun MelodiaApp() {
             onNavigateToPrivateChat = { uid ->
                 navigation.navigateFromPlayer(currentTrack?.mediaId) {
                     navigation.openPrivateChat(uid)
+                }
+                playerSheet.animateTo(false, 0f)
+            },
+            onOpenAiGuideSettings = {
+                navigation.navigateFromPlayer(currentTrack?.mediaId) {
+                    navigation.navigateTo(Screen.AiGuideSettings)
                 }
                 playerSheet.animateTo(false, 0f)
             },

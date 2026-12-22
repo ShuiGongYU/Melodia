@@ -1,5 +1,8 @@
 package com.lin0721.linmusic.core.i18n
 
+import com.lin0721.linmusic.core.aiguide.AiGuideConfigField
+import com.lin0721.linmusic.core.aiguide.AiGuideProvider
+import com.lin0721.linmusic.core.i18n.strings.SettingsAiGuideStrings
 import com.lin0721.linmusic.core.i18n.strings.SettingsAccountAboutStrings
 import com.lin0721.linmusic.core.i18n.strings.SettingsDetailStrings
 import com.lin0721.linmusic.core.i18n.strings.SettingsLyricsStrings
@@ -485,7 +488,7 @@ internal val EnSettingsDetailStrings: SettingsDetailStrings = object : SettingsD
         override val unlimitedSize = "Unlimited"
         override val clearAllTitle = "Clear App Cache"
         override val clearAllSubtitle = "Clear all cached categories below"
-        override val clearAllConfirm = "Clear all cached data below?"
+        override val clearAllConfirm = "Clear all cached data below? Cleared AI guides must be generated again, which uses your API quota."
         override val audioCacheTitle = "Audio Cache"
         override val audioCacheSubtitle = "Buffered audio streams"
         override val clearAudioCacheTitle = "Clear Audio Cache"
@@ -498,6 +501,10 @@ internal val EnSettingsDetailStrings: SettingsDetailStrings = object : SettingsD
         override val imageCacheSubtitle = "Memory and disk cache for artwork and avatars"
         override val clearImageCacheTitle = "Clear Image Cache"
         override val clearImageCacheConfirm = "Clear all cached images?"
+        override val aiGuideCacheTitle = "AI Guides"
+        override val aiGuideCacheSubtitle = "Generated AI listening guides"
+        override val clearAiGuideCacheTitle = "Clear AI Guides"
+        override val clearAiGuideCacheConfirm = "Clear all generated guides? They must be generated again, which uses your API quota."
         override val logFilesTitle = "Log Files"
         override val logFilesSubtitle = "Diagnostic logs (cannot be exported once cleared)"
         override val clearLogFilesTitle = "Clear Log Files"
@@ -518,6 +525,7 @@ internal val EnSettingsDetailStrings: SettingsDetailStrings = object : SettingsD
         override val toastAudioCacheCleared = "Audio cache cleared"
         override val toastVideoCacheCleared = "Video cache cleared"
         override val toastImageCacheCleared = "Image cache cleared"
+        override val toastAiGuideCacheCleared = "AI guides cleared"
         override val toastLogFilesCleared = "Log files cleared"
         override val toastUpdateApkCleared = "Update packages cleared"
         override val toastOtherTempCleared = "Temporary files cleared"
@@ -797,5 +805,53 @@ internal val EnSettingsDetailStrings: SettingsDetailStrings = object : SettingsD
         override fun statusLoadFailed(reason: String) = "Failed to load: $reason"
         override fun statusRunningError(error: String) = "Running; last error: $error"
         override fun activePluginLayout(pluginName: String) = "Active: \"$pluginName\""
+    }
+
+    override val aiGuide: SettingsAiGuideStrings = object : SettingsAiGuideStrings {
+        override val sectionTitle = "AI Listening Guide"
+        override val sectionSubtitle = "Choose a provider and enter your API key to generate classical listening guides"
+        override val providerLabel = "Provider"
+        override val baseUrlLabel = "API Base URL"
+        override val baseUrlPlaceholder = "https://api.openai.com/v1"
+        override val apiKeyLabel = "API Key"
+        override val apiKeyPlaceholder = "sk-..."
+        override val modelLabel = "Model"
+        override val modelPlaceholder = "Fetch and select, or type a name"
+        override val fetchModelsAction = "Fetch Models"
+        override val fetchingModels = "Fetching…"
+        override val fetchModelsFailed = "Failed to fetch models"
+        override val fetchModelsManualHint = "You can enter a model name manually"
+        override val selectModelTitle = "Select Model"
+        override val searchModelPlaceholder = "Search models"
+        override val noMatchingModel = "No matching models"
+        override val autoGenerateTitle = "Auto-generate on track change"
+        override val autoGenerateSubtitle = "Automatically generate a guide for the next track while the panel is open"
+        override val webSearchTitle = "Web search"
+        override val webSearchSubtitle = "Use web sources; slower and may cost extra"
+        override val webSearchUnsupportedProvider = "This provider does not support web search yet"
+        override fun webSearchRequiresModel(model: String) = "Web search requires the $model model"
+        override val testConnectionAction = "Test Connection"
+        override val testingConnection = "Testing…"
+        override val testSuccess = "Connection succeeded"
+        override val testFailed = "Connection failed"
+        override val pasteApiKeyAction = "Paste"
+        override val showApiKeyAction = "Show"
+        override val hideApiKeyAction = "Hide"
+
+        override fun providerName(provider: AiGuideProvider) = when (provider) {
+            AiGuideProvider.DEEPSEEK -> "DeepSeek"
+            AiGuideProvider.QWEN -> "Qwen"
+            AiGuideProvider.KIMI -> "Kimi"
+            AiGuideProvider.ZHIPU -> "Zhipu"
+            AiGuideProvider.SILICONFLOW -> "SiliconFlow"
+            AiGuideProvider.OPENAI -> "OpenAI"
+            AiGuideProvider.CUSTOM -> "Custom"
+        }
+
+        override fun missingField(field: AiGuideConfigField) = when (field) {
+            AiGuideConfigField.BASE_URL -> "Please enter the API base URL"
+            AiGuideConfigField.API_KEY -> "Please enter your API key"
+            AiGuideConfigField.MODEL -> "Please enter or select a model"
+        }
     }
 }

@@ -1,5 +1,8 @@
 package com.lin0721.linmusic.core.i18n
 
+import com.lin0721.linmusic.core.aiguide.AiGuideConfigField
+import com.lin0721.linmusic.core.aiguide.AiGuideProvider
+import com.lin0721.linmusic.core.i18n.strings.SettingsAiGuideStrings
 import com.lin0721.linmusic.core.i18n.strings.SettingsAccountAboutStrings
 import com.lin0721.linmusic.core.i18n.strings.SettingsDetailStrings
 import com.lin0721.linmusic.core.i18n.strings.SettingsLyricsStrings
@@ -485,7 +488,7 @@ internal val ZhCnSettingsDetailStrings: SettingsDetailStrings = object : Setting
         override val unlimitedSize = "无限制"
         override val clearAllTitle = "清理应用缓存"
         override val clearAllSubtitle = "一键清空以下所有缓存"
-        override val clearAllConfirm = "确定要清空以下全部缓存吗？"
+        override val clearAllConfirm = "确定要清空以下全部缓存吗？AI 导听清理后需重新生成，会再次消耗接口额度。"
         override val audioCacheTitle = "音频缓存"
         override val audioCacheSubtitle = "播放器已缓冲的歌曲音频数据"
         override val clearAudioCacheTitle = "清理音频缓存"
@@ -498,6 +501,10 @@ internal val ZhCnSettingsDetailStrings: SettingsDetailStrings = object : Setting
         override val imageCacheSubtitle = "封面、头像等图片的内存与磁盘缓存"
         override val clearImageCacheTitle = "清理图片缓存"
         override val clearImageCacheConfirm = "确定要清空图片缓存吗？"
+        override val aiGuideCacheTitle = "AI 导听"
+        override val aiGuideCacheSubtitle = "已生成的 AI 作品导听正文"
+        override val clearAiGuideCacheTitle = "清理 AI 导听"
+        override val clearAiGuideCacheConfirm = "确定要清空已生成的导听吗？清理后需重新生成，会再次消耗接口额度。"
         override val logFilesTitle = "日志文件"
         override val logFilesSubtitle = "诊断日志，清空后将无法再导出"
         override val clearLogFilesTitle = "清理日志文件"
@@ -518,6 +525,7 @@ internal val ZhCnSettingsDetailStrings: SettingsDetailStrings = object : Setting
         override val toastAudioCacheCleared = "音频缓存已清理"
         override val toastVideoCacheCleared = "视频缓存已清理"
         override val toastImageCacheCleared = "图片缓存已清理"
+        override val toastAiGuideCacheCleared = "AI 导听已清理"
         override val toastLogFilesCleared = "日志文件已清理"
         override val toastUpdateApkCleared = "更新安装包已清理"
         override val toastOtherTempCleared = "其他临时文件已清理"
@@ -771,5 +779,53 @@ internal val ZhCnSettingsDetailStrings: SettingsDetailStrings = object : Setting
         override fun statusLoadFailed(reason: String) = "无法加载：$reason"
         override fun statusRunningError(error: String) = "运行中，最近一次出错：$error"
         override fun activePluginLayout(pluginName: String) = "正在使用「${pluginName}」的布局"
+    }
+
+    override val aiGuide: SettingsAiGuideStrings = object : SettingsAiGuideStrings {
+        override val sectionTitle = "AI 作品导听"
+        override val sectionSubtitle = "选择服务商并填写 API Key，用于生成古典作品导听"
+        override val providerLabel = "服务商"
+        override val baseUrlLabel = "接口地址"
+        override val baseUrlPlaceholder = "https://api.openai.com/v1"
+        override val apiKeyLabel = "API Key"
+        override val apiKeyPlaceholder = "sk-..."
+        override val modelLabel = "模型名称"
+        override val modelPlaceholder = "获取后选择，或手动输入"
+        override val fetchModelsAction = "获取模型"
+        override val fetchingModels = "正在获取…"
+        override val fetchModelsFailed = "获取模型失败"
+        override val fetchModelsManualHint = "可以手动输入模型名称"
+        override val selectModelTitle = "选择模型"
+        override val searchModelPlaceholder = "搜索模型"
+        override val noMatchingModel = "没有匹配的模型"
+        override val autoGenerateTitle = "切歌自动生成导听"
+        override val autoGenerateSubtitle = "在导听面板打开时，切换曲目自动生成当前作品介绍"
+        override val webSearchTitle = "联网搜索"
+        override val webSearchSubtitle = "参考网络资料生成，速度更慢，可能产生额外费用"
+        override val webSearchUnsupportedProvider = "当前服务商暂不支持联网搜索"
+        override fun webSearchRequiresModel(model: String) = "联网搜索需要使用 $model 模型"
+        override val testConnectionAction = "测试连接"
+        override val testingConnection = "测试中…"
+        override val testSuccess = "连接成功"
+        override val testFailed = "连接失败"
+        override val pasteApiKeyAction = "粘贴"
+        override val showApiKeyAction = "显示"
+        override val hideApiKeyAction = "隐藏"
+
+        override fun providerName(provider: AiGuideProvider) = when (provider) {
+            AiGuideProvider.DEEPSEEK -> "DeepSeek"
+            AiGuideProvider.QWEN -> "通义千问"
+            AiGuideProvider.KIMI -> "Kimi"
+            AiGuideProvider.ZHIPU -> "智谱"
+            AiGuideProvider.SILICONFLOW -> "硅基流动"
+            AiGuideProvider.OPENAI -> "OpenAI"
+            AiGuideProvider.CUSTOM -> "自定义"
+        }
+
+        override fun missingField(field: AiGuideConfigField) = when (field) {
+            AiGuideConfigField.BASE_URL -> "请填写接口地址"
+            AiGuideConfigField.API_KEY -> "请填写 API Key"
+            AiGuideConfigField.MODEL -> "请填写或选择模型"
+        }
     }
 }

@@ -287,7 +287,12 @@ fun WindowScope.MelodiaDesktopApp(
         isKugouEnabled = isKugouEnabled,
         enabledPlatforms = enabledPlatforms,
         loggedInPlatforms = loggedInPlatforms,
-        browsePlatform = browsePlatform
+        browsePlatform = browsePlatform,
+        onOpenSettings = { category ->
+            lyricsView.close()
+            state.settingsFocus = category
+            state.navigate(DesktopRoute.Settings)
+        }
     )
     val frameHost = session.frameHost
     val currentNavigator by rememberUpdatedState(navigator)

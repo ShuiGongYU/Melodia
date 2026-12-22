@@ -1,9 +1,13 @@
 package com.lin0721.linmusic.feature.player.ui
 
 import android.widget.Toast
+import com.lin0721.linmusic.core.aiguide.AiGuideConfig
+import com.lin0721.linmusic.core.aiguide.AiGuideConfigStore
+import com.lin0721.linmusic.core.aiguide.toAiGuideTrack
 import com.lin0721.linmusic.core.comment.presentation.commentViewerId
 import com.lin0721.linmusic.core.platform.PlatformMessages
 import com.lin0721.linmusic.core.source.MusicPlatform
+import com.lin0721.linmusic.feature.player.presentation.hasDisplayableLyrics
 import com.lin0721.linmusic.feature.localmusic.ui.rememberLocalLikeTarget
 import kotlinx.coroutines.flow.flowOf
 import com.lin0721.linmusic.core.preferences.PlayerCardEntries
@@ -158,6 +162,7 @@ fun FullPlayerScreen(
     onRadioClick: (Long) -> Unit = {},
     onNavigateToProfile: (Long) -> Unit = {},
     onNavigateToPrivateChat: (Long) -> Unit = {},
+    onOpenAiGuideSettings: () -> Unit = {},
     onDragClose: (Float, Float) -> Unit = { _, _ -> },
     // 手机全屏：封面按可用高度收缩，快捷操作行需让开导航栏
     fitCoverAboveNavigationBar: Boolean = false,
@@ -214,6 +219,7 @@ fun FullPlayerScreen(
             onRadioClick = onRadioClick,
             onNavigateToProfile = onNavigateToProfile,
             onNavigateToPrivateChat = onNavigateToPrivateChat,
+            onOpenAiGuideSettings = onOpenAiGuideSettings,
             onDragClose = onDragClose,
             fitCoverAboveNavigationBar = fitCoverAboveNavigationBar,
             fitCoverToViewport = fitCoverToViewport,
@@ -272,6 +278,7 @@ private fun FullPlayerScreenContent(
     onRadioClick: (Long) -> Unit = {},
     onNavigateToProfile: (Long) -> Unit = {},
     onNavigateToPrivateChat: (Long) -> Unit = {},
+    onOpenAiGuideSettings: () -> Unit = {},
     onDragClose: (Float, Float) -> Unit = { _, _ -> },
     // 手机全屏：封面按可用高度收缩，快捷操作行需让开导航栏
     fitCoverAboveNavigationBar: Boolean = false,
@@ -348,6 +355,18 @@ private fun FullPlayerScreenContent(
     var showQueueSheet by remember { mutableStateOf(false) }
     var showPersonalFmModeSheet by remember { mutableStateOf(false) }
     var isLyricsFullScreen by remember { mutableStateOf(false) }
+    var openLyricsInAiGuide by remember { mutableStateOf(false) }
+    // 模式只在打开时设定，关闭时重置会让退场动画闪回歌词
+    val openFullScreenLyrics: (Boolean) -> Unit = { showAiGuide ->
+        openLyricsInAiGuide = showAiGuide
+        isLyricsFullScreen = true
+    }
+    // 仅在有歌词的歌曲间保留用户选择的卡片模式
+    var cardShowAiGuide by remember { mutableStateOf(false) }
+    val aiGuideConfigStore: AiGuideConfigStore = koinInject()
+    val aiGuideViewModel: AiGuideViewModel = koinViewModel()
+    val aiGuideConfig by aiGuideConfigStore.config.collectAsStateWithLifecycle(initialValue = AiGuideConfig())
+    val currentLanguage by AppI18n.languageFlow.collectAsStateWithLifecycle(initialValue = AppI18n.currentLanguage)
     // 手机全屏歌词盖住状态栏且是有色底，浅色主题下状态栏图标切为浅色
     LightStatusBarIconsWhile(
         isPlayerOpen && isLyricsFullScreen && onToggleSidebarFullscreen == null &&
@@ -728,6 +747,8 @@ private fun FullPlayerScreenContent(
     } else {
         podcast.isPodcast
     }
+    val aiGuideTrack = matchedQueueItem?.toAiGuideTrack()?.takeIf { !isCurrentPodcast }
+    val aiGuideAvailable = aiGuideConfig.isConfigured && aiGuideTrack != null
     val songLink = if (isCurrentPodcast) {
         null
     } else {
@@ -766,7 +787,7 @@ private fun FullPlayerScreenContent(
     )
 
     val scrollToLyricsCard: () -> Unit = {
-        val visible = visibleInfoCards(songDetailState, commentsState, cardLayout)
+        val visible = visibleInfoCards(songDetailState, commentsState, cardLayout, aiGuideAvailable = aiGuideAvailable)
         val lyricCardIndex = visible.cards.indexOf(FullPlayerCard.LYRICS)
         if (lyricCardIndex >= 0) {
             val fallbackIndex = 6 + lyricCardIndex
@@ -802,6 +823,33 @@ private fun FullPlayerScreenContent(
     }
     val showWideLayout by remember(canUseWideLayout) {
         derivedStateOf { canUseWideLayout && fullscreenProgress() > WideCrossfadeSplit }
+    }
+    val lyricsSettled = songDetailState.areLyricsSettledFor(matchedQueueItem?.songId)
+    // 只有卡片确实排在页面里才算展示，避免隐藏卡片或宽屏时在后台自动生成
+    val hasLyricsCardSlot = if (showColumnLayout) {
+        pluginFullLayout?.contains(LayoutNodeType.LYRICS_CARD) == true || (
+            showInfoCards && FullPlayerCard.LYRICS in
+                visibleInfoCards(songDetailState, commentsState, cardLayout, aiGuideAvailable).cards
+            )
+    } else {
+        pluginWideLayout?.contains(LayoutNodeType.LYRICS_CARD) == true
+    }
+    val isCardGuideActive = isPlayerOpen && isPlayerVisible && aiGuideAvailable && lyricsSettled && hasLyricsCardSlot &&
+        (cardShowAiGuide || !hasDisplayableLyrics(songDetailState.lyrics))
+
+    // 卡片可见性在播放页层级登记，避免 LazyColumn 滚出销毁 item 时误取消生成
+    LaunchedEffect(aiGuideTrack, currentLanguage, lyricsSettled, isCardGuideActive) {
+        aiGuideViewModel.syncTrack(
+            track = aiGuideTrack,
+            lang = currentLanguage,
+            isLyricsLoading = !lyricsSettled,
+            cardVisible = isCardGuideActive
+        )
+    }
+    DisposableEffect(aiGuideViewModel) {
+        onDispose {
+            aiGuideViewModel.setSurfaceVisible(AiGuideSurface.CARD, false)
+        }
     }
     val allowMvBackground = showColumnLayout && !canUseWideLayout && pluginFullLayout == null
     var isMvReady by remember { mutableStateOf(false) }
@@ -954,7 +1002,7 @@ private fun FullPlayerScreenContent(
             onToggleSubscribe = viewModel::toggleSubscribe,
             onArtistClick = openSongArtist,
             onAlbumClick = openSongAlbum,
-            onMiniLyricClick = if (showInfoCards) scrollToLyricsCard else ({ isLyricsFullScreen = true }),
+            onMiniLyricClick = if (showInfoCards) scrollToLyricsCard else ({ openFullScreenLyrics(false) }),
             onSeek = viewModel::seekToTime,
             onTogglePlay = onTogglePlay,
             onPlayNext = viewModel.playerManager::playNext,
@@ -966,7 +1014,16 @@ private fun FullPlayerScreenContent(
             onQueueClick = { showQueueSheet = true },
             onShareClick = { shareCurrentSong() },
             onMoreClick = { showMoreOptionsSheet = true },
-            onOpenFullScreenLyrics = { isLyricsFullScreen = true },
+            onOpenFullScreenLyrics = { openFullScreenLyrics(false) },
+            aiGuideAvailable = aiGuideAvailable,
+            aiGuideViewModel = aiGuideViewModel,
+            showAiGuideInCard = cardShowAiGuide,
+            onToggleAiGuideInCard = { cardShowAiGuide = !cardShowAiGuide },
+            onOpenFullScreenAiGuide = { openFullScreenLyrics(true) },
+            onOpenAiGuideSettings = {
+                isLyricsFullScreen = false
+                onOpenAiGuideSettings()
+            },
             onClose = onClose,
             onToggleSidebarFullscreen = onToggleSidebarFullscreen,
             isSidebarFullscreen = isSidebarFullscreen,
@@ -1284,7 +1341,7 @@ private fun FullPlayerScreenContent(
                         sleepTimerActive = sleepTimerRemaining > 0L,
                         onSleepTimerClick = { showTimerSheet = true },
                         onCommentsClick = { showCommentsSheet = true },
-                        onLyricsClick = { isLyricsFullScreen = true },
+                        onLyricsClick = { openFullScreenLyrics(false) },
                         onDislikeNotSupported = onDislikeNotSupported,
                         dynamicCoverProgressProvider = { dynamicCoverProgress.value },
                         dynamicCoverSlotHeightPxProvider = dynamicCoverSlotHeightPxProvider,
@@ -1319,7 +1376,16 @@ private fun FullPlayerScreenContent(
                             cardLayout
                         },
                         cardEntries = cardEntries,
-                        onOpenFullScreenLyrics = { isLyricsFullScreen = true },
+                        onOpenFullScreenLyrics = { openFullScreenLyrics(false) },
+                        aiGuideAvailable = aiGuideAvailable,
+                        aiGuideViewModel = aiGuideViewModel,
+                        showAiGuideInCard = cardShowAiGuide,
+                        onToggleAiGuideInCard = { cardShowAiGuide = !cardShowAiGuide },
+                        onOpenFullScreenAiGuide = { openFullScreenLyrics(true) },
+                        onOpenAiGuideSettings = {
+                            isLyricsFullScreen = false
+                            onOpenAiGuideSettings()
+                        },
                         onCommentsClick = { showCommentsSheet = true },
                         onRetryComments = viewModel::retryComments,
                         onFollowArtistClick = { artistId -> viewModel.toggleArtistFollow(artistId) },
@@ -1399,6 +1465,12 @@ private fun FullPlayerScreenContent(
                 lyricsPadding = pluginWideLayout?.frame?.lyricsPadding,
                 lyricsMaxWidth = pluginWideLayout?.frame?.lyricsMaxWidth,
                 showCards = !(pluginWideLayout?.extendedApi == true && pluginWideLayout.frame.cards == false),
+                aiGuideTrack = aiGuideTrack,
+                aiGuideViewModel = aiGuideViewModel,
+                onOpenAiGuideSettings = {
+                    isLyricsFullScreen = false
+                    onOpenAiGuideSettings()
+                },
                 sourceBar = { barModifier ->
                     FullPlayerSourceBar(
                         playContext = playContext,
@@ -1407,7 +1479,7 @@ private fun FullPlayerScreenContent(
                         onMoreClick = { showMoreOptionsSheet = true },
                         onToggleSidebarFullscreen = onToggleSidebarFullscreen,
                         isSidebarFullscreen = isSidebarFullscreen,
-                        onFullscreenLyricsClick = { isLyricsFullScreen = true },
+                        onFullscreenLyricsClick = { openFullScreenLyrics(false) },
                         onPlaylistClick = openPlaylistSource,
                         modifier = barModifier
                     )
@@ -1502,7 +1574,7 @@ private fun FullPlayerScreenContent(
                         onSleepTimerClick = { showTimerSheet = true },
                         sleepTimerActive = sleepTimerRemaining > 0L,
                         onCommentsClick = { showCommentsSheet = true },
-                        onLyricsClick = { isLyricsFullScreen = true },
+                        onLyricsClick = { openFullScreenLyrics(false) },
                         isPodcast = podcast.isPodcast,
                         playbackSpeed = playbackSpeed,
                         onSpeedClick = openSpeedPicker
@@ -1581,7 +1653,9 @@ private fun FullPlayerScreenContent(
             onSeek = { timeMs ->
                 viewModel.seekToTime(timeMs)
             },
-            onClose = { isLyricsFullScreen = false },
+            onClose = {
+                isLyricsFullScreen = false
+            },
             onControlsVisibilityChange = onLyricsControlsVisibilityChange,
             onTogglePlay = onTogglePlay,
             onPlayNext = viewModel.playerManager::playNext,
@@ -1601,6 +1675,13 @@ private fun FullPlayerScreenContent(
                 null
             },
             trackId = currentTrack.mediaId,
+            aiGuideTrack = aiGuideTrack,
+            initialShowAiGuide = openLyricsInAiGuide,
+            aiGuideViewModel = aiGuideViewModel,
+            onOpenAiGuideSettings = {
+                isLyricsFullScreen = false
+                onOpenAiGuideSettings()
+            },
             modifier = Modifier.backDismissPreview(lyricsBackDismissState, TransformOrigin(0.5f, 1f))
         )
 

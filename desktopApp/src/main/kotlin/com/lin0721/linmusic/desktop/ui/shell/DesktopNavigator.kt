@@ -67,7 +67,8 @@ class DesktopNavigator(
     val openLocalPlaylist: (id: Long, name: String) -> Unit = { _, _ -> },
     val openHome: () -> Unit = {},
     val openDailyRecommend: () -> Unit = {},
-    val openCoverPreview: (url: String?, title: String, sourceBounds: CoverPreviewBounds?) -> Unit = { _, _, _ -> }
+    val openCoverPreview: (url: String?, title: String, sourceBounds: CoverPreviewBounds?) -> Unit = { _, _, _ -> },
+    val openSettings: (category: String?) -> Unit = {}
 ) {
     val isListenTogetherOpen: Boolean get() = checkListenTogetherOpen()
     fun isPlatformReady(platform: MusicPlatform): Boolean =

@@ -131,6 +131,8 @@ class DesktopSettingsViewModelTest {
             lyricsCache = LyricsCache(File(dir, "cache")),
             lyricsDir = File(dir, "cache/lyrics"),
             metadataDir = File(dir, "meta"),
+            aiGuideDir = File(dir, "ai_guide"),
+            clearAiGuide = { File(dir, "ai_guide").deleteRecursively() },
             imageCacheSize = { imageBytes },
             clearImageCache = { imageBytes = 0L }
         ),

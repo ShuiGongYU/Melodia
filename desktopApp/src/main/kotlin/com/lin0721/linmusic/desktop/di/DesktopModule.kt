@@ -12,6 +12,10 @@ import com.lin0721.linmusic.core.auth.PlatformLoginViewModel
 import com.lin0721.linmusic.core.auth.LoginViewModel
 import com.lin0721.linmusic.core.auth.UserPreferences
 import com.lin0721.linmusic.core.kugou.KugouAuthProvider
+import com.lin0721.linmusic.core.aiguide.AiGuideClient
+import com.lin0721.linmusic.core.aiguide.AiGuideConfigStore
+import com.lin0721.linmusic.core.aiguide.AiGuideRepository
+import com.lin0721.linmusic.desktop.ui.lyricsview.AiGuideViewModel
 import com.lin0721.linmusic.core.qq.QqAuthProvider
 import com.lin0721.linmusic.core.cache.MetadataCache
 import com.lin0721.linmusic.core.contentfilter.ContentFilter
@@ -244,7 +248,7 @@ val desktopPlatformModule = module {
     single { SourcePreferences(store(PreferencesStores.SOURCE)) }
     single { PlaylistExternalTrackStore(store(PreferencesStores.PLAYLIST_EXTERNAL)) }
     single { LanLinkPreferences(store(PreferencesStores.LAN_LINK)) }
-    single { LanLinkDesktopHost(get(), get(), get(), get(), ::desktopDeviceDisplayName) }
+    single { LanLinkDesktopHost(get(), get(), get(), get(), ::desktopDeviceDisplayName, aiGuideRepository = get()) }
     single<ScriptSandboxFactory> { GraalScriptSandboxFactory() }
     single { SpectrumHub(get()) }
     single<NativePluginHost> {
@@ -272,6 +276,17 @@ val desktopPlatformModule = module {
         val userPreferences = get<UserPreferences>()
         MetadataCache(DesktopPaths.metadataCacheDir) { userPreferences.userProfile.first()?.uid ?: 0L }
     }
+    single { AiGuideConfigStore(store(PreferencesStores.AI_GUIDE)) }
+    single { AiGuideClient() }
+    single {
+        AiGuideRepository(
+            configStore = get(),
+            client = get(),
+            cache = MetadataCache.scoped(File(DesktopPaths.dataDir, "ai_guide")) { "global" },
+            infoProvider = get()
+        )
+    }
+    single { AiGuideViewModel(get(), get()) }
     single { DesktopDownloadPreferences(store(DesktopDownloadPreferences.STORE_NAME)) }
     single { AudioCache(DesktopPaths.audioCacheDir) }
     single { LyricsCache(DesktopPaths.localCacheDir) }
@@ -280,7 +295,9 @@ val desktopPlatformModule = module {
             audioCache = get(),
             lyricsCache = get(),
             lyricsDir = DesktopPaths.lyricsCacheDir,
-            metadataDir = DesktopPaths.metadataCacheDir
+            metadataDir = DesktopPaths.metadataCacheDir,
+            aiGuideDir = File(DesktopPaths.dataDir, "ai_guide"),
+            clearAiGuide = get<AiGuideRepository>()::clearCache
         )
     }
     single { CacheRelocator(get()) }

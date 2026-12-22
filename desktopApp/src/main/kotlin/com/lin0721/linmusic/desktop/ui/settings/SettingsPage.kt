@@ -45,6 +45,8 @@ import androidx.compose.ui.input.pointer.onPointerEvent
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.lin0721.linmusic.core.aiguide.AiGuideClient
+import com.lin0721.linmusic.core.aiguide.AiGuideConfigStore
 import com.lin0721.linmusic.core.i18n.S
 import com.lin0721.linmusic.core.auth.AccountSwitcher
 import com.lin0721.linmusic.core.auth.UserPreferences
@@ -87,6 +89,8 @@ fun SettingsPage(
     equalizer: EqualizerViewModel? = null,
     userPreferences: UserPreferences? = null,
     accountSwitcher: AccountSwitcher? = null,
+    aiGuideConfigStore: AiGuideConfigStore? = null,
+    aiGuideClient: AiGuideClient? = null,
     onOpenNeteaseLogin: (addAccount: Boolean) -> Unit = {},
     onOpenPlatformLogin: (platform: MusicPlatform, addAccount: Boolean) -> Unit = { _, _ -> },
     // SettingsCategory.name，从外部入口打开时定位到该分区
@@ -116,6 +120,8 @@ fun SettingsPage(
         equalizer = equalizer,
         userPreferences = userPreferences,
         accountSwitcher = accountSwitcher,
+        aiGuideConfigStore = aiGuideConfigStore,
+        aiGuideClient = aiGuideClient,
         onOpenNeteaseLogin = onOpenNeteaseLogin,
         onOpenPlatformLogin = onOpenPlatformLogin
     )

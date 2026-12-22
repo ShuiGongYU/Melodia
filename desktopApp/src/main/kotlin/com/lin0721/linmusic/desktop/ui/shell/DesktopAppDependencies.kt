@@ -1,6 +1,10 @@
 package com.lin0721.linmusic.desktop.ui.shell
 
 import androidx.lifecycle.ViewModel
+import com.lin0721.linmusic.core.aiguide.AiGuideClient
+import com.lin0721.linmusic.core.aiguide.AiGuideConfigStore
+import com.lin0721.linmusic.core.aiguide.AiGuideRepository
+import com.lin0721.linmusic.desktop.ui.lyricsview.AiGuideViewModel
 import com.lin0721.linmusic.core.auth.AccountSwitcher
 import com.lin0721.linmusic.core.auth.PlatformLoginViewModel
 import com.lin0721.linmusic.core.auth.LoginViewModel
@@ -114,7 +118,11 @@ class DesktopAppDependencies internal constructor(
     val remoteCoordinator: LanLinkRemoteCoordinator,
     dlnaCastManagerLazy: Lazy<DlnaCastManager>,
     val pageViewModels: PageViewModelFactory,
-    equalizerViewModelLazy: Lazy<EqualizerViewModel> = lazy { error("equalizerViewModel not provided") }
+    equalizerViewModelLazy: Lazy<EqualizerViewModel> = lazy { error("equalizerViewModel not provided") },
+    aiGuideConfigStoreLazy: Lazy<AiGuideConfigStore?> = lazyOf(null),
+    aiGuideClientLazy: Lazy<AiGuideClient?> = lazyOf(null),
+    aiGuideRepositoryLazy: Lazy<AiGuideRepository?> = lazyOf(null),
+    aiGuideViewModelLazy: Lazy<AiGuideViewModel?> = lazyOf(null)
 ) {
     val musicViewModel: MusicViewModel by musicViewModelLazy
     val kugouMusicViewModel: PlatformMusicViewModel by kugouMusicViewModelLazy
@@ -147,6 +155,10 @@ class DesktopAppDependencies internal constructor(
     val onboardingCovers: OnboardingCoverSource by onboardingCoversLazy
     val dlnaCastManager: DlnaCastManager by dlnaCastManagerLazy
     val equalizerViewModel: EqualizerViewModel by equalizerViewModelLazy
+    val aiGuideConfigStore: AiGuideConfigStore? by aiGuideConfigStoreLazy
+    val aiGuideClient: AiGuideClient? by aiGuideClientLazy
+    val aiGuideRepository: AiGuideRepository? by aiGuideRepositoryLazy
+    val aiGuideViewModel: AiGuideViewModel? by aiGuideViewModelLazy
 
     constructor(
         homeViewModel: HomeViewModel,

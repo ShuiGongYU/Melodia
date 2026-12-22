@@ -25,7 +25,8 @@ internal fun desktopNavigator(
         if (isLoggedIn) add(MusicPlatform.NETEASE)
         if (isKugouLoggedIn) add(MusicPlatform.KUGOU)
     },
-    browsePlatform: MusicPlatform = MusicPlatform.NETEASE
+    browsePlatform: MusicPlatform = MusicPlatform.NETEASE,
+    onOpenSettings: (category: String?) -> Unit = {}
 ): DesktopNavigator = remember(
     state,
     deps,
@@ -36,7 +37,8 @@ internal fun desktopNavigator(
     isKugouEnabled,
     enabledPlatforms,
     loggedInPlatforms,
-    browsePlatform
+    browsePlatform,
+    onOpenSettings
 ) {
     val downloadAt: (Track, String) -> Unit = { track, level ->
         deps.downloader.enqueueSingle(
@@ -103,6 +105,7 @@ internal fun desktopNavigator(
         openCloud = state::openCloud,
         openCoverPreview = { url, title, bounds ->
             if (!url.isNullOrBlank()) state.coverPreview = CoverPreviewRequest(url, title, bounds)
-        }
+        },
+        openSettings = onOpenSettings
     )
 }

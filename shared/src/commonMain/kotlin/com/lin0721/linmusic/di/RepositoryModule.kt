@@ -3,6 +3,7 @@ package com.lin0721.linmusic.di
 import com.lin0721.linmusic.core.plugin.ExtensionRegistry
 import com.lin0721.linmusic.core.plugin.PluginContent
 import com.lin0721.linmusic.core.plugin.PluginAwarePlaylistRepository
+import com.lin0721.linmusic.core.aiguide.AiGuideTrackInfoProvider
 import com.lin0721.linmusic.core.auth.AccountSwitcher
 import com.lin0721.linmusic.core.auth.AuthRepository
 import com.lin0721.linmusic.core.auth.AuthRepositoryImpl
@@ -69,6 +70,7 @@ import com.lin0721.linmusic.feature.listendata.data.ListenDataRepositoryImpl
 import com.lin0721.linmusic.feature.newworks.data.NewWorksRepository
 import com.lin0721.linmusic.feature.newworks.data.NewWorksRepositoryImpl
 import com.lin0721.linmusic.feature.player.data.PlayerRepository
+import com.lin0721.linmusic.feature.player.data.AiGuideTrackInfoProviderImpl
 import com.lin0721.linmusic.feature.player.data.PlayerRepositoryImpl
 import com.lin0721.linmusic.feature.playlist.data.PlaylistRepository
 import com.lin0721.linmusic.feature.playlist.domain.CreatePlaylistAndAddSongUseCase
@@ -346,6 +348,7 @@ val repositoryModule = module {
 
     // 播放器详情页数据仓储（feature/player：歌曲详情/百科）
     singleOf(::PlayerRepositoryImpl) { bind<PlayerRepository>() }
+    single<AiGuideTrackInfoProvider> { AiGuideTrackInfoProviderImpl(get(), get(), get()) }
 
     // 个人信息/等级/签到数据仓储（feature/settings）
     singleOf(::SettingsRepositoryImpl) { bind<SettingsRepository>() }

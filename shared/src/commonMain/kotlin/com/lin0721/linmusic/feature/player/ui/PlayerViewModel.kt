@@ -109,6 +109,7 @@ data class ArtistCardItem(
 
 // 当前播放歌曲的详情聚合状态：歌词/歌曲详情/歌手资料等异步分别到达，各自保留独立的 loading/nullable 语义
 data class PlayerSongDetailState(
+    val songId: Long = -1L,
     val songDetail: Track? = null,
     val lyrics: List<LyricLine> = emptyList(),
     val lyricsSource: LyricsSource? = null,
@@ -143,6 +144,10 @@ data class PlayerSongDetailState(
             ?: kugouLinks?.albumName?.takeIf { it.isNotBlank() }
             ?: songWiki?.album?.takeIf { it.isNotBlank() }
             ?: ""
+
+    // 切歌瞬间详情可能仍属上一首，多源歌词也会先后到达；两者都确定后才能断定当前歌曲有无歌词
+    fun areLyricsSettledFor(songId: Long?): Boolean =
+        this.songId == songId && !isLyricsLoading && !isMiniLyricLoading
 
     val currentArtistItem: ArtistCardItem?
         get() = artists.getOrNull(selectedArtistIndex) ?: artists.firstOrNull()
@@ -773,6 +778,7 @@ class PlayerViewModel(
                             ?: ""
                         currentQueueAlbumName = queueAlbumName
                         clearState(
+                            songId = songId,
                             isLiked = isLiked,
                             isLocalOnly = isLocalOnly,
                             isExternal = isExternalTrack,
@@ -846,6 +852,7 @@ class PlayerViewModel(
         ?: ""
 
     private fun clearState(
+        songId: Long = -1L,
         isLiked: Boolean = false,
         isLocalOnly: Boolean = false,
         isExternal: Boolean = false,
@@ -853,6 +860,7 @@ class PlayerViewModel(
         albumName: String = ""
     ) {
         _songDetailState.value = PlayerSongDetailState(
+            songId = songId,
             isLiked = isLiked,
             isLocalOnly = isLocalOnly,
             isExternal = isExternal,

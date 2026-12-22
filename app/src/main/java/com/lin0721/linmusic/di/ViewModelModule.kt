@@ -4,6 +4,7 @@ import com.lin0721.linmusic.core.source.MusicPlatform
 import com.lin0721.linmusic.core.auth.PlatformLoginViewModel
 import com.lin0721.linmusic.core.auth.LoginViewModel
 import com.lin0721.linmusic.core.kugou.KugouAuthProvider
+import com.lin0721.linmusic.feature.settings.ui.AiGuideSettingsViewModel
 import com.lin0721.linmusic.core.qq.QqAuthProvider
 import com.lin0721.linmusic.core.platform.repository.PlatformLibraryRouter
 import com.lin0721.linmusic.feature.settings.ui.EqualizerViewModel
@@ -30,6 +31,7 @@ import com.lin0721.linmusic.feature.localmusic.ui.LocalMusicViewModel
 import com.lin0721.linmusic.feature.localmusic.ui.settings.LocalMusicSettingsViewModel
 import com.lin0721.linmusic.feature.localmusic.ui.tageditor.LocalTagEditorViewModel
 import com.lin0721.linmusic.feature.newworks.ui.NewWorksViewModel
+import com.lin0721.linmusic.feature.player.ui.AiGuideViewModel
 import com.lin0721.linmusic.feature.player.ui.PlayerViewModel
 import com.lin0721.linmusic.feature.playlist.ui.PlaylistViewModel
 import com.lin0721.linmusic.feature.profile.ui.FollowListViewModel
@@ -242,6 +244,8 @@ val viewModelModule = module {
         )
     }
     viewModelOf(::SettingsViewModel)
+    viewModel { AiGuideSettingsViewModel(get(), get()) }
+    viewModel { AiGuideViewModel(get(), get()) }
     viewModelOf(::EqualizerViewModel)
     viewModelOf(::LoginViewModel)
     single { OnboardingCoverSource.fromRepository(get(), File(androidContext().cacheDir, "onboarding_covers.json")) }

@@ -197,6 +197,8 @@ internal fun RouteContent(
             lanLink = deps.lanLink,
             userPreferences = deps.userPreferences,
             accountSwitcher = deps.accountSwitcher,
+            aiGuideConfigStore = deps.aiGuideConfigStore,
+            aiGuideClient = deps.aiGuideClient,
             onOpenNeteaseLogin = { addAccount ->
                 state.loginAddAccount = addAccount
                 state.showLogin = true

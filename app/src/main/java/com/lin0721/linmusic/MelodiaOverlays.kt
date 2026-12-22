@@ -380,6 +380,7 @@ fun MelodiaFullPlayerOverlay(
     onRadioClick: (Long) -> Unit = {},
     onNavigateToProfile: (Long) -> Unit = {},
     onNavigateToPrivateChat: (Long) -> Unit = {},
+    onOpenAiGuideSettings: () -> Unit = {},
     onLyricsFullScreenChange: (Boolean) -> Unit = {},
     onLyricsControlsVisibilityChange: (Boolean) -> Unit = {},
     modifier: Modifier = Modifier
@@ -434,6 +435,7 @@ fun MelodiaFullPlayerOverlay(
                 onRadioClick = onRadioClick,
                 onNavigateToProfile = onNavigateToProfile,
                 onNavigateToPrivateChat = onNavigateToPrivateChat,
+                onOpenAiGuideSettings = onOpenAiGuideSettings,
                 fitCoverAboveNavigationBar = true,
                 onLyricsFullScreenChange = onLyricsFullScreenChange,
                 onLyricsControlsVisibilityChange = onLyricsControlsVisibilityChange

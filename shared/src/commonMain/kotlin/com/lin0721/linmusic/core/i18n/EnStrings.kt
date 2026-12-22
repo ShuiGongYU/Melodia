@@ -275,6 +275,7 @@ object EnStrings : MelodiaStrings {
         override val subMenuDownloadStorage = SettingsSubMenuText("Downloads & Storage", listOf("Downloads", "Storage"))
         override val subMenuNetwork = SettingsSubMenuText("Network", listOf("Connection", "Network Access", "LAN Link"))
         override val subMenuLyrics = SettingsSubMenuText("Lyrics", listOf("Full-Screen Lyrics", "Floating Lyrics", "External & System Lyrics", "Lyric Filters"))
+        override val subMenuAiGuide = SettingsSubMenuText("AI Listening Guide", listOf("API Config", "Auto Generate"))
         override val subMenuAppearance = SettingsSubMenuText("Appearance", listOf("Display", "Bottom Bar", "Player Layout", "Declutter"))
         override val subMenuSystem = SettingsSubMenuText("System & Integration", listOf("Lock Screen & Desktop", "Devices & Integration", "Immersive", "Plugins"))
         override val subMenuAbout = SettingsSubMenuText("About", listOf("Updates", "About & Licenses", "Diagnostics & Logs", "Acknowledgements"))
@@ -531,7 +532,11 @@ object EnStrings : MelodiaStrings {
             SettingsSearchEntryText("about_licenses", "ABOUT", 1, "Open Source Licenses", "license gpl gplv3 libusb"),
             SettingsSearchEntryText("about_log_level", "ABOUT", 2, "Log Level", "diagnostics debug"),
             SettingsSearchEntryText("about_export_logs", "ABOUT", 2, "Export & Share Logs", "feedback bug report"),
-            SettingsSearchEntryText("about_credits", "ABOUT", 3, "Acknowledgements", "credits open source")
+            SettingsSearchEntryText("about_credits", "ABOUT", 3, "Acknowledgements", "credits open source"),
+
+            SettingsSearchEntryText("ai_guide_config", "AI_GUIDE", 0, "AI Listening Guide API", "ai guide classical openai api key model base url test connection"),
+            SettingsSearchEntryText("ai_guide_auto_generate", "AI_GUIDE", 1, "Auto-generate on track change", "ai guide auto track change"),
+            SettingsSearchEntryText("ai_guide_web_search", "AI_GUIDE", 1, "Web search", "ai guide web search online")
         )
 
         override fun accentSelectedDesc(name: String) = "$name, selected"
