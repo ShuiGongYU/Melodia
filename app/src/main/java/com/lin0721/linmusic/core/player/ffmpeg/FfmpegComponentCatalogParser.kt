@@ -11,7 +11,7 @@ const val FFMPEG_EXPECTED_JNI_ABI = 1
 const val FFMPEG_MAX_COMPONENT_BYTES = 16L * 1024 * 1024
 const val FFMPEG_MAX_CATALOG_BYTES = 4L * 1024 * 1024
 
-private val FFMPEG_REQUIREMENT = ComponentRequirement(
+internal val FFMPEG_REQUIREMENT = ComponentRequirement(
     id = FFMPEG_COMPONENT_ID,
     abiVersion = FFMPEG_EXPECTED_JNI_ABI,
     maxBytes = FFMPEG_MAX_COMPONENT_BYTES,
