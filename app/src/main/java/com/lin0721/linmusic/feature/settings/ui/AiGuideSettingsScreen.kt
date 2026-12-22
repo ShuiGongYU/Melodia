@@ -16,6 +16,8 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.KeyboardOptions
@@ -37,11 +39,14 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -71,6 +76,11 @@ import com.lin0721.linmusic.core.ui.theme.MelodiaPress
 import com.lin0721.linmusic.core.ui.theme.MelodiaSpacing
 import com.lin0721.linmusic.feature.player.ui.toLocalizedMessage
 import org.koin.androidx.compose.koinViewModel
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeoutOrNull
+
+// 个别输入法不上报收起，超时后照常打开
+private const val IME_HIDE_TIMEOUT_MS = 600L
 
 @Composable
 fun AiGuideSettingsScreen(
@@ -105,6 +115,7 @@ fun AiGuideSettingsContent(
     val playerStrings = S.player.aiGuide
     val sectionTitles = SettingsSubMenu.AI_GUIDE.localizedSectionTitles()
     val context = LocalContext.current
+    val focusManager = LocalFocusManager.current
     var showApiKey by rememberSaveable { mutableStateOf(false) }
 
     LaunchedEffect(uiState.provider) {
@@ -229,7 +240,10 @@ fun AiGuideSettingsContent(
                                     .onFocusChanged { if (!it.isFocused) viewModel.flushSave() }
                             )
                             MelodiaOutlinedButton(
-                                onClick = viewModel::fetchModels,
+                                onClick = {
+                                    focusManager.clearFocus()
+                                    viewModel.fetchModels()
+                                },
                                 enabled = !isFetchingModels
                             ) {
                                 if (isFetchingModels) {
@@ -358,7 +372,8 @@ fun AiGuideSettingsContent(
     }
 
     val fetchSuccess = uiState.fetchModelsState as? AiGuideFetchModelsState.Success
-    if (uiState.showModelPicker && fetchSuccess != null) {
+    val pickerReady = rememberReadyAfterImeHidden(uiState.showModelPicker)
+    if (uiState.showModelPicker && pickerReady && fetchSuccess != null) {
         AiGuideModelPickerSheet(
             models = fetchSuccess.models,
             selectedModel = uiState.model.trim(),
@@ -366,6 +381,26 @@ fun AiGuideSettingsContent(
             onDismiss = viewModel::dismissModelPicker
         )
     }
+}
+
+// 弹层会避让键盘，须等键盘收完再打开，否则高度随收起动画变化而颤动
+@Composable
+private fun rememberReadyAfterImeHidden(requested: Boolean): Boolean {
+    val focusManager = LocalFocusManager.current
+    val density = LocalDensity.current
+    val ime = WindowInsets.ime
+    var ready by remember { mutableStateOf(false) }
+    LaunchedEffect(requested) {
+        ready = false
+        if (requested) {
+            focusManager.clearFocus()
+            withTimeoutOrNull(IME_HIDE_TIMEOUT_MS) {
+                snapshotFlow { ime.getBottom(density) }.first { it == 0 }
+            }
+            ready = true
+        }
+    }
+    return ready
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
