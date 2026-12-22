@@ -41,8 +41,15 @@ data class ResolvedDownload(
     val size: Long,
     val level: String,
     val headers: Map<String, String>,
-    val fromPlugin: Boolean
-)
+    val fromPlugin: Boolean,
+    val encrypted: Boolean = false,
+    val ekey: String? = null,
+    val audioLength: Long? = null
+) {
+    override fun toString(): String =
+        "ResolvedDownload(url=$url, encodeType=$encodeType, size=$size, level=$level, " +
+            "fromPlugin=$fromPlugin, encrypted=$encrypted, ekey=${ekey?.let { "***" }}, audioLength=$audioLength)"
+}
 
 val PLUGIN_NOT_BETTER: String
     get() = AppI18n.current.download.errorPluginNotBetter
@@ -261,6 +268,26 @@ class DownloadUrlResolver(
         val officialUrl = officialInfo?.url?.takeIf { it.isNotBlank() && it.toHttpUrlOrNull() != null }
         if (officialInfo != null && officialUrl != null && !officialInfo.isFreeTrial) {
             val resolvedLevel = officialInfo.level?.lowercase()?.takeIf { qualityRank(it) >= 0 } ?: level
+            if (officialInfo.encrypted) {
+                val ekey = officialInfo.ekey?.takeIf { it.isNotBlank() }
+                val audioLength = officialInfo.audioLength?.takeIf { it > 0L }
+                if (ekey == null || audioLength == null) {
+                    AppLogger.w(TAG, "加密下载直链缺少 ekey 或音频长度 trackId=$trackId")
+                    return null to NO_URL
+                }
+                val encodeType = inferEncryptedEncodeType(officialUrl, resolvedLevel)
+                return ResolvedDownload(
+                    url = officialUrl,
+                    encodeType = encodeType,
+                    size = officialInfo.encryptedFileSize ?: 0L,
+                    level = resolvedLevel,
+                    headers = emptyMap(),
+                    fromPlugin = false,
+                    encrypted = true,
+                    ekey = ekey,
+                    audioLength = audioLength
+                ) to ""
+            }
             val encodeType = inferEncodeTypeFromUrl(officialUrl, resolvedLevel)
             return ResolvedDownload(
                 url = officialUrl,
@@ -307,6 +334,15 @@ class DownloadUrlResolver(
             headers = sanitizeHeaders(link.headers),
             fromPlugin = true
         )
+    }
+
+    private fun inferEncryptedEncodeType(url: String, level: String): String {
+        val file = url.substringBefore('?').substringBefore('#').substringAfterLast('/')
+        return when (file.substringAfterLast('.', "").lowercase()) {
+            "mflac", "flac" -> "flac"
+            "mgg", "ogg" -> "ogg"
+            else -> if (level in LOSSLESS_AND_ABOVE) "flac" else "ogg"
+        }
     }
 
     private fun inferEncodeTypeFromUrl(url: String, level: String): String {
