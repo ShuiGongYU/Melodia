@@ -85,6 +85,10 @@ import com.lin0721.linmusic.core.model.Track
 import com.lin0721.linmusic.core.model.isLikedSongsPlaylist
 import com.lin0721.linmusic.core.platform.repository.UnifiedUserPlaylist
 import com.lin0721.linmusic.core.player.PlaybackController
+import com.lin0721.linmusic.core.platform.ExternalBrowsablePlatforms
+import com.lin0721.linmusic.core.platform.ownsPlaylistOf
+import com.lin0721.linmusic.core.platform.supportsAlbumSubscribe
+import com.lin0721.linmusic.core.platform.usesPlatformRepository
 import com.lin0721.linmusic.core.source.MusicPlatform
 import com.lin0721.linmusic.core.ui.theme.paneBackdrop
 import com.lin0721.linmusic.core.ui.theme.themedShadow
@@ -469,28 +473,34 @@ private fun PlaylistContent(
     val unifiedTracks by viewModel.unifiedTracks.collectAsState()
     val historyState by viewModel.historyRecommendState.collectAsState()
 
-    val isKugou = state.platform == MusicPlatform.KUGOU
-    val activeKugou = platformAccounts[MusicPlatform.KUGOU]?.takeIf { MusicPlatform.KUGOU in enabledPlatforms }
-    val hasCloudAccount = profile != null || activeKugou != null
-    val availableCreatePlatforms = remember(profile, activeKugou) {
+    val isExternalRepo = state.platform.usesPlatformRepository
+    val isKugou = isExternalRepo
+    val activePlatformAccount = platformAccounts[state.platform]?.takeIf { state.platform in enabledPlatforms }
+    val hasCloudAccount = profile != null ||
+        ExternalBrowsablePlatforms.any { it in enabledPlatforms && platformAccounts[it] != null }
+    val availableCreatePlatforms = remember(profile, platformAccounts, enabledPlatforms) {
         buildList {
             if (profile != null) add(MusicPlatform.NETEASE)
-            if (activeKugou != null) add(MusicPlatform.KUGOU)
+            ExternalBrowsablePlatforms.forEach { platform ->
+                if (platform in enabledPlatforms && platformAccounts[platform] != null) {
+                    add(platform)
+                }
+            }
         }
     }
 
     val uid = profile?.uid
-    val isLikedView = !isKugou && uid != null && !isAlbum && isLikedSongsPlaylist(playlist.name, playlist.id, uid)
-    val isOwned = if (isKugou) {
-        !state.isReadOnlyKugou && !isAlbum && activeKugou != null &&
-            (state.creatorEntityId == activeKugou.accountId.canonical || playlist.creator?.userId == activeKugou.uid)
+    val isLikedView = !isExternalRepo && uid != null && !isAlbum && isLikedSongsPlaylist(playlist.name, playlist.id, uid)
+    val isOwned = if (isExternalRepo) {
+        !state.isReadOnlyKugou && !isAlbum && activePlatformAccount != null &&
+            activePlatformAccount.ownsPlaylistOf(state.creatorEntityId, playlist.creator?.userId)
     } else {
         uid != null && !isAlbum && playlist.id > 0 && playlist.creator?.userId == uid && !isLikedView
     }
     val canSubscribe = !state.isReadOnlyKugou && !isOwned && !isLikedView &&
-        (if (isKugou) !isAlbum else playlist.id > 0 && !isPluginCollectionId(playlist.id))
-    val showComments = !state.isReadOnlyKugou && (isKugou || playlist.id > 0)
-    val canCopyLink = !isKugou && playlist.id > 0
+        (if (isExternalRepo) !isAlbum || supportsAlbumSubscribe(state.platform) else playlist.id > 0 && !isPluginCollectionId(playlist.id))
+    val showComments = !state.isReadOnlyKugou && (isExternalRepo || playlist.id > 0)
+    val canCopyLink = !isExternalRepo && playlist.id > 0
     val canDownload = !isPluginCollectionId(playlist.id)
     val shareInfo = remember(state, isAlbum) { playlistShareInfo(state, isAlbum) }
 
@@ -680,7 +690,7 @@ private fun PlaylistContent(
                         .background(Brush.verticalGradient(listOf(heroColor, DesktopColors.PageFill)))
                 ) {
                     Box(Modifier.onSizeChanged { heroHeightPx = it.height }) {
-                        PlaylistHero(playlist, isAlbum, isKugou, state.isKugouDiscover, count, totalMs, state.overlayLikedHeart)
+                        PlaylistHero(playlist, isAlbum, isKugou, state.isKugouDiscover, count, totalMs, state.overlayLikedHeart, platform = state.platform)
                     }
                     PlaylistActionBar(
                         isAlbum = isAlbum,
@@ -783,8 +793,8 @@ private fun PlaylistContent(
             itemsIndexed(shown, key = { index, _ -> rowKeys[index] }) { index, track ->
                 val dragging = reorder.draggedIndex == index
                 val settling = reorder.settlingIndex == index
-                val isNativeReorderable = if (isKugou) {
-                    unifiedTracks[track.id]?.platform == MusicPlatform.KUGOU
+                val isNativeReorderable = if (isExternalRepo) {
+                    unifiedTracks[track.id]?.platform == state.platform
                 } else {
                     track.id > 0L
                 }
@@ -921,10 +931,11 @@ private fun PlaylistHero(
     isKugouDiscover: Boolean,
     count: Int,
     totalMs: Long?,
-    overlayLikedHeart: Boolean = false
+    overlayLikedHeart: Boolean = false,
+    platform: MusicPlatform = if (isKugou) MusicPlatform.KUGOU else MusicPlatform.NETEASE
 ) {
     val typeLabel = when {
-        isKugouDiscover -> platformScopedLabel(MusicPlatform.KUGOU, S.home.discoverTitle)
+        isKugouDiscover -> platformScopedLabel(platform, S.home.discoverTitle)
         playlist.id == DAILY_RECOMMEND_ID -> S.desktop.playlistRecommendedForYouLabel
         isAlbum -> S.playlist.typeAlbum
         isKugou -> if (playlist.privacy == PRIVATE_PLAYLIST) S.desktop.playlistPrivateLabel else S.desktop.playlistPublicLabel
@@ -954,7 +965,7 @@ private fun PlaylistHero(
         Column(Modifier.weight(1f).padding(start = HeaderPadding)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(typeLabel, color = DesktopColors.TextPrimary, fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                PlatformBadge(if (isKugou) MusicPlatform.KUGOU else MusicPlatform.NETEASE, Modifier.padding(start = 8.dp))
+                PlatformBadge(platform, Modifier.padding(start = 8.dp))
             }
             Text(
                 playlist.name,

@@ -136,6 +136,31 @@ class PlatformParameterizationTest {
     }
 
     @Test
+    fun resolveCurrentPlatformAvatarUrlHandlesQqEnablement() {
+        assertNull(
+            com.lin0721.linmusic.core.auth.resolveCurrentPlatformAvatarUrl(
+                currentPlatform = MusicPlatform.QQ,
+                neteaseAvatarUrl = "https://ne/a.jpg",
+                kugouAvatarUrl = "https://kg/a.jpg",
+                isKugouEnabled = true,
+                qqAvatarUrl = "https://qq/a.jpg",
+                isQqEnabled = false
+            )
+        )
+        assertEquals(
+            "https://qq/a.jpg",
+            com.lin0721.linmusic.core.auth.resolveCurrentPlatformAvatarUrl(
+                currentPlatform = MusicPlatform.QQ,
+                neteaseAvatarUrl = "https://ne/a.jpg",
+                kugouAvatarUrl = "https://kg/a.jpg",
+                isKugouEnabled = true,
+                qqAvatarUrl = "https://qq/a.jpg",
+                isQqEnabled = true
+            )
+        )
+    }
+
+    @Test
     fun resolveAndObserveEffectivePlatformFallBackToNetease() = runTest(testDispatcher) {
         var kugouEnabled = true
         var qqEnabled = false

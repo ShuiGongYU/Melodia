@@ -13,13 +13,6 @@ import java.io.IOException
 class OfficialPlaybackRouteTest {
 
     @Test
-    fun `only kugou and qq use official playback route`() {
-        assertTrue(MusicPlatform.KUGOU.usesOfficialPlaybackRoute())
-        assertTrue(MusicPlatform.QQ.usesOfficialPlaybackRoute())
-        assertFalse(MusicPlatform.NETEASE.usesOfficialPlaybackRoute())
-    }
-
-    @Test
     fun `qq plain official result plays directly without fallback`() = runTest {
         var fallbackCalled = false
         val info = SongPlaybackInfo(

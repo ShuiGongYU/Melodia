@@ -76,6 +76,9 @@ import com.lin0721.linmusic.core.format.formatCompactCount
 import com.lin0721.linmusic.core.model.ArtistAlbum
 import com.lin0721.linmusic.core.model.ArtistInfo
 import com.lin0721.linmusic.core.model.Track
+import com.lin0721.linmusic.core.platform.ExternalBrowsablePlatforms
+import com.lin0721.linmusic.core.platform.PlatformMessages
+import com.lin0721.linmusic.core.platform.usesPlatformRepository
 import com.lin0721.linmusic.core.player.PlaybackController
 import com.lin0721.linmusic.core.source.MusicPlatform
 import com.lin0721.linmusic.core.ui.theme.paneBackdrop
@@ -202,12 +205,12 @@ private fun ArtistContent(
     val selection by viewModel.selection.collectAsState()
     val importState by viewModel.importState.collectAsState()
 
-    val isKugou = state.platform == MusicPlatform.KUGOU
-    val activeKugou = platformAccounts[MusicPlatform.KUGOU]?.takeIf { MusicPlatform.KUGOU in enabledPlatforms }
-    val availableCreatePlatforms = remember(profile, activeKugou) {
+    val availableCreatePlatforms = remember(profile, platformAccounts, enabledPlatforms) {
         buildList {
             if (profile != null) add(MusicPlatform.NETEASE)
-            if (activeKugou != null) add(MusicPlatform.KUGOU)
+            ExternalBrowsablePlatforms.forEach { platform ->
+                if (platform in enabledPlatforms && platformAccounts[platform] != null) add(platform)
+            }
         }
     }
     val pageKey = state.artistEntityId.ifBlank { state.artist.id.toString() }
@@ -217,8 +220,9 @@ private fun ArtistContent(
     val songsShown = if (songSearch.active) songSearch.results else state.displaySongs
 
     val onToggleFollow = {
-        if (isKugou) {
-            if (activeKugou != null) viewModel.toggleFollow(state.artist.id) else navigator.showMessage(AppI18n.current.artist.toastLoginKugouFirst)
+        if (state.platform.usesPlatformRepository) {
+            if (state.platform in availableCreatePlatforms) viewModel.toggleFollow(state.artist.id)
+            else navigator.showMessage(PlatformMessages.loginPlatformFirstArtistToast(state.platform))
         } else {
             if (navigator.isLoggedIn) viewModel.toggleFollow(state.artist.id) else navigator.showMessage(AppI18n.current.artist.toastLoginRequired)
         }
@@ -329,7 +333,7 @@ private fun ArtistContent(
                                     onCreateImport = { showBatchCreate = true },
                                     onLike = viewModel::batchLike,
                                     onDownload = { level ->
-                                        if (isKugou) navigator.showMessage(AppI18n.current.desktop.artistKugouDownloadUnsupportedToast)
+                                        if (state.platform == MusicPlatform.KUGOU) navigator.showMessage(AppI18n.current.desktop.artistKugouDownloadUnsupportedToast)
                                         else viewModel.batchDownload(level)
                                     },
                                     onRemove = {},
@@ -585,10 +589,9 @@ private fun ArtistHeader(
                 .onSizeChanged { onBackdropHeightChanged(it.height) }
         ) {
             val backdrop = artist.cover.ifBlank { artist.avatar }
-            val isKugou = state.platform == MusicPlatform.KUGOU
             if (backdrop.isNotBlank()) {
                 AsyncImage(
-                    model = if (!isKugou && backdrop.startsWith("http") && !backdrop.contains("?")) "$backdrop?param=1200y600" else backdrop,
+                    model = if (state.platform == MusicPlatform.NETEASE && backdrop.startsWith("http") && !backdrop.contains("?")) "$backdrop?param=1200y600" else backdrop,
                     contentDescription = null,
                     contentScale = ContentScale.Crop,
                     modifier = Modifier.fillMaxSize()
@@ -610,8 +613,8 @@ private fun ArtistHeader(
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f, fill = false)
                     )
-                    if (isKugou) {
-                        PlatformBadge(MusicPlatform.KUGOU, Modifier.padding(start = 12.dp))
+                    if (state.platform != MusicPlatform.NETEASE) {
+                        PlatformBadge(state.platform, Modifier.padding(start = 12.dp))
                     }
                 }
                 val subtitle = listOfNotNull(

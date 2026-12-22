@@ -229,6 +229,7 @@ internal val ZhCnLibraryStrings: LibraryStrings = object : LibraryStrings {
     override val recentPlaySubtitle = "最近听歌记录"
     override val toastPlaylistCreated = "歌单创建成功！"
     override val toastKugouDisabled = "酷狗音乐平台未启用"
+    override val toastQqDisabled = "QQ 音乐平台未启用"
     override val toastPlatformCreatePlaylistUnsupported = "暂不支持该平台创建歌单"
     override val toastLoginSyncingLibrary = "登录成功，正在同步乐库..."
     override val toastPlaylistOrderSaved = "歌单排序已保存"

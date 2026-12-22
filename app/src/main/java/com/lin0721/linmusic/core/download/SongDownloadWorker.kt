@@ -26,10 +26,10 @@ import com.lin0721.linmusic.core.download.recognition.SONG_ID_TAG
 import com.lin0721.linmusic.core.i18n.AppI18n
 import com.lin0721.linmusic.core.log.AppLogger
 import com.lin0721.linmusic.core.platform.KugouTrackMeta
+import com.lin0721.linmusic.core.platform.PlatformEnablement
 import com.lin0721.linmusic.core.platform.TrackId
 import com.lin0721.linmusic.core.player.PlaybackTrackMeta
 import com.lin0721.linmusic.core.player.PlatformPlaybackRouter
-import com.lin0721.linmusic.core.player.usesOfficialPlaybackRoute
 import com.lin0721.linmusic.core.player.data.PlaybackRepository
 import com.lin0721.linmusic.core.plugin.PluginTrackQuery
 import com.lin0721.linmusic.core.preferences.SettingsPreferences
@@ -577,7 +577,7 @@ class SongDownloadWorker(
         val shouldEmbedLyrics = !isPodcast && settingsPreferences.downloadLyricsEnabled.first()
         val rawLyrics = if (shouldEmbedLyrics) {
             when {
-                trackId.platform.usesOfficialPlaybackRoute() && router != null -> {
+                router != null && PlatformEnablement(settingsPreferences).routesToRepository(trackId.platform) -> {
                     val meta = PlaybackTrackMeta(
                         title = songName,
                         artists = artistName,

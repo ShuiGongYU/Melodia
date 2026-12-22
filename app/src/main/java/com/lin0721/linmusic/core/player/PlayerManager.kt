@@ -51,6 +51,8 @@ import com.lin0721.linmusic.core.player.ffmpeg.PlaybackErrorAction
 import com.lin0721.linmusic.core.player.ffmpeg.classifyPlaybackErrorForFfmpeg
 import com.lin0721.linmusic.core.player.ffmpeg.formatPlayerErrorMessage
 import com.lin0721.linmusic.core.platform.KugouTrackMeta
+import com.lin0721.linmusic.core.platform.PlatformEnablement
+import com.lin0721.linmusic.core.platform.usesPlatformRepository
 import com.lin0721.linmusic.core.platform.TrackId
 import com.lin0721.linmusic.core.platform.UnifiedAudioQuality
 import com.lin0721.linmusic.core.source.ExternalTrackResolver
@@ -141,7 +143,8 @@ class PlayerManager(
     private val platformDiscoverRouter: PlatformDiscoverRouter? = null,
     private val podcastProgressPreferences: PodcastProgressPreferences? = null,
     private val encryptedStreamRegistry: EncryptedStreamRegistry = EncryptedStreamRegistry(),
-    private val encryptedAudioDecryptor: EncryptedAudioDecryptor = UnavailableAudioDecryptor
+    private val encryptedAudioDecryptor: EncryptedAudioDecryptor = UnavailableAudioDecryptor,
+    private val platformEnablement: PlatformEnablement = PlatformEnablement(settingsPreferences)
 ) : Player.Listener, PlaybackController {
 
     companion object {
@@ -582,8 +585,8 @@ class PlayerManager(
             onTick = { positionMs ->
                 val dur = progress.duration.value
                 val songId = _currentTrack.value?.mediaId?.toLongOrNull() ?: -1L
-                val isPlatformRoutedCurrent = playbackQueue.currentItem()?.effectivePlatform?.usesOfficialPlaybackRoute() == true
-                if (dur > 0L && (songId != -1L || isPlatformRoutedCurrent)) {
+                val isPlatformCurrent = playbackQueue.currentItem()?.effectivePlatform?.usesPlatformRepository == true
+                if (dur > 0L && (songId != -1L || isPlatformCurrent)) {
                     val remainingMs = dur - positionMs
                     if (songId > 0L) roaming.onProgressTick(songId, remainingMs)
                     personalFm.onProgressTick(songId, remainingMs)
@@ -1509,8 +1512,8 @@ class PlayerManager(
             if (playWhenReady) showPendingTrack(item)
             personalFm.prefetchOnPlay(item.songId)
 
-            // 酷狗/QQ 曲目优先走官方播放路由（直链/响度/声明档位），失败或试听时回退换源插件
-            if (item.effectivePlatform.usesOfficialPlaybackRoute() && platformPlaybackRouter != null) {
+            // 平台曲目优先走官方播放路由（直链/响度/声明档位），失败或试听时回退换源插件
+            if (platformPlaybackRouter != null && platformEnablement.routesToRepository(item.effectivePlatform)) {
                 if (localRecord != null) {
                     val artworkUri = localMusicApi.coverUriFor(android.net.Uri.parse(localRecord.mediaStoreUri))?.toString()
                         ?: item.coverUrl
@@ -2055,7 +2058,7 @@ class PlayerManager(
 
         prefetchJob?.cancel()
         prefetchJob = scope.launch {
-            if (nextItem.effectivePlatform.usesOfficialPlaybackRoute() && platformPlaybackRouter != null) {
+            if (platformPlaybackRouter != null && platformEnablement.routesToRepository(nextItem.effectivePlatform)) {
                 if (localRecordOf(nextItem) != null) return@launch
                 val qualityCode = if (isWifiConnected()) {
                     settingsPreferences.wifiQuality.first()
@@ -2529,21 +2532,21 @@ class PlayerManager(
     private var reportingItem: QueueItem? = null
 
     // 歌曲一开始播放就立即打卡（进「最近播放」），跟切歌时补报的时长上报分开、各自独立失败互不影响
-    // 酷狗曲目通过跨平台路由上报历史；其余负数 id 为外部换源或未匹配本地曲目，不上报网易打卡
+    // 平台曲目通过跨平台路由上报历史；其余负数 id 为外部换源或未匹配本地曲目，不上报网易打卡
     private fun reportStartPlay(mediaItem: MediaItem) {
         val songId = mediaItem.mediaId.toLongOrNull() ?: return
         val item = queueItemFor(songId)
         val source = playbackQueue.playSource.value
         reportingSource = source
-        if (item?.effectivePlatform == MusicPlatform.KUGOU) {
+        if (item?.effectivePlatform?.usesPlatformRepository == true) {
             reportingItem = item
             scope.launch {
                 platformPlaybackRouter?.reportPlayStart(item.effectiveTrackId, buildPlaybackTrackMeta(item, source))
-                    ?.onFailure { AppLogger.w(TAG, "酷狗打卡上报 startplay 失败 trackId=${item.effectiveTrackId}", it) }
+                    ?.onFailure { AppLogger.w(TAG, "平台打卡上报 startplay 失败 trackId=${item.effectiveTrackId}", it) }
             }
             return
         }
-        // QQ 等非网易平台不走网易打卡上报
+        // 其他外部平台不走网易打卡上报
         if (item != null && item.effectivePlatform != MusicPlatform.NETEASE) {
             reportingItem = null
             return
@@ -2564,12 +2567,8 @@ class PlayerManager(
     private fun reportPlayedTrack() {
         val songId = _currentTrack.value?.mediaId?.toLongOrNull() ?: return
         val item = reportingItem ?: queueItemFor(songId)
-        val isKugou = item?.effectivePlatform == MusicPlatform.KUGOU
-        if (item != null && !isKugou && item.effectivePlatform != MusicPlatform.NETEASE) {
-            reportingItem = null
-            return
-        }
-        if (!isKugou && songId <= 0L) return
+        val isPlatformTrack = item?.effectivePlatform?.usesPlatformRepository == true
+        if (!isPlatformTrack && songId <= 0L) return
         val playedSeconds = currentTrackPlayedMs() / 1000
         if (playedSeconds < 5) {
             AppLogger.i(TAG, "打卡上报跳过（未满5秒）songId=$songId playedSeconds=$playedSeconds")
@@ -2578,11 +2577,11 @@ class PlayerManager(
         }
         val source = reportingSource
         reportingItem = null
-        if (isKugou && item != null) {
-            AppLogger.i(TAG, "酷狗播放历史上传触发 trackId=${item.effectiveTrackId} playedSeconds=$playedSeconds")
+        if (isPlatformTrack && item != null) {
+            AppLogger.i(TAG, "平台播放历史上传触发 trackId=${item.effectiveTrackId} playedSeconds=$playedSeconds")
             scope.launch {
                 platformPlaybackRouter?.reportPlayEnd(item.effectiveTrackId, playedSeconds, buildPlaybackTrackMeta(item, source))
-                    ?.onFailure { AppLogger.w(TAG, "酷狗播放历史上传失败 trackId=${item.effectiveTrackId}", it) }
+                    ?.onFailure { AppLogger.w(TAG, "平台播放历史上传失败 trackId=${item.effectiveTrackId}", it) }
             }
             return
         }
@@ -2712,11 +2711,7 @@ class PlayerManager(
 
     override fun startPersonalFm(items: List<QueueItem>) {
         if (items.isEmpty()) return
-        val inferred = if (items.first().effectivePlatform == MusicPlatform.KUGOU) {
-            MusicPlatform.KUGOU
-        } else {
-            MusicPlatform.NETEASE
-        }
+        val inferred = items.first().effectivePlatform.takeIf { it.usesPlatformRepository } ?: MusicPlatform.NETEASE
         startPersonalFm(items, inferred)
     }
 

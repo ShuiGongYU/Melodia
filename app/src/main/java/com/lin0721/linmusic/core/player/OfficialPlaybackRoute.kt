@@ -4,10 +4,6 @@ import com.lin0721.linmusic.core.platform.UnifiedAudioQuality
 import com.lin0721.linmusic.core.player.data.SongPlaybackInfo
 import com.lin0721.linmusic.core.source.MusicPlatform
 
-// 走 PlatformPlaybackRouter 官方播放路由的外部平台（网易云仍走原有仓储接口）
-internal fun MusicPlatform.usesOfficialPlaybackRoute(): Boolean =
-    this == MusicPlatform.KUGOU || this == MusicPlatform.QQ
-
 internal sealed interface OfficialRouteDecision {
     data class PlayOfficial(
         val info: SongPlaybackInfo,

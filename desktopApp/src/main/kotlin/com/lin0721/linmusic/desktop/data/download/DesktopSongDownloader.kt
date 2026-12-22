@@ -21,6 +21,7 @@ import com.lin0721.linmusic.core.i18n.AppI18n
 import com.lin0721.linmusic.core.log.AppLogger
 import com.lin0721.linmusic.core.platform.TrackId
 import com.lin0721.linmusic.core.player.PlaybackTrackMeta
+import com.lin0721.linmusic.core.platform.PlatformEnablement
 import com.lin0721.linmusic.core.player.PlatformPlaybackRouter
 import com.lin0721.linmusic.core.player.data.PlaybackRepository
 import com.lin0721.linmusic.core.plugin.PluginTrackQuery
@@ -101,7 +102,8 @@ class DesktopSongDownloader(
         downgradeFallbackEnabled = { settingsPreferences.downloadFallbackHighestQuality.first() }
     ),
     private val platformPlaybackRouter: PlatformPlaybackRouter? = null,
-    private val decryptorProvider: () -> EncryptedAudioDecryptor = { UnavailableAudioDecryptor }
+    private val decryptorProvider: () -> EncryptedAudioDecryptor = { UnavailableAudioDecryptor },
+    private val platformEnablement: PlatformEnablement = PlatformEnablement(settingsPreferences)
 ) : SongDownloader {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -659,7 +661,7 @@ class DesktopSongDownloader(
         val router = platformPlaybackRouter
         val rawLyrics = if (!track.isPodcast && settingsPreferences.downloadLyricsEnabled.first()) {
             when {
-                (track.effectivePlatform == MusicPlatform.KUGOU || track.effectivePlatform == MusicPlatform.QQ) && router != null -> {
+                router != null && platformEnablement.routesToRepository(track.effectivePlatform) -> {
                     val meta = PlaybackTrackMeta(
                         title = track.songName,
                         artists = track.artistName,

@@ -1,6 +1,8 @@
 package com.lin0721.linmusic.feature.player.ui
 
 import android.widget.Toast
+import com.lin0721.linmusic.core.comment.presentation.commentViewerId
+import com.lin0721.linmusic.core.platform.PlatformMessages
 import com.lin0721.linmusic.core.source.MusicPlatform
 import com.lin0721.linmusic.feature.localmusic.ui.rememberLocalLikeTarget
 import kotlinx.coroutines.flow.flowOf
@@ -382,7 +384,6 @@ private fun FullPlayerScreenContent(
     val isHeartModeAvailable = userProfile != null &&
         (currentQueueItem == null || currentQueueItem?.effectivePlatform == MusicPlatform.NETEASE)
     val platformAccounts by viewModel.platformAccounts.collectAsStateWithLifecycle()
-    val kugouAccount = platformAccounts[MusicPlatform.KUGOU]
     var collectSongId by remember { mutableStateOf<Long?>(null) }
     val localLike = rememberLocalLikeTarget(currentQueueItem?.takeIf { it.radioId == 0L }?.localUri)
     val effectiveSongDetailState = if (localLike != null) {
@@ -411,9 +412,11 @@ private fun FullPlayerScreenContent(
     var showCardEditorSheet by remember { mutableStateOf(false) }
     var artistPickerEntries by remember { mutableStateOf<List<ArtistPickerEntry>>(emptyList()) }
     // 歌手入口统一走这里：单歌手直接跳转，多歌手弹选择面板（头像优先取已加载的歌手卡片资料）
-    // 酷狗曲目的艺人卡片与艺人专辑携带酷狗 id，转成规范 id 走酷狗页面
+    // 平台曲目的艺人卡片与艺人专辑携带平台 id，转成规范 id 走平台页面
     val cardArtistClick: (Long) -> Unit = { id ->
-        if (songDetailState.kugouLinks != null) onKugouArtistClick(ArtistId.kugou(id.toString()).canonical) else onArtistClick(id)
+        val entityId = songDetailState.artistEntityIds[id]
+            ?: if (songDetailState.kugouLinks != null) ArtistId.kugou(id.toString()).canonical else null
+        if (entityId != null) onKugouArtistClick(entityId) else onArtistClick(id)
     }
     val cardAlbumClick: (Long) -> Unit = { id ->
         if (songDetailState.kugouLinks != null) onKugouAlbumClick(AlbumId.kugou(id.toString()).canonical) else onAlbumClick(id)
@@ -1773,11 +1776,10 @@ private fun FullPlayerScreenContent(
         )
 
         val commentSuccess = commentsState as? CommentsState.Success
-        val isKugouComment = commentSuccess?.platform == com.lin0721.linmusic.core.source.MusicPlatform.KUGOU
-        val currentCommentUserId = if (isKugouComment) kugouAccount?.uid else userProfile?.uid
+        val commentPlatform = commentSuccess?.platform ?: MusicPlatform.NETEASE
+        val currentCommentUserId = commentViewerId(commentPlatform, userProfile?.uid, platformAccounts)
         val requireCommentLogin = {
-            val homeStrings = AppI18n.current.home
-            ToastManager.showToast(if (isKugouComment) homeStrings.toastLoginKugouFirst else homeStrings.toastLoginAccountFirst)
+            ToastManager.showToast(PlatformMessages.loginPlatformFirstHomeToast(commentPlatform))
         }
 
         AnimatedVisibility(
@@ -1832,6 +1834,7 @@ private fun FullPlayerScreenContent(
             ) {
                 CommentFloorScreen(
                     floorState = floorState,
+                    commentsState = commentSuccess,
                     currentUserId = currentCommentUserId,
                     composerState = composerState,
                     onBack = { showCommentFloor = false },

@@ -17,6 +17,7 @@ import com.lin0721.linmusic.core.songlike.SongLikeApi
 import com.lin0721.linmusic.core.songlike.SongLikeRepositoryImpl
 import com.lin0721.linmusic.core.source.MusicPlatform
 import com.lin0721.linmusic.feature.podcast.ui.InMemoryPreferencesStore
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -24,6 +25,10 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
@@ -451,6 +456,99 @@ class QqLibraryAndPlaylistTest {
             releaseFetch.countDown()
             repoScope.cancel()
         }
+    }
+
+    @Test
+    fun `歌单详情按 dir_show 为 2 识别隐私歌单`() = runTest {
+        loginQqAccount()
+        enqueueCgiData("""{"dirinfo":{"id":9002,"dirid":5,"dir_show":2},"songlist":[]}""")
+        enqueueCgiData("""{"dirinfo":{"id":9003,"dirid":6,"dir_show":1},"songlist":[]}""")
+
+        assertTrue(playlistService.getPlaylistDetail(songlistId = 9002).getOrThrow().isPrivate)
+        assertFalse(playlistService.getPlaylistDetail(songlistId = 9003).getOrThrow().isPrivate)
+    }
+
+    // 按调用顺序挂起红心请求，由用例决定各自的完成时机与结果
+    private inner class ControlledLikeService : QqLikeService(playlistService, userPreferences) {
+        val pending = mutableListOf<CompletableDeferred<Result<Unit>>>()
+
+        override suspend fun likeTrack(songMid: String, songId: Long, songType: Int): Result<Unit> = await()
+        override suspend fun unlikeTrack(songMid: String, songId: Long, songType: Int): Result<Unit> = await()
+
+        private suspend fun await(): Result<Unit> = CompletableDeferred<Result<Unit>>().also(pending::add).await()
+    }
+
+    private suspend fun TestScope.likeRepository(service: QqLikeService): SongLikeRepositoryImpl {
+        loginQqAccount()
+        userPreferences.setCurrentPlatform(MusicPlatform.QQ)
+        return SongLikeRepositoryImpl(
+            apiService = FakeSongLikeApi(),
+            scope = CoroutineScope(Job().apply { cancel() }),
+            userPreferences = userPreferences,
+            qqLikeService = service
+        )
+    }
+
+    private fun TestScope.startLike(repository: SongLikeRepositoryImpl, mid: String, like: Boolean) {
+        launch(UnconfinedTestDispatcher(testScheduler)) {
+            repository.likeTrack(TrackId.qq(mid), like).collect { }
+        }
+    }
+
+    private val failure = Result.failure<Unit>(AppError.NetworkError())
+
+    @Test
+    fun `红心失败只撤销自己那一次，不影响其他歌曲`() = runTest {
+        val service = ControlledLikeService()
+        val repository = likeRepository(service)
+        startLike(repository, "mid_a", true)
+        startLike(repository, "mid_b", true)
+        awaitPending(service, 2)
+
+        service.pending[1].complete(Result.success(Unit))
+        service.pending[0].complete(failure)
+        advanceUntilIdle()
+
+        assertEquals(setOf(TrackId.qq("mid_b")), repository.likedTrackIds.value)
+    }
+
+    @Test
+    fun `同一首歌较早请求失败不覆盖较新的操作`() = runTest {
+        val service = ControlledLikeService()
+        val repository = likeRepository(service)
+        startLike(repository, "mid_a", true)
+        startLike(repository, "mid_a", false)
+        startLike(repository, "mid_a", true)
+        awaitPending(service, 3)
+
+        service.pending[2].complete(Result.success(Unit))
+        service.pending[0].complete(failure)
+        service.pending[1].complete(failure)
+        advanceUntilIdle()
+
+        assertEquals(setOf(TrackId.qq("mid_a")), repository.likedTrackIds.value)
+    }
+
+    @Test
+    fun `同一首歌的请求依次失败后回到最初状态`() = runTest {
+        for (order in listOf(listOf(0, 1), listOf(1, 0))) {
+            val service = ControlledLikeService()
+            val repository = likeRepository(service)
+            startLike(repository, "mid_a", true)
+            startLike(repository, "mid_a", false)
+            awaitPending(service, 2)
+
+            order.forEach { service.pending[it].complete(failure) }
+            advanceUntilIdle()
+
+            assertEquals(emptySet<TrackId>(), repository.likedTrackIds.value)
+        }
+    }
+
+    // 账号与平台偏好读取不在测试调度器上，需等请求真正发出
+    private fun TestScope.awaitPending(service: ControlledLikeService, count: Int) {
+        advanceUntilIdle()
+        assertEquals(count, service.pending.size)
     }
 
     @Test

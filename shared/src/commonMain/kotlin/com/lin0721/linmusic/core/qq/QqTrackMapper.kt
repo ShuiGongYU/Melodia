@@ -70,7 +70,8 @@ object QqTrackMapper {
         val title = trackInfo.qqSafeString("title")
             .ifBlank { trackInfo.qqSafeString("name") }
             .ifBlank { trackInfo.qqSafeString("songname") }
-        val singers = extractSingers(trackInfo).map { it.name }.filter { it.isNotBlank() }
+        val artists = extractSingers(trackInfo)
+        val singers = artists.map { it.name }.filter { it.isNotBlank() }
         val albumObj = trackInfo["album"] as? JsonObject
         val albumName = albumObj?.let {
             it.qqSafeString("title").ifBlank { it.qqSafeString("name") }
@@ -83,6 +84,7 @@ object QqTrackMapper {
             songId = trackInfo.qqSafeLong("id").takeIf { it > 0L } ?: trackInfo.qqSafeLong("songid"),
             title = title,
             singers = singers,
+            artists = artists,
             albumName = albumName,
             durationMs = durationMs,
             fileSizes = fileSizes,
