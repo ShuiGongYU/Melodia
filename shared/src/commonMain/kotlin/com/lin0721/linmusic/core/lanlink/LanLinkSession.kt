@@ -1,11 +1,13 @@
 package com.lin0721.linmusic.core.lanlink
 
+import com.lin0721.linmusic.core.aiguide.AiGuideRepository
 import com.lin0721.linmusic.core.auth.UserPreferences
 import com.lin0721.linmusic.core.i18n.AppI18n
 import com.lin0721.linmusic.core.i18n.strings.ConnectivityStrings
 import com.lin0721.linmusic.core.log.AppLogger
 import com.lin0721.linmusic.core.playlistexternal.PlaylistExternalTrackStore
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.coroutineScope
@@ -41,7 +43,8 @@ internal class LanLinkSession(
     private val onSyncStateChanged: (LanLinkSyncState, String) -> Unit,
     private val onMessageReceived: (suspend (LanLinkMessage) -> Unit)? = null,
     private val onByeByPeer: (suspend (String) -> Unit)? = null,
-    val peerProtocolVersion: Int = LanLinkConstants.PROTOCOL_VERSION_V1
+    val peerProtocolVersion: Int = LanLinkConstants.PROTOCOL_VERSION_V1,
+    aiGuideRepository: AiGuideRepository? = null
 ) {
     val negotiatedProtocolVersion: Int = minOf(
         LanLinkConstants.PROTOCOL_VERSION,
@@ -52,6 +55,8 @@ internal class LanLinkSession(
     private val sendMutex = Mutex()
     private val input = socket.getInputStream()
     private val output = socket.getOutputStream()
+    // 导听与账号无关，不受 canSync 限制
+    private val aiGuideSync = aiGuideRepository?.let { LanLinkAiGuideSync(it, ::sendEncrypted) }
 
     @Volatile
     private var localUid: Long? = null
@@ -83,7 +88,7 @@ internal class LanLinkSession(
                 .toMap()
             localUid = initialUid
             localAccounts = initialAccounts
-            sendEncrypted(LanLinkMessage.AccountExchange(uid = initialUid, activeAccounts = initialAccounts))
+            sendEncrypted(accountExchange(initialUid, initialAccounts))
             updateSyncStatus(initialPushIfNeeded = false)
 
             coroutineScope {
@@ -111,7 +116,7 @@ internal class LanLinkSession(
                             localAccounts = mapped
                             lastSyncedSignature = null
                             runCatching {
-                                sendEncrypted(LanLinkMessage.AccountExchange(uid = uid, activeAccounts = mapped))
+                                sendEncrypted(accountExchange(uid, mapped))
                             }
                             updateSyncStatus(initialPushIfNeeded = true)
                         }
@@ -131,16 +136,20 @@ internal class LanLinkSession(
                         }
                 }
 
+                val aiGuideJobs = aiGuideSync?.start(this).orEmpty()
+
                 try {
                     withContext(Dispatchers.IO) {
-                        readLoop()
+                        readLoop(this@coroutineScope)
                     }
                 } finally {
                     // 读循环结束后必须取消永不终止的流收集子协程，否则 coroutineScope 永久挂起导致会话对象泄漏
-                    closed = true
+                    // 阻塞中的写出无法取消，须先关套接字
+                    close()
                     heartbeatJob.cancel()
                     uidJob.cancel()
                     snapshotJob.cancel()
+                    aiGuideJobs.forEach { it.cancel() }
                 }
             }
         } finally {
@@ -181,7 +190,10 @@ internal class LanLinkSession(
         runCatching { socket.close() }
     }
 
-    private suspend fun readLoop() {
+    private fun accountExchange(uid: Long?, accounts: Map<String, String>) =
+        LanLinkMessage.AccountExchange(uid = uid, activeAccounts = accounts, aiGuideSync = aiGuideSync != null)
+
+    private suspend fun readLoop(sessionScope: CoroutineScope) {
         while (!closed && !socket.isClosed) {
             val frame = try {
                 LanLinkFrameCodec.readFrame(input)
@@ -212,7 +224,12 @@ internal class LanLinkSession(
                         lastSyncedSignature = null
                     }
                     updateSyncStatus(initialPushIfNeeded = true)
+                    if (message.aiGuideSync) aiGuideSync?.onPeerSupported()
                 }
+
+                is LanLinkMessage.AiGuideManifest -> aiGuideSync?.onPeerManifest(message.entries)
+
+                is LanLinkMessage.AiGuideEntries -> aiGuideSync?.onPeerEntries(message.entries)
 
                 is LanLinkMessage.SyncSnapshot -> {
                     if (canSync()) {
@@ -221,8 +238,11 @@ internal class LanLinkSession(
                 }
 
                 is LanLinkMessage.Ping -> {
-                    runCatching { sendEncrypted(LanLinkMessage.Pong(message.timestampMs)) }
-                        .onFailure { break }
+                    // 发送锁可能被导听批次占用，读循环不能等它
+                    sessionScope.launch(Dispatchers.IO) {
+                        // 失败时 sendEncrypted 已关闭连接
+                        runCatching { sendEncrypted(LanLinkMessage.Pong(message.timestampMs)) }
+                    }
                 }
 
                 is LanLinkMessage.Pong -> Unit

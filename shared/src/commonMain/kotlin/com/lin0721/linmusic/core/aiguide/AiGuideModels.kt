@@ -46,6 +46,14 @@ data class AiGuideMessage(
     val content: String
 )
 
+// 局域网同步的单篇导听，只含缓存键与正文
+@Serializable
+data class AiGuideSyncEntry(
+    val key: String,
+    val text: String,
+    val updatedAtMs: Long
+)
+
 data class AiGuideSection(
     val title: String?,
     val body: String

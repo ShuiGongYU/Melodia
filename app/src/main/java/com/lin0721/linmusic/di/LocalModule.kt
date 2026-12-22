@@ -88,7 +88,8 @@ val localModule = module {
             playlistExternalTrackStore = get(),
             userPreferences = get(),
             discoveryLock = get(),
-            deviceNameProvider = ::androidDeviceDisplayName
+            deviceNameProvider = ::androidDeviceDisplayName,
+            aiGuideRepository = get()
         )
     }
     single { AndroidLanNetworkMonitor(androidContext(), get()) }

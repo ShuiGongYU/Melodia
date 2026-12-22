@@ -243,7 +243,7 @@ val desktopPlatformModule = module {
     single { SourcePreferences(store(PreferencesStores.SOURCE)) }
     single { PlaylistExternalTrackStore(store(PreferencesStores.PLAYLIST_EXTERNAL)) }
     single { LanLinkPreferences(store(PreferencesStores.LAN_LINK)) }
-    single { LanLinkDesktopHost(get(), get(), get(), get(), ::desktopDeviceDisplayName) }
+    single { LanLinkDesktopHost(get(), get(), get(), get(), ::desktopDeviceDisplayName, aiGuideRepository = get()) }
     single<ScriptSandboxFactory> { GraalScriptSandboxFactory() }
     single { SpectrumHub(get()) }
     single<NativePluginHost> {
