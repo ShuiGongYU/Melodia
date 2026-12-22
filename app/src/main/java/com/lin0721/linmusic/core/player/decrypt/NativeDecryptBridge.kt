@@ -13,6 +13,9 @@ object NativeDecryptBridge {
     @Volatile
     private var lastLoadError: String? = null
 
+    val loadedPath: String?
+        get() = nativeLoadedPath
+
     val isReady: Boolean
         get() = nativeLoadedPath != null && abiCompatible
 
@@ -21,8 +24,10 @@ object NativeDecryptBridge {
 
     @Synchronized
     fun loadLibrary(absolutePath: String): Boolean {
-        if (nativeLoadedPath != null) {
-            return abiCompatible
+        val existingPath = nativeLoadedPath
+        if (existingPath != null) {
+            // 同进程内 Java_ 符号已绑定到首次加载的 .so，新路径须重启后加载
+            return if (existingPath == absolutePath) abiCompatible else false
         }
         return try {
             System.load(absolutePath)

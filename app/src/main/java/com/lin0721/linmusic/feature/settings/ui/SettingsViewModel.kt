@@ -945,7 +945,12 @@ class SettingsViewModel(
             try {
                 if (decryptComponentManager.installOrUpdate()) {
                     val pd = AppI18n.current.settingsDetail.playbackDownload
-                    _toastEvent.emit(if (hadInstalled) pd.decryptUpdatedToast else pd.decryptInstalledToast)
+                    val message = when {
+                        decryptComponentManager.restartRequired.value -> pd.decryptRestartRequiredToast
+                        hadInstalled -> pd.decryptUpdatedToast
+                        else -> pd.decryptInstalledToast
+                    }
+                    _toastEvent.emit(message)
                 }
             } finally {
                 decryptInstallJob = null

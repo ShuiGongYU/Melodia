@@ -20,11 +20,18 @@ import java.util.concurrent.TimeUnit
 
 private const val TAG = "DecryptComponentManager"
 private const val LIB_FILE_NAME = "libmdc.so"
+private const val ACTIVE_FILE_NAME = "active.txt"
+private val UNSAFE_VERSION_CHARS = Regex("[^A-Za-z0-9._-]")
 
 typealias DecryptComponentState = NativeComponentState
 typealias DecryptCatalogInfo = NativeComponentCatalogInfo
 
-// 管理加密音频解密组件（libmdc.so）的目录拉取、校验下载、动态加载与删除
+internal fun versionedDecryptLibraryName(version: String): String {
+    val safe = version.trim().replace(UNSAFE_VERSION_CHARS, "_").trim('.').ifEmpty { "unknown" }
+    return "libmdc-$safe.so"
+}
+
+// 管理加密音频解密组件（libmdc-<version>.so）的目录拉取、校验下载、动态加载与旧版本清理
 class DecryptComponentManager(
     context: Context,
     componentDir: File = defaultComponentDir(context),
@@ -33,14 +40,12 @@ class DecryptComponentManager(
     supportedAbisProvider: () -> List<String> = { Build.SUPPORTED_ABIS.toList() },
     appVersionProvider: () -> String? = { PluginHostInfo.appVersion },
     private val libraryLoader: (String) -> Boolean = NativeDecryptBridge::loadLibrary,
-    private val loadErrorProvider: () -> String? = { NativeDecryptBridge.loadError }
+    private val loadErrorProvider: () -> String? = { NativeDecryptBridge.loadError },
+    private val loadedPathProvider: () -> String? = { NativeDecryptBridge.loadedPath }
 ) {
     companion object {
         fun defaultComponentDir(context: Context): File =
             File(context.filesDir, "components/$ENCRYPTED_AUDIO_COMPONENT_ID")
-
-        fun defaultLibraryFile(context: Context): File =
-            File(defaultComponentDir(context), LIB_FILE_NAME)
 
         private fun defaultHttpClient(): OkHttpClient =
             SourceHttpClient.client.newBuilder()
@@ -54,6 +59,9 @@ class DecryptComponentManager(
     private val _isLoaded = MutableStateFlow(false)
     val isLoaded: StateFlow<Boolean> = _isLoaded.asStateFlow()
 
+    private val _restartRequired = MutableStateFlow(false)
+    val restartRequired: StateFlow<Boolean> = _restartRequired.asStateFlow()
+
     private val _loadFailureReason = MutableStateFlow<String?>(null)
     val loadFailureReason: StateFlow<String?> = _loadFailureReason.asStateFlow()
 
@@ -66,9 +74,13 @@ class DecryptComponentManager(
         httpClient = httpClient,
         supportedAbisProvider = supportedAbisProvider,
         appVersionProvider = appVersionProvider,
-        onInstalled = { file, _ -> tryLoadLibrary(file) },
+        fileNameForVersion = ::versionedDecryptLibraryName,
+        activeFileName = ACTIVE_FILE_NAME,
+        isRestartRequired = { _restartRequired.value },
+        onInstalled = { file, _ -> handleInstalled(file) },
         onDeleted = {
             _isLoaded.value = false
+            _restartRequired.value = false
             _loadFailureReason.value = null
         }
     )
@@ -83,10 +95,30 @@ class DecryptComponentManager(
         get() = isInstalled && _isLoaded.value
 
     init {
+        val activeFile = installer.soFile
+        val keepNames = buildSet {
+            if (activeFile.isFile) add(activeFile.name)
+            loadedPathProvider()?.let { add(File(it).name) }
+        }
+        installer.cleanupStaleFiles(keepNames)
         installer.markReadOnly()
         if (isInstalled) {
-            tryLoadLibrary(installer.soFile)
+            tryLoadLibrary(activeFile)
         }
+    }
+
+    private fun handleInstalled(file: File): Boolean {
+        val existingLoadedPath = loadedPathProvider()
+        // 同进程内已有其他 .so 绑定到 NativeDecryptBridge，需重启后加载新文件
+        if (existingLoadedPath != null && existingLoadedPath != file.absolutePath) {
+            _restartRequired.value = true
+            _loadFailureReason.value = null
+            AppLogger.i(TAG, "已安装新版本组件 ${file.name}，重启应用后生效")
+            return true
+        }
+        _restartRequired.value = false
+        tryLoadLibrary(file)
+        return false
     }
 
     private fun tryLoadLibrary(file: File): Boolean {

@@ -58,7 +58,10 @@ class FfmpegComponentManager(
         supportedAbisProvider = supportedAbisProvider,
         appVersionProvider = appVersionProvider,
         maxCatalogBytes = FFMPEG_MAX_CATALOG_BYTES,
-        onInstalled = { file, _ -> FfmpegLibrary.setLibraryPath(file.absolutePath) }
+        onInstalled = { file, _ ->
+            FfmpegLibrary.setLibraryPath(file.absolutePath)
+            false
+        }
     )
 
     val state: StateFlow<FfmpegComponentState> = installer.state

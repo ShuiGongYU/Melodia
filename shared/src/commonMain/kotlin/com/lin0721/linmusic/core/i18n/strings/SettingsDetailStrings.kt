@@ -230,6 +230,7 @@ interface SettingsPlaybackDownloadStrings {
     val decryptUpdatedToast: String
     val decryptInstalledToast: String
     val decryptDeletedToast: String
+    val decryptRestartRequiredToast: String
 
     val downloadFolderUpdatedToast: String
     val downloadFolderReadFailedToast: String
@@ -259,6 +260,7 @@ interface SettingsPlaybackDownloadStrings {
     fun ffmpegSubtitle(status: String): String
     fun decryptSubtitle(status: String): String
     fun decryptLoadFailed(reason: String): String
+    fun decryptStatusRestartRequired(version: String, size: String): String
     fun ffmpegStatusNotInstalledSized(size: String): String
     fun ffmpegStatusDownloading(percent: Int): String
     fun ffmpegStatusInstalled(version: String, size: String): String
