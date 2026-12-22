@@ -29,6 +29,7 @@ import com.lin0721.linmusic.core.platform.KugouTrackMeta
 import com.lin0721.linmusic.core.platform.TrackId
 import com.lin0721.linmusic.core.player.PlaybackTrackMeta
 import com.lin0721.linmusic.core.player.PlatformPlaybackRouter
+import com.lin0721.linmusic.core.player.usesOfficialPlaybackRoute
 import com.lin0721.linmusic.core.player.data.PlaybackRepository
 import com.lin0721.linmusic.core.plugin.PluginTrackQuery
 import com.lin0721.linmusic.core.preferences.SettingsPreferences
@@ -573,16 +574,16 @@ class SongDownloadWorker(
         val shouldEmbedLyrics = !isPodcast && settingsPreferences.downloadLyricsEnabled.first()
         val rawLyrics = if (shouldEmbedLyrics) {
             when {
-                trackId.platform == MusicPlatform.KUGOU && router != null -> {
+                trackId.platform.usesOfficialPlaybackRoute() && router != null -> {
                     val meta = PlaybackTrackMeta(
                         title = songName,
                         artists = artistName,
                         albumName = albumName,
                         durationMs = durationMs,
-                        kugouMeta = kugouMeta
+                        kugouMeta = kugouMeta.takeIf { trackId.platform == MusicPlatform.KUGOU }
                     )
                     runCatching { router.getRawLyrics(trackId, meta).getOrNull() }
-                        .onFailure { AppLogger.w(TAG, "获取酷狗歌词失败，跳过 trackId=${trackId.canonical}", it) }
+                        .onFailure { AppLogger.w(TAG, "获取平台歌词失败，跳过 trackId=${trackId.canonical}", it) }
                         .getOrNull()
                 }
                 songId > 0L -> {
