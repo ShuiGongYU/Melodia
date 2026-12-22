@@ -8,6 +8,7 @@ import com.lin0721.linmusic.core.log.AppLogger
 import com.lin0721.linmusic.core.network.AppError
 import com.lin0721.linmusic.core.platform.UnifiedAudioQuality
 import com.lin0721.linmusic.core.source.MusicPlatform
+import com.lin0721.linmusic.core.source.SourceHttpClient
 import kotlinx.coroutines.flow.first
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -16,6 +17,7 @@ import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.put
+import okhttp3.OkHttpClient
 import kotlin.random.Random
 
 private const val TAG = "QqPlaybackService"
@@ -25,8 +27,11 @@ class QqPlaybackService(
     private val cgiClient: QqCgiClient,
     private val userPreferences: UserPreferences,
     private val decryptor: EncryptedAudioDecryptor = UnavailableAudioDecryptor,
-    private val guidProvider: () -> String = { Random.nextLong(1_000_000_000L, 9_999_999_999L).toString() }
+    private val guidProvider: () -> String = { Random.nextLong(1_000_000_000L, 9_999_999_999L).toString() },
+    streamClient: OkHttpClient = SourceHttpClient.client
 ) {
+    private val streamVerifier = QqEncryptedStreamVerifier(decryptor, streamClient)
+
     suspend fun hasActiveAccount(): Boolean = activeCredential() != null
 
     // 查询歌曲详情以获取 mediaMid 与各档文件尺寸
@@ -72,8 +77,11 @@ class QqPlaybackService(
             // 加密链路失败不影响已拿到的明文结果
             runCatchingCancellable {
                 requestEncryptedUrl(cleanMid, resolvedMediaMid, preferredEncrypted, detail, credential)
+                    ?.let { verifyEncrypted(it) }
             }.onFailure {
-                AppLogger.w(TAG, "QQ 音乐加密直链请求失败 songMid=$cleanMid", it)
+                // 其他异常的消息与堆栈可能带链接或 ekey，只记类型
+                val reason = if (it is QqStreamCheckException || it is AppError) it.message else it.javaClass.simpleName
+                AppLogger.w(TAG, "QQ 音乐加密直链不可用 songMid=$cleanMid reason=$reason")
             }.getOrNull()
         } else {
             null
@@ -190,6 +198,11 @@ class QqPlaybackService(
                 ekey = ekey
             )
         }
+    }
+
+    private suspend fun verifyEncrypted(result: QqSongUrlResult): QqSongUrlResult {
+        val info = streamVerifier.verify(result.url, result.ekey.orEmpty(), result.fileType)
+        return result.copy(encryptedFileSize = info.fileSize, audioLength = info.audioLength)
     }
 
     private suspend fun executeVkeyCgi(

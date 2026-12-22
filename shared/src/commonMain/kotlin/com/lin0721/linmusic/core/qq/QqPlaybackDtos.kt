@@ -40,8 +40,8 @@ enum class QqFileType(
             UnifiedAudioQuality.MASTER,
             UnifiedAudioQuality.DOLBY -> listOf(MASTER, MASTER_ENCRYPTED) + HIRES_CHAIN
             UnifiedAudioQuality.IMMERSIVE ->
-                listOf(IMMERSIVE_ENCRYPTED, SURROUND_ENCRYPTED, MASTER) + HIRES_CHAIN
-            UnifiedAudioQuality.SURROUND -> listOf(SURROUND_ENCRYPTED, MASTER) + HIRES_CHAIN
+                listOf(IMMERSIVE_ENCRYPTED, SURROUND_ENCRYPTED, MASTER, MASTER_ENCRYPTED) + HIRES_CHAIN
+            UnifiedAudioQuality.SURROUND -> listOf(SURROUND_ENCRYPTED, MASTER, MASTER_ENCRYPTED) + HIRES_CHAIN
             UnifiedAudioQuality.HIRES -> HIRES_CHAIN
             UnifiedAudioQuality.LOSSLESS -> LOSSLESS_CHAIN
             UnifiedAudioQuality.EXHIGH -> EXHIGH_CHAIN
@@ -74,9 +74,13 @@ data class QqSongUrlResult(
     val fileType: QqFileType,
     val unifiedQuality: UnifiedAudioQuality = fileType.unifiedQuality,
     val encrypted: Boolean = fileType.encrypted,
-    val ekey: String? = null
+    val ekey: String? = null,
+    // 仅加密结果有值：文件总大小与去掉尾部附加数据后的音频长度
+    val encryptedFileSize: Long? = null,
+    val audioLength: Long? = null
 ) {
     override fun toString(): String =
         "QqSongUrlResult(songMid=$songMid, mediaMid=$mediaMid, url=$url, fileType=$fileType, " +
-            "unifiedQuality=$unifiedQuality, encrypted=$encrypted, ekey=${ekey?.let { "***" }})"
+            "unifiedQuality=$unifiedQuality, encrypted=$encrypted, ekey=${ekey?.let { "***" }}, " +
+            "encryptedFileSize=$encryptedFileSize, audioLength=$audioLength)"
 }

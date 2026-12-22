@@ -2,6 +2,8 @@ package com.lin0721.linmusic.core.qq
 
 import com.lin0721.linmusic.core.auth.StoredAccount
 import com.lin0721.linmusic.core.auth.UserPreferences
+import com.lin0721.linmusic.core.decrypt.DECRYPT_TAIL_PROBE_BYTES
+import com.lin0721.linmusic.core.decrypt.DecryptException
 import com.lin0721.linmusic.core.decrypt.DecryptSession
 import com.lin0721.linmusic.core.decrypt.EncryptedAudioDecryptor
 import com.lin0721.linmusic.core.network.AppError
@@ -21,6 +23,7 @@ import okhttp3.mockwebserver.Dispatcher
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
 import okhttp3.mockwebserver.RecordedRequest
+import okio.Buffer
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -28,11 +31,39 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
+import java.io.ByteArrayOutputStream
+import java.io.PrintStream
 
 class QqEncryptedPlaybackTest {
 
+    // 异或变换模拟解密，尾部固定附加 TRAILER_BYTES 字节
     private class FakeDecryptor(override var isAvailable: Boolean = true) : EncryptedAudioDecryptor {
-        override fun open(ekey: String): DecryptSession? = null
+        var opened = 0
+        var closed = 0
+        var tailSize = 0
+        var openFails = false
+        var lengthOverride: Long? = null
+        var lengthError: Exception? = null
+
+        override fun open(ekey: String): DecryptSession? {
+            if (openFails) return null
+            opened++
+            return object : DecryptSession {
+                override fun decrypt(offset: Long, buf: ByteArray, off: Int, len: Int) {
+                    for (i in off until off + len) buf[i] = (buf[i].toInt() xor XOR_KEY).toByte()
+                }
+
+                override fun audioLength(fileSize: Long, tail: ByteArray): Long {
+                    tailSize = tail.size
+                    lengthError?.let { throw it }
+                    return lengthOverride ?: (fileSize - TRAILER_BYTES)
+                }
+
+                override fun close() {
+                    closed++
+                }
+            }
+        }
     }
 
     private lateinit var server: MockWebServer
@@ -47,11 +78,17 @@ class QqEncryptedPlaybackTest {
     private var encryptedGrants = emptyMap<String, String>()
     private var encryptedCode = 0
 
+    private var streamStatus = 206
+    private var streamMagic: String? = null
+    private var fileSize = 20_000
+    private val streamRequests = mutableListOf<RecordedRequest>()
+
     @Before
     fun setUp() {
         server = MockWebServer()
         server.dispatcher = object : Dispatcher() {
             override fun dispatch(request: RecordedRequest): MockResponse {
+                if (request.method == "GET") return stream(request)
                 val req0 = json.parseToJsonElement(request.body.readUtf8()).jsonObject["req_0"]!!.jsonObject
                 val method = req0["method"]!!.jsonPrimitive.content
                 val param = req0["param"]!!.jsonObject
@@ -83,6 +120,20 @@ class QqEncryptedPlaybackTest {
         server.shutdown()
     }
 
+    private fun stream(request: RecordedRequest): MockResponse {
+        streamRequests += request
+        val magic = streamMagic ?: if (request.requestUrl!!.encodedPath.endsWith(".mgg")) "OggS" else "fLaC"
+        val content = ByteArray(fileSize)
+        magic.toByteArray().copyInto(content)
+        for (i in content.indices) content[i] = (content[i].toInt() xor XOR_KEY).toByte()
+        val (start, end) = request.getHeader("Range")!!.removePrefix("bytes=").split("-").map { it.toInt() }
+        val last = minOf(end, fileSize - 1)
+        return MockResponse()
+            .setResponseCode(streamStatus)
+            .setHeader("Content-Range", "bytes $start-$last/$fileSize")
+            .setBody(Buffer().write(content, start, last - start + 1))
+    }
+
     private fun vsJson(): String {
         val vs = MutableList(31) { "" }
         vs[3] = "VS_MASTER"
@@ -97,7 +148,7 @@ class QqEncryptedPlaybackTest {
         val items = param["filename"]!!.jsonArray.map { it.jsonPrimitive.content }.joinToString(",") { name ->
             """{"filename":"$name",${granted[name] ?: "\"purl\":\"\",\"result\":104003"}}"""
         }
-        return """{"sip":["https://cdn.example.com/"],"midurlinfo":[$items]}"""
+        return """{"sip":["${server.url("/cdn/")}"],"midurlinfo":[$items]}"""
     }
 
     private fun plain(name: String) = name to """"purl":"$name?vkey=V","result":0"""
@@ -150,7 +201,7 @@ class QqEncryptedPlaybackTest {
         assertEquals(QqFileType.OGG_320_ENCRYPTED, result.fileType)
         assertTrue(result.encrypted)
         assertEquals("SECRET_EKEY", result.ekey)
-        assertEquals("https://cdn.example.com/O8M0MEDIA.mgg?vkey=E", result.url)
+        assertEquals(server.url("/cdn/O8M0MEDIA.mgg?vkey=E").toString(), result.url)
         assertEquals(listOf("UrlGetVkey", "CgiGetEVkey"), methods())
         assertEquals(
             listOf("F0M0MEDIA.mflac", "O8M0MEDIA.mgg", "O6M0MEDIA.mgg", "O4M0MEDIA.mgg"),
@@ -184,6 +235,16 @@ class QqEncryptedPlaybackTest {
         assertEquals("AIM0VS_MASTER.mflac", filenames("CgiGetEVkey").first())
         assertEquals("AIM0MEDIA.mflac", filenames("CgiGetEVkey", "musicfile").first())
         assertEquals(listOf("UrlGetVkey", "get_song_detail_yqq", "CgiGetEVkey"), methods())
+    }
+
+    @Test
+    fun `环绕声拿不到专用文件时尝试明文与加密母带`() = runTest {
+        login()
+        encryptedGrants = mapOf(encrypted("AIM0VS_MASTER.mflac"))
+
+        val result = songUrl(UnifiedAudioQuality.SURROUND).getOrThrow()
+
+        assertEquals(QqFileType.MASTER_ENCRYPTED, result.fileType)
     }
 
     @Test
@@ -271,7 +332,120 @@ class QqEncryptedPlaybackTest {
         assertTrue(info.encrypted)
         assertEquals("SECRET_EKEY", info.ekey)
         assertEquals("lossless", info.level)
+        assertEquals(20_000L, info.encryptedFileSize)
+        assertEquals(20_000L - TRAILER_BYTES, info.audioLength)
         assertFalse(urlResult.toString().contains("SECRET_EKEY"))
         assertFalse(info.toString().contains("SECRET_EKEY"))
+    }
+
+    @Test
+    fun `校验通过时带出文件大小与音频长度`() = runTest {
+        login()
+        encryptedGrants = mapOf(encrypted("F0M0MEDIA.mflac"))
+
+        val result = songUrl(UnifiedAudioQuality.LOSSLESS).getOrThrow()
+
+        assertEquals(20_000L, result.encryptedFileSize)
+        assertEquals(20_000L - TRAILER_BYTES, result.audioLength)
+        assertEquals(listOf("bytes=0-15", "bytes=11808-19999"), streamRequests.map { it.getHeader("Range") })
+        assertEquals(QqConfig.DEFAULT_REFERER, streamRequests.first().getHeader("Referer"))
+        assertEquals(DECRYPT_TAIL_PROBE_BYTES, decryptor.tailSize)
+        assertEquals(1, decryptor.opened)
+        assertEquals(1, decryptor.closed)
+    }
+
+    @Test
+    fun `小文件的尾部请求覆盖整个文件`() = runTest {
+        login()
+        fileSize = 100
+        encryptedGrants = mapOf(encrypted("F0M0MEDIA.mflac"))
+
+        val result = songUrl(UnifiedAudioQuality.LOSSLESS).getOrThrow()
+
+        assertEquals(100L - TRAILER_BYTES, result.audioLength)
+        assertEquals("bytes=0-99", streamRequests.last().getHeader("Range"))
+    }
+
+    private suspend fun assertFallsBackToPlain() {
+        login()
+        plainGrants = mapOf(plain("M500MEDIA.mp3"))
+        encryptedGrants = mapOf(encrypted("F0M0MEDIA.mflac"))
+
+        val result = songUrl(UnifiedAudioQuality.LOSSLESS).getOrThrow()
+
+        assertEquals(QqFileType.MP3_128, result.fileType)
+        assertNull(result.encryptedFileSize)
+        assertNull(result.audioLength)
+        assertEquals(decryptor.opened, decryptor.closed)
+    }
+
+    @Test
+    fun `魔数不符时回退明文`() = runTest {
+        streamMagic = "JUNK"
+        assertFallsBackToPlain()
+        assertEquals(1, decryptor.closed)
+    }
+
+    @Test
+    fun `非 206 响应时回退明文`() = runTest {
+        streamStatus = 200
+        assertFallsBackToPlain()
+        assertEquals(1, decryptor.closed)
+    }
+
+    @Test
+    fun `音频长度越界时回退明文`() = runTest {
+        decryptor.lengthOverride = 20_001L
+        assertFallsBackToPlain()
+        assertEquals(1, decryptor.closed)
+    }
+
+    @Test
+    fun `解密组件抛错时回退明文`() = runTest {
+        decryptor.lengthError = DecryptException("尾部无法识别")
+        assertFallsBackToPlain()
+        assertEquals(1, decryptor.closed)
+    }
+
+    @Test
+    fun `会话创建失败时回退明文且不请求文件`() = runTest {
+        decryptor.openFails = true
+        assertFallsBackToPlain()
+        assertTrue(streamRequests.isEmpty())
+    }
+
+    @Test
+    fun `校验失败且无明文时返回失败`() = runTest {
+        login()
+        streamStatus = 404
+        encryptedGrants = mapOf(encrypted("F0M0MEDIA.mflac"))
+
+        val result = songUrl(UnifiedAudioQuality.LOSSLESS)
+
+        assertTrue(result.exceptionOrNull() is AppError.BizError)
+        assertEquals(1, decryptor.closed)
+    }
+
+    @Test
+    fun `校验失败的日志不含 ekey 与链接查询串`() = runTest {
+        decryptor.lengthError = IllegalStateException("bad key SECRET_EKEY")
+        val captured = ByteArrayOutputStream()
+        val originalErr = System.err
+        System.setErr(PrintStream(captured, true))
+        try {
+            assertFallsBackToPlain()
+        } finally {
+            System.setErr(originalErr)
+        }
+
+        val log = captured.toString()
+        assertTrue(log.contains("IllegalStateException"))
+        assertFalse(log.contains("SECRET_EKEY"))
+        assertFalse(log.contains("vkey="))
+    }
+
+    private companion object {
+        const val XOR_KEY = 0x5A
+        const val TRAILER_BYTES = 32
     }
 }

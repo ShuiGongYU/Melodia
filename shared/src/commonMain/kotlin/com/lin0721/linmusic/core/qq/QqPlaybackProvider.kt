@@ -42,7 +42,9 @@ class QqPlaybackProvider(
                 isFreeTrial = false,
                 level = urlResult.unifiedQuality.neteaseCode,
                 encrypted = urlResult.encrypted,
-                ekey = urlResult.ekey
+                ekey = urlResult.ekey,
+                encryptedFileSize = urlResult.encryptedFileSize,
+                audioLength = urlResult.audioLength
             )
         }
     }
