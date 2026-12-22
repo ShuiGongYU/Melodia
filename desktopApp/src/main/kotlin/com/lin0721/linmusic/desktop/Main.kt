@@ -53,6 +53,7 @@ import com.lin0721.linmusic.core.preferences.SettingsPreferences
 import com.lin0721.linmusic.core.preferences.ThemeMode
 import com.lin0721.linmusic.core.preferences.ThemeSettings
 import com.lin0721.linmusic.core.preferences.UiScale
+import com.lin0721.linmusic.core.source.MusicPlatform
 import com.lin0721.linmusic.desktop.app.AppInfo
 import com.lin0721.linmusic.desktop.app.AppVisibility
 import com.lin0721.linmusic.desktop.app.DesktopCacheMigration
@@ -88,6 +89,7 @@ import com.lin0721.linmusic.desktop.di.desktopViewModelModule
 import com.lin0721.linmusic.di.listenTogetherModule
 import com.lin0721.linmusic.desktop.di.platformModuleFor
 import com.lin0721.linmusic.core.kugou.KugouCaptchaBroker
+import com.lin0721.linmusic.core.platform.PlatformEnablement
 import com.lin0721.linmusic.desktop.platform.BrowserLocator
 import com.lin0721.linmusic.desktop.platform.DesktopKugouCaptchaHost
 import com.lin0721.linmusic.desktop.platform.DesktopKugouCaptchaManager
@@ -403,7 +405,12 @@ fun main(args: Array<String>) {
         val kugouAccount by appDependencies.userPreferences
             .activeAccountOf(com.lin0721.linmusic.core.source.MusicPlatform.KUGOU)
             .collectAsState(initial = null)
-        val kugouPlatformEnabled by settingsPreferences.kugouPlatformEnabled.collectAsState(initial = true)
+        val platformEnablement = remember(settingsPreferences) {
+            PlatformEnablement(settingsPreferences)
+        }
+        val kugouPlatformEnabled by remember(platformEnablement) {
+            platformEnablement.observe(MusicPlatform.KUGOU)
+        }.collectAsState(initial = true)
         val hasCloudAccount = userProfile != null || (kugouPlatformEnabled && kugouAccount != null)
 
         val setDesktopLyric: (Boolean) -> Unit = { enabled ->

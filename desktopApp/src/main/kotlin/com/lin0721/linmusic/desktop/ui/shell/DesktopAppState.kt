@@ -24,13 +24,11 @@ import com.lin0721.linmusic.desktop.ui.navigation.DesktopRoute
 import com.lin0721.linmusic.desktop.ui.nowplaying.DockOverlay
 import com.lin0721.linmusic.desktop.ui.playlist.LISTEN_RANK_ID
 import com.lin0721.linmusic.desktop.ui.share.CollectionShareInfo
-import com.lin0721.linmusic.feature.library.ui.KUGOU_RECENT_PLAYLIST_ID
+import com.lin0721.linmusic.core.platform.PlatformSpecialIds
 import com.lin0721.linmusic.feature.library.ui.LibraryFilter
 import com.lin0721.linmusic.feature.library.ui.LibraryItem
 import com.lin0721.linmusic.feature.library.ui.LibraryItemType
 import com.lin0721.linmusic.feature.library.ui.LibrarySortOrder
-import com.lin0721.linmusic.feature.playlist.ui.KUGOU_DAILY_RECOMMEND_ID
-import com.lin0721.linmusic.feature.playlist.ui.KUGOU_RANK_ENTITY_PREFIX
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
@@ -200,7 +198,7 @@ class DesktopAppState(
 
     fun openLibraryItem(item: LibraryItem) {
         val rawEntity = item.entityId.ifBlank { item.id }
-        if (rawEntity == KUGOU_RECENT_PLAYLIST_ID) {
+        if (rawEntity == PlatformSpecialIds.KUGOU_RECENT_PLAYLIST_ID) {
             navigate(DesktopRoute.RecentPlay)
             return
         }
@@ -215,7 +213,7 @@ class DesktopAppState(
     }
 
     fun openPlaylistEntity(entityId: String, title: String, isAlbum: Boolean = false) {
-        if (entityId == KUGOU_RECENT_PLAYLIST_ID) {
+        if (entityId == PlatformSpecialIds.KUGOU_RECENT_PLAYLIST_ID) {
             navigate(DesktopRoute.RecentPlay)
             return
         }
@@ -228,8 +226,8 @@ class DesktopAppState(
 
     private fun playlistRouteForEntity(entityId: String, title: String, isAlbum: Boolean): DesktopRoute.Playlist? {
         if (!isAlbum && (
-                entityId == KUGOU_DAILY_RECOMMEND_ID ||
-                    entityId.startsWith(KUGOU_RANK_ENTITY_PREFIX)
+                entityId == PlatformSpecialIds.KUGOU_DAILY_RECOMMEND_ID ||
+                    entityId.startsWith(PlatformSpecialIds.KUGOU_RANK_ENTITY_PREFIX)
                 )
         ) {
             return DesktopRoute.Playlist(

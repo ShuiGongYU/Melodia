@@ -31,7 +31,7 @@ import org.koin.androidx.compose.koinViewModel
 
 @Composable
 fun KugouProfileScreen(
-    viewModel: KugouProfileViewModel = koinViewModel(),
+    viewModel: PlatformProfileViewModel = koinViewModel(),
     onBack: () -> Unit,
     onPlaylistEntityClick: (String) -> Unit
 ) {
@@ -55,7 +55,7 @@ fun KugouProfileScreen(
             )
 
             when (val state = uiState) {
-                KugouProfileUiState.Loading -> {
+                PlatformProfileUiState.Loading -> {
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -69,7 +69,7 @@ fun KugouProfileScreen(
                     }
                 }
 
-                KugouProfileUiState.NoAccount -> {
+                PlatformProfileUiState.NoAccount -> {
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -83,7 +83,7 @@ fun KugouProfileScreen(
                     }
                 }
 
-                is KugouProfileUiState.Error -> {
+                is PlatformProfileUiState.Error -> {
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -97,7 +97,7 @@ fun KugouProfileScreen(
                     }
                 }
 
-                is KugouProfileUiState.Success -> {
+                is PlatformProfileUiState.Success -> {
                     AdaptiveContentWidth(modifier = Modifier.weight(1f)) {
                         LazyColumn(
                             modifier = Modifier.fillMaxSize(),

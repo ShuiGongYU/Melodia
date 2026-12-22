@@ -60,7 +60,7 @@ import java.time.LocalDate
 import java.time.ZoneId
 
 @OptIn(ExperimentalCoroutinesApi::class)
-class KugouFollowNewViewModelTest {
+class PlatformFollowNewViewModelTest {
 
     @Before
     fun setUp() {
@@ -266,7 +266,7 @@ class KugouFollowNewViewModelTest {
         playlistRepo: FakePlaylistRepository = FakePlaylistRepository(),
         player: PlaybackController = RecordingPlayer(),
         enabledFlow: Flow<Boolean>? = null
-    ) = KugouFollowNewViewModel(
+    ) = PlatformFollowNewViewModel(
         discoverRepository = repo,
         albumRepository = albumRepo,
         libraryRepository = libraryRepo,
@@ -274,7 +274,7 @@ class KugouFollowNewViewModelTest {
         playbackController = player,
         userPreferences = userPreferences,
         resourceProvider = testResourceProvider,
-        kugouEnabledFlow = enabledFlow
+        platformEnabledFlow = enabledFlow
     )
 
     @Test
@@ -285,7 +285,7 @@ class KugouFollowNewViewModelTest {
 
         vm.loadIfNeeded()
 
-        assertEquals(KugouFollowNewUiState.NotLoggedIn, vm.uiState.value)
+        assertEquals(PlatformFollowNewUiState.NotLoggedIn, vm.uiState.value)
         assertTrue(repo.requests.isEmpty())
     }
 
@@ -325,24 +325,24 @@ class KugouFollowNewViewModelTest {
         assertTrue(repo.requests.isEmpty())
 
         vm.loadIfNeeded()
-        assertTrue(vm.uiState.value is KugouFollowNewUiState.Error)
+        assertTrue(vm.uiState.value is PlatformFollowNewUiState.Error)
 
         shouldFail = false
         returnEmpty = true
         vm.load()
-        assertEquals(KugouFollowNewUiState.Empty, vm.uiState.value)
+        assertEquals(PlatformFollowNewUiState.Empty, vm.uiState.value)
 
         returnEmpty = false
         vm.load()
         vm.loadIfNeeded()
 
-        val page1 = vm.uiState.value as KugouFollowNewUiState.Success
+        val page1 = vm.uiState.value as PlatformFollowNewUiState.Success
         assertEquals(listOf("1", "2"), page1.albums.map { it.id.rawId })
         assertTrue(page1.hasMore)
 
         vm.loadMore()
 
-        val page2 = vm.uiState.value as KugouFollowNewUiState.Success
+        val page2 = vm.uiState.value as PlatformFollowNewUiState.Success
         assertEquals(listOf("1", "2", "3"), page2.albums.map { it.id.rawId })
         assertEquals(3L, page2.lastAlbumId)
         assertFalse(page2.hasMore)
@@ -380,7 +380,7 @@ class KugouFollowNewViewModelTest {
 
         // 激活后挂起请求，再切账号取消过期请求
         vm.loadIfNeeded()
-        assertEquals(KugouFollowNewUiState.Loading, vm.uiState.value)
+        assertEquals(PlatformFollowNewUiState.Loading, vm.uiState.value)
 
         useStale = false
         userPrefs.upsertPlatformAccount(kugouAccount(103L), activate = true)
@@ -388,14 +388,14 @@ class KugouFollowNewViewModelTest {
             Result.success(UnifiedFollowNewAlbumsPage(albums = listOf(sampleAlbum(1L)), lastAlbumId = 1L))
         )
 
-        val state = vm.uiState.value as KugouFollowNewUiState.Success
+        val state = vm.uiState.value as PlatformFollowNewUiState.Success
         assertEquals(listOf("99"), state.albums.map { it.id.rawId })
 
         enabledFlow.value = false
-        assertEquals(KugouFollowNewUiState.Disabled, vm.uiState.value)
+        assertEquals(PlatformFollowNewUiState.Disabled, vm.uiState.value)
 
         enabledFlow.value = true
-        assertTrue(vm.uiState.value is KugouFollowNewUiState.Success)
+        assertTrue(vm.uiState.value is PlatformFollowNewUiState.Success)
     }
 
     @Test

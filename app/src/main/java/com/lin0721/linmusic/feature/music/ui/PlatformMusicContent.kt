@@ -64,7 +64,7 @@ private const val ENTRANCE_MAX_STAGGER_INDEX = 8
 // 酷狗首页「音乐」标签页：一级分类胶囊 + 二级分类拼贴卡片
 @Composable
 fun KugouMusicContent(
-    uiState: KugouMusicUiState,
+    uiState: PlatformMusicUiState,
     onSelectCategory: (Int) -> Unit,
     onSubCategoryClick: (
         categoryId: Int,
@@ -89,23 +89,23 @@ fun KugouMusicContent(
         modifier = modifier.fillMaxSize()
     ) { state ->
         when (state) {
-            KugouMusicUiState.Loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            PlatformMusicUiState.Loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 LoadingIndicator()
             }
 
-            KugouMusicUiState.Disabled -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            PlatformMusicUiState.Disabled -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 EmptyState(icon = MelodiaIcons.Library, title = S.search.kugouDisabledError)
             }
 
-            KugouMusicUiState.Empty -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            PlatformMusicUiState.Empty -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 EmptyState(icon = MelodiaIcons.Library, title = S.home.kugouMusicEmptyCategories)
             }
 
-            is KugouMusicUiState.Error -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            is PlatformMusicUiState.Error -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 ErrorContent(message = state.message, onRetry = onRetryCategories)
             }
 
-            is KugouMusicUiState.Success -> {
+            is PlatformMusicUiState.Success -> {
                 val selectedCategoryIndex = remember(state.categories, state.selectedCategoryId) {
                     state.categories.indexOfFirst { it.id == state.selectedCategoryId }.coerceAtLeast(0)
                 }

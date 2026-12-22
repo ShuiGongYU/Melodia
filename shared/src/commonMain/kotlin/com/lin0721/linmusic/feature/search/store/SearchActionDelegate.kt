@@ -19,6 +19,7 @@ import com.lin0721.linmusic.core.network.toUserMessage
 import com.lin0721.linmusic.core.platform.AccountId
 import com.lin0721.linmusic.core.platform.ArtistId
 import com.lin0721.linmusic.core.platform.PlaylistId
+import com.lin0721.linmusic.core.platform.usesPlatformRepository
 import com.lin0721.linmusic.core.platform.TrackId
 import com.lin0721.linmusic.core.platform.UnifiedArtist
 import com.lin0721.linmusic.core.platform.UnifiedTrack
@@ -77,7 +78,7 @@ class SearchActionDelegate(
     private val platformArtistRouter: PlatformArtistRouter?,
     private val libraryListStore: LibraryListStore?,
     private val artistAvatarResolver: ArtistAvatarResolver?,
-    private val isKugouEnabled: StateFlow<Boolean>,
+    private val enabledPlatforms: StateFlow<Set<MusicPlatform>>,
     private val selectedPlatform: StateFlow<MusicPlatform>,
     private val discoveryStore: SearchDiscoveryStore,
     private val inputStore: SearchInputStore,
@@ -96,7 +97,8 @@ class SearchActionDelegate(
     private val linkSourceLabel: String
         get() = AppI18n.current.common.linkSourceLabel
 
-    private fun isKugouNativeActive(): Boolean = isKugouEnabled.value && platformSearchRouter != null
+    private fun isNativeActive(platform: MusicPlatform): Boolean =
+        platform.usesPlatformRepository && platform in enabledPlatforms.value && platformSearchRouter != null
 
     private fun Track.toQueueItem(): QueueItem =
         resultsStore.unifiedTracks.value[id]?.let(QueueItem::fromUnified)
@@ -141,7 +143,7 @@ class SearchActionDelegate(
     fun savePlaylistCollection(songId: Long, items: List<PlaylistCollectItem>, silent: Boolean = false) {
         searchedExternal(songId)?.let { return saveExternalCollection(it, items, silent) }
         val unified = resolveTrackForCollect(songId)
-        if (unified != null && (unified.platform != MusicPlatform.NETEASE || items.any { it.platform == MusicPlatform.KUGOU })) {
+        if (unified != null && (unified.platform != MusicPlatform.NETEASE || items.any { it.platform.usesPlatformRepository })) {
             scope.launch {
                 songCollectDelegate.saveUnified(
                     track = unified,
@@ -171,7 +173,7 @@ class SearchActionDelegate(
     fun createPlaylistAndAddSong(name: String, songId: Long) {
         val unified = resultsStore.unifiedTracks.value[songId]
         if (unified != null) {
-            val defaultPlatform = unified.platform.takeIf { it == MusicPlatform.KUGOU } ?: MusicPlatform.NETEASE
+            val defaultPlatform = unified.platform.takeIf { it.usesPlatformRepository } ?: MusicPlatform.NETEASE
             createPlaylistAndAddSongForPlatform(defaultPlatform, name, songId)
             return
         }
@@ -184,7 +186,7 @@ class SearchActionDelegate(
     fun createPlaylistAndAddSongForPlatform(platform: MusicPlatform, name: String, songId: Long) {
         scope.launch {
             val unified = resolveTrackForCollect(songId)
-            if ((unified != null && unified.platform != MusicPlatform.NETEASE) || platform == MusicPlatform.KUGOU) {
+            if ((unified != null && unified.platform != MusicPlatform.NETEASE) || platform.usesPlatformRepository) {
                 val targetUnified = unified ?: UnifiedTrack(id = TrackId.netease(songId), name = "")
                 songCollectDelegate.createAndAddUnified(
                     name = name,
@@ -428,7 +430,7 @@ class SearchActionDelegate(
 
     suspend fun isArtistFollowed(artistId: Long, entityId: String? = null): Boolean? {
         val parsed = entityId?.let(ArtistId::parseOrNull)
-        if (parsed != null && parsed.platform == MusicPlatform.KUGOU) {
+        if (parsed != null && parsed.platform.usesPlatformRepository) {
             return platformArtistRouter?.checkArtistFollowed(parsed)?.firstOrNull()?.getOrNull()
         }
         return artistRepository?.checkArtistFollowed(artistId)?.firstOrNull()?.getOrNull()
@@ -436,11 +438,11 @@ class SearchActionDelegate(
 
     fun setArtistFollowed(artistId: Long, follow: Boolean, entityId: String? = null) {
         val parsed = entityId?.let(ArtistId::parseOrNull)
-        if (parsed != null && parsed.platform == MusicPlatform.KUGOU) {
+        if (parsed != null && parsed.platform.usesPlatformRepository) {
             val router = platformArtistRouter ?: return
             val optimistic = if (follow) findSearchArtist(artistId, parsed) else null
             scope.launch {
-                val kugouAcc = userPreferences.activeAccountOf(MusicPlatform.KUGOU).firstOrNull()
+                val kugouAcc = userPreferences.activeAccountOf(parsed.platform).firstOrNull()
                 val result = if (kugouAcc != null && libraryListStore != null) {
                     libraryListStore.setArtistFollowed(
                         accountId = kugouAcc.accountId,
@@ -516,8 +518,10 @@ class SearchActionDelegate(
     }
 
     fun playSong(track: Track) {
-        val state = if (selectedPlatform.value == MusicPlatform.KUGOU && isKugouNativeActive()) {
-            resultsStore.kugouResultsByType.getValue(resultsStore.kugouSelectedType.value).value
+        val activePlatform = selectedPlatform.value
+        val state = if (isNativeActive(activePlatform)) {
+            val type = resultsStore.selectedTypeOf(activePlatform).value
+            resultsStore.resultsByTypeOf(activePlatform).getValue(type).value
         } else {
             val activeType = if (resultsStore.selectedType.value == SearchType.LYRIC) SearchType.LYRIC else SearchType.SONG
             resultsStore.resultsByType.getValue(activeType).value
@@ -606,7 +610,8 @@ class SearchActionDelegate(
     private fun findSearchEntityPlaylist(entityId: String): UnifiedUserPlaylist? {
         val pid = PlaylistId.parseOrNull(entityId) ?: return null
         pid.neteaseIdOrNull()?.let { return findSearchNeteasePlaylist(it) }
-        for (flow in resultsStore.kugouResultsByType.values) {
+        if (!pid.platform.usesPlatformRepository) return null
+        for (flow in resultsStore.resultsByTypeOf(pid.platform).values) {
             val success = flow.value as? SearchResultsUiState.Success ?: continue
             val matched = success.items.asSequence()
                 .filterIsInstance<SearchResultItem.PlaylistItem>()
@@ -628,15 +633,15 @@ class SearchActionDelegate(
     }
 
     private fun findSearchArtist(artistId: Long, targetId: ArtistId): UnifiedArtist? {
-        val flows = if (targetId.platform == MusicPlatform.KUGOU) {
-            resultsStore.kugouResultsByType.values
+        val flows = if (targetId.platform.usesPlatformRepository) {
+            resultsStore.resultsByTypeOf(targetId.platform).values
         } else {
             resultsStore.resultsByType.values
         }
         for (flow in flows) {
             val success = flow.value as? SearchResultsUiState.Success ?: continue
             val artistItems = success.items.asSequence().filterIsInstance<SearchResultItem.ArtistItem>()
-            val matched = if (targetId.platform == MusicPlatform.KUGOU) {
+            val matched = if (targetId.platform.usesPlatformRepository) {
                 artistItems.firstOrNull { success.entityIds[it.stableKey] == targetId.canonical }
                     ?: artistId.takeIf { it > 0L }?.let { id -> artistItems.firstOrNull { it.artist.id == id } }
             } else {

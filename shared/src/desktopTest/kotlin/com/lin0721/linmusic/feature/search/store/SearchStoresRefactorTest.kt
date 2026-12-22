@@ -269,7 +269,7 @@ class SearchStoresRefactorTest {
                 searchProviders = emptyList(),
                 songQualityCache = null,
                 platformSearchRouter = null,
-                isKugouEnabled = MutableStateFlow(true),
+                enabledPlatforms = MutableStateFlow(setOf(MusicPlatform.NETEASE, MusicPlatform.KUGOU)),
                 onToast = {}
             )
 
@@ -540,7 +540,7 @@ class SearchStoresRefactorTest {
                 songQualityCache = null,
                 platformSearchRouter = null,
                 platformAlbumRepository = null,
-                isKugouEnabled = MutableStateFlow(true),
+                enabledPlatforms = MutableStateFlow(setOf(MusicPlatform.NETEASE, MusicPlatform.KUGOU)),
                 onUnifiedTracksDiscovered = {},
                 nowMs = { currentMs }
             )

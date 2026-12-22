@@ -40,13 +40,14 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.google.zxing.common.BitMatrix
-import com.lin0721.linmusic.core.auth.KugouLoginViewModel
-import com.lin0721.linmusic.core.auth.KugouPhoneLoginState
-import com.lin0721.linmusic.core.auth.KugouQrState
+import com.lin0721.linmusic.core.auth.PlatformLoginViewModel
+import com.lin0721.linmusic.core.auth.PlatformPhoneLoginState
+import com.lin0721.linmusic.core.auth.PlatformQrState
 import com.lin0721.linmusic.core.auth.StoredAccount
 import com.lin0721.linmusic.core.i18n.S
 import com.lin0721.linmusic.core.i18n.strings.AuthUiStrings
 import com.lin0721.linmusic.core.i18n.strings.DesktopStrings
+import com.lin0721.linmusic.core.platform.PlatformCapabilities
 import com.lin0721.linmusic.core.ui.icons.CheckCircle
 import com.lin0721.linmusic.core.ui.icons.MelodiaIcons
 import com.lin0721.linmusic.core.ui.icons.Warning
@@ -69,7 +70,7 @@ private enum class KugouLoginTab {
 // 桌面端酷狗登录弹窗：支持二维码扫码与手机验证码登录，关闭或切出扫码标签自动清理轮询协程
 @Composable
 fun KugouLoginDialog(
-    viewModel: KugouLoginViewModel,
+    viewModel: PlatformLoginViewModel,
     onLoginSuccess: (StoredAccount) -> Unit,
     onDismiss: () -> Unit,
     addAccount: Boolean = false
@@ -81,7 +82,7 @@ fun KugouLoginDialog(
     // 停留在扫码标签时启动二维码轮询，切走立即停止，防止后台空转
     LaunchedEffect(tab) {
         if (tab == KugouLoginTab.SCAN) {
-            viewModel.startQrLogin(onLoginSuccess)
+            viewModel.startQrLogin(onLoginSuccess = onLoginSuccess)
         } else {
             viewModel.stopQrPolling()
         }
@@ -110,14 +111,24 @@ fun KugouLoginDialog(
                     fontSize = 20.sp,
                     fontWeight = FontWeight.Bold
                 )
-                TabBar(
-                    tabs = KugouLoginTab.entries,
-                    selected = tab,
-                    label = { it.localizedLabel(auth) },
-                    onSelect = { tab = it },
-                    modifier = Modifier.padding(top = 14.dp, bottom = 18.dp),
-                    small = true
-                )
+                val supportsPhoneLogin = remember(viewModel.platform) {
+                    PlatformCapabilities.of(viewModel.platform).supportsPhoneLogin
+                }
+                val availableTabs = remember(supportsPhoneLogin) {
+                    if (supportsPhoneLogin) KugouLoginTab.entries else listOf(KugouLoginTab.SCAN)
+                }
+                if (availableTabs.size > 1) {
+                    TabBar(
+                        tabs = availableTabs,
+                        selected = tab,
+                        label = { it.localizedLabel(auth) },
+                        onSelect = { tab = it },
+                        modifier = Modifier.padding(top = 14.dp, bottom = 18.dp),
+                        small = true
+                    )
+                } else {
+                    Spacer(Modifier.height(14.dp))
+                }
                 when (tab) {
                     KugouLoginTab.SCAN -> KugouScanLogin(viewModel, onLoginSuccess)
                     KugouLoginTab.PHONE -> KugouPhoneLogin(
@@ -135,7 +146,7 @@ fun KugouLoginDialog(
 
 @Composable
 private fun KugouScanLogin(
-    viewModel: KugouLoginViewModel,
+    viewModel: PlatformLoginViewModel,
     onLoginSuccess: (StoredAccount) -> Unit
 ) {
     val auth = S.auth
@@ -151,12 +162,12 @@ private fun KugouScanLogin(
         Modifier.size(220.dp).clip(RoundedCornerShape(12.dp)).background(Color.White),
         contentAlignment = Alignment.Center
     ) {
-        KugouQrContent(state, onRetry = { viewModel.startQrLogin(onLoginSuccess) })
+        KugouQrContent(state, onRetry = { viewModel.startQrLogin(onLoginSuccess = onLoginSuccess) })
     }
     Spacer(Modifier.height(16.dp))
     Text(
         text = kugouQrStatusText(state, auth, S.desktop),
-        color = if (state is KugouQrState.Error) DesktopColors.AccentText else DesktopColors.TextGray,
+        color = if (state is PlatformQrState.Error) DesktopColors.AccentText else DesktopColors.TextGray,
         fontSize = 13.sp,
         textAlign = TextAlign.Center
     )
@@ -164,7 +175,7 @@ private fun KugouScanLogin(
 
 @Composable
 private fun KugouPhoneLogin(
-    viewModel: KugouLoginViewModel,
+    viewModel: PlatformLoginViewModel,
     onLoginSuccess: (StoredAccount) -> Unit,
     onSwitchToQr: () -> Unit
 ) {
@@ -176,13 +187,13 @@ private fun KugouPhoneLogin(
     var mobile by remember { mutableStateOf("") }
     var code by remember { mutableStateOf("") }
 
-    val isBusy = phoneState is KugouPhoneLoginState.SendingCaptcha || phoneState is KugouPhoneLoginState.Submitting
+    val isBusy = phoneState is PlatformPhoneLoginState.SendingCaptcha || phoneState is PlatformPhoneLoginState.Submitting
 
     DialogTextField(
         value = mobile,
         onValueChange = { input ->
             mobile = input.filter { it.isDigit() }
-            if (phoneState is KugouPhoneLoginState.Error) viewModel.resetPhoneState()
+            if (phoneState is PlatformPhoneLoginState.Error) viewModel.resetPhoneState()
         },
         placeholder = auth.kugouPhonePlaceholder
     )
@@ -196,7 +207,7 @@ private fun KugouPhoneLogin(
             value = code,
             onValueChange = { input ->
                 code = input.filter { it.isDigit() }
-                if (phoneState is KugouPhoneLoginState.Error) viewModel.resetPhoneState()
+                if (phoneState is PlatformPhoneLoginState.Error) viewModel.resetPhoneState()
             },
             placeholder = auth.kugouSmsCodePlaceholder,
             modifier = Modifier.weight(1f)
@@ -205,27 +216,27 @@ private fun KugouPhoneLogin(
             text = if (countdownSec > 0) "${countdownSec}s" else auth.kugouGetCaptcha,
             onClick = { viewModel.sendPhoneCaptcha(mobile) },
             enabled = !isBusy && countdownSec == 0 && mobile.isNotBlank(),
-            loading = phoneState is KugouPhoneLoginState.SendingCaptcha
+            loading = phoneState is PlatformPhoneLoginState.SendingCaptcha
         )
     }
 
     Spacer(Modifier.height(10.dp))
     val hintText = when (val s = phoneState) {
-        KugouPhoneLoginState.Idle -> ""
-        KugouPhoneLoginState.SendingCaptcha -> auth.kugouSendingCaptcha
-        KugouPhoneLoginState.CaptchaSent -> auth.kugouCaptchaSentHint
-        KugouPhoneLoginState.Submitting -> common.loading
-        is KugouPhoneLoginState.Success -> desktop.kugouPhoneSyncingProfile
-        is KugouPhoneLoginState.Error -> s.message
+        PlatformPhoneLoginState.Idle -> ""
+        PlatformPhoneLoginState.SendingCaptcha -> auth.kugouSendingCaptcha
+        PlatformPhoneLoginState.CaptchaSent -> auth.kugouCaptchaSentHint
+        PlatformPhoneLoginState.Submitting -> common.loading
+        is PlatformPhoneLoginState.Success -> desktop.kugouPhoneSyncingProfile
+        is PlatformPhoneLoginState.Error -> s.message
     }
     Text(
         text = hintText,
-        color = if (phoneState is KugouPhoneLoginState.Error) DesktopColors.AccentText else DesktopColors.TextGray,
+        color = if (phoneState is PlatformPhoneLoginState.Error) DesktopColors.AccentText else DesktopColors.TextGray,
         fontSize = 12.sp,
         modifier = Modifier.fillMaxWidth()
     )
 
-    val riskError = (phoneState as? KugouPhoneLoginState.Error)?.takeIf { it.suggestQrFallback }
+    val riskError = (phoneState as? PlatformPhoneLoginState.Error)?.takeIf { it.suggestQrFallback }
     if (riskError != null) {
         Spacer(Modifier.height(8.dp))
         DialogButton(auth.kugouSwitchToQrButton, onSwitchToQr)
@@ -237,24 +248,24 @@ private fun KugouPhoneLogin(
         onClick = { viewModel.loginByPhone(mobile, code, onLoginSuccess) },
         primary = true,
         enabled = !isBusy && mobile.isNotBlank() && code.isNotBlank(),
-        loading = phoneState is KugouPhoneLoginState.Submitting
+        loading = phoneState is PlatformPhoneLoginState.Submitting
     )
 }
 
 @Composable
-private fun KugouQrContent(state: KugouQrState, onRetry: () -> Unit) {
+private fun KugouQrContent(state: PlatformQrState, onRetry: () -> Unit) {
     val auth = S.auth
     val common = S.common
     val desktop = S.desktop
     when (state) {
-        KugouQrState.Idle, KugouQrState.Loading -> CircularProgressIndicator(color = DesktopColors.Accent)
-        is KugouQrState.WaitingScan -> KugouQrImage(state.qrMatrix, dimmed = false)
-        is KugouQrState.Confirming -> Box(contentAlignment = Alignment.Center) {
+        PlatformQrState.Idle, PlatformQrState.Loading -> CircularProgressIndicator(color = DesktopColors.Accent)
+        is PlatformQrState.WaitingScan -> KugouQrImage(state.qrMatrix, dimmed = false)
+        is PlatformQrState.Confirming -> Box(contentAlignment = Alignment.Center) {
             KugouQrImage(state.qrMatrix, dimmed = true)
             CircularProgressIndicator(color = DesktopColors.Accent)
         }
-        KugouQrState.Expired -> DialogButton(auth.kugouTapRefreshQr, onRetry)
-        is KugouQrState.Error -> Column(
+        PlatformQrState.Expired -> DialogButton(auth.kugouTapRefreshQr, onRetry)
+        is PlatformQrState.Error -> Column(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
@@ -266,7 +277,7 @@ private fun KugouQrContent(state: KugouQrState, onRetry: () -> Unit) {
             )
             DialogButton(common.retry, onRetry)
         }
-        is KugouQrState.Success -> Column(
+        is PlatformQrState.Success -> Column(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
@@ -291,16 +302,16 @@ private fun KugouQrImage(matrix: BitMatrix, dimmed: Boolean) {
     )
 }
 
-private fun kugouQrStatusText(state: KugouQrState, auth: AuthUiStrings, desktop: DesktopStrings): String = when (state) {
-    KugouQrState.Idle, KugouQrState.Loading -> auth.kugouQrGenerating
-    is KugouQrState.WaitingScan -> auth.kugouQrWaitingScan
-    is KugouQrState.Confirming -> {
+private fun kugouQrStatusText(state: PlatformQrState, auth: AuthUiStrings, desktop: DesktopStrings): String = when (state) {
+    PlatformQrState.Idle, PlatformQrState.Loading -> auth.kugouQrGenerating
+    is PlatformQrState.WaitingScan -> auth.kugouQrWaitingScan
+    is PlatformQrState.Confirming -> {
         val nick = state.nickname?.takeIf { it.isNotBlank() }
         if (nick != null) auth.kugouQrConfirmingWithName(nick) else auth.kugouQrConfirmingFallback
     }
-    KugouQrState.Expired -> auth.kugouQrExpiredRefresh
-    is KugouQrState.Success -> desktop.kugouWelcomeUser(state.account.nickname.ifBlank { state.account.effectivePlatformUid })
-    is KugouQrState.Error -> state.message
+    PlatformQrState.Expired -> auth.kugouQrExpiredRefresh
+    is PlatformQrState.Success -> desktop.kugouWelcomeUser(state.account.nickname.ifBlank { state.account.effectivePlatformUid })
+    is PlatformQrState.Error -> state.message
 }
 
 private fun BitMatrix.toComposeImageBitmap(): ImageBitmap {

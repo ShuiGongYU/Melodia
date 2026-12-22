@@ -124,7 +124,7 @@ import com.lin0721.linmusic.feature.home.ui.HomeUiState
 import com.lin0721.linmusic.feature.home.ui.HomeViewModel
 import com.lin0721.linmusic.feature.library.data.LibraryPreferences
 import com.lin0721.linmusic.feature.library.data.LibraryRepository
-import com.lin0721.linmusic.feature.library.ui.KUGOU_RECENT_PLAYLIST_ID
+import com.lin0721.linmusic.core.platform.PlatformSpecialIds
 import com.lin0721.linmusic.feature.library.ui.LibraryUiState
 import com.lin0721.linmusic.feature.library.ui.LibraryViewModel
 import com.lin0721.linmusic.feature.player.data.PlayerRepository
@@ -1019,7 +1019,7 @@ class KugouParityPhase2SharedTest {
         vm.loadMoreShelves()
         advanceUntilIdle()
         val afterMore = (vm.uiState.value as HomeUiState.Success).data
-        assertEquals(listOf("pl_1", "pl_2"), afterMore.kugouPlaylists.map { it.id.rawId })
+        assertEquals(listOf("pl_1", "pl_2"), afterMore.platformState(MusicPlatform.KUGOU)!!.playlists.map { it.id.rawId })
         assertFalse(afterMore.hasMore)
     }
 
@@ -1376,7 +1376,7 @@ class KugouParityPhase2SharedTest {
         val libSuccess = libVm.uiState.value as LibraryUiState.Success
         val plItem = libSuccess.allItems.first { it.entityId == kugouPl.id.canonical }
         libVm.downloadLibraryItem(plItem, "lossless")
-        libVm.downloadEntity(KUGOU_RECENT_PLAYLIST_ID, isAlbum = false, level = "exhigh")
+        libVm.downloadEntity(PlatformSpecialIds.KUGOU_RECENT_PLAYLIST_ID, isAlbum = false, level = "exhigh")
         advanceUntilIdle()
         assertEquals(2, downloader.batchCalls.size)
         assertEquals(TrackId.kugou("HASH_LIB_1"), downloader.batchCalls[0].tracks.single().trackId)

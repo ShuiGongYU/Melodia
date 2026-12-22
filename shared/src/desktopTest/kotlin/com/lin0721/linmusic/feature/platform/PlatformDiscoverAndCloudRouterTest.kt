@@ -381,7 +381,7 @@ class PlatformDiscoverAndCloudRouterTest {
         val initialSuccess = vm.uiState.value as HomeUiState.Success
         assertEquals(MusicPlatform.NETEASE, initialSuccess.data.browsePlatform)
         assertEquals(MusicPlatform.NETEASE, vm.browsePlatform.value)
-        assertTrue(vm.isKugouEnabled.value)
+        assertTrue(MusicPlatform.KUGOU in vm.enabledPlatforms.value)
 
         // 切换到酷狗平台 -> 自动重新加载酷狗发现流
         prefs.setCurrentPlatform(MusicPlatform.KUGOU)
@@ -389,19 +389,19 @@ class PlatformDiscoverAndCloudRouterTest {
         val kgSuccess = vm.uiState.value as HomeUiState.Success
         assertEquals(MusicPlatform.KUGOU, vm.browsePlatform.value)
         assertEquals(MusicPlatform.KUGOU, kgSuccess.data.browsePlatform)
-        assertEquals(listOf("发现新歌"), kgSuccess.data.kugouDiscoverTracks.map { it.name })
-        assertEquals(listOf("酷狗日推"), kgSuccess.data.kugouDailySongs.map { it.track.name })
-        assertEquals(listOf("酷狗TOP500"), kgSuccess.data.kugouToplists.map { it.name })
+        assertEquals(listOf("发现新歌"), kgSuccess.data.platformState(MusicPlatform.KUGOU)!!.discoverTracks.map { it.name })
+        assertEquals(listOf("酷狗日推"), kgSuccess.data.platformState(MusicPlatform.KUGOU)!!.dailySongs.map { it.track.name })
+        assertEquals(listOf("酷狗TOP500"), kgSuccess.data.platformState(MusicPlatform.KUGOU)!!.toplists.map { it.name })
 
         vm.playDailySong(0)
         assertEquals(TrackId.kugou("DAILY_1"), player.queueCalls.last().items.single().trackId)
 
-        vm.playKugouDiscoverTrack(0)
+        vm.playPlatformDiscoverTrack(MusicPlatform.KUGOU, 0)
         assertEquals(TrackId.kugou("DISC_1"), player.queueCalls.last().items.single().trackId)
 
         vm.addUnifiedTrackToPlayNext(kugouTrack("DISC_NEXT", "下一首酷狗"))
 
-        vm.playKugouRank(kgSuccess.data.kugouToplists.single(), 0)
+        vm.playKugouRank(kgSuccess.data.platformState(MusicPlatform.KUGOU)!!.toplists.single(), 0)
         advanceUntilIdle()
         assertEquals(TrackId.kugou("RANK_1"), player.queueCalls.last().items.single().trackId)
 

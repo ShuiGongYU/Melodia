@@ -1,5 +1,6 @@
 package com.lin0721.linmusic.desktop.di
 
+import com.lin0721.linmusic.core.source.MusicPlatform
 import com.lin0721.linmusic.core.dlna.DlnaCastManager
 import com.lin0721.linmusic.core.i18n.AppI18n
 import com.lin0721.linmusic.core.lanlink.LanLinkSyncState
@@ -7,7 +8,7 @@ import com.lin0721.linmusic.core.lanlink.PlaybackTarget
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.stateIn
 import com.lin0721.linmusic.core.plugin.PluginLyricsSource
-import com.lin0721.linmusic.core.auth.KugouLoginViewModel
+import com.lin0721.linmusic.core.auth.PlatformLoginViewModel
 import com.lin0721.linmusic.core.auth.LoginViewModel
 import com.lin0721.linmusic.core.auth.UserPreferences
 import com.lin0721.linmusic.core.kugou.KugouAuthProvider
@@ -101,9 +102,9 @@ import com.lin0721.linmusic.feature.home.ui.HomeViewModel
 import com.lin0721.linmusic.feature.library.data.LibraryPreferences
 import com.lin0721.linmusic.feature.library.ui.LibraryViewModel
 import com.lin0721.linmusic.feature.listendata.ui.ListenDataViewModel
-import com.lin0721.linmusic.feature.music.ui.KugouCategoryPlaylistsViewModel
-import com.lin0721.linmusic.feature.music.ui.KugouFollowNewViewModel
-import com.lin0721.linmusic.feature.music.ui.KugouMusicViewModel
+import com.lin0721.linmusic.feature.music.ui.PlatformCategoryPlaylistsViewModel
+import com.lin0721.linmusic.feature.music.ui.PlatformFollowNewViewModel
+import com.lin0721.linmusic.feature.music.ui.PlatformMusicViewModel
 import com.lin0721.linmusic.feature.music.ui.MusicViewModel
 import com.lin0721.linmusic.feature.music.ui.StyleDetailViewModel
 import com.lin0721.linmusic.feature.newworks.ui.NewWorksViewModel
@@ -123,7 +124,7 @@ import com.lin0721.linmusic.feature.podcast.ui.PodcastSubscribedViewModel
 import com.lin0721.linmusic.feature.podcast.ui.PodcastToplistViewModel
 import com.lin0721.linmusic.feature.podcast.ui.RadioDetailViewModel
 import com.lin0721.linmusic.feature.profile.ui.FollowListViewModel
-import com.lin0721.linmusic.feature.profile.ui.KugouProfileViewModel
+import com.lin0721.linmusic.feature.profile.ui.PlatformProfileViewModel
 import com.lin0721.linmusic.feature.profile.ui.ProfileViewModel
 import com.lin0721.linmusic.feature.recent.ui.RecentPlayViewModel
 import com.lin0721.linmusic.feature.recognition.data.RecognitionHistoryPreferences
@@ -470,7 +471,7 @@ val desktopPlatformModule = module {
 // 单窗口应用，页面级 ViewModel 随窗口常驻
 val desktopViewModelModule = module {
     singleOf(::LoginViewModel)
-    single { KugouLoginViewModel(get<KugouAuthProvider>(), get(), get()) }
+    single { PlatformLoginViewModel(get<KugouAuthProvider>(), get(), get()) }
     single {
         HomeViewModel(
             syncProfileAfterLoginUseCase = get(),
@@ -503,9 +504,9 @@ val desktopViewModelModule = module {
         )
     }
     singleOf(::MusicViewModel)
-    single { KugouMusicViewModel(get(), get(), get(), getOrNull()) }
-    single { KugouFollowNewViewModel(get(), get(), get(), get(), get(), get(), get(), getOrNull()) }
-    factory { KugouCategoryPlaylistsViewModel(get(), get(), get(), getOrNull()) }
+    single { PlatformMusicViewModel(get(), get(), get(), platform = MusicPlatform.KUGOU, settingsPreferences = getOrNull(), enablement = getOrNull()) }
+    single { PlatformFollowNewViewModel(get(), get(), get(), get(), get(), get(), get(), platform = MusicPlatform.KUGOU, settingsPreferences = getOrNull(), enablement = getOrNull()) }
+    factory { PlatformCategoryPlaylistsViewModel(get(), get(), get(), platform = MusicPlatform.KUGOU, settingsPreferences = getOrNull(), enablement = getOrNull()) }
     factoryOf(::StyleDetailViewModel)
     factory { DailyRecommendViewModel(get(), get(), get(), get(), get(), getOrNull(), artistAvatarResolver = getOrNull()) }
     singleOf(::PodcastHomeViewModel)
@@ -556,7 +557,7 @@ val desktopViewModelModule = module {
         )
     }
     factoryOf(::ProfileViewModel)
-    factory { KugouProfileViewModel(get(), get<KugouAuthProvider>(), get()) }
+    factory { PlatformProfileViewModel(get(), get<KugouAuthProvider>(), get()) }
     factoryOf(::FollowListViewModel)
     factory { ListenDataViewModel(get(), get(), get(), getOrNull()) }
     single {

@@ -17,6 +17,11 @@ import com.lin0721.linmusic.core.kugou.KugouTrackLinkResolver
 import com.lin0721.linmusic.core.kugou.KugouTrackLinks
 import com.lin0721.linmusic.core.librarystore.LibraryListStore
 import com.lin0721.linmusic.core.platform.AccountId
+import com.lin0721.linmusic.core.platform.BrowsablePlatforms
+import com.lin0721.linmusic.core.platform.PlatformEnablement
+import com.lin0721.linmusic.core.platform.PlatformMessages
+import com.lin0721.linmusic.core.platform.observeActiveAccounts
+import com.lin0721.linmusic.core.platform.usesPlatformRepository
 import com.lin0721.linmusic.core.platform.ArtistId
 import com.lin0721.linmusic.core.platform.UnifiedArtist
 import com.lin0721.linmusic.core.download.CLOUD_ORIGINAL_LEVEL
@@ -168,7 +173,8 @@ class PlayerViewModel(
     private val kugouArtistService: KugouArtistService? = null,
     private val kugouTrackLinkResolver: KugouTrackLinkResolver? = null,
     private val libraryListStore: LibraryListStore? = null,
-    private val artistAvatarResolver: ArtistAvatarResolver? = null
+    private val artistAvatarResolver: ArtistAvatarResolver? = null,
+    private val platformEnablement: PlatformEnablement = PlatformEnablement(settingsPreferences)
 ) : ViewModel() {
 
     // 监听 WiFi 下的播放音质设置
@@ -233,7 +239,7 @@ class PlayerViewModel(
             val currentItem = playerManager.currentQueueItem.value
                 ?.takeIf { songId == 0L || it.songId == songId }
                 ?: playerManager.queue.value.firstOrNull { it.songId == songId }
-            val kugouItem = currentItem?.takeIf { !isPodcast && it.effectivePlatform == MusicPlatform.KUGOU }
+            val kugouItem = currentItem?.takeIf { !isPodcast && it.effectivePlatform.usesPlatformRepository }
             if (kugouItem != null) {
                 val base = kugouItem.toUnifiedTrack().toDownloadTrackInfo()
                 val resolvedAlbum = albumName.ifBlank {
@@ -462,11 +468,12 @@ class PlayerViewModel(
         initialValue = null
     )
 
-    val kugouAccount: StateFlow<StoredAccount?> = userPreferences.activeAccountOf(MusicPlatform.KUGOU).stateIn(
-        scope = viewModelScope,
-        started = SharingStarted.WhileSubscribed(5000),
-        initialValue = null
-    )
+    val platformAccounts: StateFlow<Map<MusicPlatform, StoredAccount?>> =
+        userPreferences.observeActiveAccounts(BrowsablePlatforms).stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5000),
+            initialValue = emptyMap()
+        )
 
     private val _toastEvent = MutableSharedFlow<String>()
     val toastEvent: SharedFlow<String> = _toastEvent.asSharedFlow()
@@ -661,7 +668,7 @@ class PlayerViewModel(
     // 负数 id 里只有外部平台/酷狗歌曲能喜欢，本地文件的占位 id 不行
     private fun isExternalSong(songId: Long): Boolean =
         songId < 0L && playerManager.queue.value.any {
-            it.songId == songId && (it.external != null || it.trackId?.platform == MusicPlatform.KUGOU)
+            it.songId == songId && (it.external != null || it.trackId?.platform?.usesPlatformRepository == true)
         }
 
     fun toggleLike() {
@@ -745,7 +752,7 @@ class PlayerViewModel(
                         val currentItem = playerManager.currentQueueItem.value?.takeIf { it.songId == songId }
                             ?: playerManager.queue.value.firstOrNull { it.songId == songId }
                         val external = currentItem?.external
-                        val isKugouTrack = currentItem?.effectivePlatform == MusicPlatform.KUGOU
+                        val isKugouTrack = currentItem?.effectivePlatform?.usesPlatformRepository == true
                         val isExternalTrack = external != null || isKugouTrack
                         val isLiked = (currentItem?.effectiveTrackId in songLikeRepository.likedTrackIds.value) ||
                             ((songId > 0L || isExternalSong(songId)) && songId in songLikeRepository.likedSongIds.value)
@@ -762,7 +769,7 @@ class PlayerViewModel(
                             isKugou = isKugouTrack,
                             albumName = queueAlbumName
                         )
-                        val kugouEnabled = isKugouTrack && settingsPreferences.kugouPlatformEnabled.first()
+                        val kugouEnabled = isKugouTrack && currentItem != null && platformEnablement.isEnabled(currentItem.effectivePlatform)
                         // 酷狗曲目先带上队列里已有的专辑、歌手 id，界面据此判断是否可点
                         if (isKugouTrack) {
                             val known = kugouTrackLinkResolver?.known(currentItem!!) ?: KugouTrackLinks()
@@ -1144,36 +1151,34 @@ class PlayerViewModel(
     }
 
     private suspend fun resolveCommentAuthor(): CommentUser? {
-        return when (commentsController.activePlatform) {
-            MusicPlatform.KUGOU -> {
-                val account = userPreferences.activeAccountOf(MusicPlatform.KUGOU).first()
-                if (account == null) {
-                    _toastEvent.emit(AppI18n.current.home.toastLoginKugouFirst)
-                    null
-                } else {
-                    CommentUser(
-                        userId = account.uid,
-                        nickname = account.nickname,
-                        avatarUrl = account.avatarUrl,
-                        platform = MusicPlatform.KUGOU
-                    )
-                }
+        val platform = commentsController.activePlatform
+        return if (platform.usesPlatformRepository) {
+            val account = userPreferences.activeAccountOf(platform).first()
+            if (account == null) {
+                _toastEvent.emit(PlatformMessages.loginPlatformFirstHomeToast(platform))
+                null
+            } else {
+                CommentUser(
+                    userId = account.uid,
+                    nickname = account.nickname,
+                    avatarUrl = account.avatarUrl,
+                    platform = platform
+                )
             }
-            else -> {
-                val profile = userProfile.value
-                if (profile == null) {
-                    _toastEvent.emit(AppI18n.current.home.toastLoginAccountFirst)
-                    null
-                } else {
-                    CommentUser(userId = profile.uid, nickname = profile.nickname, avatarUrl = profile.avatarUrl)
-                }
+        } else {
+            val profile = userProfile.value
+            if (profile == null) {
+                _toastEvent.emit(AppI18n.current.home.toastLoginAccountFirst)
+                null
+            } else {
+                CommentUser(userId = profile.uid, nickname = profile.nickname, avatarUrl = profile.avatarUrl)
             }
         }
     }
 
     fun likeComment(comment: CommentItem) {
         viewModelScope.launch {
-            if (commentsController.activePlatform == MusicPlatform.KUGOU) {
+            if (commentsController.activePlatform.usesPlatformRepository) {
                 commentsController.like(comment)
                 return@launch
             }
@@ -1268,7 +1273,7 @@ class PlayerViewModel(
                 val singerId = targetItem.rawArtistId.takeIf { it.isNotBlank() }
                     ?: currentItem?.kugouSingerId?.takeIf { it.isNotBlank() }
                     ?: artistId.toString()
-                val kugouAcc = userPreferences.activeAccountOf(MusicPlatform.KUGOU).firstOrNull()
+                val kugouAcc = userPreferences.activeAccountOf(currentItem.effectivePlatform).firstOrNull()
                 val kugouArtistId = ArtistId.kugou(singerId)
                 val res = if (kugouAcc != null && libraryListStore != null) {
                     libraryListStore.setArtistFollowed(
@@ -1416,11 +1421,8 @@ class PlayerViewModel(
         playerManager.clearQueue()
     }
 
-    private suspend fun resolveEffectiveBrowsePlatform(): MusicPlatform {
-        val kugouEnabled = settingsPreferences.kugouPlatformEnabled.first()
-        val platform = userPreferences.currentPlatform.first()
-        return if (platform == MusicPlatform.KUGOU && !kugouEnabled) MusicPlatform.NETEASE else platform
-    }
+    private suspend fun resolveEffectiveBrowsePlatform(): MusicPlatform =
+        platformEnablement.resolveEffectivePlatform(userPreferences.currentPlatform.first())
 
     // 开启私人FM；未登录时仅提示，不修改播放队列
     fun startPersonalFm(mode: PersonalFmMode? = null) {
@@ -1430,19 +1432,19 @@ class PlayerViewModel(
                 _toastEvent.emit(AppI18n.current.player.core.toastUnavailableInLocalMode)
                 return@launch
             }
-            if (targetPlatform == MusicPlatform.KUGOU && platformDiscoverRouter != null) {
-                if (userPreferences.activeAccountOf(MusicPlatform.KUGOU).first() == null) {
-                    _toastEvent.emit(AppI18n.current.home.toastLoginKugouFirst)
+            if (targetPlatform.usesPlatformRepository && platformDiscoverRouter != null) {
+                if (userPreferences.activeAccountOf(targetPlatform).first() == null) {
+                    _toastEvent.emit(PlatformMessages.loginPlatformFirstHomeToast(targetPlatform))
                     return@launch
                 }
                 val targetMode = mode ?: settingsPreferences.personalFmMode.first()
-                platformDiscoverRouter.getPersonalFmSongs(MusicPlatform.KUGOU, targetMode).first().fold(
+                platformDiscoverRouter.getPersonalFmSongs(targetPlatform, targetMode).first().fold(
                     onSuccess = { tracks ->
                         val items = tracks.map(QueueItem::fromUnified)
                             .filter { it.effectiveTrackId.rawId.isNotBlank() }
                             .distinctBy { it.effectiveTrackId.canonical }
                         if (items.isNotEmpty()) {
-                            playerManager.startPersonalFm(items, MusicPlatform.KUGOU)
+                            playerManager.startPersonalFm(items, targetPlatform)
                         } else {
                             _toastEvent.emit(AppI18n.current.home.toastPersonalFmEmpty)
                         }
@@ -1492,9 +1494,9 @@ class PlayerViewModel(
     fun switchPersonalFmMode(mode: PersonalFmMode) {
         viewModelScope.launch {
             val targetPlatform = resolveEffectiveBrowsePlatform()
-            if (targetPlatform == MusicPlatform.KUGOU) {
-                if (userPreferences.activeAccountOf(MusicPlatform.KUGOU).first() == null) {
-                    _toastEvent.emit(AppI18n.current.home.toastLoginKugouFirst)
+            if (targetPlatform.usesPlatformRepository) {
+                if (userPreferences.activeAccountOf(targetPlatform).first() == null) {
+                    _toastEvent.emit(PlatformMessages.loginPlatformFirstHomeToast(targetPlatform))
                     return@launch
                 }
             } else if (userPreferences.userProfile.first() == null) {

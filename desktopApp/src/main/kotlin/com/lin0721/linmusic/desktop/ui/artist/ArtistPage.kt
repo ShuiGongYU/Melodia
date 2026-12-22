@@ -193,8 +193,8 @@ private fun ArtistContent(
     val navigator = LocalDesktopNavigator.current
     val nowPlaying by controller.nowPlaying.collectAsState()
     val profile by viewModel.userProfile.collectAsState()
-    val kugouAccount by viewModel.kugouAccount.collectAsState()
-    val isKugouEnabled by viewModel.isKugouEnabled.collectAsState()
+    val platformAccounts by viewModel.platformAccounts.collectAsState()
+    val enabledPlatforms by viewModel.enabledPlatforms.collectAsState()
     val blockedIds by viewModel.blockedArtistIds.collectAsState()
     val likedSongIds by viewModel.likedSongIds.collectAsState()
     val collectState by viewModel.collectState.collectAsState()
@@ -203,7 +203,7 @@ private fun ArtistContent(
     val importState by viewModel.importState.collectAsState()
 
     val isKugou = state.platform == MusicPlatform.KUGOU
-    val activeKugou = kugouAccount?.takeIf { isKugouEnabled }
+    val activeKugou = platformAccounts[MusicPlatform.KUGOU]?.takeIf { MusicPlatform.KUGOU in enabledPlatforms }
     val availableCreatePlatforms = remember(profile, activeKugou) {
         buildList {
             if (profile != null) add(MusicPlatform.NETEASE)

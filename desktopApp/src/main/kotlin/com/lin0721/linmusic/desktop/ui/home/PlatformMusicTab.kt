@@ -33,7 +33,7 @@ import com.lin0721.linmusic.desktop.ui.components.uiTween
 import com.lin0721.linmusic.desktop.ui.search.TagColors
 import com.lin0721.linmusic.desktop.ui.search.TagTile
 import com.lin0721.linmusic.desktop.ui.theme.DesktopColors
-import com.lin0721.linmusic.feature.music.ui.KugouMusicUiState
+import com.lin0721.linmusic.feature.music.ui.PlatformMusicUiState
 import com.lin0721.linmusic.feature.search.domain.PlaylistTag
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -47,7 +47,7 @@ private val TagGridMinWidth = 180.dp
 // 酷狗首页「音乐」页：一级分类胶囊 + 二级分类色块网格
 @Composable
 fun KugouMusicTab(
-    uiState: KugouMusicUiState,
+    uiState: PlatformMusicUiState,
     gridState: LazyGridState,
     onSelectCategory: (Int) -> Unit,
     onSubCategoryClick: (
@@ -72,19 +72,19 @@ fun KugouMusicTab(
         modifier = modifier.fillMaxSize()
     ) { state ->
         when (state) {
-            KugouMusicUiState.Loading -> HomeTabLoading()
+            PlatformMusicUiState.Loading -> HomeTabLoading()
 
-            KugouMusicUiState.Disabled -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            PlatformMusicUiState.Disabled -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 Text(S.search.kugouDisabledError, color = DesktopColors.TextGray)
             }
 
-            KugouMusicUiState.Empty -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            PlatformMusicUiState.Empty -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 Text(S.home.kugouMusicEmptyCategories, color = DesktopColors.TextGray)
             }
 
-            is KugouMusicUiState.Error -> HomeTabError(state.message, onRetryCategories)
+            is PlatformMusicUiState.Error -> HomeTabError(state.message, onRetryCategories)
 
-            is KugouMusicUiState.Success -> {
+            is PlatformMusicUiState.Success -> {
                 Column(Modifier.fillMaxSize()) {
                     LazyRow(
                         modifier = Modifier.fillMaxWidth().padding(top = 4.dp),

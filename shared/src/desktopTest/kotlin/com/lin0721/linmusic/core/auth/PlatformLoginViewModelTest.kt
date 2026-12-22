@@ -25,7 +25,7 @@ import org.junit.Before
 import org.junit.Test
 
 @OptIn(ExperimentalCoroutinesApi::class)
-class KugouLoginViewModelTest {
+class PlatformLoginViewModelTest {
 
     private val testDispatcher = StandardTestDispatcher()
 
@@ -39,7 +39,7 @@ class KugouLoginViewModelTest {
         Dispatchers.resetMain()
     }
 
-    private fun createEnv(provider: FakeKugouAuthProvider): Triple<UserPreferences, AccountSwitcher, KugouLoginViewModel> {
+    private fun createEnv(provider: FakeKugouAuthProvider): Triple<UserPreferences, AccountSwitcher, PlatformLoginViewModel> {
         val prefs = UserPreferences(InMemoryPreferencesStore())
         val repo = FakeAuthRepository(prefs)
         val registry = PlatformSessionRegistry(listOf(provider))
@@ -48,7 +48,7 @@ class KugouLoginViewModelTest {
             authRepository = repo,
             platformSessionRegistry = registry
         )
-        val vm = KugouLoginViewModel(
+        val vm = PlatformLoginViewModel(
             authProvider = provider,
             userPreferences = prefs,
             accountSwitcher = switcher,
@@ -101,23 +101,23 @@ class KugouLoginViewModelTest {
         var callbackAccount: StoredAccount? = null
         vm.startQrLogin { callbackAccount = it }
         runCurrent()
-        assertTrue(vm.qrState.value is KugouQrState.WaitingScan)
+        assertTrue(vm.qrState.value is PlatformQrState.WaitingScan)
 
         advanceTimeBy(1_000L)
         runCurrent()
-        assertTrue(vm.qrState.value is KugouQrState.WaitingScan)
+        assertTrue(vm.qrState.value is PlatformQrState.WaitingScan)
 
         advanceTimeBy(1_000L)
         runCurrent()
         val confirming = vm.qrState.value
-        assertTrue(confirming is KugouQrState.Confirming)
-        assertEquals("酷狗测试用户", (confirming as KugouQrState.Confirming).nickname)
+        assertTrue(confirming is PlatformQrState.Confirming)
+        assertEquals("酷狗测试用户", (confirming as PlatformQrState.Confirming).nickname)
 
         advanceTimeBy(1_000L)
         runCurrent()
         val success = vm.qrState.value
-        assertTrue(success is KugouQrState.Success)
-        assertEquals(AccountId.kugou("10086"), (success as KugouQrState.Success).account.accountId)
+        assertTrue(success is PlatformQrState.Success)
+        assertEquals(AccountId.kugou("10086"), (success as PlatformQrState.Success).account.accountId)
         assertEquals(AccountId.kugou("10086"), callbackAccount?.accountId)
 
         eventJob.join()
@@ -135,11 +135,11 @@ class KugouLoginViewModelTest {
 
         vm.startQrLogin()
         runCurrent()
-        assertTrue(vm.qrState.value is KugouQrState.WaitingScan)
+        assertTrue(vm.qrState.value is PlatformQrState.WaitingScan)
 
         advanceTimeBy(1_000L)
         runCurrent()
-        assertEquals(KugouQrState.Expired, vm.qrState.value)
+        assertEquals(PlatformQrState.Expired, vm.qrState.value)
         assertEquals(1, provider.pollCalls)
 
         // 过期后不再继续轮询
@@ -151,7 +151,7 @@ class KugouLoginViewModelTest {
         provider.pollResults = ArrayDeque(listOf(Result.success(PlatformQrPollResult.Waiting)))
         vm.startQrLogin()
         runCurrent()
-        assertTrue(vm.qrState.value is KugouQrState.WaitingScan)
+        assertTrue(vm.qrState.value is PlatformQrState.WaitingScan)
         vm.reset()
     }
 
@@ -179,7 +179,7 @@ class KugouLoginViewModelTest {
 
         vm.sendPhoneCaptcha("13800138000")
         runCurrent()
-        assertEquals(KugouPhoneLoginState.CaptchaSent, vm.phoneState.value)
+        assertEquals(PlatformPhoneLoginState.CaptchaSent, vm.phoneState.value)
         assertEquals(60, vm.captchaCountdownSec.value)
 
         advanceTimeBy(3_000L)
@@ -194,7 +194,7 @@ class KugouLoginViewModelTest {
         var successAccount: StoredAccount? = null
         vm.loginByPhone("13800138000", "123456") { successAccount = it }
         runCurrent()
-        assertTrue(vm.phoneState.value is KugouPhoneLoginState.Success)
+        assertTrue(vm.phoneState.value is PlatformPhoneLoginState.Success)
         assertEquals(0, vm.captchaCountdownSec.value)
         assertEquals(account.accountId, successAccount?.accountId)
         vm.reset()
@@ -218,17 +218,17 @@ class KugouLoginViewModelTest {
 
         vm.sendPhoneCaptcha("13800138000")
         runCurrent()
-        val captchaErr = vm.phoneState.value as KugouPhoneLoginState.Error
+        val captchaErr = vm.phoneState.value as PlatformPhoneLoginState.Error
         assertTrue(captchaErr.suggestQrFallback)
 
         vm.loginByPhone("13800138000", "654321")
         runCurrent()
-        val loginErr = vm.phoneState.value as KugouPhoneLoginState.Error
+        val loginErr = vm.phoneState.value as PlatformPhoneLoginState.Error
         assertTrue(loginErr.suggestQrFallback)
 
         vm.reset()
-        assertEquals(KugouQrState.Idle, vm.qrState.value)
-        assertEquals(KugouPhoneLoginState.Idle, vm.phoneState.value)
+        assertEquals(PlatformQrState.Idle, vm.qrState.value)
+        assertEquals(PlatformPhoneLoginState.Idle, vm.phoneState.value)
         assertFalse(vm.captchaCountdownSec.value > 0)
     }
 
@@ -242,12 +242,12 @@ class KugouLoginViewModelTest {
         vm.startQrLogin()
         vm.sendPhoneCaptcha("13800138000")
         runCurrent()
-        assertTrue(vm.qrState.value is KugouQrState.WaitingScan)
+        assertTrue(vm.qrState.value is PlatformQrState.WaitingScan)
         assertEquals(60, vm.captchaCountdownSec.value)
 
         vm.reset()
-        assertEquals(KugouQrState.Idle, vm.qrState.value)
-        assertEquals(KugouPhoneLoginState.Idle, vm.phoneState.value)
+        assertEquals(PlatformQrState.Idle, vm.qrState.value)
+        assertEquals(PlatformPhoneLoginState.Idle, vm.phoneState.value)
         assertEquals(0, vm.captchaCountdownSec.value)
 
         advanceTimeBy(10_000L)

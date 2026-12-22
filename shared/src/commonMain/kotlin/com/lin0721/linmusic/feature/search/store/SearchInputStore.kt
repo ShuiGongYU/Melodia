@@ -14,6 +14,7 @@ import com.lin0721.linmusic.core.platform.repository.UnifiedSearchSuggestion
 import com.lin0721.linmusic.core.platform.repository.UnifiedSearchType
 import com.lin0721.linmusic.core.platform.toDeterministicLegacyId
 import com.lin0721.linmusic.core.platform.toDisplayTrack
+import com.lin0721.linmusic.core.platform.usesPlatformRepository
 import com.lin0721.linmusic.core.songquality.SongQualityCache
 import com.lin0721.linmusic.core.source.MusicPlatform
 import com.lin0721.linmusic.feature.search.data.SearchRepository
@@ -62,7 +63,7 @@ class SearchInputStore(
     private val songQualityCache: SongQualityCache?,
     private val platformSearchRouter: PlatformSearchRouter?,
     private val platformAlbumRepository: PlatformAlbumRepository?,
-    private val isKugouEnabled: StateFlow<Boolean>,
+    private val enabledPlatforms: StateFlow<Set<MusicPlatform>>,
     private val onUnifiedTracksDiscovered: (Map<Long, UnifiedTrack>) -> Unit,
     private val nowMs: () -> Long = { System.currentTimeMillis() }
 ) {
@@ -129,14 +130,15 @@ class SearchInputStore(
         linkResolveJob?.cancel()
     }
 
-    private fun isKugouNativeActive(): Boolean = isKugouEnabled.value && platformSearchRouter != null
+    private fun isNativeActive(platform: MusicPlatform): Boolean =
+        platform.usesPlatformRepository && platform in enabledPlatforms.value && platformSearchRouter != null
 
     private fun requestSuggestions(query: String, platform: MusicPlatform) {
         suggestJob?.cancel()
         albumCoverJob?.cancel()
         hitsJob?.cancel()
-        val useKugou = platform == MusicPlatform.KUGOU && isKugouNativeActive()
-        if (query.isBlank() || !suggestionEnabled || (!useKugou && NeteaseLink.containsRecognizableLink(query))) {
+        val useNative = isNativeActive(platform)
+        if (query.isBlank() || !suggestionEnabled || (!useNative && NeteaseLink.containsRecognizableLink(query))) {
             _inputState.update { state ->
                 if (state.query != query) {
                     state
@@ -156,10 +158,10 @@ class SearchInputStore(
             return
         }
 
-        val sourcePlatform = if (useKugou) MusicPlatform.KUGOU else MusicPlatform.NETEASE
+        val sourcePlatform = if (useNative) platform else MusicPlatform.NETEASE
         val normalizedQuery = query.trim().lowercase()
 
-        if (useKugou) {
+        if (useNative) {
             val router = platformSearchRouter!!
             suggestJob = scope.launch {
                 val cached = getCachedSuggestions(sourcePlatform, normalizedQuery)
@@ -175,7 +177,7 @@ class SearchInputStore(
                 }
 
                 delay(SUGGESTION_DEBOUNCE_MS)
-                router.getSuggestions(MusicPlatform.KUGOU, query).firstOrNull()?.onSuccess { unified ->
+                router.getSuggestions(platform, query).firstOrNull()?.onSuccess { unified ->
                     val artistIds = mutableMapOf<Long, String>()
                     val albumIds = mutableMapOf<Long, String>()
                     val mapped = unified.map { item ->
@@ -221,7 +223,7 @@ class SearchInputStore(
             if (songHitsEnabled) {
                 hitsJob = scope.launch {
                     delay(SUGGESTION_DEBOUNCE_MS)
-                    router.search(MusicPlatform.KUGOU, query, UnifiedSearchType.SONG, offset = 0, limit = SONG_HIT_LIMIT)
+                    router.search(platform, query, UnifiedSearchType.SONG, offset = 0, limit = SONG_HIT_LIMIT)
                         .firstOrNull()
                         ?.onSuccess { page ->
                             val additions = LinkedHashMap<Long, UnifiedTrack>()
@@ -234,7 +236,7 @@ class SearchInputStore(
                                 d
                             }
                             if (unifiedHits.isNotEmpty()) {
-                                songQualityCache?.prefetchTracks(MusicPlatform.KUGOU, unifiedHits)
+                                songQualityCache?.prefetchTracks(platform, unifiedHits)
                             }
                             if (additions.isNotEmpty()) onUnifiedTracksDiscovered(additions)
                             _inputState.update { state ->

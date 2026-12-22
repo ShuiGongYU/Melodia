@@ -24,6 +24,7 @@ import com.lin0721.linmusic.core.dlna.DlnaCastManager
 import com.lin0721.linmusic.core.i18n.AppI18n
 import com.lin0721.linmusic.core.i18n.S
 import com.lin0721.linmusic.core.platform.PlatformCapabilities
+import com.lin0721.linmusic.core.platform.PlatformEnablement
 import com.lin0721.linmusic.core.source.MusicPlatform
 import com.lin0721.linmusic.desktop.data.LibraryShortcut
 import com.lin0721.linmusic.desktop.data.TitleBarButton
@@ -71,7 +72,9 @@ internal fun WindowScope.AppTitleBar(
     val isLocalMode = currentPlatform == MusicPlatform.LOCAL
     val activeNeteaseAccount by deps.userPreferences.activeAccountOf(MusicPlatform.NETEASE).collectAsState(initial = null)
     val activeKugouAccount by deps.userPreferences.activeAccountOf(MusicPlatform.KUGOU).collectAsState(initial = null)
-    val kugouPlatformEnabled by deps.settingsPreferences.kugouPlatformEnabled.collectAsState(initial = true)
+    val kugouPlatformEnabled by remember(deps.settingsPreferences) {
+        PlatformEnablement(deps.settingsPreferences).observe(MusicPlatform.KUGOU)
+    }.collectAsState(initial = true)
     val browsePlatform by deps.homeViewModel.browsePlatform.collectAsState()
     val capabilities = PlatformCapabilities.of(browsePlatform)
     val titleBarLayout by deps.desktopSettingsViewModel.titleBarLayout.collectAsState()

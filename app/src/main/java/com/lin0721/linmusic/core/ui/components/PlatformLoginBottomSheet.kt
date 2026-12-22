@@ -26,12 +26,13 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.google.zxing.common.BitMatrix
-import com.lin0721.linmusic.core.auth.KugouLoginViewModel
-import com.lin0721.linmusic.core.auth.KugouPhoneLoginState
-import com.lin0721.linmusic.core.auth.KugouQrState
+import com.lin0721.linmusic.core.auth.PlatformLoginViewModel
+import com.lin0721.linmusic.core.auth.PlatformPhoneLoginState
+import com.lin0721.linmusic.core.auth.PlatformQrState
 import com.lin0721.linmusic.core.auth.StoredAccount
 import com.lin0721.linmusic.core.i18n.S
 import com.lin0721.linmusic.core.i18n.strings.AuthUiStrings
+import com.lin0721.linmusic.core.platform.PlatformCapabilities
 import com.lin0721.linmusic.core.ui.icons.MelodiaIcons
 import com.lin0721.linmusic.core.ui.icons.Phone
 import com.lin0721.linmusic.core.ui.icons.QrCode
@@ -58,7 +59,7 @@ fun KugouLoginBottomSheet(
     onLoginSuccess: (StoredAccount) -> Unit,
     addAccount: Boolean = false
 ) {
-    val viewModel: KugouLoginViewModel = koinViewModel()
+    val viewModel: PlatformLoginViewModel = koinViewModel()
     var activeTab by remember { mutableStateOf(KugouLoginTab.QR) }
     val currentOnLoginSuccess by rememberUpdatedState(onLoginSuccess)
     val stableOnLoginSuccess = remember {
@@ -77,8 +78,8 @@ fun KugouLoginBottomSheet(
     LaunchedEffect(activeTab) {
         if (activeTab == KugouLoginTab.QR) {
             val cur = viewModel.qrState.value
-            if (cur is KugouQrState.Idle || cur is KugouQrState.Expired) {
-                viewModel.startQrLogin(stableOnLoginSuccess)
+            if (cur is PlatformQrState.Idle || cur is PlatformQrState.Expired) {
+                viewModel.startQrLogin(onLoginSuccess = stableOnLoginSuccess)
             }
         } else {
             viewModel.stopQrPolling()
@@ -120,45 +121,53 @@ fun KugouLoginBottomSheet(
 
             Spacer(modifier = Modifier.height(MelodiaSpacing.md))
 
-            // 方式切换胶囊
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(MelodiaColors.SurfaceLight.copy(alpha = 0.6f))
-                    .padding(4.dp),
-                horizontalArrangement = Arrangement.spacedBy(4.dp)
-            ) {
-                KugouLoginTab.entries.forEach { tab ->
-                    val selected = activeTab == tab
-                    Row(
-                        modifier = Modifier
-                            .weight(1f)
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(if (selected) MelodiaColors.Surface else Color.Transparent)
-                            .clickable { activeTab = tab }
-                            .padding(vertical = 10.dp),
-                        horizontalArrangement = Arrangement.Center,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Icon(
-                            imageVector = if (tab == KugouLoginTab.QR) MelodiaIcons.QrCode else MelodiaIcons.Phone,
-                            contentDescription = null,
-                            modifier = Modifier.size(16.dp),
-                            tint = if (selected) MelodiaColors.AccentText else MelodiaColors.HintText
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(
-                            text = tab.label(auth),
-                            fontSize = 13.sp,
-                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                            color = if (selected) MelodiaColors.TextPrimary else MelodiaColors.HintText
-                        )
+            val supportsPhoneLogin = remember(viewModel.platform) {
+                PlatformCapabilities.of(viewModel.platform).supportsPhoneLogin
+            }
+            val availableTabs = remember(supportsPhoneLogin) {
+                if (supportsPhoneLogin) KugouLoginTab.entries else listOf(KugouLoginTab.QR)
+            }
+            if (availableTabs.size > 1) {
+                // 方式切换胶囊
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(MelodiaColors.SurfaceLight.copy(alpha = 0.6f))
+                        .padding(4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    availableTabs.forEach { tab ->
+                        val selected = activeTab == tab
+                        Row(
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(if (selected) MelodiaColors.Surface else Color.Transparent)
+                                .clickable { activeTab = tab }
+                                .padding(vertical = 10.dp),
+                            horizontalArrangement = Arrangement.Center,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                imageVector = if (tab == KugouLoginTab.QR) MelodiaIcons.QrCode else MelodiaIcons.Phone,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp),
+                                tint = if (selected) MelodiaColors.AccentText else MelodiaColors.HintText
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = tab.label(auth),
+                                fontSize = 13.sp,
+                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                color = if (selected) MelodiaColors.TextPrimary else MelodiaColors.HintText
+                            )
+                        }
                     }
                 }
-            }
 
-            Spacer(modifier = Modifier.height(MelodiaSpacing.lg))
+                Spacer(modifier = Modifier.height(MelodiaSpacing.lg))
+            }
 
             AnimatedContent(
                 targetState = activeTab,
@@ -178,7 +187,7 @@ fun KugouLoginBottomSheet(
                             onLoginSuccess = stableOnLoginSuccess,
                             onSwitchToQr = {
                                 activeTab = KugouLoginTab.QR
-                                viewModel.startQrLogin(stableOnLoginSuccess)
+                                viewModel.startQrLogin(onLoginSuccess = stableOnLoginSuccess)
                             }
                         )
                     }
@@ -190,7 +199,7 @@ fun KugouLoginBottomSheet(
 
 @Composable
 private fun KugouQrLoginContent(
-    viewModel: KugouLoginViewModel,
+    viewModel: PlatformLoginViewModel,
     onLoginSuccess: (StoredAccount) -> Unit
 ) {
     val auth = S.auth
@@ -204,7 +213,7 @@ private fun KugouQrLoginContent(
         contentAlignment = Alignment.Center
     ) {
         when (val s = qrState) {
-            is KugouQrState.WaitingScan -> {
+            is PlatformQrState.WaitingScan -> {
                 val bitmap = remember(s.qrMatrix) { s.qrMatrix.toImageBitmap() }
                 Image(
                     bitmap = bitmap,
@@ -214,7 +223,7 @@ private fun KugouQrLoginContent(
                         .padding(12.dp)
                 )
             }
-            is KugouQrState.Confirming -> {
+            is PlatformQrState.Confirming -> {
                 val bitmap = remember(s.qrMatrix) { s.qrMatrix.toImageBitmap() }
                 Image(
                     bitmap = bitmap,
@@ -226,8 +235,8 @@ private fun KugouQrLoginContent(
                 )
                 CircularProgressIndicator(color = MelodiaColors.Accent)
             }
-            is KugouQrState.Expired, is KugouQrState.Error -> {
-                MelodiaTextButton(onClick = { viewModel.startQrLogin(onLoginSuccess) }) {
+            is PlatformQrState.Expired, is PlatformQrState.Error -> {
+                MelodiaTextButton(onClick = { viewModel.startQrLogin(onLoginSuccess = onLoginSuccess) }) {
                     Text(auth.kugouTapRefreshQr, color = MelodiaColors.AccentText, fontWeight = FontWeight.Bold)
                 }
             }
@@ -238,26 +247,26 @@ private fun KugouQrLoginContent(
     Spacer(modifier = Modifier.height(MelodiaSpacing.md))
 
     val statusText = when (val s = qrState) {
-        KugouQrState.Idle, KugouQrState.Loading -> auth.kugouQrGenerating
-        is KugouQrState.WaitingScan -> auth.kugouQrWaitingScan
-        is KugouQrState.Confirming -> {
+        PlatformQrState.Idle, PlatformQrState.Loading -> auth.kugouQrGenerating
+        is PlatformQrState.WaitingScan -> auth.kugouQrWaitingScan
+        is PlatformQrState.Confirming -> {
             val name = s.nickname?.takeIf { it.isNotBlank() }
             if (name != null) auth.kugouQrConfirmingWithName(name) else auth.kugouQrConfirmingFallback
         }
-        KugouQrState.Expired -> auth.kugouQrExpiredRefresh
-        is KugouQrState.Success -> auth.kugouQrSuccess(s.account.nickname.ifBlank { s.account.effectivePlatformUid })
-        is KugouQrState.Error -> s.message
+        PlatformQrState.Expired -> auth.kugouQrExpiredRefresh
+        is PlatformQrState.Success -> auth.kugouQrSuccess(s.account.nickname.ifBlank { s.account.effectivePlatformUid })
+        is PlatformQrState.Error -> s.message
     }
 
     Text(
         text = statusText,
         fontSize = 14.sp,
-        color = if (qrState is KugouQrState.Error) MelodiaColors.Error else MelodiaColors.PillContent
+        color = if (qrState is PlatformQrState.Error) MelodiaColors.Error else MelodiaColors.PillContent
     )
 
-    if (qrState is KugouQrState.Expired || qrState is KugouQrState.Error) {
+    if (qrState is PlatformQrState.Expired || qrState is PlatformQrState.Error) {
         Spacer(modifier = Modifier.height(MelodiaSpacing.sm))
-        MelodiaTextButton(onClick = { viewModel.startQrLogin(onLoginSuccess) }) {
+        MelodiaTextButton(onClick = { viewModel.startQrLogin(onLoginSuccess = onLoginSuccess) }) {
             Text(auth.kugouRetryGetQr, color = MelodiaColors.AccentText, fontWeight = FontWeight.Bold)
         }
     }
@@ -265,7 +274,7 @@ private fun KugouQrLoginContent(
 
 @Composable
 private fun KugouPhoneLoginContent(
-    viewModel: KugouLoginViewModel,
+    viewModel: PlatformLoginViewModel,
     onLoginSuccess: (StoredAccount) -> Unit,
     onSwitchToQr: () -> Unit
 ) {
@@ -276,13 +285,13 @@ private fun KugouPhoneLoginContent(
     var mobile by remember { mutableStateOf("") }
     var code by remember { mutableStateOf("") }
 
-    val isBusy = phoneState is KugouPhoneLoginState.SendingCaptcha || phoneState is KugouPhoneLoginState.Submitting
+    val isBusy = phoneState is PlatformPhoneLoginState.SendingCaptcha || phoneState is PlatformPhoneLoginState.Submitting
 
     PlaceholderTextField(
         value = mobile,
         onValueChange = {
             mobile = it.filter(Char::isDigit).take(15)
-            if (phoneState is KugouPhoneLoginState.Error) viewModel.resetPhoneState()
+            if (phoneState is PlatformPhoneLoginState.Error) viewModel.resetPhoneState()
         },
         placeholder = auth.kugouPhonePlaceholder,
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone)
@@ -299,7 +308,7 @@ private fun KugouPhoneLoginContent(
             value = code,
             onValueChange = {
                 code = it.filter(Char::isDigit).take(8)
-                if (phoneState is KugouPhoneLoginState.Error) viewModel.resetPhoneState()
+                if (phoneState is PlatformPhoneLoginState.Error) viewModel.resetPhoneState()
             },
             placeholder = auth.kugouSmsCodePlaceholder,
             modifier = Modifier.weight(1f),
@@ -313,7 +322,7 @@ private fun KugouPhoneLoginContent(
             modifier = Modifier.height(44.dp)
         ) {
             val btnText = when {
-                phoneState is KugouPhoneLoginState.SendingCaptcha -> auth.kugouSendingCaptcha
+                phoneState is PlatformPhoneLoginState.SendingCaptcha -> auth.kugouSendingCaptcha
                 countdownSec > 0 -> "${countdownSec}s"
                 else -> auth.kugouGetCaptcha
             }
@@ -324,7 +333,7 @@ private fun KugouPhoneLoginContent(
     Spacer(modifier = Modifier.height(MelodiaSpacing.sm))
 
     when (val s = phoneState) {
-        KugouPhoneLoginState.CaptchaSent -> {
+        PlatformPhoneLoginState.CaptchaSent -> {
             Text(
                 text = auth.kugouCaptchaSentHint,
                 fontSize = 12.sp,
@@ -332,7 +341,7 @@ private fun KugouPhoneLoginContent(
                 modifier = Modifier.fillMaxWidth()
             )
         }
-        is KugouPhoneLoginState.Error -> {
+        is PlatformPhoneLoginState.Error -> {
             Text(
                 text = s.message,
                 fontSize = 12.sp,
@@ -365,7 +374,7 @@ private fun KugouPhoneLoginContent(
         shape = RoundedCornerShape(16.dp),
         colors = ButtonDefaults.buttonColors(containerColor = MelodiaColors.Accent)
     ) {
-        if (phoneState is KugouPhoneLoginState.Submitting) {
+        if (phoneState is PlatformPhoneLoginState.Submitting) {
             CircularProgressIndicator(
                 modifier = Modifier.size(20.dp),
                 color = MelodiaColors.OnAccent,

@@ -57,7 +57,7 @@ import com.lin0721.linmusic.desktop.ui.navigation.DesktopRoute
 import com.lin0721.linmusic.desktop.ui.shell.DesktopAppDependencies
 import com.lin0721.linmusic.desktop.ui.shell.DesktopAppState
 import com.lin0721.linmusic.desktop.ui.theme.DesktopColors
-import com.lin0721.linmusic.feature.playlist.ui.KUGOU_DAILY_RECOMMEND_ID
+import com.lin0721.linmusic.core.platform.PlatformSpecialIds
 
 // 按钮内边距、圆角与图标尺寸与 LibraryTitleToggle 保持一致（点击区 32x36dp，图标 24dp）
 private val ShortcutIconSize = 24.dp
@@ -102,7 +102,7 @@ internal fun activeLibraryShortcuts(
     }
     when (currentRoute) {
         DesktopRoute.DailyRecommend -> add(LibraryShortcut.DAILY_RECOMMEND)
-        is DesktopRoute.Playlist -> if (currentRoute.entityId == KUGOU_DAILY_RECOMMEND_ID) add(LibraryShortcut.DAILY_RECOMMEND)
+        is DesktopRoute.Playlist -> if (currentRoute.entityId == PlatformSpecialIds.KUGOU_DAILY_RECOMMEND_ID) add(LibraryShortcut.DAILY_RECOMMEND)
         DesktopRoute.Cloud -> add(LibraryShortcut.CLOUD)
         is DesktopRoute.LocalPlaylist -> if (currentRoute.id == LOCAL_ALL_TRACKS_ID) add(LibraryShortcut.LOCAL_MUSIC)
         else -> Unit
@@ -167,8 +167,10 @@ internal fun rememberLibraryShortcutsState(
     val nowPlaying by deps.playbackController.nowPlaying.collectAsState()
     val detailState by deps.playerViewModel.songDetailState.collectAsState()
     val browsePlatform by deps.homeViewModel.browsePlatform.collectAsState()
-    val kugouAccount by deps.homeViewModel.kugouAccount.collectAsState()
-    val kugouPlatformEnabled by deps.homeViewModel.isKugouEnabled.collectAsState()
+    val platformAccounts by deps.homeViewModel.platformAccounts.collectAsState()
+    val enabledPlatforms by deps.homeViewModel.enabledPlatforms.collectAsState()
+    val kugouAccount = platformAccounts[MusicPlatform.KUGOU]
+    val kugouPlatformEnabled = MusicPlatform.KUGOU in enabledPlatforms
     val isKugouLoggedIn = kugouAccount != null
     val currentRoute = appState.backStack.current
 
@@ -282,7 +284,7 @@ internal fun performLibraryShortcutClick(
         }
         LibraryShortcutClickAction.OPEN_DAILY_RECOMMEND -> {
             if (isKugouMode) {
-                appState.openPlaylistEntity(KUGOU_DAILY_RECOMMEND_ID, AppI18n.current.desktop.titleBarDailyRecommend, false)
+                appState.openPlaylistEntity(PlatformSpecialIds.KUGOU_DAILY_RECOMMEND_ID, AppI18n.current.desktop.titleBarDailyRecommend, false)
             } else if (!isLoggedIn) {
                 appState.showMessage(AppI18n.current.playlist.toastLoginRequired)
                 appState.showLogin = true

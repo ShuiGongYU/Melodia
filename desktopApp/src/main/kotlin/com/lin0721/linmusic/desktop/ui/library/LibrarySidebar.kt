@@ -124,7 +124,7 @@ import com.lin0721.linmusic.desktop.ui.theme.DesktopColors
 import com.lin0721.linmusic.desktop.ui.track.LocalCurrentAccountPlatform
 import com.lin0721.linmusic.desktop.ui.track.DangerColor
 import com.lin0721.linmusic.core.source.MusicPlatform
-import com.lin0721.linmusic.feature.library.ui.KUGOU_RECENT_PLAYLIST_ID
+import com.lin0721.linmusic.core.platform.PlatformSpecialIds
 import com.lin0721.linmusic.feature.library.ui.LibraryFilter
 import com.lin0721.linmusic.feature.library.ui.LibraryItem
 import com.lin0721.linmusic.feature.library.ui.LibraryItemType
@@ -718,7 +718,7 @@ internal fun rememberLibraryItemHandlers(
 
     editingItem?.let { item ->
         val entityId = item.entityId.ifBlank { item.id }
-        if (entityId != KUGOU_RECENT_PLAYLIST_ID && (entityId.toLongOrNull() != null || entityId.contains(':'))) {
+        if (entityId != PlatformSpecialIds.KUGOU_RECENT_PLAYLIST_ID && (entityId.toLongOrNull() != null || entityId.contains(':'))) {
             EditPlaylistDialog(
                 initialName = item.title,
                 initialDescription = "",
@@ -738,7 +738,7 @@ internal fun rememberLibraryItemHandlers(
 
     deletingItem?.let { item ->
         val entityId = item.entityId.ifBlank { item.id }
-        if (entityId != KUGOU_RECENT_PLAYLIST_ID) {
+        if (entityId != PlatformSpecialIds.KUGOU_RECENT_PLAYLIST_ID) {
             DesktopDialog(
                 title = S.library.deletePlaylistTitle,
                 onDismiss = { deletingItem = null },
@@ -906,7 +906,7 @@ private fun LibraryItemMenu(
     onDismiss: () -> Unit
 ) {
     val navigator = LocalDesktopNavigator.current
-    val isKugouRecent = item.entityId == KUGOU_RECENT_PLAYLIST_ID || item.id == KUGOU_RECENT_PLAYLIST_ID
+    val isKugouRecent = item.entityId == PlatformSpecialIds.KUGOU_RECENT_PLAYLIST_ID || item.id == PlatformSpecialIds.KUGOU_RECENT_PLAYLIST_ID
     val isNetease = item.platform == MusicPlatform.NETEASE
     DesktopMenu(expanded = expanded, onDismiss = onDismiss, offset = offset) {
         MenuItem(S.playlist.playDesc, icon = MelodiaIcons.Play, onClick = {

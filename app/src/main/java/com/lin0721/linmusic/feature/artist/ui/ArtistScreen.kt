@@ -66,8 +66,8 @@ fun ArtistScreen(
     val likedSongIds by viewModel.likedSongIds.collectAsStateWithLifecycle()
     val collectState by viewModel.collectState.collectAsStateWithLifecycle()
     val userProfile by viewModel.userProfile.collectAsStateWithLifecycle()
-    val kugouAccount by viewModel.kugouAccount.collectAsStateWithLifecycle()
-    val isKugouEnabled by viewModel.isKugouEnabled.collectAsStateWithLifecycle()
+    val platformAccounts by viewModel.platformAccounts.collectAsStateWithLifecycle()
+    val enabledPlatforms by viewModel.enabledPlatforms.collectAsStateWithLifecycle()
     val currentTrack by viewModel.playerManager.nowPlaying.collectAsStateWithLifecycle()
     val isPlaying by viewModel.playerManager.playWhenReady.collectAsStateWithLifecycle()
 
@@ -76,7 +76,7 @@ fun ArtistScreen(
     val importState by viewModel.importState.collectAsStateWithLifecycle()
     val unifiedTracks by viewModel.unifiedTracks.collectAsStateWithLifecycle()
 
-    val activeKugou = kugouAccount?.takeIf { isKugouEnabled }
+    val activeKugou = platformAccounts[MusicPlatform.KUGOU]?.takeIf { MusicPlatform.KUGOU in enabledPlatforms }
     val hasCloudAccount = userProfile != null || activeKugou != null
     val availableCreatePlatforms = remember(userProfile, activeKugou) {
         buildList {

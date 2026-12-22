@@ -115,7 +115,7 @@ import com.lin0721.linmusic.core.player.PlaybackController
 import com.lin0721.linmusic.core.source.MusicPlatform
 import com.lin0721.linmusic.desktop.data.local.LocalLibraryRepository
 import com.lin0721.linmusic.desktop.ui.playlist.DAILY_RECOMMEND_NAME
-import com.lin0721.linmusic.feature.playlist.ui.KUGOU_DAILY_RECOMMEND_ID
+import com.lin0721.linmusic.core.platform.PlatformSpecialIds
 import com.lin0721.linmusic.feature.playlist.ui.kugouRankEntityId
 import com.lin0721.linmusic.desktop.ui.podcast.PodcastTab
 import com.lin0721.linmusic.desktop.ui.podcast.PodcastTabActions
@@ -133,9 +133,9 @@ import com.lin0721.linmusic.feature.home.domain.HomeSectionCard
 import com.lin0721.linmusic.feature.home.ui.HomeFeedData
 import com.lin0721.linmusic.feature.home.ui.HomeUiState
 import com.lin0721.linmusic.feature.home.ui.HomeViewModel
-import com.lin0721.linmusic.feature.music.ui.KugouFollowNewViewModel
-import com.lin0721.linmusic.feature.music.ui.KugouMusicUiState
-import com.lin0721.linmusic.feature.music.ui.KugouMusicViewModel
+import com.lin0721.linmusic.feature.music.ui.PlatformFollowNewViewModel
+import com.lin0721.linmusic.feature.music.ui.PlatformMusicUiState
+import com.lin0721.linmusic.feature.music.ui.PlatformMusicViewModel
 import com.lin0721.linmusic.feature.music.ui.MusicViewModel
 import com.lin0721.linmusic.feature.newworks.ui.NewWorksViewModel
 import com.lin0721.linmusic.feature.podcast.ui.PodcastHomeViewModel
@@ -210,8 +210,8 @@ private val CategoryGridStatesSaver = Saver<MutableMap<Int, LazyGridState>, List
 fun HomePage(
     viewModel: HomeViewModel,
     musicViewModel: MusicViewModel,
-    kugouMusicViewModel: KugouMusicViewModel,
-    kugouFollowNewViewModel: KugouFollowNewViewModel,
+    kugouMusicViewModel: PlatformMusicViewModel,
+    kugouFollowNewViewModel: PlatformFollowNewViewModel,
     podcastViewModel: PodcastHomeViewModel,
     newWorksViewModel: NewWorksViewModel,
     selectedTab: Int,
@@ -245,7 +245,7 @@ fun HomePage(
     val allListState = rememberLazyListState()
     val musicListState = rememberLazyListState()
     val kugouGridStates = rememberSaveable(saver = CategoryGridStatesSaver) { mutableMapOf<Int, LazyGridState>() }
-    val kugouCategoryId = (kugouMusicState as? KugouMusicUiState.Success)?.selectedCategoryId ?: 0
+    val kugouCategoryId = (kugouMusicState as? PlatformMusicUiState.Success)?.selectedCategoryId ?: 0
     val kugouMusicGridState = kugouGridStates.getOrPut(kugouCategoryId) { LazyGridState() }
     val kugouFollowNewGridState = rememberLazyGridState()
     val podcastListState = rememberLazyListState()
@@ -545,7 +545,7 @@ private fun HomeFeed(
     val isFmActive = playContext == PlaybackController.CONTEXT_PERSONAL_FM
     val scope = rememberCoroutineScope()
     val jumpToToplists: () -> Unit = {
-        val firstRank = data.kugouToplists.firstOrNull()
+        val firstRank = data.platformState(MusicPlatform.KUGOU)?.toplists?.firstOrNull()
         if (firstRank != null) {
             navigator.openPlaylistEntity(kugouRankEntityId(firstRank), firstRank.name, false)
         } else {
@@ -580,7 +580,7 @@ private fun HomeFeed(
                                     section = section,
                                     onOpen = {
                                         if (section.platform == MusicPlatform.KUGOU) {
-                                            navigator.openPlaylistEntity(KUGOU_DAILY_RECOMMEND_ID, DAILY_RECOMMEND_NAME, false)
+                                            navigator.openPlaylistEntity(PlatformSpecialIds.KUGOU_DAILY_RECOMMEND_ID, DAILY_RECOMMEND_NAME, false)
                                         } else {
                                             navigator.openDailyRecommend()
                                         }

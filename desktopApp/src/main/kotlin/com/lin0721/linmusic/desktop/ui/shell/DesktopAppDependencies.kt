@@ -2,7 +2,7 @@ package com.lin0721.linmusic.desktop.ui.shell
 
 import androidx.lifecycle.ViewModel
 import com.lin0721.linmusic.core.auth.AccountSwitcher
-import com.lin0721.linmusic.core.auth.KugouLoginViewModel
+import com.lin0721.linmusic.core.auth.PlatformLoginViewModel
 import com.lin0721.linmusic.core.auth.LoginViewModel
 import com.lin0721.linmusic.core.auth.SessionMonitor
 import com.lin0721.linmusic.core.auth.UserPreferences
@@ -37,8 +37,8 @@ import com.lin0721.linmusic.feature.home.ui.HomeViewModel
 import com.lin0721.linmusic.feature.library.ui.LibraryViewModel
 import com.lin0721.linmusic.feature.listentogether.ui.ListenTogetherViewModel
 import com.lin0721.linmusic.feature.message.ui.PrivateUnreadMonitor
-import com.lin0721.linmusic.feature.music.ui.KugouFollowNewViewModel
-import com.lin0721.linmusic.feature.music.ui.KugouMusicViewModel
+import com.lin0721.linmusic.feature.music.ui.PlatformFollowNewViewModel
+import com.lin0721.linmusic.feature.music.ui.PlatformMusicViewModel
 import com.lin0721.linmusic.feature.music.ui.MusicViewModel
 import com.lin0721.linmusic.feature.newworks.ui.NewWorksViewModel
 import com.lin0721.linmusic.feature.player.ui.PlayerViewModel
@@ -66,13 +66,13 @@ class SongActionSources(
 class DesktopAppDependencies internal constructor(
     val homeViewModel: HomeViewModel,
     musicViewModelLazy: Lazy<MusicViewModel>,
-    kugouMusicViewModelLazy: Lazy<KugouMusicViewModel>,
-    kugouFollowNewViewModelLazy: Lazy<KugouFollowNewViewModel>,
+    kugouMusicViewModelLazy: Lazy<PlatformMusicViewModel>,
+    kugouFollowNewViewModelLazy: Lazy<PlatformFollowNewViewModel>,
     podcastViewModelLazy: Lazy<PodcastHomeViewModel>,
     newWorksViewModelLazy: Lazy<NewWorksViewModel>,
     val libraryViewModel: LibraryViewModel,
     loginViewModelLazy: Lazy<LoginViewModel>,
-    kugouLoginViewModelLazy: Lazy<KugouLoginViewModel>,
+    kugouLoginViewModelLazy: Lazy<PlatformLoginViewModel>,
     val kugouConfig: KugouConfig,
     val playerViewModel: PlayerViewModel,
     searchViewModelLazy: Lazy<SearchViewModel>,
@@ -114,12 +114,12 @@ class DesktopAppDependencies internal constructor(
     equalizerViewModelLazy: Lazy<EqualizerViewModel> = lazy { error("equalizerViewModel not provided") }
 ) {
     val musicViewModel: MusicViewModel by musicViewModelLazy
-    val kugouMusicViewModel: KugouMusicViewModel by kugouMusicViewModelLazy
-    val kugouFollowNewViewModel: KugouFollowNewViewModel by kugouFollowNewViewModelLazy
+    val kugouMusicViewModel: PlatformMusicViewModel by kugouMusicViewModelLazy
+    val kugouFollowNewViewModel: PlatformFollowNewViewModel by kugouFollowNewViewModelLazy
     val podcastViewModel: PodcastHomeViewModel by podcastViewModelLazy
     val newWorksViewModel: NewWorksViewModel by newWorksViewModelLazy
     val loginViewModel: LoginViewModel by loginViewModelLazy
-    val kugouLoginViewModel: KugouLoginViewModel by kugouLoginViewModelLazy
+    val kugouLoginViewModel: PlatformLoginViewModel by kugouLoginViewModelLazy
     val searchViewModel: SearchViewModel by searchViewModelLazy
     val commonSettingsViewModel: CommonSettingsViewModel by commonSettingsViewModelLazy
     val desktopSettingsViewModel: DesktopSettingsViewModel by desktopSettingsViewModelLazy
@@ -144,13 +144,13 @@ class DesktopAppDependencies internal constructor(
     constructor(
         homeViewModel: HomeViewModel,
         musicViewModel: MusicViewModel,
-        kugouMusicViewModel: KugouMusicViewModel,
-        kugouFollowNewViewModel: KugouFollowNewViewModel,
+        kugouMusicViewModel: PlatformMusicViewModel,
+        kugouFollowNewViewModel: PlatformFollowNewViewModel,
         podcastViewModel: PodcastHomeViewModel,
         newWorksViewModel: NewWorksViewModel,
         libraryViewModel: LibraryViewModel,
         loginViewModel: LoginViewModel,
-        kugouLoginViewModel: KugouLoginViewModel,
+        kugouLoginViewModel: PlatformLoginViewModel,
         kugouConfig: KugouConfig,
         playerViewModel: PlayerViewModel,
         searchViewModel: SearchViewModel,

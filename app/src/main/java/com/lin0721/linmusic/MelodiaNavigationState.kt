@@ -13,6 +13,7 @@ import androidx.compose.runtime.setValue
 import com.lin0721.linmusic.core.platform.AlbumId
 import com.lin0721.linmusic.core.platform.ArtistId
 import com.lin0721.linmusic.core.platform.PlatformEntityId
+import com.lin0721.linmusic.core.platform.PlatformSpecialIds
 import com.lin0721.linmusic.core.platform.PlaylistId
 import com.lin0721.linmusic.core.platform.toDeterministicLegacyId
 import com.lin0721.linmusic.feature.home.ui.TAB_ALL
@@ -345,7 +346,7 @@ class MelodiaNavigationState(
     }
 
     fun openPlaylistEntity(entityId: String, isAlbum: Boolean) {
-        if (entityId == com.lin0721.linmusic.feature.library.ui.KUGOU_RECENT_PLAYLIST_ID) {
+        if (entityId == PlatformSpecialIds.KUGOU_RECENT_PLAYLIST_ID) {
             navigateTo(Screen.RecentPlay)
             return
         }

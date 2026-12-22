@@ -34,7 +34,7 @@ import org.junit.Before
 import org.junit.Test
 
 @OptIn(ExperimentalCoroutinesApi::class)
-class KugouCategoryPlaylistsViewModelTest {
+class PlatformCategoryPlaylistsViewModelTest {
 
     @Before
     fun setUp() {
@@ -91,11 +91,11 @@ class KugouCategoryPlaylistsViewModelTest {
         repo: FakeDiscoverRepository,
         userPreferences: UserPreferences = UserPreferences(InMemoryPreferencesStore()),
         enabledFlow: Flow<Boolean>? = null
-    ) = KugouCategoryPlaylistsViewModel(
+    ) = PlatformCategoryPlaylistsViewModel(
         discoverRepository = repo,
         userPreferences = userPreferences,
         resourceProvider = testResourceProvider,
-        kugouEnabledFlow = enabledFlow
+        platformEnabledFlow = enabledFlow
     )
 
     @Test
@@ -131,13 +131,13 @@ class KugouCategoryPlaylistsViewModelTest {
         vm.load(587)
         assertEquals(listOf(587 to 1), repo.requests)
 
-        val page1 = vm.uiState.value as KugouCategoryPlaylistsUiState.Success
+        val page1 = vm.uiState.value as PlatformCategoryPlaylistsUiState.Success
         assertEquals(listOf("a", "b"), page1.playlists.map { it.id.rawId })
         assertTrue(page1.hasMore)
 
         // 第 2 页失败：保持已有列表、isLoadingMore 复位，且不自动重试
         vm.loadMore()
-        val afterFail = vm.uiState.value as KugouCategoryPlaylistsUiState.Success
+        val afterFail = vm.uiState.value as PlatformCategoryPlaylistsUiState.Success
         assertEquals(listOf("a", "b"), afterFail.playlists.map { it.id.rawId })
         assertFalse(afterFail.isLoadingMore)
         assertEquals(listOf(587 to 1, 587 to 2), repo.requests)
@@ -145,7 +145,7 @@ class KugouCategoryPlaylistsViewModelTest {
         // 恢复后再次触底加载成功并去重
         failPage2 = false
         vm.loadMore()
-        val page2 = vm.uiState.value as KugouCategoryPlaylistsUiState.Success
+        val page2 = vm.uiState.value as PlatformCategoryPlaylistsUiState.Success
         assertEquals(listOf("a", "b", "c"), page2.playlists.map { it.id.rawId })
         assertEquals(2, page2.page)
         assertFalse(page2.hasMore)
@@ -180,23 +180,23 @@ class KugouCategoryPlaylistsViewModelTest {
         val vm = createViewModel(repo, userPrefs, enabledFlow)
 
         vm.load(587)
-        assertEquals(KugouCategoryPlaylistsUiState.Loading, vm.uiState.value)
+        assertEquals(PlatformCategoryPlaylistsUiState.Loading, vm.uiState.value)
 
         // 切换到 660，旧请求即便完成也不能覆盖状态
         vm.load(660)
         staleDeferred.complete(Result.success(UnifiedDiscoverPlaylistPage(listOf(samplePlaylist("stale")), 1, false)))
-        assertTrue(vm.uiState.value is KugouCategoryPlaylistsUiState.Error)
+        assertTrue(vm.uiState.value is PlatformCategoryPlaylistsUiState.Error)
 
         // 重试得到空态
         fail660 = false
         empty660 = true
         vm.retry()
-        assertEquals(KugouCategoryPlaylistsUiState.Empty, vm.uiState.value)
+        assertEquals(PlatformCategoryPlaylistsUiState.Empty, vm.uiState.value)
 
         // 再重试得到正常列表
         empty660 = false
         vm.retry()
-        val success = vm.uiState.value as KugouCategoryPlaylistsUiState.Success
+        val success = vm.uiState.value as PlatformCategoryPlaylistsUiState.Success
         assertEquals(listOf("p660"), success.playlists.map { it.id.rawId })
 
         // 酷狗账号切换触发刷新
@@ -208,10 +208,10 @@ class KugouCategoryPlaylistsViewModelTest {
 
         // 酷狗平台关闭 -> Disabled；重新开启 -> 自动刷新
         enabledFlow.value = false
-        assertEquals(KugouCategoryPlaylistsUiState.Disabled, vm.uiState.value)
+        assertEquals(PlatformCategoryPlaylistsUiState.Disabled, vm.uiState.value)
 
         enabledFlow.value = true
-        assertTrue(vm.uiState.value is KugouCategoryPlaylistsUiState.Success)
+        assertTrue(vm.uiState.value is PlatformCategoryPlaylistsUiState.Success)
         assertEquals(5, repo.requests.count { it.first == 660 })
     }
 }

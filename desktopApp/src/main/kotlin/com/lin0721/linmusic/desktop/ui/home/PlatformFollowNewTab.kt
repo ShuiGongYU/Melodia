@@ -39,8 +39,8 @@ import com.lin0721.linmusic.desktop.ui.library.CreatePlaylistDialog
 import com.lin0721.linmusic.desktop.ui.library.EMPTY_NAME_MESSAGE
 import com.lin0721.linmusic.desktop.ui.shell.LocalDesktopNavigator
 import com.lin0721.linmusic.desktop.ui.theme.DesktopColors
-import com.lin0721.linmusic.feature.music.ui.KugouFollowNewStatus
-import com.lin0721.linmusic.feature.music.ui.KugouFollowNewUiState
+import com.lin0721.linmusic.feature.music.ui.PlatformFollowNewStatus
+import com.lin0721.linmusic.feature.music.ui.PlatformFollowNewUiState
 import com.lin0721.linmusic.feature.newworks.domain.formatPublishDateRelative
 import com.lin0721.linmusic.feature.newworks.domain.summaryText
 import com.lin0721.linmusic.feature.playlist.ui.PlaylistImportState
@@ -52,8 +52,8 @@ private val ReleaseCardMinWidth = 300.dp
 // 酷狗首页「音乐 -> 关注新发」：复用网易云发布卡片与更多菜单
 @Composable
 fun KugouFollowNewTab(
-    uiState: KugouFollowNewUiState,
-    status: KugouFollowNewStatus,
+    uiState: PlatformFollowNewUiState,
+    status: PlatformFollowNewStatus,
     importState: PlaylistImportState,
     gridState: LazyGridState,
     onRetry: () -> Unit,
@@ -75,23 +75,23 @@ fun KugouFollowNewTab(
         modifier = modifier.fillMaxSize()
     ) { state ->
         when (state) {
-            KugouFollowNewUiState.Loading -> HomeTabLoading()
+            PlatformFollowNewUiState.Loading -> HomeTabLoading()
 
-            KugouFollowNewUiState.NotLoggedIn -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            PlatformFollowNewUiState.NotLoggedIn -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 Text(S.home.toastLoginKugouFirst, color = DesktopColors.TextGray)
             }
 
-            KugouFollowNewUiState.Disabled -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            PlatformFollowNewUiState.Disabled -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 Text(S.search.kugouDisabledError, color = DesktopColors.TextGray)
             }
 
-            KugouFollowNewUiState.Empty -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            PlatformFollowNewUiState.Empty -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 Text(S.home.kugouFollowNewEmpty, color = DesktopColors.TextGray)
             }
 
-            is KugouFollowNewUiState.Error -> HomeTabError(state.message, onRetry)
+            is PlatformFollowNewUiState.Error -> HomeTabError(state.message, onRetry)
 
-            is KugouFollowNewUiState.Success -> KugouFollowNewGrid(
+            is PlatformFollowNewUiState.Success -> KugouFollowNewGrid(
                 state = state,
                 status = status,
                 importState = importState,
@@ -110,8 +110,8 @@ fun KugouFollowNewTab(
 
 @Composable
 private fun KugouFollowNewGrid(
-    state: KugouFollowNewUiState.Success,
-    status: KugouFollowNewStatus,
+    state: PlatformFollowNewUiState.Success,
+    status: PlatformFollowNewStatus,
     importState: PlaylistImportState,
     gridState: LazyGridState,
     onLoadMore: () -> Unit,

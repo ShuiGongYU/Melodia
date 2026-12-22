@@ -14,6 +14,7 @@ import com.lin0721.linmusic.core.auth.UserPreferences
 import com.lin0721.linmusic.core.i18n.AppI18n
 import com.lin0721.linmusic.core.i18n.strings.CommonStrings
 import com.lin0721.linmusic.core.platform.AccountId
+import com.lin0721.linmusic.core.platform.BrowsablePlatforms
 import com.lin0721.linmusic.core.source.MusicPlatform
 
 // 头像菜单统一账号列表的一项；accountId 为 null 表示网易游客
@@ -28,7 +29,7 @@ internal data class AccountMenuEntry(
     val isGuest: Boolean get() = accountId == null
 }
 
-internal val AccountMenuPlatforms = listOf(MusicPlatform.NETEASE, MusicPlatform.KUGOU)
+internal val AccountMenuPlatforms = BrowsablePlatforms
 
 // 无活跃网易账号时游客项置顶；酷狗关闭时隐藏酷狗账号
 internal fun buildAccountMenuEntries(

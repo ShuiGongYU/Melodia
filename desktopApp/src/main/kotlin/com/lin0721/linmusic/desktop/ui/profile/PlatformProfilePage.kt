@@ -30,37 +30,37 @@ import com.lin0721.linmusic.desktop.ui.components.DialogButton
 import com.lin0721.linmusic.desktop.ui.components.HoverScrollbarBox
 import com.lin0721.linmusic.desktop.ui.shell.LocalDesktopNavigator
 import com.lin0721.linmusic.desktop.ui.theme.DesktopColors
-import com.lin0721.linmusic.feature.profile.ui.KugouProfileUiState
-import com.lin0721.linmusic.feature.profile.ui.KugouProfileViewModel
+import com.lin0721.linmusic.feature.profile.ui.PlatformProfileUiState
+import com.lin0721.linmusic.feature.profile.ui.PlatformProfileViewModel
 
 @Composable
 fun KugouProfilePage(
-    viewModel: KugouProfileViewModel,
+    viewModel: PlatformProfileViewModel,
     modifier: Modifier = Modifier
 ) {
     val uiState by viewModel.uiState.collectAsState()
 
     when (val state = uiState) {
-        KugouProfileUiState.Loading -> Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        PlatformProfileUiState.Loading -> Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             CircularProgressIndicator(color = DesktopColors.Accent)
         }
-        KugouProfileUiState.NoAccount -> Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        PlatformProfileUiState.NoAccount -> Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             Text(S.social.profile.kugouNoAccountTitle, color = DesktopColors.TextGray, fontSize = 14.sp)
         }
-        is KugouProfileUiState.Error -> Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        is PlatformProfileUiState.Error -> Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Text(state.message, color = DesktopColors.TextGray, fontSize = 14.sp)
                 Spacer(Modifier.height(12.dp))
                 DialogButton(S.common.retry, onClick = viewModel::retry, primary = true)
             }
         }
-        is KugouProfileUiState.Success -> KugouProfileContent(state, modifier)
+        is PlatformProfileUiState.Success -> KugouProfileContent(state, modifier)
     }
 }
 
 @Composable
 private fun KugouProfileContent(
-    state: KugouProfileUiState.Success,
+    state: PlatformProfileUiState.Success,
     modifier: Modifier = Modifier
 ) {
     val navigator = LocalDesktopNavigator.current

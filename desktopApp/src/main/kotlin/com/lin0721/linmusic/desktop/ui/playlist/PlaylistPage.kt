@@ -457,8 +457,8 @@ private fun PlaylistContent(
     val navigator = LocalDesktopNavigator.current
     val playlist = state.playlist
     val profile by viewModel.userProfile.collectAsState()
-    val kugouAccount by viewModel.kugouAccount.collectAsState()
-    val isKugouEnabled by viewModel.isKugouEnabled.collectAsState()
+    val platformAccounts by viewModel.platformAccounts.collectAsState()
+    val enabledPlatforms by viewModel.enabledPlatforms.collectAsState()
     val nowPlaying by controller.nowPlaying.collectAsState()
     val likedSongIds by viewModel.likedSongIds.collectAsState()
     val unplayableIds by viewModel.unplayableIds.collectAsState()
@@ -470,7 +470,7 @@ private fun PlaylistContent(
     val historyState by viewModel.historyRecommendState.collectAsState()
 
     val isKugou = state.platform == MusicPlatform.KUGOU
-    val activeKugou = kugouAccount?.takeIf { isKugouEnabled }
+    val activeKugou = platformAccounts[MusicPlatform.KUGOU]?.takeIf { MusicPlatform.KUGOU in enabledPlatforms }
     val hasCloudAccount = profile != null || activeKugou != null
     val availableCreatePlatforms = remember(profile, activeKugou) {
         buildList {

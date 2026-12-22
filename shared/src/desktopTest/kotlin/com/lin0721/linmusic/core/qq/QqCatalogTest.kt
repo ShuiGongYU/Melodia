@@ -666,7 +666,7 @@ class QqCatalogTest {
             searchProviders = emptyList(),
             songQualityCache = null,
             platformSearchRouter = searchRouter,
-            isKugouEnabled = MutableStateFlow(false),
+            enabledPlatforms = MutableStateFlow(setOf(MusicPlatform.NETEASE)),
             onToast = {}
         )
 
@@ -712,7 +712,7 @@ class QqCatalogTest {
             searchProviders = listOf(fallbackProvider),
             songQualityCache = null,
             platformSearchRouter = disabledRouter,
-            isKugouEnabled = MutableStateFlow(false),
+            enabledPlatforms = MutableStateFlow(setOf(MusicPlatform.NETEASE)),
             onToast = {}
         )
 

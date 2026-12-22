@@ -278,8 +278,10 @@ fun MelodiaApp() {
     val sidebarMessageEnabled by settingsPreferences.sidebarMessageEnabled.collectAsStateWithLifecycle(initialValue = true)
     val showSongVipBadge by settingsPreferences.showSongVipBadge.collectAsStateWithLifecycle(initialValue = true)
     val browsePlatform by viewModel.browsePlatform.collectAsStateWithLifecycle()
-    val isKugouEnabled by viewModel.isKugouEnabled.collectAsStateWithLifecycle()
-    val kugouAccount by viewModel.kugouAccount.collectAsStateWithLifecycle()
+    val enabledPlatforms by viewModel.enabledPlatforms.collectAsStateWithLifecycle()
+    val platformAccounts by viewModel.platformAccounts.collectAsStateWithLifecycle()
+    val isKugouEnabled = MusicPlatform.KUGOU in enabledPlatforms
+    val kugouAccount = platformAccounts[MusicPlatform.KUGOU]
     val platformCapabilities = com.lin0721.linmusic.core.platform.PlatformCapabilities.of(browsePlatform)
     // 播放队列和状态走 RoutingPlaybackController，系统播放器特有属性（ffmpeg 提示、首选输出设备）保留 PlayerManager
     val playerManager: PlayerManager = koinInject()

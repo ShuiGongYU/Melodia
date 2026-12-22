@@ -31,7 +31,7 @@ import org.junit.Before
 import org.junit.Test
 
 @OptIn(ExperimentalCoroutinesApi::class)
-class KugouMusicViewModelTest {
+class PlatformMusicViewModelTest {
 
     @Before
     fun setUp() {
@@ -103,11 +103,11 @@ class KugouMusicViewModelTest {
         repo: FakeDiscoverRepository,
         userPreferences: UserPreferences = UserPreferences(InMemoryPreferencesStore()),
         enabledFlow: Flow<Boolean>? = null
-    ) = KugouMusicViewModel(
+    ) = PlatformMusicViewModel(
         discoverRepository = repo,
         userPreferences = userPreferences,
         resourceProvider = testResourceProvider,
-        kugouEnabledFlow = enabledFlow
+        platformEnabledFlow = enabledFlow
     )
 
     @Test
@@ -123,16 +123,16 @@ class KugouMusicViewModelTest {
         vm.loadIfNeeded()
 
         assertEquals(1, repo.tagsCallCount)
-        val initial = vm.uiState.value as KugouMusicUiState.Success
+        val initial = vm.uiState.value as PlatformMusicUiState.Success
         assertEquals(5, initial.selectedCategoryId)
 
         vm.selectCategory(1)
-        val switched = vm.uiState.value as KugouMusicUiState.Success
+        val switched = vm.uiState.value as PlatformMusicUiState.Success
         assertEquals(1, switched.selectedCategoryId)
 
         // 不存在的分类 id 不应改变选中态
         vm.selectCategory(9999)
-        assertEquals(1, (vm.uiState.value as KugouMusicUiState.Success).selectedCategoryId)
+        assertEquals(1, (vm.uiState.value as PlatformMusicUiState.Success).selectedCategoryId)
     }
 
     @Test
@@ -151,16 +151,16 @@ class KugouMusicViewModelTest {
         val vm = createViewModel(repo)
         vm.loadIfNeeded()
 
-        assertTrue(vm.uiState.value is KugouMusicUiState.Error)
+        assertTrue(vm.uiState.value is PlatformMusicUiState.Error)
 
         failTags = false
         returnEmpty = true
         vm.loadCategories()
-        assertEquals(KugouMusicUiState.Empty, vm.uiState.value)
+        assertEquals(PlatformMusicUiState.Empty, vm.uiState.value)
 
         returnEmpty = false
         vm.loadCategories()
-        assertTrue(vm.uiState.value is KugouMusicUiState.Success)
+        assertTrue(vm.uiState.value is PlatformMusicUiState.Success)
     }
 
     @Test
@@ -196,10 +196,10 @@ class KugouMusicViewModelTest {
 
         // 酷狗平台关闭 -> Disabled，重新开启 -> 自动刷新
         enabledFlow.value = false
-        assertEquals(KugouMusicUiState.Disabled, vm.uiState.value)
+        assertEquals(PlatformMusicUiState.Disabled, vm.uiState.value)
 
         enabledFlow.value = true
         assertEquals(3, repo.tagsCallCount)
-        assertTrue(vm.uiState.value is KugouMusicUiState.Success)
+        assertTrue(vm.uiState.value is PlatformMusicUiState.Success)
     }
 }

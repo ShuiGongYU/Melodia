@@ -23,6 +23,7 @@ import com.lin0721.linmusic.feature.cloud.domain.CloudQuota
 import com.lin0721.linmusic.core.model.Track
 import com.lin0721.linmusic.core.network.ResourceProvider
 import com.lin0721.linmusic.core.network.toUserMessage
+import com.lin0721.linmusic.core.platform.PlatformEnablement
 import com.lin0721.linmusic.core.platform.UnifiedTrack
 import com.lin0721.linmusic.core.platform.repository.PlatformCloudRouter
 import com.lin0721.linmusic.core.platform.repository.UnifiedCloudTrack
@@ -99,7 +100,9 @@ class CloudViewModel(
     private val _uiState = MutableStateFlow<CloudUiState>(CloudUiState.Loading)
     val uiState: StateFlow<CloudUiState> = _uiState.asStateFlow()
 
-    val isKugouEnabled: StateFlow<Boolean> = (settingsPreferences?.kugouPlatformEnabled ?: flowOf(true))
+    private val platformEnablement: PlatformEnablement = PlatformEnablement(settingsPreferences)
+
+    val isKugouEnabled: StateFlow<Boolean> = platformEnablement.observe(MusicPlatform.KUGOU)
         .stateIn(viewModelScope, SharingStarted.Eagerly, true)
 
     val kugouAccount: StateFlow<StoredAccount?> = userPreferences.activeAccountOf(MusicPlatform.KUGOU)
@@ -198,7 +201,7 @@ class CloudViewModel(
             kugouCloudHolder?.toastEvent?.collect { _toastEvent.emit(it) }
         }
         viewModelScope.launch {
-            settingsPreferences?.kugouPlatformEnabled?.collect { enabled ->
+            platformEnablement.observe(MusicPlatform.KUGOU).collect { enabled ->
                 if (!enabled && _selectedCloudPlatform.value == MusicPlatform.KUGOU) {
                     _selectedCloudPlatform.value = MusicPlatform.NETEASE
                 }

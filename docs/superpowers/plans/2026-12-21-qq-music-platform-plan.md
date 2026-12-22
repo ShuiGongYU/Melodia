@@ -148,20 +148,46 @@ Python 标准库脚本实测结论（2026-12-21）：
 
 ### 阶段 5：双端界面
 
-| 酷狗现有 | QQ 对应 |
-|---|---|
-| `SettingsPreferences.kugouPlatformEnabled` | `qqPlatformEnabled`，接入 `PlatformEnablement` |
-| Android `KugouLoginBottomSheet` / 桌面 `KugouLoginDialog` | 泛化为平台登录组件，QQ 显示 QQ/微信扫码切换 |
-| Android `MultiPlatformAccountSettingsScreen` / 桌面 `SettingsPage` | 增加 QQ 账号与平台开关 |
-| Android `OnboardingScreen` | 增加 QQ 登录入口 |
-| `KugouMusicViewModel` + `KugouMusicContent` / `KugouMusicTab` | `QqMusicViewModel` + 双端页面（日推、电台、推荐歌单、新歌新碟） |
-| `KugouCategoryPlaylistsViewModel` + 分类页 | `QqCategoryPlaylistsViewModel` + 双端分类页 |
-| `KugouProfileViewModel` + `KugouProfileScreen` / `KugouProfilePage` | QQ 个人页（会员标识、歌单、收藏） |
-| 桌面 `ui/shell`、`LibraryShortcuts`，Android `feature/library` | QQ 平台入口与音乐库分组 |
+采用统一实现：酷狗界面与共享逻辑改为按平台参数化，QQ 与酷狗共用一套，不新建 `Qq*ViewModel` 或 QQ 专属页面。分四个 PR，每个都同时覆盖 Android 与桌面端。
 
-- i18n：`ZhCn*Strings` / `En*Strings` 补全 QQ 文案。
-- `OpenSourceCredits` 增加 QQMusicApi 致谢。
-- UI 一律复用现有组件，与酷狗页面结构保持一致。
+共同约束：
+
+- 平台差异只由 `PlatformCapabilities`（能力）、`PlatformEnablement`（开关）和平台文案决定，业务与界面不再直接比较 `MusicPlatform.KUGOU`；确属酷狗协议的特例（客户端模式、概念版领会员、风控验证）保留。
+- 可浏览平台由一处清单声明，5-1 只含网易云与酷狗，5-2 加入 QQ。
+- 已落盘的标识保持兼容：`kugou_daily`、`kugou_rank:`、偏好键名、播放历史中的平台键。
+- `qqPlatformEnabled` 在 5-2 至 5-3 期间默认关闭，5-4 完成后改为默认开启。关闭时 QQ 搜索、评论只读、插件播放与当前版本一致。
+
+#### 5-1 通用化（行为不变）
+
+- `PlatformEnablement` 增加可观察接口，替换各处直接读取的 `kugouPlatformEnabled`。
+- `KugouLoginViewModel` → `PlatformLoginViewModel(platform)`；`KugouMusicViewModel`、`KugouCategoryPlaylistsViewModel`、`KugouFollowNewViewModel`、`KugouProfileViewModel` 及对应双端页面改为平台参数化。
+- 歌单、音乐库、收藏、歌手、播放器、私人 FM、最近播放、搜索、首页、评论中写死酷狗的分支改为按平台处理。
+- `HomeViewModel` 的 `kugou*` 状态字段收拢为按平台区分的状态。
+- 回归：现有酷狗与网易云测试断言不变，新增以 QQ 为参数的共享逻辑测试。
+- 双端界面中按酷狗写死的入口与展示不在本 PR 改动，随 5-2 至 5-4 对应功能一并改为按平台处理。
+
+#### 5-2 登录和设置
+
+- `qqPlatformEnabled` 接入设置页、备份与 `PlatformEnablement`；关闭时评论只读等旧链路继续可用。
+- 登录组件支持 QQ/微信扫码切换；按能力隐藏手机登录。
+- 多平台账号管理、引导页登录入口、侧栏账号与个人页，相关界面改为按平台处理。
+- 合并前实测 QQ 扫码与微信扫码登录。
+
+#### 5-3 音乐库和评论
+
+- QQ 自建/收藏歌单、收藏专辑、红心、最近播放，以及建歌单、加歌、排序、删除入口。
+- 音乐库、歌单、歌手、云盘界面与播放、下载、投屏中写死酷狗的判断逐处核对后改为按平台处理；播放器的歌手卡片与关注补 QQ 实现。
+- 评论改用 `CommentRead` 新接口，按 `IsSelf` 判断本人评论，开放点赞、发表、回复、删除。
+- 红心失败回滚按编辑序号只撤销对应的一次操作。
+- 补歌词换行还原、`dir_show==2` 断言；复验收藏歌单封面、专辑顺序、删除评论子码。
+
+#### 5-4 首页
+
+- 首页与搜索界面改为按平台处理，移除搜索层保留的酷狗转发属性。
+- 平台切换沿用现有样式增加 QQ；日推、电台、推荐歌单、新歌新碟、排行榜、歌单分类。
+- `QqPlatformDiscoverRepository` 补齐排行榜（`ToplistInfoServer.GetAll/GetDetail`）、分类（`PlaylistSquare.GetAllTag`）与分类歌单；推荐流卡片解析修正。
+- QQ 无云盘与关注歌手新作品，隐藏对应入口。
+- `OpenSourceCredits` 增加 QQMusicApi 致谢；`qqPlatformEnabled` 改为默认开启。
 
 ### 阶段 6（第二期）：Android 协议与其余登录方式
 

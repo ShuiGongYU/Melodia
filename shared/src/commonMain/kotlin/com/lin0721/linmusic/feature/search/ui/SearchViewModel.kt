@@ -13,7 +13,12 @@ import com.lin0721.linmusic.core.librarystore.LibraryListStore
 import com.lin0721.linmusic.core.localmusic.data.LocalSearchCatalog
 import com.lin0721.linmusic.core.model.Track
 import com.lin0721.linmusic.core.network.ResourceProvider
+import com.lin0721.linmusic.core.platform.BrowsablePlatforms
+import com.lin0721.linmusic.core.platform.ExternalBrowsablePlatforms
+import com.lin0721.linmusic.core.platform.PlatformEnablement
 import com.lin0721.linmusic.core.platform.TrackId
+import com.lin0721.linmusic.core.platform.observeActiveAccounts
+import com.lin0721.linmusic.core.platform.usesPlatformRepository
 import com.lin0721.linmusic.core.platform.UnifiedTrack
 import com.lin0721.linmusic.core.platform.repository.ArtistAvatarKey
 import com.lin0721.linmusic.core.platform.repository.ArtistAvatarResolver
@@ -88,14 +93,16 @@ class SearchViewModel(
     private val libraryListStore: LibraryListStore? = null,
     private val artistAvatarResolver: ArtistAvatarResolver? = null,
     private val platformAlbumRepository: PlatformAlbumRepository? = null,
-    private val localSearchDispatcher: CoroutineDispatcher = Dispatchers.Default
+    private val localSearchDispatcher: CoroutineDispatcher = Dispatchers.Default,
+    private val platformEnablement: PlatformEnablement = PlatformEnablement(settingsPreferences)
 ) : ViewModel() {
 
     val userProfile: StateFlow<UserProfile?> = userPreferences.userProfile
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
 
-    val kugouAccount: StateFlow<StoredAccount?> = userPreferences.activeAccountOf(MusicPlatform.KUGOU)
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
+    val platformAccounts: StateFlow<Map<MusicPlatform, StoredAccount?>> =
+        userPreferences.observeActiveAccounts(BrowsablePlatforms)
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyMap())
 
     val currentPlatform: StateFlow<MusicPlatform> = userPreferences.currentPlatform
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), MusicPlatform.NETEASE)
@@ -109,28 +116,26 @@ class SearchViewModel(
     val history: StateFlow<List<String>> = historyPreferences.history
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
-    val isKugouEnabled: StateFlow<Boolean> = (settingsPreferences?.kugouPlatformEnabled ?: flowOf(true))
-        .stateIn(viewModelScope, SharingStarted.Eagerly, true)
+    val enabledPlatforms: StateFlow<Set<MusicPlatform>> = platformEnablement.observeEnabledPlatforms()
+        .stateIn(viewModelScope, SharingStarted.Eagerly, BrowsablePlatforms.toSet())
 
-    // 酷狗原生平台受 kugouPlatformEnabled 总开关门控，其余外部源受聚合搜索开关门控；当前平台排第一位
+    // 原生浏览平台受启用开关门控，其余外部源（含 QQ）受聚合搜索开关门控；当前平台排第一位
     val searchPlatforms: StateFlow<List<MusicPlatform>> = combine(
         sourcePreferences?.searchAggregationEnabled ?: flowOf(false),
         searchProviders.firstOrNull { it.platform == MusicPlatform.LX }?.available ?: flowOf(false),
-        settingsPreferences?.kugouPlatformEnabled ?: flowOf(true),
+        platformEnablement.observeEnabledPlatforms(),
         userPreferences.currentPlatform
-    ) { aggregationEnabled, pluginAvailable, kugouEnabled, currentPlatform ->
-        val hasKugouRouter = kugouEnabled && platformSearchRouter != null
+    ) { aggregationEnabled, pluginAvailable, enabled, currentPlatform ->
+        val enabledNative = ExternalBrowsablePlatforms.filter { it in enabled && platformSearchRouter != null }
         val external = if (aggregationEnabled) {
             val available = searchProviders.mapTo(hashSetOf()) { it.platform }
             ALL_EXTERNAL_PLATFORMS.filter {
                 it != MusicPlatform.LX &&
-                    (it != MusicPlatform.KUGOU || kugouEnabled) &&
-                    (it in available || (it == MusicPlatform.KUGOU && hasKugouRouter))
+                    (!it.usesPlatformRepository || it in enabled) &&
+                    (it in available || (it.usesPlatformRepository && it in enabledNative))
             }
-        } else if (hasKugouRouter) {
-            listOf(MusicPlatform.KUGOU)
         } else {
-            emptyList()
+            enabledNative
         }
         val base = listOf(MusicPlatform.NETEASE) + external + listOfNotNull(MusicPlatform.LX.takeIf { pluginAvailable })
         if (currentPlatform in base) {
@@ -161,7 +166,7 @@ class SearchViewModel(
         settingsPreferences = settingsPreferences,
         platformSearchRouter = platformSearchRouter,
         songQualityCache = songQualityCache,
-        isKugouEnabled = isKugouEnabled,
+        enabledPlatforms = enabledPlatforms,
         selectedPlatform = selectedPlatform,
         onToast = { _toastEvent.emit(it) }
     )
@@ -173,7 +178,7 @@ class SearchViewModel(
         searchProviders = searchProviders,
         songQualityCache = songQualityCache,
         platformSearchRouter = platformSearchRouter,
-        isKugouEnabled = isKugouEnabled,
+        enabledPlatforms = enabledPlatforms,
         onToast = { _toastEvent.emit(it) }
     )
 
@@ -184,7 +189,7 @@ class SearchViewModel(
         songQualityCache = songQualityCache,
         platformSearchRouter = platformSearchRouter,
         platformAlbumRepository = platformAlbumRepository,
-        isKugouEnabled = isKugouEnabled,
+        enabledPlatforms = enabledPlatforms,
         onUnifiedTracksDiscovered = resultsStore::putUnifiedTracks
     )
 
@@ -212,7 +217,7 @@ class SearchViewModel(
         platformArtistRouter = platformArtistRouter,
         libraryListStore = libraryListStore,
         artistAvatarResolver = artistAvatarResolver,
-        isKugouEnabled = isKugouEnabled,
+        enabledPlatforms = enabledPlatforms,
         selectedPlatform = selectedPlatform,
         discoveryStore = discoveryStore,
         inputStore = inputStore,
@@ -276,12 +281,13 @@ class SearchViewModel(
                 }
         }
         viewModelScope.launch {
-            (settingsPreferences?.kugouPlatformEnabled ?: flowOf(true))
-                .distinctUntilChanged()
+            platformEnablement.observeEnabledPlatforms()
                 .collect { enabled ->
-                    if (!enabled) {
-                        discoveryStore.clearKugouDiscoveryState()
-                        resultsStore.clearKugouState()
+                    ExternalBrowsablePlatforms.forEach { platform ->
+                        if (platform !in enabled) {
+                            discoveryStore.clearPlatformDiscoveryState(platform)
+                            resultsStore.clearPlatformState(platform)
+                        }
                     }
                 }
         }
@@ -331,7 +337,7 @@ class SearchViewModel(
 
     fun selectPlatform(platform: MusicPlatform) {
         if (_selectedPlatform.value == platform) return
-        if (platform == MusicPlatform.KUGOU && !isKugouEnabled.value) return
+        if (platform.usesPlatformRepository && platform !in enabledPlatforms.value) return
         followCurrentPlatform = false
         _selectedPlatform.value = platform
         discoveryStore.onPlatformSelected(platform)

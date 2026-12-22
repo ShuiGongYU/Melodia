@@ -71,7 +71,8 @@ fun BrowsePage(
     onCategoryClick: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val isKugouEnabled by viewModel.isKugouEnabled.collectAsState()
+    val enabledPlatforms by viewModel.enabledPlatforms.collectAsState()
+    val isKugouEnabled = MusicPlatform.KUGOU in enabledPlatforms
     val searchPlatforms by viewModel.searchPlatforms.collectAsState()
     val selectedPlatform by viewModel.selectedPlatform.collectAsState()
     val showKugouSwitch = isKugouEnabled && MusicPlatform.KUGOU in searchPlatforms

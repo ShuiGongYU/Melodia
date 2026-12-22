@@ -147,9 +147,9 @@ fun PlaylistScreen(
     }
     val collectState by viewModel.collectState.collectAsStateWithLifecycle()
     val userProfile  by viewModel.userProfile.collectAsStateWithLifecycle()
-    val kugouAccount by viewModel.kugouAccount.collectAsStateWithLifecycle()
-    val isKugouEnabled by viewModel.isKugouEnabled.collectAsStateWithLifecycle()
-    val activeKugou = kugouAccount?.takeIf { isKugouEnabled }
+    val platformAccounts by viewModel.platformAccounts.collectAsStateWithLifecycle()
+    val enabledPlatforms by viewModel.enabledPlatforms.collectAsStateWithLifecycle()
+    val activeKugou = platformAccounts[MusicPlatform.KUGOU]?.takeIf { MusicPlatform.KUGOU in enabledPlatforms }
     val hasCloudAccount = userProfile != null || activeKugou != null
     val availableCreatePlatforms = remember(userProfile, activeKugou) {
         buildList {

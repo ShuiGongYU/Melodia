@@ -23,7 +23,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
-data class KugouProfileUserInfo(
+data class PlatformProfileUserInfo(
     val accountId: AccountId,
     val nickname: String,
     val avatarUrl: String,
@@ -31,25 +31,26 @@ data class KugouProfileUserInfo(
     val signature: String = ""
 )
 
-sealed interface KugouProfileUiState {
-    data object Loading : KugouProfileUiState
-    data object NoAccount : KugouProfileUiState
+sealed interface PlatformProfileUiState {
+    data object Loading : PlatformProfileUiState
+    data object NoAccount : PlatformProfileUiState
     data class Success(
-        val userInfo: KugouProfileUserInfo,
+        val userInfo: PlatformProfileUserInfo,
         val playlists: List<UnifiedUserPlaylist>
-    ) : KugouProfileUiState
+    ) : PlatformProfileUiState
 
-    data class Error(val message: String) : KugouProfileUiState
+    data class Error(val message: String) : PlatformProfileUiState
 }
 
-class KugouProfileViewModel(
+class PlatformProfileViewModel(
     private val userPreferences: UserPreferences,
-    private val kugouAuthProvider: PlatformAuthProvider,
-    private val platformLibraryRepository: PlatformLibraryRepository
+    private val authProvider: PlatformAuthProvider,
+    private val platformLibraryRepository: PlatformLibraryRepository,
+    val platform: MusicPlatform = authProvider.platform
 ) : ViewModel() {
 
-    private val _uiState = MutableStateFlow<KugouProfileUiState>(KugouProfileUiState.Loading)
-    val uiState: StateFlow<KugouProfileUiState> = _uiState.asStateFlow()
+    private val _uiState = MutableStateFlow<PlatformProfileUiState>(PlatformProfileUiState.Loading)
+    val uiState: StateFlow<PlatformProfileUiState> = _uiState.asStateFlow()
 
     private var activeAccount: StoredAccount? = null
     private var loadJob: Job? = null
@@ -59,22 +60,22 @@ class KugouProfileViewModel(
         viewModelScope.launch {
             AppI18n.stringsFlow.collect { strings ->
                 errorResolver?.let { resolver ->
-                    if (_uiState.value is KugouProfileUiState.Error) {
-                        _uiState.value = KugouProfileUiState.Error(resolver(strings))
+                    if (_uiState.value is PlatformProfileUiState.Error) {
+                        _uiState.value = PlatformProfileUiState.Error(resolver(strings))
                     }
                 }
             }
         }
         viewModelScope.launch {
-            userPreferences.activeAccountOf(MusicPlatform.KUGOU).collect { account ->
+            userPreferences.activeAccountOf(platform).collect { account ->
                 val previousId = activeAccount?.accountId
                 activeAccount = account
                 if (account == null) {
                     loadJob?.cancel()
                     loadJob = null
                     errorResolver = null
-                    _uiState.value = KugouProfileUiState.NoAccount
-                } else if (previousId != account.accountId || _uiState.value is KugouProfileUiState.NoAccount) {
+                    _uiState.value = PlatformProfileUiState.NoAccount
+                } else if (previousId != account.accountId || _uiState.value is PlatformProfileUiState.NoAccount) {
                     loadForAccount(account)
                 }
             }
@@ -89,12 +90,12 @@ class KugouProfileViewModel(
     private fun loadForAccount(account: StoredAccount) {
         loadJob?.cancel()
         errorResolver = null
-        _uiState.value = KugouProfileUiState.Loading
+        _uiState.value = PlatformProfileUiState.Loading
         val targetId = account.accountId
         loadJob = viewModelScope.launch {
             val (detailResult, playlistsResult) = coroutineScope {
                 val detailDeferred = async {
-                    runCatchingCancellable { kugouAuthProvider.fetchUserDetail(account) }
+                    runCatchingCancellable { authProvider.fetchUserDetail(account) }
                         .getOrElse { Result.failure(it) }
                 }
                 val playlistsDeferred = async {
@@ -111,7 +112,7 @@ class KugouProfileViewModel(
 
             playlistsResult.onSuccess { playlists ->
                 val detail = detailResult.getOrNull()
-                val userInfo = KugouProfileUserInfo(
+                val userInfo = PlatformProfileUserInfo(
                     accountId = detail?.accountId ?: targetId,
                     nickname = detail?.nickname?.takeIf { it.isNotBlank() }
                         ?: account.nickname.ifBlank { account.effectivePlatformUid },
@@ -120,7 +121,7 @@ class KugouProfileViewModel(
                     signature = detail?.extra?.get("signature").orEmpty()
                 )
                 errorResolver = null
-                _uiState.value = KugouProfileUiState.Success(
+                _uiState.value = PlatformProfileUiState.Success(
                     userInfo = userInfo,
                     playlists = playlists
                 )
@@ -128,11 +129,11 @@ class KugouProfileViewModel(
                 val rawMsg = error.message?.takeIf { it.isNotBlank() }
                 if (rawMsg != null) {
                     errorResolver = null
-                    _uiState.value = KugouProfileUiState.Error(rawMsg)
+                    _uiState.value = PlatformProfileUiState.Error(rawMsg)
                 } else {
                     val resolver: (MelodiaStrings) -> String = { it.social.profile.errorFetchProfile }
                     errorResolver = resolver
-                    _uiState.value = KugouProfileUiState.Error(resolver(AppI18n.current))
+                    _uiState.value = PlatformProfileUiState.Error(resolver(AppI18n.current))
                 }
             }
         }

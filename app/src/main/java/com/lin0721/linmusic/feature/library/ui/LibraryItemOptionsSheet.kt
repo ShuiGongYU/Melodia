@@ -19,6 +19,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.SubcomposeAsyncImage
 import com.lin0721.linmusic.core.i18n.S
+import com.lin0721.linmusic.core.platform.PlatformSpecialIds
 import com.lin0721.linmusic.core.source.MusicPlatform
 import com.lin0721.linmusic.core.ui.components.CoverPlaceholder
 import com.lin0721.linmusic.core.ui.components.MelodiaDragHandle
@@ -139,7 +140,7 @@ fun LibraryItemOptionsSheet(
 
             // 2. 根据条目类型构建菜单项列表
             val isNetease = item.platform == MusicPlatform.NETEASE
-            val isKugouRecent = item.entityId == KUGOU_RECENT_PLAYLIST_ID || item.id == KUGOU_RECENT_PLAYLIST_ID
+            val isKugouRecent = item.entityId == PlatformSpecialIds.KUGOU_RECENT_PLAYLIST_ID || item.id == PlatformSpecialIds.KUGOU_RECENT_PLAYLIST_ID
             val menuItems = buildList {
                 val pinTitle = if (item.isPinned) lib.unpinAction else lib.pinAction
 

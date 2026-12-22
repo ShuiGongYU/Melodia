@@ -80,8 +80,8 @@ fun KugouCategoryScreen(
     initialCategoryId: Int,
     initialCategoryName: String,
     initialColorIndex: Int,
-    musicViewModel: KugouMusicViewModel = koinViewModel(),
-    viewModel: KugouCategoryPlaylistsViewModel = koinViewModel(),
+    musicViewModel: PlatformMusicViewModel = koinViewModel(),
+    viewModel: PlatformCategoryPlaylistsViewModel = koinViewModel(),
     onBack: () -> Unit,
     onPlaylistClick: (UnifiedPlaylist) -> Unit
 ) {
@@ -102,7 +102,7 @@ fun KugouCategoryScreen(
     }
 
     val siblingCategories = remember(musicState, parentCategoryId) {
-        (musicState as? KugouMusicUiState.Success)
+        (musicState as? PlatformMusicUiState.Success)
             ?.categories
             ?.firstOrNull { it.id == parentCategoryId }
             ?.children
@@ -111,7 +111,7 @@ fun KugouCategoryScreen(
     val selectedChipIndex = remember(siblingCategories, activeCategoryId) {
         siblingCategories.indexOfFirst { it.id == activeCategoryId }.coerceAtLeast(0)
     }
-    val headerCoverUrl = (uiState as? KugouCategoryPlaylistsUiState.Success)
+    val headerCoverUrl = (uiState as? PlatformCategoryPlaylistsUiState.Success)
         ?.playlists
         ?.firstOrNull()
         ?.coverUrl
@@ -165,7 +165,7 @@ fun KugouCategoryScreen(
                 modifier = Modifier.weight(1f).fillMaxWidth()
             ) { (catId, state) ->
                 when (state) {
-                    KugouCategoryPlaylistsUiState.Loading -> Column(
+                    PlatformCategoryPlaylistsUiState.Loading -> Column(
                         modifier = Modifier.fillMaxSize().padding(top = MelodiaSpacing.md)
                     ) {
                         DiscoverySectionSkeleton()
@@ -173,28 +173,28 @@ fun KugouCategoryScreen(
                         DiscoverySectionSkeleton()
                     }
 
-                    KugouCategoryPlaylistsUiState.Disabled -> Box(
+                    PlatformCategoryPlaylistsUiState.Disabled -> Box(
                         modifier = Modifier.fillMaxSize(),
                         contentAlignment = Alignment.Center
                     ) {
                         EmptyState(icon = MelodiaIcons.Library, title = S.search.kugouDisabledError)
                     }
 
-                    KugouCategoryPlaylistsUiState.Empty -> Box(
+                    PlatformCategoryPlaylistsUiState.Empty -> Box(
                         modifier = Modifier.fillMaxSize(),
                         contentAlignment = Alignment.Center
                     ) {
                         EmptyState(icon = MelodiaIcons.Library, title = S.home.kugouMusicEmptyPlaylists)
                     }
 
-                    is KugouCategoryPlaylistsUiState.Error -> Box(
+                    is PlatformCategoryPlaylistsUiState.Error -> Box(
                         modifier = Modifier.fillMaxSize(),
                         contentAlignment = Alignment.Center
                     ) {
                         ErrorState(message = state.message, onRetry = { viewModel.retry() })
                     }
 
-                    is KugouCategoryPlaylistsUiState.Success -> {
+                    is PlatformCategoryPlaylistsUiState.Success -> {
                         val gridState = rememberLazyGridState()
                         val nearEnd by remember(gridState) {
                             derivedStateOf {

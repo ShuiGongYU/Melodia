@@ -10,6 +10,7 @@ import com.lin0721.linmusic.core.network.ResourceProvider
 import com.lin0721.linmusic.core.network.toUserMessage
 import com.lin0721.linmusic.core.platform.AccountId
 import com.lin0721.linmusic.core.platform.AlbumId
+import com.lin0721.linmusic.core.platform.PlatformEnablement
 import com.lin0721.linmusic.core.platform.PlaylistId
 import com.lin0721.linmusic.core.platform.TrackId
 import com.lin0721.linmusic.core.platform.UnifiedTrack
@@ -38,22 +39,22 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
-sealed interface KugouFollowNewUiState {
-    data object Loading : KugouFollowNewUiState
-    data object NotLoggedIn : KugouFollowNewUiState
-    data object Disabled : KugouFollowNewUiState
-    data object Empty : KugouFollowNewUiState
-    data class Error(val message: String) : KugouFollowNewUiState
+sealed interface PlatformFollowNewUiState {
+    data object Loading : PlatformFollowNewUiState
+    data object NotLoggedIn : PlatformFollowNewUiState
+    data object Disabled : PlatformFollowNewUiState
+    data object Empty : PlatformFollowNewUiState
+    data class Error(val message: String) : PlatformFollowNewUiState
     data class Success(
         val label: String = "",
         val albums: List<UnifiedFollowNewAlbum> = emptyList(),
         val lastAlbumId: Long = 0L,
         val hasMore: Boolean = false,
         val isLoadingMore: Boolean = false
-    ) : KugouFollowNewUiState
+    ) : PlatformFollowNewUiState
 }
 
-data class KugouFollowNewStatus(
+data class PlatformFollowNewStatus(
     val currentAlbumId: AlbumId? = null,
     val isPlaying: Boolean = false
 ) {
@@ -61,8 +62,8 @@ data class KugouFollowNewStatus(
         isPlaying && currentAlbumId == album.id
 }
 
-// 酷狗首页「音乐 -> 关注新发」ViewModel：切到该页才加载，支持未登录/空态/分页、单张专辑播放与加入歌单
-class KugouFollowNewViewModel(
+// 平台首页「音乐 -> 关注新发」ViewModel：切到该页才加载，支持未登录/空态/分页、单张专辑播放与加入歌单
+class PlatformFollowNewViewModel(
     private val discoverRepository: PlatformDiscoverRepository,
     private val albumRepository: PlatformAlbumRepository,
     private val libraryRepository: PlatformLibraryRepository,
@@ -70,12 +71,15 @@ class KugouFollowNewViewModel(
     private val playbackController: PlaybackController,
     private val userPreferences: UserPreferences,
     private val resourceProvider: ResourceProvider,
+    val platform: MusicPlatform = MusicPlatform.KUGOU,
     private val settingsPreferences: SettingsPreferences? = null,
-    private val kugouEnabledFlow: Flow<Boolean>? = settingsPreferences?.kugouPlatformEnabled
+    private val enablement: PlatformEnablement? = null,
+    private val platformEnabledFlow: Flow<Boolean>? =
+        enablement?.observe(platform) ?: settingsPreferences?.let { PlatformEnablement(it).observe(platform) }
 ) : ViewModel() {
 
-    private val _uiState = MutableStateFlow<KugouFollowNewUiState>(KugouFollowNewUiState.Loading)
-    val uiState: StateFlow<KugouFollowNewUiState> = _uiState.asStateFlow()
+    private val _uiState = MutableStateFlow<PlatformFollowNewUiState>(PlatformFollowNewUiState.Loading)
+    val uiState: StateFlow<PlatformFollowNewUiState> = _uiState.asStateFlow()
 
     private val _toastEvent = MutableSharedFlow<String>()
     val toastEvent: SharedFlow<String> = _toastEvent.asSharedFlow()
@@ -87,13 +91,13 @@ class KugouFollowNewViewModel(
     private val startedAlbum = MutableStateFlow<Pair<AlbumId, Set<TrackId>>?>(null)
     private var playJob: Job? = null
 
-    val status: StateFlow<KugouFollowNewStatus> = combine(
+    val status: StateFlow<PlatformFollowNewStatus> = combine(
         startedAlbum,
         playbackController.currentQueueItem,
         playbackController.playWhenReady
     ) { _, _, playing ->
-        KugouFollowNewStatus(currentAlbumId = currentAlbumId(), isPlaying = playing)
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), KugouFollowNewStatus())
+        PlatformFollowNewStatus(currentAlbumId = currentAlbumId(), isPlaying = playing)
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), PlatformFollowNewStatus())
 
     private var hasActivated = false
     private var accountInitialized = false
@@ -104,7 +108,7 @@ class KugouFollowNewViewModel(
 
     init {
         viewModelScope.launch {
-            userPreferences.activeAccountOf(MusicPlatform.KUGOU).collect { account ->
+            userPreferences.activeAccountOf(platform).collect { account ->
                 val currentId = account?.accountId
                 if (!accountInitialized) {
                     accountInitialized = true
@@ -117,20 +121,20 @@ class KugouFollowNewViewModel(
                             load()
                         } else {
                             cancelAllJobs()
-                            _uiState.value = KugouFollowNewUiState.NotLoggedIn
+                            _uiState.value = PlatformFollowNewUiState.NotLoggedIn
                         }
                     }
                 }
             }
         }
-        kugouEnabledFlow?.let { flow ->
+        platformEnabledFlow?.let { flow ->
             viewModelScope.launch {
                 flow.collect { enabled ->
                     if (!enabled) {
                         cancelAllJobs()
                         resetImportTargets()
-                        _uiState.value = KugouFollowNewUiState.Disabled
-                    } else if (_uiState.value is KugouFollowNewUiState.Disabled && hasActivated) {
+                        _uiState.value = PlatformFollowNewUiState.Disabled
+                    } else if (_uiState.value is PlatformFollowNewUiState.Disabled && hasActivated) {
                         load()
                     }
                 }
@@ -140,21 +144,21 @@ class KugouFollowNewViewModel(
 
     fun loadIfNeeded() {
         hasActivated = true
-        if (_uiState.value is KugouFollowNewUiState.Success || loadJob?.isActive == true) return
+        if (_uiState.value is PlatformFollowNewUiState.Success || loadJob?.isActive == true) return
         load()
     }
 
     fun load() {
         hasActivated = true
         cancelAllJobs()
-        _uiState.value = KugouFollowNewUiState.Loading
+        _uiState.value = PlatformFollowNewUiState.Loading
 
         loadJob = viewModelScope.launch {
-            if (!isKugouEnabled()) {
-                _uiState.value = KugouFollowNewUiState.Disabled
+            if (!isPlatformEnabled()) {
+                _uiState.value = PlatformFollowNewUiState.Disabled
                 return@launch
             }
-            val account = userPreferences.activeAccountOf(MusicPlatform.KUGOU).first()
+            val account = userPreferences.activeAccountOf(platform).first()
             val targetAccountId = account?.accountId
             // 账号流的首次发射可能晚于这里
             if (!accountInitialized) {
@@ -162,13 +166,13 @@ class KugouFollowNewViewModel(
                 lastAccountId = targetAccountId
             }
             if (!isAccountUsable(account)) {
-                _uiState.value = KugouFollowNewUiState.NotLoggedIn
+                _uiState.value = PlatformFollowNewUiState.NotLoggedIn
                 return@launch
             }
 
             val result = runCatchingCancellable {
                 discoverRepository.getFollowNewAlbums(
-                    platform = MusicPlatform.KUGOU,
+                    platform = platform,
                     lastAlbumId = 0L,
                     pageSize = PAGE_SIZE
                 ).first().getOrThrow()
@@ -178,9 +182,9 @@ class KugouFollowNewViewModel(
             result.fold(
                 onSuccess = { page ->
                     _uiState.value = if (page.albums.isEmpty()) {
-                        KugouFollowNewUiState.Empty
+                        PlatformFollowNewUiState.Empty
                     } else {
-                        KugouFollowNewUiState.Success(
+                        PlatformFollowNewUiState.Success(
                             label = page.label,
                             albums = page.albums,
                             lastAlbumId = page.lastAlbumId,
@@ -189,21 +193,21 @@ class KugouFollowNewViewModel(
                     }
                 },
                 onFailure = { error ->
-                    _uiState.value = KugouFollowNewUiState.Error(error.toUserMessage(resourceProvider))
+                    _uiState.value = PlatformFollowNewUiState.Error(error.toUserMessage(resourceProvider))
                 }
             )
         }
     }
 
     fun loadMore() {
-        val current = _uiState.value as? KugouFollowNewUiState.Success ?: return
+        val current = _uiState.value as? PlatformFollowNewUiState.Success ?: return
         if (current.isLoadingMore || !current.hasMore || current.lastAlbumId <= 0L) return
         if (loadMoreJob?.isActive == true) return
 
         val cursor = current.lastAlbumId
         val targetAccountId = lastAccountId
         _uiState.update { state ->
-            if (state is KugouFollowNewUiState.Success && state.lastAlbumId == cursor) {
+            if (state is PlatformFollowNewUiState.Success && state.lastAlbumId == cursor) {
                 state.copy(isLoadingMore = true)
             } else {
                 state
@@ -211,19 +215,19 @@ class KugouFollowNewViewModel(
         }
 
         loadMoreJob = viewModelScope.launch {
-            if (!isKugouEnabled()) {
-                _uiState.value = KugouFollowNewUiState.Disabled
+            if (!isPlatformEnabled()) {
+                _uiState.value = PlatformFollowNewUiState.Disabled
                 return@launch
             }
             val result = runCatchingCancellable {
                 discoverRepository.getFollowNewAlbums(
-                    platform = MusicPlatform.KUGOU,
+                    platform = platform,
                     lastAlbumId = cursor,
                     pageSize = PAGE_SIZE
                 ).first().getOrThrow()
             }
             _uiState.update { state ->
-                if (state !is KugouFollowNewUiState.Success ||
+                if (state !is PlatformFollowNewUiState.Success ||
                     state.lastAlbumId != cursor ||
                     lastAccountId != targetAccountId
                 ) {
@@ -279,7 +283,7 @@ class KugouFollowNewViewModel(
     fun prepareImportTargets(onReady: () -> Unit) {
         importJob?.cancel()
         importJob = viewModelScope.launch {
-            val account = userPreferences.activeAccountOf(MusicPlatform.KUGOU).first()
+            val account = userPreferences.activeAccountOf(platform).first()
             if (!isAccountUsable(account)) {
                 _toastEvent.emit(AppI18n.current.home.toastLoginKugouFirst)
                 return@launch
@@ -323,14 +327,14 @@ class KugouFollowNewViewModel(
 
     fun createPlaylistAndAdd(album: UnifiedFollowNewAlbum, name: String, isPrivate: Boolean = false) {
         viewModelScope.launch {
-            val account = userPreferences.activeAccountOf(MusicPlatform.KUGOU).first()
+            val account = userPreferences.activeAccountOf(platform).first()
             if (!isAccountUsable(account)) {
                 _toastEvent.emit(AppI18n.current.home.toastLoginKugouFirst)
                 return@launch
             }
             val tracks = resolveAlbumTracks(album) ?: return@launch
             val created = runCatchingCancellable {
-                playlistRepository.createPlaylist(MusicPlatform.KUGOU, name, isPrivate).first().getOrThrow()
+                playlistRepository.createPlaylist(platform, name, isPrivate).first().getOrThrow()
             }.getOrElse { error ->
                 _toastEvent.emit(error.toUserMessage(resourceProvider))
                 return@launch
@@ -350,11 +354,11 @@ class KugouFollowNewViewModel(
     }
 
     private suspend fun resolveAlbumTracks(album: UnifiedFollowNewAlbum): List<UnifiedTrack>? {
-        if (!isKugouEnabled()) {
+        if (!isPlatformEnabled()) {
             _toastEvent.emit(AppI18n.current.search.kugouDisabledError)
             return null
         }
-        val account = userPreferences.activeAccountOf(MusicPlatform.KUGOU).first()
+        val account = userPreferences.activeAccountOf(platform).first()
         if (!isAccountUsable(account)) {
             _toastEvent.emit(AppI18n.current.home.toastLoginKugouFirst)
             return null
@@ -374,15 +378,19 @@ class KugouFollowNewViewModel(
 
     private fun isAccountUsable(account: StoredAccount?): Boolean {
         if (account == null) return false
-        val token = account.credentials["token"].orEmpty().trim()
-        val uid = account.credentials["userid"]?.trim()?.toLongOrNull()
-            ?: account.effectivePlatformUid.trim().toLongOrNull()
-            ?: 0L
-        return token.isNotEmpty() && uid > 0L
+        return if (platform == MusicPlatform.KUGOU) {
+            val token = account.credentials["token"].orEmpty().trim()
+            val uid = account.credentials["userid"]?.trim()?.toLongOrNull()
+                ?: account.effectivePlatformUid.trim().toLongOrNull()
+                ?: 0L
+            token.isNotEmpty() && uid > 0L
+        } else {
+            account.cookies.isNotBlank() || account.credentials.isNotEmpty()
+        }
     }
 
-    private suspend fun isKugouEnabled(): Boolean =
-        kugouEnabledFlow?.first() ?: true
+    private suspend fun isPlatformEnabled(): Boolean =
+        platformEnabledFlow?.first() ?: true
 
     private fun resetImportTargets() {
         importJob?.cancel()

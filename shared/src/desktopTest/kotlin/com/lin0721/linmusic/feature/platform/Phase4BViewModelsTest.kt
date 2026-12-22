@@ -102,7 +102,7 @@ import com.lin0721.linmusic.feature.library.data.LibraryPreferences
 import com.lin0721.linmusic.feature.library.data.LibraryRepository
 import com.lin0721.linmusic.feature.library.data.UserRecordTrack
 import com.lin0721.linmusic.feature.library.data.UserSubcountResponse
-import com.lin0721.linmusic.feature.library.ui.KUGOU_RECENT_PLAYLIST_ID
+import com.lin0721.linmusic.core.platform.PlatformSpecialIds
 import com.lin0721.linmusic.feature.library.ui.LibraryUiState
 import com.lin0721.linmusic.feature.library.ui.LibraryViewModel
 import com.lin0721.linmusic.feature.playlist.data.PlaylistRepository
@@ -114,7 +114,6 @@ import com.lin0721.linmusic.feature.playlist.domain.FakeUserPlaylistRepository
 import com.lin0721.linmusic.feature.playlist.domain.SongCollectDelegate
 import com.lin0721.linmusic.feature.playlist.domain.TrackBatchActionsDelegate
 import com.lin0721.linmusic.feature.playlist.domain.UpdatePlaylistCoverUseCase
-import com.lin0721.linmusic.feature.playlist.ui.KUGOU_DAILY_RECOMMEND_ID
 import com.lin0721.linmusic.feature.playlist.ui.PlaylistUiState
 import com.lin0721.linmusic.feature.playlist.ui.PlaylistViewModel
 import com.lin0721.linmusic.feature.playlist.ui.kugouRankEntityId
@@ -331,10 +330,10 @@ class Phase4BViewModelsTest {
 
         val success = vm.uiState.value as LibraryUiState.Success
         assertTrue(success.allItems.any { it.entityId == "kugou:3001" && it.platform == MusicPlatform.KUGOU })
-        assertTrue(success.allItems.any { it.entityId == KUGOU_RECENT_PLAYLIST_ID && it.platform == MusicPlatform.KUGOU })
+        assertTrue(success.allItems.any { it.entityId == PlatformSpecialIds.KUGOU_RECENT_PLAYLIST_ID && it.platform == MusicPlatform.KUGOU })
         assertTrue(success.allItems.any { it.entityId == "kugou:3520" && it.platform == MusicPlatform.KUGOU })
         // 酷狗最近播放入口：同平台不带平台名，封面取最近一首听歌记录
-        val recentItem = success.allItems.first { it.entityId == KUGOU_RECENT_PLAYLIST_ID }
+        val recentItem = success.allItems.first { it.entityId == PlatformSpecialIds.KUGOU_RECENT_PLAYLIST_ID }
         assertEquals("最近播放", recentItem.title)
         assertEquals("最近听歌记录", recentItem.subtitle)
         assertEquals("https://kg/rec.jpg", recentItem.coverUrl)
@@ -367,7 +366,7 @@ class Phase4BViewModelsTest {
         assertEquals(6666L, decodedRank?.rawRankId)
         assertEquals(88L, decodedRank?.rankCid)
         assertEquals("酷狗飙升榜:TOP500", decodedRank?.name)
-        assertEquals("kugou_daily", KUGOU_DAILY_RECOMMEND_ID)
+        assertEquals("kugou_daily", PlatformSpecialIds.KUGOU_DAILY_RECOMMEND_ID)
 
         var createdId: String? = null
         vm.createPlaylistForPlatform(MusicPlatform.KUGOU, "新建酷狗单") { id, _ -> createdId = id }
@@ -1295,4 +1294,159 @@ private class StubCloudUploadApi : CloudUploadApi {
     override suspend fun allocNosToken(body: NosTokenRequest) = NosTokenResponse(code = 200)
     override suspend fun registerCloudInfo(body: CloudInfoRequest) = CloudInfoResponse(code = 200)
     override suspend fun publishCloud(body: CloudPublishRequest) = com.lin0721.linmusic.feature.cloud.data.CloudActionResponse(code = 200)
+}
+
+class PlaylistPlatformRegressionTest {
+    private val scheduler = TestCoroutineScheduler()
+
+    @Before
+    fun setUp() {
+        Dispatchers.setMain(StandardTestDispatcher(scheduler))
+    }
+
+    @After
+    fun tearDown() {
+        Dispatchers.resetMain()
+    }
+
+    private fun buildVm(
+        prefs: UserPreferences,
+        settings: SettingsPreferences,
+        externalStore: PlaylistExternalTrackStore,
+        songQualityCache: com.lin0721.linmusic.core.songquality.SongQualityCache? = null,
+        playlistRepo: PlaylistRepository = FakePlaylistRepository()
+    ): PlaylistViewModel {
+        val likeRepo = RecordingSongLikeRepository()
+        val player = FakePlaybackController()
+        val createRepo = FakeCreateRepository()
+        val createAndAdd = CreatePlaylistAndAddSongUseCase(createRepo, playlistRepo, PlaylistMutationBus())
+        val enablement = com.lin0721.linmusic.core.platform.PlatformEnablement(settings)
+        val playlistRouter = PlatformPlaylistRouter(
+            repositories = mapOf(MusicPlatform.NETEASE to StubPlatformPlaylistRepo(), MusicPlatform.KUGOU to StubPlatformPlaylistRepo()),
+            externalStore = externalStore,
+            enablement = enablement
+        )
+        val albumRouter = PlatformAlbumRouter(
+            repositories = mapOf(MusicPlatform.NETEASE to StubPlatformAlbumRepo(), MusicPlatform.KUGOU to StubPlatformAlbumRepo()),
+            enablement = enablement
+        )
+        val qqCommentStub = StubPlatformCommentRepo()
+        val commentRouter = PlatformCommentRouter(
+            repositories = mapOf(
+                MusicPlatform.NETEASE to NeteasePlatformCommentRepository(StubCommentRepo()),
+                MusicPlatform.KUGOU to qqCommentStub,
+                MusicPlatform.QQ to qqCommentStub
+            ),
+            enablement = enablement
+        )
+        return PlaylistViewModel(
+            songCollectDelegate = SongCollectDelegate(
+                userPlaylistRepository = FakeUserPlaylistRepository(),
+                playlistRepository = playlistRepo,
+                songLikeRepository = likeRepo,
+                createPlaylistAndAddSongUseCase = createAndAdd,
+                userPreferences = prefs,
+                resourceProvider = testResourceProvider,
+                externalStore = externalStore,
+                externalSongLikes = ExternalSongLikes(externalStore, prefs) { emptyList() },
+                platformPlaylistRouter = playlistRouter,
+                settingsPreferences = settings
+            ),
+            syncProfileAfterLoginUseCase = SyncProfileAfterLoginUseCase(prefs, FakeAuthRepository()),
+            loadLikedSongIdsUseCase = LoadLikedSongIdsUseCase(prefs, likeRepo),
+            homeRepository = StubHomeRepo(),
+            libraryRepository = StubLibraryRepo(),
+            commentRepository = StubCommentRepo(),
+            playlistRepository = playlistRepo,
+            songLikeRepository = likeRepo,
+            playbackRepository = StubPlaybackRepo(),
+            createPlaylistAndAddSongUseCase = createAndAdd,
+            updatePlaylistCoverUseCase = UpdatePlaylistCoverUseCase(StubCloudUploadApi(), NosUploadClient(), playlistRepo),
+            playerManager = player,
+            userPreferences = prefs,
+            resourceProvider = testResourceProvider,
+            playlistMutationBus = PlaylistMutationBus(),
+            searchRepository = StubNeteaseSearchRepo(),
+            songDownloadManager = FakeSongDownloader(),
+            offlinePlayability = OfflinePlayabilityHelper.alwaysOnline(),
+            trackBatchActions = TrackBatchActionsDelegate(
+                playlistRepository = playlistRepo,
+                playerManager = player,
+                songDownloadManager = FakeSongDownloader(),
+                songLikeRepository = likeRepo,
+                createPlaylistAndAddSongUseCase = createAndAdd,
+                userPlaylistRepository = FakeUserPlaylistRepository(),
+                userPreferences = prefs,
+                resourceProvider = testResourceProvider,
+                externalStore = externalStore,
+                platformPlaylistRouter = playlistRouter,
+                settingsPreferences = settings
+            ),
+            pluginContent = PluginContent(ExtensionRegistry()),
+            downloadRecognizer = DownloadRecognizer(
+                indexStore = LocalAudioIndexStore(File(System.getProperty("java.io.tmpdir"), "melodia-test-idx.json")),
+                records = { emptyList() },
+                addRecords = {},
+                isAlive = { false }
+            ),
+            externalStore = externalStore,
+            songQualityCache = songQualityCache,
+            platformPlaylistRouter = playlistRouter,
+            platformAlbumRouter = albumRouter,
+            platformCommentRouter = commentRouter,
+            settingsPreferences = settings
+        )
+    }
+
+    @Test
+    fun `QQ歌单标识仍报不支持的内容`() = runTest(scheduler) {
+        val store = InMemoryPreferencesStore()
+        val vm = buildVm(UserPreferences(store), SettingsPreferences(store), PlaylistExternalTrackStore(store))
+        vm.loadEntity("qq:123456", isAlbum = false)
+        advanceUntilIdle()
+        val error = vm.uiState.value as PlaylistUiState.Error
+        assertTrue(error.message.contains("不支持") || error.message.contains("qq:123456"))
+    }
+
+    @Test
+    fun `关闭酷狗开关时加载酷狗歌单返回禁用提示`() = runTest(scheduler) {
+        val store = InMemoryPreferencesStore()
+        val settings = SettingsPreferences(store)
+        settings.saveKugouPlatformEnabled(false)
+        val vm = buildVm(UserPreferences(store), settings, PlaylistExternalTrackStore(store))
+        vm.loadEntity("kugou:collection_999", isAlbum = false)
+        advanceUntilIdle()
+        val error = vm.uiState.value as PlaylistUiState.Error
+        assertEquals("酷狗音乐平台已关闭", error.message)
+    }
+
+    @Test
+    fun `网易云歌单混入酷狗歌曲时会按酷狗平台预取音质`() = runTest(scheduler) {
+        val store = InMemoryPreferencesStore()
+        val prefs = UserPreferences(store)
+        val settings = SettingsPreferences(store)
+        val externalStore = PlaylistExternalTrackStore(store)
+        val kgTrack = UnifiedTrack(id = TrackId.kugou("mix_kg_hash_1"), name = "混入酷狗曲")
+        externalStore.add(PlaylistId.netease(555L), listOf(kgTrack))
+
+        val queriedPlatforms = mutableListOf<MusicPlatform>()
+        val qualityCache = com.lin0721.linmusic.core.songquality.SongQualityCache(
+            enabledFlow = flowOf(true),
+            scope = backgroundScope,
+            fetcher = { emptyMap() },
+            platformFetcher = { platform, trackIds ->
+                queriedPlatforms += platform
+                trackIds.associateWith { "flac" }
+            }
+        )
+        val detail = PlaylistDetail(id = 555L, name = "网易混排歌单", coverImgUrl = "", tracks = emptyList(), trackCount = 0)
+        val repoWithDetail = object : PlaylistRepository by FakePlaylistRepository() {
+            override fun getPlaylistDetail(id: Long) = flowOf(Result.success(detail))
+        }
+        val vm = buildVm(prefs, settings, externalStore, songQualityCache = qualityCache, playlistRepo = repoWithDetail)
+        vm.loadPlaylist(555L, isAlbum = false)
+        advanceUntilIdle()
+
+        assertTrue("queriedPlatforms=$queriedPlatforms", MusicPlatform.KUGOU in queriedPlatforms)
+    }
 }

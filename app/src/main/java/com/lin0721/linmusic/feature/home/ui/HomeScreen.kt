@@ -33,15 +33,15 @@ import com.lin0721.linmusic.core.ui.theme.ScreenSlideDurationMs
 import com.lin0721.linmusic.core.ui.theme.uiTween
 import com.lin0721.linmusic.feature.home.domain.HomeCardTarget
 import com.lin0721.linmusic.feature.music.ui.KugouFollowNewContent
-import com.lin0721.linmusic.feature.music.ui.KugouFollowNewViewModel
+import com.lin0721.linmusic.feature.music.ui.PlatformFollowNewViewModel
 import com.lin0721.linmusic.feature.music.ui.KugouMusicContent
-import com.lin0721.linmusic.feature.music.ui.KugouMusicViewModel
+import com.lin0721.linmusic.feature.music.ui.PlatformMusicViewModel
 import com.lin0721.linmusic.feature.music.ui.MusicContent
 import com.lin0721.linmusic.feature.music.ui.MusicViewModel
 import com.lin0721.linmusic.feature.newworks.ui.NewWorksFeedActions
 import com.lin0721.linmusic.feature.newworks.ui.NewWorksFeedContent
 import com.lin0721.linmusic.feature.newworks.ui.NewWorksViewModel
-import com.lin0721.linmusic.feature.playlist.ui.KUGOU_DAILY_RECOMMEND_ID
+import com.lin0721.linmusic.core.platform.PlatformSpecialIds
 import com.lin0721.linmusic.feature.podcast.ui.PodcastHomeActions
 import com.lin0721.linmusic.feature.podcast.ui.PodcastHomeContent
 import com.lin0721.linmusic.feature.podcast.ui.PodcastHomeViewModel
@@ -57,8 +57,8 @@ fun HomeScreen(
     onOpenLocalMusic: () -> Unit = {},
     viewModel: HomeViewModel = koinViewModel(),
     musicViewModel: MusicViewModel = koinViewModel(),
-    kugouMusicViewModel: KugouMusicViewModel = koinViewModel(),
-    kugouFollowNewViewModel: KugouFollowNewViewModel = koinViewModel(),
+    kugouMusicViewModel: PlatformMusicViewModel = koinViewModel(),
+    kugouFollowNewViewModel: PlatformFollowNewViewModel = koinViewModel(),
     podcastViewModel: PodcastHomeViewModel = koinViewModel(),
     newWorksViewModel: NewWorksViewModel = koinViewModel(),
     selectedTab: Int = TAB_ALL,
@@ -97,8 +97,10 @@ fun HomeScreen(
     val showSearchButton by viewModel.showSearchButton.collectAsStateWithLifecycle()
     val userProfile by viewModel.userProfile.collectAsStateWithLifecycle()
     val browsePlatform by viewModel.browsePlatform.collectAsStateWithLifecycle()
-    val isKugouEnabled by viewModel.isKugouEnabled.collectAsStateWithLifecycle()
-    val kugouAccount by viewModel.kugouAccount.collectAsStateWithLifecycle()
+    val enabledPlatforms by viewModel.enabledPlatforms.collectAsStateWithLifecycle()
+    val platformAccounts by viewModel.platformAccounts.collectAsStateWithLifecycle()
+    val isKugouEnabled = MusicPlatform.KUGOU in enabledPlatforms
+    val kugouAccount = platformAccounts[MusicPlatform.KUGOU]
     val playContext by viewModel.playerManager.playContext.collectAsStateWithLifecycle()
     val nowPlaying by viewModel.playerManager.nowPlaying.collectAsStateWithLifecycle()
     val isPlaying by viewModel.playerManager.isPlaying.collectAsStateWithLifecycle()
@@ -352,7 +354,7 @@ fun HomeScreen(
                             },
                             onDailyOpen = { platform ->
                                 if (platform == MusicPlatform.KUGOU) {
-                                    onPlaylistEntityClick(KUGOU_DAILY_RECOMMEND_ID, false)
+                                    onPlaylistEntityClick(PlatformSpecialIds.KUGOU_DAILY_RECOMMEND_ID, false)
                                 } else {
                                     onDailyRecommendClick()
                                 }

@@ -43,6 +43,7 @@ import com.lin0721.linmusic.core.comment.domain.CommentFloorState
 import com.lin0721.linmusic.core.comment.presentation.allComments
 import com.lin0721.linmusic.core.comment.ui.CommentsState
 import com.lin0721.linmusic.core.model.CommentItem
+import com.lin0721.linmusic.core.source.MusicPlatform
 import com.lin0721.linmusic.core.ui.theme.paneBackdrop
 import com.lin0721.linmusic.desktop.ui.components.TabBar
 import com.lin0721.linmusic.desktop.ui.components.DesktopDialog
@@ -78,7 +79,8 @@ fun CommentsPanel(
     val composerState by host.composerState.collectAsState()
     val floorState by host.floorState.collectAsState()
     val userProfile by host.userProfile.collectAsState()
-    val kugouAccount by host.kugouAccount.collectAsState()
+    val platformAccounts by host.platformAccounts.collectAsState()
+    val kugouAccount = platformAccounts[MusicPlatform.KUGOU]
     var floorOwner by remember { mutableStateOf<CommentItem?>(null) }
     val successState = state as? CommentsState.Success
     val isKugou = successState?.platform == com.lin0721.linmusic.core.source.MusicPlatform.KUGOU

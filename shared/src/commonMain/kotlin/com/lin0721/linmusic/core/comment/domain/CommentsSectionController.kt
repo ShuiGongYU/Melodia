@@ -23,6 +23,9 @@ import kotlin.math.absoluteValue
 
 private const val PAGE_SIZE = 20
 
+// 评论交互与可浏览清单解耦，QQ 评论交互暂未开放
+private val COMMENT_INTERACTIVE_PLATFORMS = setOf(MusicPlatform.NETEASE, MusicPlatform.KUGOU)
+
 sealed interface CommentComposerState {
     data object Idle : CommentComposerState
     data object Submitting : CommentComposerState
@@ -163,7 +166,8 @@ class CommentsSectionController(
                         val mappedHot = if (append) previous?.hotComments.orEmpty() else data.hotComments.map { it.toCommentItem() }
                         val mergedComments = if (append && previous != null) previous.comments + mappedNormal else mappedNormal
                         val platform = requestTarget.platform
-                        val readOnly = platform != MusicPlatform.NETEASE && platform != MusicPlatform.KUGOU
+                        val interactive = platform in COMMENT_INTERACTIVE_PLATFORMS
+                        val readOnly = !interactive
                         val newState = CommentsState.Success(
                             hotComments = mappedHot,
                             comments = mergedComments,
@@ -175,10 +179,10 @@ class CommentsSectionController(
                             readOnly = readOnly,
                             platform = platform,
                             canLike = platform == MusicPlatform.NETEASE,
-                            canReply = platform == MusicPlatform.NETEASE || platform == MusicPlatform.KUGOU,
-                            canDelete = platform == MusicPlatform.NETEASE || platform == MusicPlatform.KUGOU,
-                            supportsFloor = platform == MusicPlatform.NETEASE || platform == MusicPlatform.KUGOU,
-                            supportsSort = platform == MusicPlatform.NETEASE || platform == MusicPlatform.KUGOU
+                            canReply = interactive,
+                            canDelete = interactive,
+                            supportsFloor = interactive,
+                            supportsSort = interactive
                         )
                         _commentsState.value = newState
                         sortCache[sortType] = TabCacheEntry(state = newState, pageNo = pageNo)

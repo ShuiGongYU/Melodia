@@ -249,7 +249,8 @@ private fun ResultsContent(
 ) {
     val selectedPlatform by viewModel.selectedPlatform.collectAsState()
     val searchPlatforms by viewModel.searchPlatforms.collectAsState()
-    val isKugouEnabled by viewModel.isKugouEnabled.collectAsState()
+    val enabledPlatforms by viewModel.enabledPlatforms.collectAsState()
+    val isKugouEnabled = MusicPlatform.KUGOU in enabledPlatforms
     val selectedType by viewModel.selectedType.collectAsState()
     val results by viewModel.resultsByType.getValue(selectedType).collectAsState()
     val kugouSelectedType by viewModel.kugouSelectedType.collectAsState()

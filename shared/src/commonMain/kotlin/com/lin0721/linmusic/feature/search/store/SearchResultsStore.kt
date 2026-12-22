@@ -6,6 +6,7 @@ import com.lin0721.linmusic.core.model.Album
 import com.lin0721.linmusic.core.model.Artist
 import com.lin0721.linmusic.core.network.ResourceProvider
 import com.lin0721.linmusic.core.network.toUserMessage
+import com.lin0721.linmusic.core.platform.ExternalBrowsablePlatforms
 import com.lin0721.linmusic.core.platform.TrackId
 import com.lin0721.linmusic.core.platform.UnifiedTrack
 import com.lin0721.linmusic.core.platform.repository.PlatformSearchRouter
@@ -14,6 +15,7 @@ import com.lin0721.linmusic.core.platform.repository.UnifiedSearchType
 import com.lin0721.linmusic.core.platform.toDeterministicLegacyId
 import com.lin0721.linmusic.core.platform.toDisplayPlaylistDetail
 import com.lin0721.linmusic.core.platform.toDisplayTrack
+import com.lin0721.linmusic.core.platform.usesPlatformRepository
 import com.lin0721.linmusic.core.songquality.SongQualityCache
 import com.lin0721.linmusic.core.source.ExternalTrack
 import com.lin0721.linmusic.core.source.MusicPlatform
@@ -60,7 +62,7 @@ private sealed interface CachedSearchResult {
         val nextOffset: Int
     ) : CachedSearchResult
 
-    data class Kugou(
+    data class Platform(
         val state: SearchResultsUiState,
         val nextPage: Int,
         val unifiedTracks: Map<Long, UnifiedTrack>
@@ -87,7 +89,7 @@ class SearchResultsStore(
     private val searchProviders: List<PlatformSearchProvider>,
     private val songQualityCache: SongQualityCache?,
     private val platformSearchRouter: PlatformSearchRouter?,
-    private val isKugouEnabled: StateFlow<Boolean>,
+    private val enabledPlatforms: StateFlow<Set<MusicPlatform>>,
     private val onToast: suspend (String) -> Unit,
     private val clockMs: () -> Long = { System.currentTimeMillis() }
 ) {
@@ -109,29 +111,41 @@ class SearchResultsStore(
         SearchType.entries.associateWith { MutableStateFlow(SearchResultsUiState.Idle) }
     val resultsByType: Map<SearchType, StateFlow<SearchResultsUiState>> = _resultsByType
 
-    private val _kugouSelectedType = MutableStateFlow(KugouSearchType.SONG)
-    val kugouSelectedType: StateFlow<KugouSearchType> = _kugouSelectedType.asStateFlow()
+    private val _platformSelectedTypes: Map<MusicPlatform, MutableStateFlow<KugouSearchType>> =
+        ExternalBrowsablePlatforms.associateWith { MutableStateFlow(KugouSearchType.SONG) }
 
-    private val _kugouResultsByType: Map<KugouSearchType, MutableStateFlow<SearchResultsUiState>> =
-        KugouSearchType.entries.associateWith { MutableStateFlow(SearchResultsUiState.Idle) }
-    val kugouResultsByType: Map<KugouSearchType, StateFlow<SearchResultsUiState>> = _kugouResultsByType
+    private val _platformResultsByType: Map<MusicPlatform, Map<KugouSearchType, MutableStateFlow<SearchResultsUiState>>> =
+        ExternalBrowsablePlatforms.associateWith {
+            KugouSearchType.entries.associateWith { MutableStateFlow(SearchResultsUiState.Idle) }
+        }
+
+    val kugouSelectedType: StateFlow<KugouSearchType> = selectedTypeOf(MusicPlatform.KUGOU)
+    val kugouResultsByType: Map<KugouSearchType, StateFlow<SearchResultsUiState>> =
+        resultsByTypeOf(MusicPlatform.KUGOU)
 
     private val _externalResults: Map<MusicPlatform, MutableStateFlow<ExternalSearchUiState>> =
         ALL_EXTERNAL_PLATFORMS.associateWith { MutableStateFlow(ExternalSearchUiState.Idle) }
     val externalResults: Map<MusicPlatform, StateFlow<ExternalSearchUiState>> = _externalResults
 
     private val offsetByType = mutableMapOf<SearchType, Int>()
-    private val kugouNextPageByType = mutableMapOf<KugouSearchType, Int>()
+    private val platformNextPageByType = mutableMapOf<MusicPlatform, MutableMap<KugouSearchType, Int>>()
     private val externalOffset = mutableMapOf<MusicPlatform, Int>()
 
     private val neteaseJobs = mutableMapOf<SearchType, Job>()
-    private val kugouJobs = mutableMapOf<KugouSearchType, Job>()
+    private val platformJobs = mutableMapOf<MusicPlatform, MutableMap<KugouSearchType, Job>>()
     private val externalJobs = mutableMapOf<MusicPlatform, Job>()
 
     private val cacheMutex = Mutex()
     private val resultsCache = LinkedHashMap<ResultsCacheKey, TimedCachedResult>()
 
-    private fun isKugouNativeActive(): Boolean = isKugouEnabled.value && platformSearchRouter != null
+    private fun isNativeActive(platform: MusicPlatform): Boolean =
+        platform.usesPlatformRepository && platform in enabledPlatforms.value && platformSearchRouter != null
+
+    fun selectedTypeOf(platform: MusicPlatform): StateFlow<KugouSearchType> =
+        _platformSelectedTypes.getValue(platform).asStateFlow()
+
+    fun resultsByTypeOf(platform: MusicPlatform): Map<KugouSearchType, StateFlow<SearchResultsUiState>> =
+        _platformResultsByType.getValue(platform)
 
     fun putUnifiedTracks(additions: Map<Long, UnifiedTrack>) {
         if (additions.isEmpty()) return
@@ -160,18 +174,19 @@ class SearchResultsStore(
         _unifiedTracks.value = emptyMap()
 
         _resultsByType.values.forEach { it.value = SearchResultsUiState.Idle }
-        _kugouResultsByType.values.forEach { it.value = SearchResultsUiState.Idle }
+        _platformResultsByType.values.forEach { byType -> byType.values.forEach { it.value = SearchResultsUiState.Idle } }
         _externalResults.values.forEach { it.value = ExternalSearchUiState.Idle }
         offsetByType.clear()
-        kugouNextPageByType.clear()
+        platformNextPageByType.clear()
         externalOffset.clear()
 
         when {
             activePlatform == MusicPlatform.NETEASE -> {
                 launchNeteaseSearch(keyword, _selectedType.value, isLoadMore = false, bypassCache = false)
             }
-            activePlatform == MusicPlatform.KUGOU && isKugouNativeActive() -> {
-                launchKugouSearch(keyword, _kugouSelectedType.value, isLoadMore = false, bypassCache = false)
+            isNativeActive(activePlatform) -> {
+                val type = _platformSelectedTypes.getValue(activePlatform).value
+                launchPlatformSearch(activePlatform, keyword, type, isLoadMore = false, bypassCache = false)
             }
             else -> {
                 searchExternal(keyword, activePlatform, isLoadMore = false, bypassCache = false)
@@ -189,10 +204,10 @@ class SearchResultsStore(
                     launchNeteaseSearch(query, type, isLoadMore = false, bypassCache = false)
                 }
             }
-            platform == MusicPlatform.KUGOU && isKugouNativeActive() -> {
-                val type = _kugouSelectedType.value
-                if (_kugouResultsByType.getValue(type).value is SearchResultsUiState.Idle) {
-                    launchKugouSearch(query, type, isLoadMore = false, bypassCache = false)
+            isNativeActive(platform) -> {
+                val type = _platformSelectedTypes.getValue(platform).value
+                if (_platformResultsByType.getValue(platform).getValue(type).value is SearchResultsUiState.Idle) {
+                    launchPlatformSearch(platform, query, type, isLoadMore = false, bypassCache = false)
                 }
             }
             else -> {
@@ -212,23 +227,27 @@ class SearchResultsStore(
         }
     }
 
-    fun selectKugouType(type: KugouSearchType) {
-        if (_kugouSelectedType.value == type) return
-        _kugouSelectedType.value = type
+    fun selectPlatformType(platform: MusicPlatform, type: KugouSearchType) {
+        val selectedFlow = _platformSelectedTypes[platform] ?: return
+        if (selectedFlow.value == type) return
+        selectedFlow.value = type
         val query = _committedQuery.value
-        if (query.isNotBlank() && isKugouNativeActive() &&
-            _kugouResultsByType.getValue(type).value is SearchResultsUiState.Idle
+        if (query.isNotBlank() && isNativeActive(platform) &&
+            _platformResultsByType.getValue(platform).getValue(type).value is SearchResultsUiState.Idle
         ) {
-            launchKugouSearch(query, type, isLoadMore = false, bypassCache = false)
+            launchPlatformSearch(platform, query, type, isLoadMore = false, bypassCache = false)
         }
     }
+
+    fun selectKugouType(type: KugouSearchType) = selectPlatformType(MusicPlatform.KUGOU, type)
 
     fun retrySearch(activePlatform: MusicPlatform) {
         val keyword = _committedQuery.value
         if (keyword.isBlank()) return
         when {
-            activePlatform == MusicPlatform.KUGOU && isKugouNativeActive() -> {
-                launchKugouSearch(keyword, _kugouSelectedType.value, isLoadMore = false, bypassCache = true)
+            isNativeActive(activePlatform) -> {
+                val type = _platformSelectedTypes.getValue(activePlatform).value
+                launchPlatformSearch(activePlatform, keyword, type, isLoadMore = false, bypassCache = true)
             }
             activePlatform == MusicPlatform.NETEASE -> {
                 launchNeteaseSearch(keyword, _selectedType.value, isLoadMore = false, bypassCache = true)
@@ -248,8 +267,8 @@ class SearchResultsStore(
     fun loadMore(activePlatform: MusicPlatform) {
         val keyword = _committedQuery.value
         if (keyword.isBlank()) return
-        if (activePlatform == MusicPlatform.KUGOU && isKugouNativeActive()) {
-            loadMoreKugou()
+        if (isNativeActive(activePlatform)) {
+            loadMorePlatform(activePlatform)
             return
         }
         val type = _selectedType.value
@@ -258,14 +277,16 @@ class SearchResultsStore(
         launchNeteaseSearch(keyword, type, isLoadMore = true, bypassCache = false)
     }
 
-    fun loadMoreKugou() {
+    fun loadMorePlatform(platform: MusicPlatform) {
         val keyword = _committedQuery.value
-        if (keyword.isBlank() || !isKugouNativeActive()) return
-        val type = _kugouSelectedType.value
-        val current = _kugouResultsByType.getValue(type).value
+        if (keyword.isBlank() || !isNativeActive(platform)) return
+        val type = _platformSelectedTypes.getValue(platform).value
+        val current = _platformResultsByType.getValue(platform).getValue(type).value
         if (current !is SearchResultsUiState.Success || current.isLoadingMore || !current.hasMore) return
-        launchKugouSearch(keyword, type, isLoadMore = true, bypassCache = false)
+        launchPlatformSearch(platform, keyword, type, isLoadMore = true, bypassCache = false)
     }
+
+    fun loadMoreKugou() = loadMorePlatform(MusicPlatform.KUGOU)
 
     fun loadMoreExternal(platform: MusicPlatform) {
         val query = _committedQuery.value
@@ -283,8 +304,9 @@ class SearchResultsStore(
         val keyword = rawKeyword.trim()
         if (keyword.isEmpty()) return
 
-        if (platform == MusicPlatform.KUGOU && isKugouNativeActive()) {
-            launchKugouSearch(keyword, _kugouSelectedType.value, isLoadMore = isLoadMore, bypassCache = bypassCache)
+        if (isNativeActive(platform)) {
+            val type = _platformSelectedTypes.getValue(platform).value
+            launchPlatformSearch(platform, keyword, type, isLoadMore = isLoadMore, bypassCache = bypassCache)
             return
         }
         val stateFlow = _externalResults[platform] ?: return
@@ -415,13 +437,12 @@ class SearchResultsStore(
         externalJobs[platform] = job
     }
 
-    fun clearKugouState() {
-        kugouJobs.values.forEach { it.cancel() }
-        kugouJobs.clear()
-        kugouNextPageByType.clear()
-        _kugouResultsByType.values.forEach { it.value = SearchResultsUiState.Idle }
-        _unifiedTracks.value = emptyMap()
-        scope.launch { clearCacheForPlatform(MusicPlatform.KUGOU) }
+    fun clearPlatformState(platform: MusicPlatform) {
+        platformJobs.remove(platform)?.values?.forEach { it.cancel() }
+        platformNextPageByType.remove(platform)
+        _platformResultsByType[platform]?.values?.forEach { it.value = SearchResultsUiState.Idle }
+        _unifiedTracks.update { current -> current.filterValues { it.platform != platform } }
+        scope.launch { clearCacheForPlatform(platform) }
     }
 
     fun clearCache() {
@@ -434,19 +455,19 @@ class SearchResultsStore(
         cancelAllJobs()
         _committedQuery.value = ""
         offsetByType.clear()
-        kugouNextPageByType.clear()
+        platformNextPageByType.clear()
         externalOffset.clear()
         _unifiedTracks.value = emptyMap()
         _resultsByType.values.forEach { it.value = SearchResultsUiState.Idle }
-        _kugouResultsByType.values.forEach { it.value = SearchResultsUiState.Idle }
+        _platformResultsByType.values.forEach { byType -> byType.values.forEach { it.value = SearchResultsUiState.Idle } }
         _externalResults.values.forEach { it.value = ExternalSearchUiState.Idle }
     }
 
     private fun cancelAllJobs() {
         neteaseJobs.values.forEach { it.cancel() }
         neteaseJobs.clear()
-        kugouJobs.values.forEach { it.cancel() }
-        kugouJobs.clear()
+        platformJobs.values.forEach { jobs -> jobs.values.forEach { it.cancel() } }
+        platformJobs.clear()
         externalJobs.values.forEach { it.cancel() }
         externalJobs.clear()
     }
@@ -561,15 +582,16 @@ class SearchResultsStore(
         neteaseJobs[type] = job
     }
 
-    private fun launchKugouSearch(
+    private fun launchPlatformSearch(
+        platform: MusicPlatform,
         keyword: String,
         type: KugouSearchType,
         isLoadMore: Boolean,
         bypassCache: Boolean
     ) {
         val router = platformSearchRouter ?: return
-        val stateFlow = _kugouResultsByType.getValue(type)
-        if (!isKugouEnabled.value) {
+        val stateFlow = _platformResultsByType[platform]?.getValue(type) ?: return
+        if (platform !in enabledPlatforms.value) {
             stateFlow.value = SearchResultsUiState.Error(AppI18n.current.search.kugouDisabledError)
             return
         }
@@ -579,33 +601,35 @@ class SearchResultsStore(
             stateFlow.value = current.copy(isLoadingMore = true)
         }
 
-        kugouJobs[type]?.cancel()
+        val jobs = platformJobs.getOrPut(platform) { mutableMapOf() }
+        val nextPages = platformNextPageByType.getOrPut(platform) { mutableMapOf() }
+        jobs[type]?.cancel()
         val sessionId = _searchSessionId.value
         val job = scope.launch {
             val myJob = currentCoroutineContext()[Job]
             try {
                 if (!isLoadMore && !bypassCache) {
-                    val cached = getCached(ResultsCacheKey(MusicPlatform.KUGOU, type.name, normalizeQuery(keyword)))
-                        as? CachedSearchResult.Kugou
+                    val cached = getCached(ResultsCacheKey(platform, type.name, normalizeQuery(keyword)))
+                        as? CachedSearchResult.Platform
                     if (cached != null) {
                         if (sessionId != _searchSessionId.value) return@launch
                         putUnifiedTracks(cached.unifiedTracks)
-                        kugouNextPageByType[type] = cached.nextPage
+                        nextPages[type] = cached.nextPage
                         stateFlow.value = cached.state
                         return@launch
                     }
                 }
 
                 if (!isLoadMore) {
-                    kugouNextPageByType[type] = 1
+                    nextPages[type] = 1
                     stateFlow.value = SearchResultsUiState.Loading
                 }
 
                 // 使用显式 1-based 页码换算 offset，避免单页不足 pageSize 时页码回退死循环
-                val pageNumber = if (isLoadMore) kugouNextPageByType[type] ?: 1 else 1
+                val pageNumber = if (isLoadMore) nextPages[type] ?: 1 else 1
                 val offset = (pageNumber - 1) * PAGE_SIZE
                 val result = router.search(
-                    MusicPlatform.KUGOU,
+                    platform,
                     keyword,
                     type.unifiedType,
                     offset = offset,
@@ -619,16 +643,16 @@ class SearchResultsStore(
 
                 result.onSuccess { page ->
                     val nextPage = pageNumber + 1
-                    kugouNextPageByType[type] = nextPage
-                    val kugouTracks = page.items.mapNotNull { item ->
+                    nextPages[type] = nextPage
+                    val platformTracks = page.items.mapNotNull { item ->
                         when (item) {
                             is UnifiedSearchResultItem.SongItem -> item.track
                             is UnifiedSearchResultItem.LyricItem -> item.track
                             else -> null
                         }
                     }
-                    if (kugouTracks.isNotEmpty()) {
-                        songQualityCache?.prefetchTracks(MusicPlatform.KUGOU, kugouTracks)
+                    if (platformTracks.isNotEmpty()) {
+                        songQualityCache?.prefetchTracks(platform, platformTracks)
                     }
                     val (mappedItems, newEntityIds, unifiedAdditions) = mapUnifiedSearchItems(page.items)
                     if (unifiedAdditions.isNotEmpty()) putUnifiedTracks(unifiedAdditions)
@@ -659,8 +683,8 @@ class SearchResultsStore(
                     stateFlow.value = newState
                     if (!isLoadMore) {
                         putCached(
-                            ResultsCacheKey(MusicPlatform.KUGOU, type.name, normalizeQuery(keyword)),
-                            CachedSearchResult.Kugou(newState, nextPage, unifiedAdditions)
+                            ResultsCacheKey(platform, type.name, normalizeQuery(keyword)),
+                            CachedSearchResult.Platform(newState, nextPage, unifiedAdditions)
                         )
                     }
                 }.onFailure { error ->
@@ -674,7 +698,7 @@ class SearchResultsStore(
                 }
             } catch (e: CancellationException) {
                 if (sessionId == _searchSessionId.value &&
-                    (kugouJobs[type] == null || kugouJobs[type] === myJob)
+                    (jobs[type] == null || jobs[type] === myJob)
                 ) {
                     resetCancelledStandardState(stateFlow, isLoadMore)
                 }
@@ -689,10 +713,10 @@ class SearchResultsStore(
                     stateFlow.value = SearchResultsUiState.Error(e.toUserMessage(resourceProvider))
                 }
             } finally {
-                if (kugouJobs[type] === myJob) kugouJobs.remove(type)
+                if (jobs[type] === myJob) jobs.remove(type)
             }
         }
-        kugouJobs[type] = job
+        jobs[type] = job
     }
 
     private fun resetCancelledStandardState(

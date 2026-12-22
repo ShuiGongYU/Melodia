@@ -60,8 +60,8 @@ private const val STATE_FADE_MS = 200
 // 酷狗首页「音乐 -> 关注新发」：复用网易云发布卡片与更多菜单
 @Composable
 fun KugouFollowNewContent(
-    uiState: KugouFollowNewUiState,
-    status: KugouFollowNewStatus,
+    uiState: PlatformFollowNewUiState,
+    status: PlatformFollowNewStatus,
     importState: PlaylistImportState,
     onRetry: () -> Unit,
     onLoadMore: () -> Unit,
@@ -82,27 +82,27 @@ fun KugouFollowNewContent(
         modifier = modifier.fillMaxSize()
     ) { state ->
         when (state) {
-            KugouFollowNewUiState.Loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            PlatformFollowNewUiState.Loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 LoadingIndicator()
             }
 
-            KugouFollowNewUiState.NotLoggedIn -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            PlatformFollowNewUiState.NotLoggedIn -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 EmptyState(icon = MelodiaIcons.Person, title = S.home.toastLoginKugouFirst)
             }
 
-            KugouFollowNewUiState.Disabled -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            PlatformFollowNewUiState.Disabled -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 EmptyState(icon = MelodiaIcons.Album, title = S.search.kugouDisabledError)
             }
 
-            KugouFollowNewUiState.Empty -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            PlatformFollowNewUiState.Empty -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 EmptyState(icon = MelodiaIcons.Album, title = S.home.kugouFollowNewEmpty)
             }
 
-            is KugouFollowNewUiState.Error -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            is PlatformFollowNewUiState.Error -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 ErrorContent(message = state.message, onRetry = onRetry)
             }
 
-            is KugouFollowNewUiState.Success -> KugouFollowNewList(
+            is PlatformFollowNewUiState.Success -> KugouFollowNewList(
                 state = state,
                 status = status,
                 importState = importState,
@@ -120,8 +120,8 @@ fun KugouFollowNewContent(
 
 @Composable
 private fun KugouFollowNewList(
-    state: KugouFollowNewUiState.Success,
-    status: KugouFollowNewStatus,
+    state: PlatformFollowNewUiState.Success,
+    status: PlatformFollowNewStatus,
     importState: PlaylistImportState,
     onLoadMore: () -> Unit,
     onAlbumClick: (UnifiedFollowNewAlbum) -> Unit,

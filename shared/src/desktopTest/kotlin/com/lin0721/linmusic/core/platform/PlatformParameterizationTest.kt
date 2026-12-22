@@ -1,0 +1,294 @@
+package com.lin0721.linmusic.core.platform
+
+import com.lin0721.linmusic.core.auth.AccountSwitcher
+import com.lin0721.linmusic.core.auth.FakeAuthRepository
+import com.lin0721.linmusic.core.auth.PlatformAuthProvider
+import com.lin0721.linmusic.core.auth.PlatformAuthResult
+import com.lin0721.linmusic.core.auth.PlatformLoginViewModel
+import com.lin0721.linmusic.core.auth.PlatformQrKey
+import com.lin0721.linmusic.core.auth.PlatformQrPollResult
+import com.lin0721.linmusic.core.auth.PlatformQrState
+import com.lin0721.linmusic.core.auth.PlatformSessionRegistry
+import com.lin0721.linmusic.core.auth.PlatformUserDetail
+import com.lin0721.linmusic.core.auth.QrLoginMethod
+import com.lin0721.linmusic.core.auth.StoredAccount
+import com.lin0721.linmusic.core.auth.UserPreferences
+import com.lin0721.linmusic.core.source.MusicPlatform
+import com.lin0721.linmusic.feature.home.ui.HomeFeedData
+import com.lin0721.linmusic.feature.home.ui.PlatformHomeState
+import com.lin0721.linmusic.feature.podcast.ui.InMemoryPreferencesStore
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.take
+import kotlinx.coroutines.flow.toList
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.test.setMain
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class PlatformParameterizationTest {
+
+    private val testDispatcher = StandardTestDispatcher()
+
+    @Before
+    fun setUp() {
+        Dispatchers.setMain(testDispatcher)
+    }
+
+    @After
+    fun tearDown() {
+        Dispatchers.resetMain()
+    }
+
+    @Test
+    fun platformEnablementObserveDeduplicatesAndKeepsNeteaseEnabled() = runTest(testDispatcher) {
+        val kugouEvents = MutableSharedFlow<Boolean>(replay = 0)
+        val enablement = PlatformEnablement(
+            checker = { true },
+            observer = { platform ->
+                if (platform == MusicPlatform.KUGOU) kugouEvents else kotlinx.coroutines.flow.flowOf(true)
+            }
+        )
+
+        assertTrue(enablement.observe(MusicPlatform.NETEASE).first())
+        assertTrue(enablement.isEnabled(MusicPlatform.NETEASE))
+
+        val collected = mutableListOf<Boolean>()
+        val job = launch {
+            enablement.observe(MusicPlatform.KUGOU).take(3).toList(collected)
+        }
+        runCurrent()
+        kugouEvents.emit(true)
+        kugouEvents.emit(true)
+        kugouEvents.emit(false)
+        kugouEvents.emit(false)
+        kugouEvents.emit(true)
+        runCurrent()
+        job.join()
+
+        assertEquals(listOf(true, false, true), collected)
+    }
+
+    @Test
+    fun platformEnablementPrimaryConstructorWorksAsFallbackObserver() = runTest(testDispatcher) {
+        val enablement = PlatformEnablement { it == MusicPlatform.KUGOU }
+        assertTrue(enablement.isEnabled(MusicPlatform.NETEASE))
+        assertTrue(enablement.observe(MusicPlatform.KUGOU).first())
+        assertFalse(enablement.observe(MusicPlatform.QQ).first())
+    }
+
+    @Test
+    fun browsablePlatformsContainOnlyNeteaseAndKugouInOrder() {
+        assertEquals(listOf(MusicPlatform.NETEASE, MusicPlatform.KUGOU), BrowsablePlatforms)
+        assertFalse(MusicPlatform.QQ in BrowsablePlatforms)
+    }
+
+    @Test
+    fun platformCapabilitiesFollowNewWorksMatchesPlatforms() {
+        assertTrue(PlatformCapabilities.of(MusicPlatform.KUGOU).supportsFollowNewWorks)
+        assertFalse(PlatformCapabilities.of(MusicPlatform.QQ).supportsFollowNewWorks)
+        assertFalse(PlatformCapabilities.of(MusicPlatform.NETEASE).supportsFollowNewWorks)
+    }
+
+    @Test
+    fun platformSpecialIdsKeepBackwardCompatibleFormats() {
+        assertEquals("kugou_daily", PlatformSpecialIds.dailyRecommendId(MusicPlatform.KUGOU))
+        assertNull(PlatformSpecialIds.dailyRecommendId(MusicPlatform.QQ))
+        assertEquals(MusicPlatform.KUGOU, PlatformSpecialIds.dailyRecommendPlatformOf("kugou_daily"))
+        assertNull(PlatformSpecialIds.dailyRecommendPlatformOf("qq_daily"))
+
+        assertEquals("kugou_rank:", PlatformSpecialIds.rankEntityPrefix(MusicPlatform.KUGOU))
+        assertEquals("kugou_rank:8888:0:TOP500", PlatformSpecialIds.rankEntityId(MusicPlatform.KUGOU, "8888:0:TOP500"))
+        assertNull(PlatformSpecialIds.rankEntityId(MusicPlatform.QQ, "4"))
+
+        assertEquals(
+            MusicPlatform.KUGOU to "8888:0:TOP500",
+            PlatformSpecialIds.parseRankEntityId("kugou_rank:8888:0:TOP500")
+        )
+        assertNull(PlatformSpecialIds.parseRankEntityId("kugou_rank:"))
+        assertNull(PlatformSpecialIds.parseRankEntityId("other:123"))
+
+        assertEquals("kugou_recent", PlatformSpecialIds.recentPlaylistId(MusicPlatform.KUGOU))
+        assertNull(PlatformSpecialIds.recentPlaylistId(MusicPlatform.QQ))
+        assertEquals(MusicPlatform.KUGOU, PlatformSpecialIds.recentPlaylistPlatformOf("kugou_recent"))
+        assertNull(PlatformSpecialIds.recentPlaylistPlatformOf("qq_recent"))
+    }
+
+    @Test
+    fun usesPlatformRepositoryExcludesUnlistedQqAndNetease() {
+        assertTrue(MusicPlatform.KUGOU.usesPlatformRepository)
+        assertFalse(MusicPlatform.NETEASE.usesPlatformRepository)
+        assertFalse(MusicPlatform.LOCAL.usesPlatformRepository)
+        assertFalse(MusicPlatform.QQ.usesPlatformRepository)
+    }
+
+    @Test
+    fun resolveAndObserveEffectivePlatformFallBackToNetease() = runTest(testDispatcher) {
+        var kugouEnabled = true
+        val kugouFlow = kotlinx.coroutines.flow.MutableStateFlow(true)
+        val enablement = PlatformEnablement(
+            checker = { platform ->
+                when (platform) {
+                    MusicPlatform.KUGOU -> kugouEnabled
+                    else -> true
+                }
+            },
+            observer = { platform ->
+                when (platform) {
+                    MusicPlatform.KUGOU -> kugouFlow
+                    else -> kotlinx.coroutines.flow.flowOf(true)
+                }
+            }
+        )
+
+        assertEquals(MusicPlatform.NETEASE, enablement.resolveEffectivePlatform(MusicPlatform.NETEASE))
+        assertEquals(MusicPlatform.LOCAL, enablement.resolveEffectivePlatform(MusicPlatform.LOCAL))
+        assertEquals(MusicPlatform.KUGOU, enablement.resolveEffectivePlatform(MusicPlatform.KUGOU))
+        // 未加入 BrowsablePlatforms 的 QQ 自动回退网易云
+        assertEquals(MusicPlatform.NETEASE, enablement.resolveEffectivePlatform(MusicPlatform.QQ))
+
+        kugouEnabled = false
+        assertEquals(MusicPlatform.NETEASE, enablement.resolveEffectivePlatform(MusicPlatform.KUGOU))
+
+        val selected = kotlinx.coroutines.flow.MutableStateFlow(MusicPlatform.KUGOU)
+        val emitted = mutableListOf<MusicPlatform>()
+        val job = launch {
+            enablement.observeEffectivePlatform(selected).take(4).toList(emitted)
+        }
+        runCurrent()
+        kugouFlow.value = false
+        runCurrent()
+        kugouFlow.value = true
+        runCurrent()
+        selected.value = MusicPlatform.QQ
+        runCurrent()
+        job.join()
+
+        assertEquals(
+            listOf(
+                MusicPlatform.KUGOU,
+                MusicPlatform.NETEASE,
+                MusicPlatform.KUGOU,
+                MusicPlatform.NETEASE
+            ),
+            emitted
+        )
+    }
+
+    @Test
+    fun homeFeedDataKeepsPlatformStatesIsolated() {
+        val kugouTrack = UnifiedTrack(
+            id = TrackId.kugou("abc"),
+            name = "酷狗曲目"
+        )
+        val qqTrack = UnifiedTrack(
+            id = TrackId.qq("xyz"),
+            name = "QQ曲目"
+        )
+        val kugouState = PlatformHomeState(
+            platform = MusicPlatform.KUGOU,
+            accountKey = "kugou:1",
+            discoverTracks = listOf(kugouTrack)
+        )
+        val qqState = PlatformHomeState(
+            platform = MusicPlatform.QQ,
+            accountKey = "qq:2",
+            discoverTracks = listOf(qqTrack)
+        )
+        val data = HomeFeedData(
+            browsePlatform = MusicPlatform.KUGOU,
+            platformStates = mapOf(
+                MusicPlatform.KUGOU to kugouState,
+                MusicPlatform.QQ to qqState
+            )
+        )
+
+        assertEquals(listOf("酷狗曲目"), data.platformState()?.discoverTracks?.map { it.name })
+        assertEquals(listOf("酷狗曲目"), data.platformState(MusicPlatform.KUGOU)?.discoverTracks?.map { it.name })
+        assertEquals(listOf("QQ曲目"), data.platformState(MusicPlatform.QQ)?.discoverTracks?.map { it.name })
+        assertNull(data.platformState(MusicPlatform.NETEASE))
+    }
+
+    @Test
+    fun platformLoginViewModelStoresQqAccountUnderQqAndForwardsQrMethod() = runTest(testDispatcher) {
+        val prefs = UserPreferences(InMemoryPreferencesStore())
+        val repo = FakeAuthRepository(prefs)
+        val qqProvider = FakeQqAuthProvider()
+        val switcher = AccountSwitcher(
+            userPreferences = prefs,
+            authRepository = repo,
+            platformSessionRegistry = PlatformSessionRegistry(listOf(qqProvider))
+        )
+        val vm = PlatformLoginViewModel(
+            authProvider = qqProvider,
+            userPreferences = prefs,
+            accountSwitcher = switcher,
+            platform = MusicPlatform.QQ,
+            pollIntervalMs = 500L,
+            qrDispatcher = testDispatcher
+        )
+
+        vm.startQrLogin(method = QrLoginMethod.WECHAT)
+        runCurrent()
+        assertEquals(QrLoginMethod.WECHAT, qqProvider.lastMethod)
+        assertTrue(vm.qrState.value is PlatformQrState.WaitingScan)
+
+        advanceTimeBy(500L)
+        runCurrent()
+
+        assertTrue(vm.qrState.value is PlatformQrState.Success)
+        val savedQq = prefs.activeAccountOf(MusicPlatform.QQ).first()
+        val savedKugou = prefs.activeAccountOf(MusicPlatform.KUGOU).first()
+        assertEquals(AccountId.qq("20250101"), savedQq?.accountId)
+        assertEquals(MusicPlatform.QQ, savedQq?.platform)
+        assertNull(savedKugou)
+        vm.reset()
+    }
+
+    private class FakeQqAuthProvider : PlatformAuthProvider {
+        override val platform: MusicPlatform = MusicPlatform.QQ
+        var lastMethod: QrLoginMethod? = null
+
+        override suspend fun createQrLogin(method: QrLoginMethod): Result<PlatformQrKey> {
+            lastMethod = method
+            return Result.success(
+                PlatformQrKey(
+                    platform = MusicPlatform.QQ,
+                    key = "qq_qr_key",
+                    qrUrl = "https://example.com/qq-qr"
+                )
+            )
+        }
+
+        override suspend fun pollQrLogin(key: String): Result<PlatformQrPollResult> =
+            Result.success(
+                PlatformQrPollResult.Authorized(
+                    PlatformAuthResult(
+                        platform = MusicPlatform.QQ,
+                        accountId = AccountId.qq("20250101"),
+                        nickname = "QQ测试用户",
+                        credentials = mapOf("qqmusic_key" to "test_key")
+                    )
+                )
+            )
+
+        override suspend fun refreshSession(account: StoredAccount): Result<PlatformAuthResult> =
+            Result.failure(UnsupportedOperationException())
+
+        override suspend fun fetchUserDetail(account: StoredAccount): Result<PlatformUserDetail> =
+            Result.failure(UnsupportedOperationException())
+    }
+}

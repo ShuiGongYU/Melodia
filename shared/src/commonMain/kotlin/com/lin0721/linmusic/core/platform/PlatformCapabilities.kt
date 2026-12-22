@@ -25,7 +25,8 @@ data class PlatformCapabilities(
     val supportsPlaylistSort: Boolean = false,
     val supportsLikeSync: Boolean = false,
     val supportsDownload: Boolean = false,
-    val supportsLyrics: Boolean = false
+    val supportsLyrics: Boolean = false,
+    val supportsFollowNewWorks: Boolean = false
 ) {
     companion object {
         private val NETEASE = PlatformCapabilities(
@@ -71,7 +72,8 @@ data class PlatformCapabilities(
             supportsPlaylistSort = true,
             supportsLikeSync = true,
             supportsDownload = true,
-            supportsLyrics = true
+            supportsLyrics = true,
+            supportsFollowNewWorks = true
         )
 
         private val QQ = PlatformCapabilities(

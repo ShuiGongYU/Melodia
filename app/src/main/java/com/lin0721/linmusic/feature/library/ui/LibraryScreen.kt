@@ -97,8 +97,10 @@ fun LibraryScreen(
     val viewModel: LibraryViewModel = koinViewModel()
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val userProfile by viewModel.userProfile.collectAsStateWithLifecycle()
-    val kugouAccount by viewModel.kugouAccount.collectAsStateWithLifecycle()
-    val isKugouEnabled by viewModel.isKugouEnabled.collectAsStateWithLifecycle()
+    val platformAccounts by viewModel.platformAccounts.collectAsStateWithLifecycle()
+    val enabledPlatforms by viewModel.enabledPlatforms.collectAsStateWithLifecycle()
+    val kugouAccount = platformAccounts[MusicPlatform.KUGOU]
+    val isKugouEnabled = MusicPlatform.KUGOU in enabledPlatforms
     val browsePlatform by viewModel.browsePlatform.collectAsStateWithLifecycle()
     val currentPlatform by viewModel.currentPlatform.collectAsStateWithLifecycle()
     val effectiveKugouLoggedIn = isKugouEnabled && kugouAccount != null

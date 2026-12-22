@@ -98,7 +98,8 @@ fun MelodiaNavHost(
     }
     val userProfile by homeViewModel.userProfile.collectAsStateWithLifecycle()
     val browsePlatform by homeViewModel.browsePlatform.collectAsStateWithLifecycle()
-    val isKugouEnabled by homeViewModel.isKugouEnabled.collectAsStateWithLifecycle()
+    val enabledPlatforms by homeViewModel.enabledPlatforms.collectAsStateWithLifecycle()
+    val isKugouEnabled = MusicPlatform.KUGOU in enabledPlatforms
     val saveableStateHolder = rememberSaveableStateHolder()
     val frameStores = viewModel<NavFrameStores>()
     val scope = rememberCoroutineScope()

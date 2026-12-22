@@ -4,7 +4,9 @@ import com.lin0721.linmusic.core.i18n.AppI18n
 import com.lin0721.linmusic.core.model.Track
 import com.lin0721.linmusic.core.network.ResourceProvider
 import com.lin0721.linmusic.core.network.toUserMessage
+import com.lin0721.linmusic.core.platform.ExternalBrowsablePlatforms
 import com.lin0721.linmusic.core.platform.repository.PlatformSearchRouter
+import com.lin0721.linmusic.core.platform.usesPlatformRepository
 import com.lin0721.linmusic.core.preferences.SettingsPreferences
 import com.lin0721.linmusic.core.songquality.SongQualityCache
 import com.lin0721.linmusic.core.source.MusicPlatform
@@ -33,7 +35,7 @@ class SearchDiscoveryStore(
     private val settingsPreferences: SettingsPreferences?,
     private val platformSearchRouter: PlatformSearchRouter?,
     private val songQualityCache: SongQualityCache?,
-    private val isKugouEnabled: StateFlow<Boolean>,
+    private val enabledPlatforms: StateFlow<Set<MusicPlatform>>,
     private val selectedPlatform: StateFlow<MusicPlatform>,
     private val onToast: suspend (String) -> Unit
 ) {
@@ -41,19 +43,24 @@ class SearchDiscoveryStore(
     private val _discoveryState = MutableStateFlow<DiscoveryUiState>(DiscoveryUiState.Loading)
     val discoveryState: StateFlow<DiscoveryUiState> = _discoveryState.asStateFlow()
 
-    private val _kugouDiscoveryState = MutableStateFlow<DiscoveryUiState>(DiscoveryUiState.Loading)
-    val kugouDiscoveryState: StateFlow<DiscoveryUiState> = _kugouDiscoveryState.asStateFlow()
+    private val _platformDiscoveryStates: Map<MusicPlatform, MutableStateFlow<DiscoveryUiState>> =
+        ExternalBrowsablePlatforms.associateWith { MutableStateFlow(DiscoveryUiState.Loading) }
+
+    val kugouDiscoveryState: StateFlow<DiscoveryUiState> = discoveryStateOf(MusicPlatform.KUGOU)
 
     private val _featuredTrack = MutableStateFlow<Track?>(null)
     val featuredTrack: StateFlow<Track?> = _featuredTrack.asStateFlow()
 
     private var discoveryJob: Job? = null
-    private var kugouDiscoveryJob: Job? = null
-    private var kugouDiscoveryLoadedForHot: Boolean? = null
+    private val platformDiscoveryJobs = mutableMapOf<MusicPlatform, Job>()
+    private val platformDiscoveryLoadedForHot = mutableMapOf<MusicPlatform, Boolean>()
 
     private var keywordEnabled = true
     private var hotSearchEnabled = true
     private var playlistTagsEnabled = true
+
+    fun discoveryStateOf(platform: MusicPlatform): StateFlow<DiscoveryUiState> =
+        _platformDiscoveryStates[platform]?.asStateFlow() ?: discoveryState
 
     fun startObserving() {
         scope.launch {
@@ -66,30 +73,32 @@ class SearchDiscoveryStore(
                 .distinctUntilChanged()
                 .collect { (keyword, hot, tags) ->
                     loadDiscoveryData(keyword, hot, tags)
-                    if (selectedPlatform.value == MusicPlatform.KUGOU && isKugouNativeActive()) {
-                        loadKugouDiscoveryData(force = true)
+                    val activePlatform = selectedPlatform.value
+                    if (isNativeActive(activePlatform)) {
+                        loadPlatformDiscoveryData(activePlatform, force = true)
                     } else {
-                        kugouDiscoveryLoadedForHot = null
+                        platformDiscoveryLoadedForHot.clear()
                     }
                 }
         }
     }
 
     fun onPlatformSelected(platform: MusicPlatform) {
-        if (platform == MusicPlatform.KUGOU && isKugouNativeActive()) {
-            loadKugouDiscoveryData()
+        if (isNativeActive(platform)) {
+            loadPlatformDiscoveryData(platform)
         }
     }
 
-    fun clearKugouDiscoveryState() {
-        kugouDiscoveryJob?.cancel()
-        kugouDiscoveryLoadedForHot = null
-        _kugouDiscoveryState.value = DiscoveryUiState.Success("", emptyList(), emptyList())
+    fun clearPlatformDiscoveryState(platform: MusicPlatform) {
+        platformDiscoveryJobs.remove(platform)?.cancel()
+        platformDiscoveryLoadedForHot.remove(platform)
+        _platformDiscoveryStates[platform]?.value = DiscoveryUiState.Success("", emptyList(), emptyList())
     }
 
     fun retryDiscovery() {
-        if (selectedPlatform.value == MusicPlatform.KUGOU && isKugouNativeActive()) {
-            loadKugouDiscoveryData(force = true)
+        val activePlatform = selectedPlatform.value
+        if (isNativeActive(activePlatform)) {
+            loadPlatformDiscoveryData(activePlatform, force = true)
         } else {
             loadDiscoveryData()
         }
@@ -176,24 +185,25 @@ class SearchDiscoveryStore(
         }
     }
 
-    fun loadKugouDiscoveryData(force: Boolean = false) {
+    fun loadPlatformDiscoveryData(platform: MusicPlatform, force: Boolean = false) {
         val router = platformSearchRouter ?: return
-        if (!isKugouEnabled.value) {
-            _kugouDiscoveryState.value = DiscoveryUiState.Success("", emptyList(), emptyList())
+        val stateFlow = _platformDiscoveryStates[platform] ?: return
+        if (platform !in enabledPlatforms.value) {
+            stateFlow.value = DiscoveryUiState.Success("", emptyList(), emptyList())
             return
         }
         if (!hotSearchEnabled) {
-            _kugouDiscoveryState.value = DiscoveryUiState.Success("", emptyList(), emptyList())
-            kugouDiscoveryLoadedForHot = false
+            stateFlow.value = DiscoveryUiState.Success("", emptyList(), emptyList())
+            platformDiscoveryLoadedForHot[platform] = false
             return
         }
-        if (!force && kugouDiscoveryLoadedForHot == hotSearchEnabled && _kugouDiscoveryState.value is DiscoveryUiState.Success) {
+        if (!force && platformDiscoveryLoadedForHot[platform] == hotSearchEnabled && stateFlow.value is DiscoveryUiState.Success) {
             return
         }
-        kugouDiscoveryJob?.cancel()
-        kugouDiscoveryJob = scope.launch {
-            _kugouDiscoveryState.value = DiscoveryUiState.Loading
-            val res = router.getHotSearches(MusicPlatform.KUGOU).firstOrNull()
+        platformDiscoveryJobs[platform]?.cancel()
+        platformDiscoveryJobs[platform] = scope.launch {
+            stateFlow.value = DiscoveryUiState.Loading
+            val res = router.getHotSearches(platform).firstOrNull()
             res?.fold(
                 onSuccess = { list ->
                     val hotSearches = list.map { item ->
@@ -204,20 +214,20 @@ class SearchDiscoveryStore(
                             iconUrl = item.iconUrl
                         )
                     }
-                    kugouDiscoveryLoadedForHot = true
-                    _kugouDiscoveryState.value = DiscoveryUiState.Success(
+                    platformDiscoveryLoadedForHot[platform] = true
+                    stateFlow.value = DiscoveryUiState.Success(
                         defaultKeyword = if (keywordEnabled) hotSearches.firstOrNull()?.keyword.orEmpty() else "",
                         hotSearches = hotSearches,
                         playlistTags = emptyList()
                     )
                 },
                 onFailure = { error ->
-                    kugouDiscoveryLoadedForHot = null
-                    _kugouDiscoveryState.value = DiscoveryUiState.Error(error.toUserMessage(resourceProvider))
+                    platformDiscoveryLoadedForHot.remove(platform)
+                    stateFlow.value = DiscoveryUiState.Error(error.toUserMessage(resourceProvider))
                 }
             ) ?: run {
-                kugouDiscoveryLoadedForHot = null
-                _kugouDiscoveryState.value = DiscoveryUiState.Error(AppI18n.current.search.kugouHotLoadFailed)
+                platformDiscoveryLoadedForHot.remove(platform)
+                stateFlow.value = DiscoveryUiState.Error(AppI18n.current.search.kugouHotLoadFailed)
             }
         }
     }
@@ -234,5 +244,6 @@ class SearchDiscoveryStore(
             }
     }
 
-    private fun isKugouNativeActive(): Boolean = isKugouEnabled.value && platformSearchRouter != null
+    private fun isNativeActive(platform: MusicPlatform): Boolean =
+        platform.usesPlatformRepository && platform in enabledPlatforms.value && platformSearchRouter != null
 }

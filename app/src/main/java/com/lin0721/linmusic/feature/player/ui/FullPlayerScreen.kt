@@ -381,7 +381,8 @@ private fun FullPlayerScreenContent(
     val userProfile by viewModel.userProfile.collectAsStateWithLifecycle()
     val isHeartModeAvailable = userProfile != null &&
         (currentQueueItem == null || currentQueueItem?.effectivePlatform == MusicPlatform.NETEASE)
-    val kugouAccount by viewModel.kugouAccount.collectAsStateWithLifecycle()
+    val platformAccounts by viewModel.platformAccounts.collectAsStateWithLifecycle()
+    val kugouAccount = platformAccounts[MusicPlatform.KUGOU]
     var collectSongId by remember { mutableStateOf<Long?>(null) }
     val localLike = rememberLocalLikeTarget(currentQueueItem?.takeIf { it.radioId == 0L }?.localUri)
     val effectiveSongDetailState = if (localLike != null) {

@@ -61,6 +61,7 @@ import androidx.compose.ui.window.WindowScope
 import androidx.compose.ui.window.WindowState
 import com.lin0721.linmusic.core.auth.AccountEvents
 import com.lin0721.linmusic.core.auth.AccountSwitchReason
+import com.lin0721.linmusic.core.platform.PlatformEnablement
 import com.lin0721.linmusic.core.source.MusicPlatform
 import com.lin0721.linmusic.core.deeplink.ClipboardLink
 import com.lin0721.linmusic.core.deeplink.LinkPreviewState
@@ -154,7 +155,10 @@ fun WindowScope.MelodiaDesktopApp(
 
     val userProfile by deps.homeViewModel.userProfile.collectAsState()
     val kugouAccount by deps.userPreferences.activeAccountOf(MusicPlatform.KUGOU).collectAsState(initial = null)
-    val isKugouEnabled by deps.settingsPreferences.kugouPlatformEnabled.collectAsState(initial = true)
+    val platformEnablement = remember(deps.settingsPreferences) { PlatformEnablement(deps.settingsPreferences) }
+    val isKugouEnabled by remember(platformEnablement) {
+        platformEnablement.observe(MusicPlatform.KUGOU)
+    }.collectAsState(initial = true)
     val browsePlatform by deps.homeViewModel.browsePlatform.collectAsState()
     val downloadLevel by deps.settingsPreferences.wifiQuality.collectAsState(initial = "standard")
     val defaultPlaylistPrivate by deps.settingsPreferences.defaultPlaylistPrivate.collectAsState(initial = false)

@@ -55,10 +55,10 @@ import com.lin0721.linmusic.desktop.ui.components.uiSpring
 import com.lin0721.linmusic.desktop.ui.components.uiTween
 import com.lin0721.linmusic.desktop.ui.search.TagColors
 import com.lin0721.linmusic.desktop.ui.theme.DesktopColors
-import com.lin0721.linmusic.feature.music.ui.KugouCategoryPlaylistsUiState
-import com.lin0721.linmusic.feature.music.ui.KugouCategoryPlaylistsViewModel
-import com.lin0721.linmusic.feature.music.ui.KugouMusicUiState
-import com.lin0721.linmusic.feature.music.ui.KugouMusicViewModel
+import com.lin0721.linmusic.feature.music.ui.PlatformCategoryPlaylistsUiState
+import com.lin0721.linmusic.feature.music.ui.PlatformCategoryPlaylistsViewModel
+import com.lin0721.linmusic.feature.music.ui.PlatformMusicUiState
+import com.lin0721.linmusic.feature.music.ui.PlatformMusicViewModel
 
 private const val CATEGORY_LOAD_MORE_THRESHOLD = 6
 private const val STATE_FADE_MS = 200
@@ -71,8 +71,8 @@ fun KugouCategoryPage(
     initialCategoryId: Int,
     initialCategoryName: String,
     initialColorIndex: Int,
-    musicViewModel: KugouMusicViewModel,
-    viewModel: KugouCategoryPlaylistsViewModel,
+    musicViewModel: PlatformMusicViewModel,
+    viewModel: PlatformCategoryPlaylistsViewModel,
     onPlaylistClick: (UnifiedPlaylist) -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -87,13 +87,13 @@ fun KugouCategoryPage(
     val state by viewModel.uiState.collectAsState()
 
     val siblingCategories = remember(musicState, parentCategoryId) {
-        (musicState as? KugouMusicUiState.Success)
+        (musicState as? PlatformMusicUiState.Success)
             ?.categories
             ?.firstOrNull { it.id == parentCategoryId }
             ?.children
             .orEmpty()
     }
-    val headerCoverUrl = (state as? KugouCategoryPlaylistsUiState.Success)
+    val headerCoverUrl = (state as? PlatformCategoryPlaylistsUiState.Success)
         ?.playlists
         ?.firstOrNull()
         ?.coverUrl
@@ -144,17 +144,17 @@ fun KugouCategoryPage(
             modifier = Modifier.weight(1f).fillMaxWidth()
         ) { (catId, s) ->
             when (s) {
-                KugouCategoryPlaylistsUiState.Loading -> HomeTabLoading()
+                PlatformCategoryPlaylistsUiState.Loading -> HomeTabLoading()
 
-                KugouCategoryPlaylistsUiState.Disabled -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                PlatformCategoryPlaylistsUiState.Disabled -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     Text(S.search.kugouDisabledError, color = DesktopColors.TextGray)
                 }
 
-                KugouCategoryPlaylistsUiState.Empty -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                PlatformCategoryPlaylistsUiState.Empty -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     Text(S.home.kugouMusicEmptyPlaylists, color = DesktopColors.TextGray)
                 }
 
-                is KugouCategoryPlaylistsUiState.Error -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                is PlatformCategoryPlaylistsUiState.Error -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         Text(s.message, color = DesktopColors.TextGray)
                         Spacer(Modifier.height(8.dp))
@@ -162,7 +162,7 @@ fun KugouCategoryPage(
                     }
                 }
 
-                is KugouCategoryPlaylistsUiState.Success -> {
+                is PlatformCategoryPlaylistsUiState.Success -> {
                     val gridState = rememberLazyGridState()
                     val nearEnd by remember(gridState) {
                         derivedStateOf {

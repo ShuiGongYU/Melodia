@@ -23,50 +23,51 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-private const val TAG = "KugouLoginViewModel"
+private const val TAG = "PlatformLoginViewModel"
 private const val QR_SIZE_PX = 480
 private const val MAX_CONSECUTIVE_POLL_FAILURES = 5
 private const val CAPTCHA_COUNTDOWN_SECONDS = 60
 
-// 酷狗二维码登录状态机
-sealed interface KugouQrState {
-    data object Idle : KugouQrState
-    data object Loading : KugouQrState
-    data class WaitingScan(val qrMatrix: BitMatrix) : KugouQrState
+// 平台二维码登录状态机
+sealed interface PlatformQrState {
+    data object Idle : PlatformQrState
+    data object Loading : PlatformQrState
+    data class WaitingScan(val qrMatrix: BitMatrix) : PlatformQrState
     data class Confirming(
         val qrMatrix: BitMatrix,
         val nickname: String? = null,
         val avatarUrl: String? = null
-    ) : KugouQrState
-    data object Expired : KugouQrState
-    data class Success(val account: StoredAccount) : KugouQrState
-    data class Error(val message: String, val suggestQrFallback: Boolean = false) : KugouQrState
+    ) : PlatformQrState
+    data object Expired : PlatformQrState
+    data class Success(val account: StoredAccount) : PlatformQrState
+    data class Error(val message: String, val suggestQrFallback: Boolean = false) : PlatformQrState
 }
 
-// 酷狗手机号验证码登录状态机
-sealed interface KugouPhoneLoginState {
-    data object Idle : KugouPhoneLoginState
-    data object SendingCaptcha : KugouPhoneLoginState
-    data object CaptchaSent : KugouPhoneLoginState
-    data object Submitting : KugouPhoneLoginState
-    data class Success(val account: StoredAccount) : KugouPhoneLoginState
-    data class Error(val message: String, val suggestQrFallback: Boolean = false) : KugouPhoneLoginState
+// 平台手机号验证码登录状态机
+sealed interface PlatformPhoneLoginState {
+    data object Idle : PlatformPhoneLoginState
+    data object SendingCaptcha : PlatformPhoneLoginState
+    data object CaptchaSent : PlatformPhoneLoginState
+    data object Submitting : PlatformPhoneLoginState
+    data class Success(val account: StoredAccount) : PlatformPhoneLoginState
+    data class Error(val message: String, val suggestQrFallback: Boolean = false) : PlatformPhoneLoginState
 }
 
-// 酷狗登录状态机（双端共用）：支持二维码扫码轮询与手机验证码登录，并在触发风控时引导切换扫码登录
-class KugouLoginViewModel(
+// 通用平台登录状态机（双端共用）：支持二维码扫码轮询与手机验证码登录，并在触发风控时引导切换扫码登录
+class PlatformLoginViewModel(
     private val authProvider: PlatformAuthProvider,
     private val userPreferences: UserPreferences,
     private val accountSwitcher: AccountSwitcher,
+    val platform: MusicPlatform = authProvider.platform,
     private val pollIntervalMs: Long = 2500L,
     private val qrDispatcher: CoroutineDispatcher = Dispatchers.Default
 ) : ViewModel() {
 
-    private val _qrState = MutableStateFlow<KugouQrState>(KugouQrState.Idle)
-    val qrState: StateFlow<KugouQrState> = _qrState.asStateFlow()
+    private val _qrState = MutableStateFlow<PlatformQrState>(PlatformQrState.Idle)
+    val qrState: StateFlow<PlatformQrState> = _qrState.asStateFlow()
 
-    private val _phoneState = MutableStateFlow<KugouPhoneLoginState>(KugouPhoneLoginState.Idle)
-    val phoneState: StateFlow<KugouPhoneLoginState> = _phoneState.asStateFlow()
+    private val _phoneState = MutableStateFlow<PlatformPhoneLoginState>(PlatformPhoneLoginState.Idle)
+    val phoneState: StateFlow<PlatformPhoneLoginState> = _phoneState.asStateFlow()
 
     private val _captchaCountdownSec = MutableStateFlow(0)
     val captchaCountdownSec: StateFlow<Int> = _captchaCountdownSec.asStateFlow()
@@ -83,12 +84,12 @@ class KugouLoginViewModel(
             AppI18n.stringsFlow.drop(1).collect { strings ->
                 val qrCurrent = _qrState.value
                 val qrBuilder = qrErrorBuilder
-                if (qrCurrent is KugouQrState.Error && qrBuilder != null) {
+                if (qrCurrent is PlatformQrState.Error && qrBuilder != null) {
                     _qrState.value = qrCurrent.copy(message = qrBuilder(strings.auth))
                 }
                 val phoneCurrent = _phoneState.value
                 val phoneBuilder = phoneErrorBuilder
-                if (phoneCurrent is KugouPhoneLoginState.Error && phoneBuilder != null) {
+                if (phoneCurrent is PlatformPhoneLoginState.Error && phoneBuilder != null) {
                     _phoneState.value = phoneCurrent.copy(message = phoneBuilder(strings.auth))
                 }
             }
@@ -97,23 +98,26 @@ class KugouLoginViewModel(
 
     private fun setQrError(suggestQrFallback: Boolean = false, builder: (AuthUiStrings) -> String) {
         qrErrorBuilder = builder
-        _qrState.value = KugouQrState.Error(builder(AppI18n.current.auth), suggestQrFallback = suggestQrFallback)
+        _qrState.value = PlatformQrState.Error(builder(AppI18n.current.auth), suggestQrFallback = suggestQrFallback)
     }
 
     private fun setPhoneError(suggestQrFallback: Boolean = false, builder: (AuthUiStrings) -> String) {
         phoneErrorBuilder = builder
-        _phoneState.value = KugouPhoneLoginState.Error(builder(AppI18n.current.auth), suggestQrFallback = suggestQrFallback)
+        _phoneState.value = PlatformPhoneLoginState.Error(builder(AppI18n.current.auth), suggestQrFallback = suggestQrFallback)
     }
 
-    // 启动/重试酷狗二维码登录：获取 key/url -> 生成点阵 -> 轮询扫码状态
-    fun startQrLogin(onLoginSuccess: (StoredAccount) -> Unit = {}) {
+    // 启动/重试平台二维码登录：获取 key/url -> 生成点阵 -> 轮询扫码状态
+    fun startQrLogin(
+        method: QrLoginMethod = QrLoginMethod.DEFAULT,
+        onLoginSuccess: (StoredAccount) -> Unit = {}
+    ) {
         stopQrPolling()
         qrErrorBuilder = null
-        _qrState.value = KugouQrState.Loading
+        _qrState.value = PlatformQrState.Loading
         qrStartJob = viewModelScope.launch {
-            val qrResult = authProvider.createQrLogin()
+            val qrResult = authProvider.createQrLogin(method)
             val qr = qrResult.getOrElse { err ->
-                AppLogger.w(TAG, "获取酷狗登录二维码失败", err)
+                AppLogger.w(TAG, "获取${platform.shortName}登录二维码失败", err)
                 if (isRiskError(err)) {
                     setQrError(suggestQrFallback = true) { it.kugouQrRiskRetry }
                 } else {
@@ -131,12 +135,12 @@ class KugouLoginViewModel(
             val matrix = try {
                 withContext(qrDispatcher) { generateQrMatrix(content) }
             } catch (e: Exception) {
-                AppLogger.e(TAG, "生成酷狗二维码点阵失败", e)
+                AppLogger.e(TAG, "生成${platform.shortName}二维码点阵失败", e)
                 setQrError { it.qrGenerateFailedRetry }
                 return@launch
             }
 
-            _qrState.value = KugouQrState.WaitingScan(matrix)
+            _qrState.value = PlatformQrState.WaitingScan(matrix)
             pollQrStatus(qr.key, matrix, onLoginSuccess)
         }
     }
@@ -150,18 +154,18 @@ class KugouLoginViewModel(
             var consecutiveFailures = 0
             while (true) {
                 delay(pollIntervalMs)
-                val previousAccountId = userPreferences.activeAccountOf(MusicPlatform.KUGOU).first()?.accountId
+                val previousAccountId = userPreferences.activeAccountOf(platform).first()?.accountId
                 val pollResult = authProvider.pollQrLogin(key)
                 val err = pollResult.exceptionOrNull()
                 if (err != null) {
                     if (isRiskError(err)) {
-                        AppLogger.w(TAG, "酷狗二维码轮询触发风控", err)
+                        AppLogger.w(TAG, "${platform.shortName}二维码轮询触发风控", err)
                         setQrError(suggestQrFallback = true) { it.kugouRiskUseQr }
                         return@launch
                     }
                     consecutiveFailures++
                     if (consecutiveFailures >= MAX_CONSECUTIVE_POLL_FAILURES) {
-                        AppLogger.w(TAG, "酷狗二维码轮询连续失败次数超限", err)
+                        AppLogger.w(TAG, "${platform.shortName}二维码轮询连续失败次数超限", err)
                         setQrError { it.networkErrorRetry }
                         return@launch
                     }
@@ -170,24 +174,24 @@ class KugouLoginViewModel(
                 consecutiveFailures = 0
                 when (val status = pollResult.getOrThrow()) {
                     PlatformQrPollResult.Waiting -> {
-                        _qrState.value = KugouQrState.WaitingScan(matrix)
+                        _qrState.value = PlatformQrState.WaitingScan(matrix)
                     }
                     is PlatformQrPollResult.Confirming -> {
-                        _qrState.value = KugouQrState.Confirming(
+                        _qrState.value = PlatformQrState.Confirming(
                             qrMatrix = matrix,
                             nickname = status.nickname,
                             avatarUrl = status.avatarUrl
                         )
                     }
                     PlatformQrPollResult.Expired -> {
-                        _qrState.value = KugouQrState.Expired
+                        _qrState.value = PlatformQrState.Expired
                         return@launch
                     }
                     is PlatformQrPollResult.Failed -> {
                         val rawMessage = status.message.takeIf { it.isNotBlank() }
                         if (rawMessage != null) {
                             qrErrorBuilder = null
-                            _qrState.value = KugouQrState.Error(rawMessage)
+                            _qrState.value = PlatformQrState.Error(rawMessage)
                         } else {
                             setQrError { it.kugouQrLoginFailedRetry }
                         }
@@ -196,7 +200,7 @@ class KugouLoginViewModel(
                     is PlatformQrPollResult.Authorized -> {
                         val account = resolveSavedAccount(status.auth)
                         accountSwitcher.onPlatformAccountLoggedIn(account, previousAccountId)
-                        _qrState.value = KugouQrState.Success(account)
+                        _qrState.value = PlatformQrState.Success(account)
                         onLoginSuccess(account)
                         return@launch
                     }
@@ -205,7 +209,7 @@ class KugouLoginViewModel(
         }
     }
 
-    // 发送酷狗短信验证码
+    // 发送短信验证码
     fun sendPhoneCaptcha(mobile: String) {
         val cleanMobile = mobile.trim()
         if (!cleanMobile.matches(Regex("^\\d{6,15}$"))) {
@@ -216,12 +220,12 @@ class KugouLoginViewModel(
 
         phoneJob?.cancel()
         phoneErrorBuilder = null
-        _phoneState.value = KugouPhoneLoginState.SendingCaptcha
+        _phoneState.value = PlatformPhoneLoginState.SendingCaptcha
         phoneJob = viewModelScope.launch {
             val result = authProvider.sendPhoneCaptcha(cleanMobile)
             val err = result.exceptionOrNull()
             if (err != null) {
-                AppLogger.w(TAG, "发送酷狗短信验证码失败", err)
+                AppLogger.w(TAG, "发送${platform.shortName}短信验证码失败", err)
                 if (isRiskError(err)) {
                     setPhoneError(suggestQrFallback = true) { it.kugouRiskUseQr }
                 } else {
@@ -229,12 +233,12 @@ class KugouLoginViewModel(
                 }
                 return@launch
             }
-            _phoneState.value = KugouPhoneLoginState.CaptchaSent
+            _phoneState.value = PlatformPhoneLoginState.CaptchaSent
             startCountdown()
         }
     }
 
-    // 提交手机号和验证码登录酷狗
+    // 提交手机号和验证码登录
     fun loginByPhone(
         mobile: String,
         code: String,
@@ -249,13 +253,13 @@ class KugouLoginViewModel(
 
         phoneJob?.cancel()
         phoneErrorBuilder = null
-        _phoneState.value = KugouPhoneLoginState.Submitting
+        _phoneState.value = PlatformPhoneLoginState.Submitting
         phoneJob = viewModelScope.launch {
-            val previousAccountId = userPreferences.activeAccountOf(MusicPlatform.KUGOU).first()?.accountId
+            val previousAccountId = userPreferences.activeAccountOf(platform).first()?.accountId
             val result = authProvider.loginByPhone(cleanMobile, cleanCode)
             val err = result.exceptionOrNull()
             if (err != null) {
-                AppLogger.w(TAG, "酷狗手机验证码登录失败", err)
+                AppLogger.w(TAG, "${platform.shortName}手机验证码登录失败", err)
                 if (isRiskError(err)) {
                     setPhoneError(suggestQrFallback = true) { it.kugouRiskUseQr }
                 } else {
@@ -269,7 +273,7 @@ class KugouLoginViewModel(
             countdownJob?.cancel()
             countdownJob = null
             _captchaCountdownSec.value = 0
-            _phoneState.value = KugouPhoneLoginState.Success(account)
+            _phoneState.value = PlatformPhoneLoginState.Success(account)
             onLoginSuccess(account)
         }
     }
@@ -291,15 +295,15 @@ class KugouLoginViewModel(
         qrErrorBuilder = null
         phoneErrorBuilder = null
         _captchaCountdownSec.value = 0
-        _qrState.value = KugouQrState.Idle
-        _phoneState.value = KugouPhoneLoginState.Idle
+        _qrState.value = PlatformQrState.Idle
+        _phoneState.value = PlatformPhoneLoginState.Idle
     }
 
     fun resetPhoneState() {
         phoneJob?.cancel()
         phoneJob = null
         phoneErrorBuilder = null
-        _phoneState.value = KugouPhoneLoginState.Idle
+        _phoneState.value = PlatformPhoneLoginState.Idle
     }
 
     private fun startCountdown() {
@@ -315,14 +319,14 @@ class KugouLoginViewModel(
 
     private suspend fun resolveSavedAccount(authResult: PlatformAuthResult): StoredAccount {
         authResult.account?.let { return it }
-        val active = userPreferences.activeAccountOf(MusicPlatform.KUGOU).first()
+        val active = userPreferences.activeAccountOf(platform).first()
         if (active != null && active.accountId == authResult.accountId) return active
         val fallback = StoredAccount(
             uid = authResult.accountId.rawId.toLongOrNull() ?: 0L,
             nickname = authResult.nickname,
             avatarUrl = authResult.avatarUrl,
             cookies = authResult.cookies,
-            platform = MusicPlatform.KUGOU,
+            platform = platform,
             platformUid = authResult.accountId.rawId,
             credentials = authResult.credentials,
             vipLabel = authResult.vipLabel

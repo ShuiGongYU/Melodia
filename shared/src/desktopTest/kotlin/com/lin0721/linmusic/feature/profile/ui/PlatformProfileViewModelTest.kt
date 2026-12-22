@@ -37,7 +37,7 @@ import org.junit.Before
 import org.junit.Test
 
 @OptIn(ExperimentalCoroutinesApi::class)
-class KugouProfileViewModelTest {
+class PlatformProfileViewModelTest {
 
     private val testDispatcher = StandardTestDispatcher()
 
@@ -89,10 +89,10 @@ class KugouProfileViewModelTest {
             flowOf(Result.success(listOf(samplePlaylist("p1", "我喜欢"))))
         }
 
-        val vm = KugouProfileViewModel(prefs, authProvider, libraryRepo)
+        val vm = PlatformProfileViewModel(prefs, authProvider, libraryRepo)
         advanceUntilIdle()
 
-        val state = vm.uiState.value as KugouProfileUiState.Success
+        val state = vm.uiState.value as PlatformProfileUiState.Success
         assertEquals("新昵称", state.userInfo.nickname)
         assertEquals("https://imge.kugou.com/new.jpg", state.userInfo.avatarUrl)
         assertEquals("酷狗 VIP", state.userInfo.vipLabel)
@@ -119,17 +119,17 @@ class KugouProfileViewModelTest {
             }
         }
 
-        val vm = KugouProfileViewModel(prefs, authProvider, libraryRepo)
+        val vm = PlatformProfileViewModel(prefs, authProvider, libraryRepo)
         advanceUntilIdle()
 
-        val errorState = vm.uiState.value as KugouProfileUiState.Error
+        val errorState = vm.uiState.value as PlatformProfileUiState.Error
         assertEquals("歌单拉取失败", errorState.message)
 
         shouldFail = false
         vm.retry()
         advanceUntilIdle()
 
-        val successState = vm.uiState.value as KugouProfileUiState.Success
+        val successState = vm.uiState.value as PlatformProfileUiState.Success
         assertEquals(1, successState.playlists.size)
         assertEquals("收藏歌单", successState.playlists.first().name)
     }
@@ -147,10 +147,10 @@ class KugouProfileViewModelTest {
             flowOf(Result.success(listOf(samplePlaylist("p3", "自建歌单"))))
         }
 
-        val vm = KugouProfileViewModel(prefs, authProvider, libraryRepo)
+        val vm = PlatformProfileViewModel(prefs, authProvider, libraryRepo)
         advanceUntilIdle()
 
-        val state = vm.uiState.value as KugouProfileUiState.Success
+        val state = vm.uiState.value as PlatformProfileUiState.Success
         assertEquals("本地昵称", state.userInfo.nickname)
         assertEquals("https://imge.kugou.com/1003.jpg", state.userInfo.avatarUrl)
         assertEquals("", state.userInfo.signature)
@@ -163,10 +163,10 @@ class KugouProfileViewModelTest {
         val authProvider = FakeKugouProfileAuthProvider { Result.failure(AssertionError("should not be called")) }
         val libraryRepo = FakeKugouProfileLibraryRepository { flowOf(Result.success(emptyList())) }
 
-        val vm = KugouProfileViewModel(prefs, authProvider, libraryRepo)
+        val vm = PlatformProfileViewModel(prefs, authProvider, libraryRepo)
         advanceUntilIdle()
 
-        assertTrue(vm.uiState.value is KugouProfileUiState.NoAccount)
+        assertTrue(vm.uiState.value is PlatformProfileUiState.NoAccount)
     }
 
     @Test
@@ -202,16 +202,16 @@ class KugouProfileViewModelTest {
             }
         }
 
-        val vm = KugouProfileViewModel(prefs, authProvider, libraryRepo)
+        val vm = PlatformProfileViewModel(prefs, authProvider, libraryRepo)
         runCurrent()
-        assertTrue(vm.uiState.value is KugouProfileUiState.Loading)
+        assertTrue(vm.uiState.value is PlatformProfileUiState.Loading)
 
         prefs.switchPlatformAccount(accountB.accountId)
         advanceUntilIdle()
         accountAGate.complete(Unit)
         advanceUntilIdle()
 
-        val state = vm.uiState.value as KugouProfileUiState.Success
+        val state = vm.uiState.value as PlatformProfileUiState.Success
         assertEquals(accountB.accountId, state.userInfo.accountId)
         assertEquals("账号B", state.userInfo.nickname)
         assertEquals("签名-2002", state.userInfo.signature)
