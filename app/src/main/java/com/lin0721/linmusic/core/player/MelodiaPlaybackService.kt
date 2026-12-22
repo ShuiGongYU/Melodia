@@ -60,6 +60,9 @@ import com.lin0721.linmusic.core.lanlink.LanLinkAndroidClient
 import com.lin0721.linmusic.core.lanlink.PlaybackTarget
 import com.lin0721.linmusic.core.lanlink.RoutingPlaybackController
 import com.lin0721.linmusic.core.log.AppLogger
+import com.lin0721.linmusic.core.decrypt.EncryptedAudioDecryptor
+import com.lin0721.linmusic.core.player.decrypt.DecryptingDataSource
+import com.lin0721.linmusic.core.player.decrypt.EncryptedStreamRegistry
 import com.lin0721.linmusic.core.player.equalizer.EqualizerRepository
 import com.lin0721.linmusic.core.player.external.EXTRA_LYRIC_INFO
 import com.lin0721.linmusic.core.player.external.ExternalLyricCoordinator
@@ -178,6 +181,8 @@ class MelodiaPlaybackService : MediaSessionService() {
     private val externalLyricCoordinator: ExternalLyricCoordinator by inject()
     private val externalInterruptionResumeController: ExternalInterruptionResumeController by inject()
     private val sleepTimerRequests: SleepTimerRequests by inject()
+    private val encryptedStreamRegistry: EncryptedStreamRegistry by inject()
+    private val encryptedAudioDecryptor: EncryptedAudioDecryptor by inject()
 
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private var isLikedListLoaded = false
@@ -357,15 +362,27 @@ class MelodiaPlaybackService : MediaSessionService() {
                 settingsPreferences.streamCacheEnabled.first()
             }
             if (streamSaveEnabled) {
-                defaultDataSourceFactory.createDataSource()
+                DecryptingDataSource(
+                    upstream = defaultDataSourceFactory.createDataSource(),
+                    registry = encryptedStreamRegistry,
+                    decryptor = encryptedAudioDecryptor
+                )
             } else {
                 val maxSize = runBlocking {
                     settingsPreferences.audioCacheMaxSize.first()
                 }
                 val cache = AudioCacheManager.getCache(this@MelodiaPlaybackService, maxSize)
+                // 解密层置于播放缓存之下，缓存内始终保存明文
+                val decryptUpstreamFactory = androidx.media3.datasource.DataSource.Factory {
+                    DecryptingDataSource(
+                        upstream = defaultDataSourceFactory.createDataSource(),
+                        registry = encryptedStreamRegistry,
+                        decryptor = encryptedAudioDecryptor
+                    )
+                }
                 val cachedSource = CacheDataSource.Factory()
                     .setCache(cache)
-                    .setUpstreamDataSourceFactory(defaultDataSourceFactory)
+                    .setUpstreamDataSourceFactory(decryptUpstreamFactory)
                     .setFlags(CacheDataSource.FLAG_IGNORE_CACHE_ON_ERROR)
                     .createDataSource()
                 NetworkCacheRoutingDataSource(cachedSource, defaultDataSourceFactory.createDataSource())
