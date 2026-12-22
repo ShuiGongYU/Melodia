@@ -496,15 +496,10 @@ class DesktopSongDownloader(
         if (source.fromPlugin) AppLogger.i(TAG, "官方下载链接不可用，改用插件下载源 trackId=${effectiveTrackId.canonical}")
         val extension = source.encodeType
         val expectedSize = if (source.encrypted) source.audioLength ?: 0L else source.size
-        val session = if (source.encrypted) {
-            val ekey = source.ekey
-            val decryptor = decryptorProvider()
-            if (!decryptor.isAvailable || ekey.isNullOrEmpty() || expectedSize <= 0L) {
-                throw NonRetryableException(AppI18n.current.desktop.encryptedAudioDownloaderUnavailable)
-            }
-            decryptor.open(ekey) ?: throw NonRetryableException(AppI18n.current.desktop.encryptedAudioDownloaderSessionFailed)
-        } else {
-            null
+        val decryptor = if (source.encrypted) decryptorProvider() else null
+        val ekey = source.ekey
+        if (decryptor != null && (!decryptor.isAvailable || ekey.isNullOrEmpty() || expectedSize <= 0L)) {
+            throw NonRetryableException(AppI18n.current.desktop.encryptedAudioDownloaderUnavailable)
         }
         val headers = if (source.encrypted) QqConfig.encryptedStreamHeaders(source.headers) else source.headers
 
@@ -513,6 +508,12 @@ class DesktopSongDownloader(
         val partial = File(tempDir, "dl_${songId}_${level}_${expectedSize}.part")
         val staged = File(tempDir, "dl_${songId}_${System.currentTimeMillis()}.$extension")
         try {
+            // 会话紧贴下载打开，前面建目录等步骤抛错时不会泄漏原生句柄
+            val session = if (decryptor != null && !ekey.isNullOrEmpty()) {
+                decryptor.open(ekey) ?: throw NonRetryableException(AppI18n.current.desktop.encryptedAudioDownloaderSessionFailed)
+            } else {
+                null
+            }
             session.use { decryptSession ->
                 downloadToFile(partial, source.url, expectedSize, headers, onProgress, decryptSession)
             }

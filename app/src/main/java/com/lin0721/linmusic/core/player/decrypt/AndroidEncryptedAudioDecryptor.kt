@@ -73,7 +73,7 @@ private class NativeDecryptSession(
     private var closed = false
 
     override fun decrypt(offset: Long, buf: ByteArray, off: Int, len: Int) {
-        if (offset < 0L || off < 0 || len < 0 || off + len > buf.size) {
+        if (offset < 0L || off < 0 || len < 0 || off > buf.size || len > buf.size - off) {
             throw DecryptException("解密参数越界: offset=$offset off=$off len=$len size=${buf.size}")
         }
         if (len == 0) return

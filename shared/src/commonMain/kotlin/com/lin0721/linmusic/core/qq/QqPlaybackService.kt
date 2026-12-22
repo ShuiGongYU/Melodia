@@ -75,7 +75,7 @@ class QqPlaybackService(
             .takeWhile { it != plain?.fileType }
             .filter { it.encrypted }
         val encrypted = if (allowEncrypted && preferredEncrypted.isNotEmpty() && decryptor.isAvailable) {
-            // 加密链路失败不影响已拿到的明文结果
+            // 加密链路失败不影响已拿到的明文结果；只校验最高的一个加密档位，逐档重试会拖慢首播
             runCatchingCancellable {
                 requestEncryptedUrl(cleanMid, resolvedMediaMid, preferredEncrypted, detail, credential)
                     ?.let { verifyEncrypted(it) }

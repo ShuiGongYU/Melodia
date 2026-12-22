@@ -116,6 +116,7 @@ private fun resolveComponentEntry(
     } else {
         null
     }
+    // 调试与开发构建不设宿主版本号，与插件一致跳过最低版本检查
     if (minAppVersion != null && appVersion != null && comparePluginVersions(appVersion, minAppVersion) < 0) {
         return ComponentCatalogResult.Failure("组件需要 Melodia $minAppVersion 或更新版本")
     }
