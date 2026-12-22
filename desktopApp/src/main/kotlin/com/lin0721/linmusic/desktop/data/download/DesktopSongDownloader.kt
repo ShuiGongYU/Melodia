@@ -498,9 +498,9 @@ class DesktopSongDownloader(
             val ekey = source.ekey
             val decryptor = decryptorProvider()
             if (!decryptor.isAvailable || ekey.isNullOrEmpty() || expectedSize <= 0L) {
-                throw NonRetryableException("加密音频解码组件不可用")
+                throw NonRetryableException(AppI18n.current.desktop.encryptedAudioDownloaderUnavailable)
             }
-            decryptor.open(ekey) ?: throw NonRetryableException("加密音频解密会话创建失败")
+            decryptor.open(ekey) ?: throw NonRetryableException(AppI18n.current.desktop.encryptedAudioDownloaderSessionFailed)
         } else {
             null
         }

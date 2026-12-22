@@ -4,6 +4,7 @@ import com.lin0721.linmusic.core.component.ENCRYPTED_AUDIO_ABI_VERSION
 import com.lin0721.linmusic.core.decrypt.DecryptException
 import com.lin0721.linmusic.core.decrypt.DecryptSession
 import com.lin0721.linmusic.core.decrypt.EncryptedAudioDecryptor
+import com.lin0721.linmusic.core.i18n.AppI18n
 import com.lin0721.linmusic.core.log.AppLogger
 import java.util.concurrent.locks.ReentrantReadWriteLock
 import kotlin.concurrent.read
@@ -28,16 +29,16 @@ class DesktopEncryptedAudioDecryptor : EncryptedAudioDecryptor {
         val abi = try {
             library.abiVersion()
         } catch (e: LinkageError) {
-            val reason = "读取组件 ABI 版本失败：${e.message ?: e.javaClass.simpleName}"
+            val reason = AppI18n.current.desktop.encryptedAudioAbiReadFailed(e.message ?: e.javaClass.simpleName)
             unload(reason)
             return reason
         } catch (e: Exception) {
-            val reason = "读取组件 ABI 版本异常：${e.message ?: e.javaClass.simpleName}"
+            val reason = AppI18n.current.desktop.encryptedAudioAbiReadException(e.message ?: e.javaClass.simpleName)
             unload(reason)
             return reason
         }
         if (abi != ENCRYPTED_AUDIO_ABI_VERSION) {
-            val reason = "组件接口版本不兼容（期望 $ENCRYPTED_AUDIO_ABI_VERSION，实际 $abi）"
+            val reason = AppI18n.current.desktop.encryptedAudioAbiMismatch(ENCRYPTED_AUDIO_ABI_VERSION, abi)
             unload(reason)
             return reason
         }
@@ -83,11 +84,11 @@ private class NativeDecryptSession(
 
     override fun decrypt(offset: Long, buf: ByteArray, off: Int, len: Int) {
         if (offset < 0L || off < 0 || len < 0 || off > buf.size || len > buf.size - off) {
-            throw DecryptException("解密参数越界")
+            throw DecryptException(AppI18n.current.desktop.encryptedAudioDecryptInvalidArgs)
         }
         if (len == 0) return
         lock.read {
-            if (closed) throw DecryptException("解密会话已关闭")
+            if (closed) throw DecryptException(AppI18n.current.desktop.encryptedAudioDecryptSessionClosed)
             val rc = if (off == 0) {
                 lib.decrypt(handle, offset, buf, len)
             } else {
@@ -96,16 +97,16 @@ private class NativeDecryptSession(
                 if (code == 0) slice.copyInto(buf, off)
                 code
             }
-            if (rc != 0) throw DecryptException("解密失败 code=$rc")
+            if (rc != 0) throw DecryptException(AppI18n.current.desktop.encryptedAudioDecryptFailed(rc))
         }
     }
 
     override fun audioLength(fileSize: Long, tail: ByteArray): Long {
-        if (fileSize <= 0L) throw DecryptException("文件大小非法")
+        if (fileSize <= 0L) throw DecryptException(AppI18n.current.desktop.encryptedAudioDecryptInvalidFileSize)
         return lock.read {
-            if (closed) throw DecryptException("解密会话已关闭")
+            if (closed) throw DecryptException(AppI18n.current.desktop.encryptedAudioDecryptSessionClosed)
             val length = lib.audioLength(handle, fileSize, tail)
-            if (length < 0L || length > fileSize) throw DecryptException("音频长度非法 length=$length")
+            if (length < 0L || length > fileSize) throw DecryptException(AppI18n.current.desktop.encryptedAudioDecryptInvalidAudioLength(length))
             length
         }
     }

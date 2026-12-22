@@ -2236,6 +2236,7 @@ private fun encryptedAudioDecoderEntry(
             if (hasUpdate && remote != null) base + S.desktop.encryptedAudioUpdateAvailableSuffix(remote) else base
         }
         is EncryptedAudioComponentState.Failed -> S.desktop.encryptedAudioFailed(current.reason)
+        EncryptedAudioComponentState.PendingDelete -> S.desktop.encryptedAudioPendingDelete
     }
 
     return rowEntry(
@@ -2278,7 +2279,12 @@ private fun encryptedAudioDecoderEntry(
                     SettingsActionButton(S.desktop.encryptedAudioDeleteButton, onClick = {
                         scope.launch {
                             manager.deleteComponent()
-                            navigator.showMessage(AppI18n.current.desktop.encryptedAudioDeletedToast)
+                            val msg = if (manager.state.value == EncryptedAudioComponentState.PendingDelete) {
+                                AppI18n.current.desktop.encryptedAudioPendingDeleteToast
+                            } else {
+                                AppI18n.current.desktop.encryptedAudioDeletedToast
+                            }
+                            navigator.showMessage(msg)
                         }
                     })
                 }
@@ -2296,7 +2302,8 @@ private fun encryptedAudioDecoderEntry(
                     }
                 )
             }
-            EncryptedAudioComponentState.NotInstalled -> {
+            EncryptedAudioComponentState.NotInstalled,
+            EncryptedAudioComponentState.PendingDelete -> {
                 SettingsActionButton(
                     S.desktop.encryptedAudioInstallButton,
                     enabled = manager.isPlatformSupported && !catalog.checking,
