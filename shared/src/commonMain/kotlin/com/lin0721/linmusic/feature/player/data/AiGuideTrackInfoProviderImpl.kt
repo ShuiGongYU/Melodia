@@ -6,8 +6,10 @@ import com.lin0721.linmusic.core.aiguide.AiGuideTrackInfoProvider
 import com.lin0721.linmusic.core.log.AppLogger
 import com.lin0721.linmusic.core.platform.AlbumId
 import com.lin0721.linmusic.core.platform.ArtistId
+import com.lin0721.linmusic.core.platform.TrackId
 import com.lin0721.linmusic.core.platform.repository.PlatformAlbumRepository
 import com.lin0721.linmusic.core.platform.repository.PlatformArtistRepository
+import com.lin0721.linmusic.core.platform.repository.UnifiedAlbumDetail
 import com.lin0721.linmusic.core.source.MusicPlatform
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
@@ -38,18 +40,19 @@ class AiGuideTrackInfoProviderImpl(
         val wiki = async {
             songId?.let { id -> bounded("歌曲百科") { playerRepository.getSongWiki(id).first().getOrNull() } }
         }
-        val artist = async {
-            bounded("艺人简介") {
-                val artistId = source.artistId
-                    ?: detail.await()?.ar?.firstOrNull()?.id?.takeIf { it > 0L }?.let(ArtistId::netease)
-                artistId?.let { artistRepository.getArtistDetail(it).first().getOrNull() }
-            }
-        }
         val album = async {
             bounded("专辑简介") {
                 val albumId = source.albumId
                     ?: detail.await()?.al?.id?.takeIf { it > 0L }?.let(AlbumId::netease)
                 albumId?.let { albumRepository.getAlbumDetail(it).first().getOrNull() }
+            }
+        }
+        val artist = async {
+            bounded("艺人简介") {
+                val artistId = source.artistId
+                    ?: detail.await()?.ar?.firstOrNull()?.id?.takeIf { it > 0L }?.let(ArtistId::netease)
+                    ?: album.await()?.artistIdOf(source.trackId)
+                artistId?.let { artistRepository.getArtistDetail(it).first().getOrNull() }
             }
         }
 
@@ -68,6 +71,11 @@ class AiGuideTrackInfoProviderImpl(
             durationMs = track?.dt?.takeIf { it > 0L } ?: source.durationMs
         )
     }
+
+    // QQ 队列项与酷狗搜索结果不带歌手 id；合辑的专辑歌手未必是本曲歌手，优先取曲目自身的
+    private fun UnifiedAlbumDetail.artistIdOf(trackId: TrackId): ArtistId? =
+        tracks.firstOrNull { it.id == trackId }?.artists?.firstNotNullOfOrNull { it.id }
+            ?: artists.firstNotNullOfOrNull { it.id }
 
     private suspend fun <T> bounded(label: String, block: suspend () -> T?): T? = withTimeoutOrNull(timeoutMs) {
         try {

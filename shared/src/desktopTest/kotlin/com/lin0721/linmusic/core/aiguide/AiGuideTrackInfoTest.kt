@@ -8,6 +8,9 @@ import com.lin0721.linmusic.core.model.Track
 import com.lin0721.linmusic.core.platform.AlbumId
 import com.lin0721.linmusic.core.platform.ArtistId
 import com.lin0721.linmusic.core.platform.TrackId
+import com.lin0721.linmusic.core.platform.UnifiedAlbum
+import com.lin0721.linmusic.core.platform.UnifiedArtist
+import com.lin0721.linmusic.core.platform.UnifiedTrack
 import com.lin0721.linmusic.core.platform.repository.PlatformAlbumRepository
 import com.lin0721.linmusic.core.platform.repository.PlatformArtistRepository
 import com.lin0721.linmusic.core.platform.repository.UnifiedAlbumDetail
@@ -164,6 +167,58 @@ class AiGuideTrackInfoTest {
         assertEquals(5_000L, testScheduler.currentTime)
         val prompt = userPrompt(info)
         listOf("2020-01-01", "深夜", "99").forEach { assertFalse(prompt.contains(it)) }
+    }
+
+    @Test
+    fun qqArtistResolvedFromAlbum() = assertArtistResolvedFromAlbum(MusicPlatform.QQ)
+
+    @Test
+    fun kugouArtistResolvedFromAlbum() = assertArtistResolvedFromAlbum(MusicPlatform.KUGOU)
+
+    private fun assertArtistResolvedFromAlbum(platform: MusicPlatform) = runTest {
+        fun artist(id: String) = UnifiedArtist(id = ArtistId.of(platform, id), name = id)
+        val song = UnifiedTrack(
+            id = TrackId.of(platform, "song"),
+            name = "t",
+            artists = listOf(UnifiedArtist(name = "pianist")),
+            album = UnifiedAlbum(id = AlbumId.of(platform, "album"), name = "合辑"),
+            durationMs = 2000L
+        )
+        val source = QueueItem.fromUnified(song).toAiGuideTrack().infoSource!!
+        assertEquals(TrackId.of(platform, "song"), source.trackId)
+        assertEquals(AlbumId.of(platform, "album"), source.albumId)
+        assertNull(source.artistId)
+        val albumTrack = song.copy(artists = listOf(artist("pianist")))
+
+        suspend fun fetch(tracks: List<UnifiedTrack>): Pair<AiGuideTrackInfo, List<String>> {
+            val requested = mutableListOf<String>()
+            val info = AiGuideTrackInfoProviderImpl(
+                unused(),
+                object : PlatformArtistRepository by unused() {
+                    override fun getArtistDetail(artistId: ArtistId) = flow {
+                        requested += artistId.rawId
+                        emit(Result.success(UnifiedArtistDetail(id = artistId, name = "", briefDesc = "简介")))
+                    }
+                },
+                object : PlatformAlbumRepository by unused() {
+                    override fun getAlbumDetail(albumId: AlbumId) = flow {
+                        emit(
+                            Result.success(
+                                UnifiedAlbumDetail(
+                                    id = albumId, name = "合辑", description = "专辑介绍",
+                                    artists = listOf(artist("various")), tracks = tracks
+                                )
+                            )
+                        )
+                    }
+                }
+            ).fetch(source)
+            return info to requested
+        }
+
+        val expected = AiGuideTrackInfo(artistBio = "简介", albumDescription = "专辑介绍", durationMs = 2000L)
+        assertEquals(expected to listOf("pianist"), fetch(listOf(song.copy(id = TrackId.of(platform, "other"), artists = listOf(artist("x"))), albumTrack)))
+        assertEquals(expected to listOf("various"), fetch(emptyList()))
     }
 
     @Test
