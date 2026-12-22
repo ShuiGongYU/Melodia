@@ -1006,4 +1006,24 @@ interface DesktopStrings {
     fun versionBeta(version: String): String
     fun updateAvailableSubtitle(current: String, version: String, beta: Boolean): String
     fun cacheUsageSubtitle(total: String, audio: String, image: String, lyrics: String, metadata: String): String
+
+    // 加密音频解码组件
+    val encryptedAudioComponentTitle: String
+    val encryptedAudioNotInstalled: String
+    val encryptedAudioUnsupportedPlatform: String
+    val encryptedAudioInstallButton: String
+    val encryptedAudioUpdateButton: String
+    val encryptedAudioDeleteButton: String
+    val encryptedAudioRetryButton: String
+    val encryptedAudioCheckButton: String
+    val encryptedAudioChecking: String
+    val encryptedAudioInstalledToast: String
+    val encryptedAudioUpdatedToast: String
+    val encryptedAudioDeletedToast: String
+    fun encryptedAudioNotInstalledSized(size: String): String
+    fun encryptedAudioDownloading(percent: Int, downloaded: String, total: String): String
+    fun encryptedAudioDownloadingIndeterminate(downloaded: String): String
+    fun encryptedAudioInstalled(version: String, size: String): String
+    fun encryptedAudioUpdateAvailableSuffix(remoteVersion: String): String
+    fun encryptedAudioFailed(reason: String): String
 }

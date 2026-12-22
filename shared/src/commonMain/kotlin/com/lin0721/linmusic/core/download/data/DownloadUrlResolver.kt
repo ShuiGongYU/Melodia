@@ -41,8 +41,17 @@ data class ResolvedDownload(
     val size: Long,
     val level: String,
     val headers: Map<String, String>,
-    val fromPlugin: Boolean
-)
+    val fromPlugin: Boolean,
+    val encrypted: Boolean = false,
+    val ekey: String? = null,
+    val encryptedFileSize: Long? = null,
+    val audioLength: Long? = null
+) {
+    override fun toString(): String =
+        "ResolvedDownload(url=$url, encodeType=$encodeType, size=$size, level=$level, " +
+            "headers=$headers, fromPlugin=$fromPlugin, encrypted=$encrypted, " +
+            "ekey=${ekey?.let { "***" }}, encryptedFileSize=$encryptedFileSize, audioLength=$audioLength)"
+}
 
 val PLUGIN_NOT_BETTER: String
     get() = AppI18n.current.download.errorPluginNotBetter
@@ -261,14 +270,18 @@ class DownloadUrlResolver(
         val officialUrl = officialInfo?.url?.takeIf { it.isNotBlank() && it.toHttpUrlOrNull() != null }
         if (officialInfo != null && officialUrl != null && !officialInfo.isFreeTrial) {
             val resolvedLevel = officialInfo.level?.lowercase()?.takeIf { qualityRank(it) >= 0 } ?: level
-            val encodeType = inferEncodeTypeFromUrl(officialUrl, resolvedLevel)
+            val encodeType = inferEncodeTypeFromUrl(officialUrl, resolvedLevel, officialInfo.encrypted)
             return ResolvedDownload(
                 url = officialUrl,
                 encodeType = encodeType,
-                size = 0L,
+                size = if (officialInfo.encrypted) officialInfo.audioLength ?: 0L else 0L,
                 level = resolvedLevel,
                 headers = emptyMap(),
-                fromPlugin = false
+                fromPlugin = false,
+                encrypted = officialInfo.encrypted,
+                ekey = officialInfo.ekey,
+                encryptedFileSize = officialInfo.encryptedFileSize,
+                audioLength = officialInfo.audioLength
             ) to ""
         }
         val reason = if (officialInfo?.isFreeTrial == true) TRIAL_ONLY else NO_URL
@@ -309,9 +322,16 @@ class DownloadUrlResolver(
         )
     }
 
-    private fun inferEncodeTypeFromUrl(url: String, level: String): String {
+    private fun inferEncodeTypeFromUrl(url: String, level: String, encrypted: Boolean = false): String {
         val file = url.substringBefore('?').substringBefore('#').substringAfterLast('/')
-        file.substringAfterLast('.', "").lowercase().takeIf { it in FILE_TYPES }?.let { return it }
+        val ext = file.substringAfterLast('.', "").lowercase()
+        if (encrypted) {
+            when (ext) {
+                "mflac" -> return "flac"
+                "mgg" -> return "ogg"
+            }
+        }
+        ext.takeIf { it in FILE_TYPES }?.let { return it }
         return if (level in LOSSLESS_AND_ABOVE) "flac" else "mp3"
     }
 

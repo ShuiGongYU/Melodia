@@ -444,6 +444,24 @@ class QqEncryptedPlaybackTest {
         assertFalse(log.contains("vkey="))
     }
 
+    @Test
+    fun `allowEncrypted 为 false 时跳过加密取链直接返回明文`() = runTest {
+        login()
+        plainGrants = mapOf(plain("M800MEDIA.mp3"))
+        encryptedGrants = mapOf(encrypted("F0M0MEDIA.mflac"))
+
+        val result = service.getSongUrl(
+            songMid = "SONG",
+            quality = UnifiedAudioQuality.LOSSLESS,
+            mediaMid = "MEDIA",
+            allowEncrypted = false
+        ).getOrThrow()
+
+        assertFalse(result.encrypted)
+        assertEquals(QqFileType.MP3_320, result.fileType)
+        assertTrue(methods().none { it.contains("CgiGetEVkey") })
+    }
+
     private companion object {
         const val XOR_KEY = 0x5A
         const val TRAILER_BYTES = 32

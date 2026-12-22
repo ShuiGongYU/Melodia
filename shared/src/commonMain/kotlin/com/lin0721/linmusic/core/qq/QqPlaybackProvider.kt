@@ -35,7 +35,8 @@ class QqPlaybackProvider(
         }
         return playbackService.getSongUrl(
             songMid = trackId.rawId,
-            quality = preferredQuality
+            quality = preferredQuality,
+            allowEncrypted = meta?.allowEncrypted ?: true
         ).map { urlResult ->
             SongPlaybackInfo(
                 url = urlResult.url,
