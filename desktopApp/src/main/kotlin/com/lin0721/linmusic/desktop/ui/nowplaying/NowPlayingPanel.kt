@@ -205,11 +205,16 @@ fun NowPlayingPanel(
                                     selectedIndex = detailState.selectedArtistIndex,
                                     onSelectArtist = playerViewModel::selectArtist,
                                     onToggleFollow = { artistId ->
-                                        val kugouTrack = detailState.kugouLinks != null
-                                        val loggedIn = if (kugouTrack) navigator.isKugouLoggedIn else navigator.isLoggedIn
+                                        // QQ 歌手的登录校验在 ViewModel 内
+                                        val loggedIn = when {
+                                            detailState.artistEntityIds.isNotEmpty() -> true
+                                            detailState.kugouLinks != null -> navigator.isKugouLoggedIn
+                                            else -> navigator.isLoggedIn
+                                        }
                                         if (loggedIn) playerViewModel.toggleArtistFollow(artistId) else navigator.showMessage(AppI18n.current.playlist.toastLoginRequired)
                                     },
-                                    kugou = detailState.kugouLinks != null
+                                    kugou = detailState.kugouLinks != null,
+                                    entityIds = detailState.artistEntityIds
                                 )
                                 else -> Unit
                             }

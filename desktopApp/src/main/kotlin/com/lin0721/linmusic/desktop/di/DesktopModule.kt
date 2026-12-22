@@ -663,7 +663,9 @@ val desktopViewModelModule = module {
             kugouArtistService = getOrNull(),
             kugouTrackLinkResolver = getOrNull(),
             libraryListStore = getOrNull(),
-            artistAvatarResolver = getOrNull()
+            artistAvatarResolver = getOrNull(),
+            platformArtistRouter = getOrNull(),
+            qqPlaybackService = getOrNull()
         )
     }
     singleOf(::ListenTogetherViewModel)

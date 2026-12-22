@@ -144,6 +144,7 @@ fun PlaylistContent(
     canComment: Boolean? = null,
     canShare: Boolean? = null,
     isKugou: Boolean = false,
+    platform: MusicPlatform = if (isKugou) MusicPlatform.KUGOU else MusicPlatform.NETEASE,
     overlayLikedHeart: Boolean = false,
     resolveSongLink: ((Track) -> String?)? = null
 ) {
@@ -338,6 +339,7 @@ fun PlaylistContent(
                             canComment = canComment ?: !com.lin0721.linmusic.core.plugin.isPluginCollectionId(playlist.id),
                             canShare = canShare ?: !com.lin0721.linmusic.core.plugin.isPluginCollectionId(playlist.id),
                             isKugou = isKugou,
+                            platform = platform,
                             overlayLikedHeart = overlayLikedHeart
                         )
                     }

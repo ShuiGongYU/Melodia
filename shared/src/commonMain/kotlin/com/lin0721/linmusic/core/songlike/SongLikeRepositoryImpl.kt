@@ -71,6 +71,9 @@ class SongLikeRepositoryImpl(
     // 本地红心操作的最终状态与序号，防止操作前拉取的旧快照将其覆盖
     private val qqLocalEdits = HashMap<TrackId, Pair<Long, Boolean>>()
     private var qqEditSeq = 0L
+    // 未返回的请求按发起顺序排列，失败时只撤销自己那一次
+    private val qqPendingLikes = HashMap<TrackId, MutableList<QqLikeOp>>()
+    private val qqPendingExternalLikes = HashMap<TrackId, MutableList<QqExternalLikeOp>>()
     private val qqLegacyIdsByTrack = ConcurrentHashMap<TrackId, MutableSet<Long>>()
     private var qqExternalTracks: List<UnifiedTrack> = emptyList()
     private val qqExternalPendingAdds = HashMap<TrackId, Long?>()
@@ -189,6 +192,8 @@ class SongLikeRepositoryImpl(
                                 qqLikedTracks = emptySet()
                                 qqLegacyIdsByTrack.clear()
                                 qqLocalEdits.clear()
+                                qqPendingLikes.clear()
+                                qqPendingExternalLikes.clear()
                                 qqExternalTracks = emptyList()
                                 qqExternalPendingAdds.clear()
                                 qqExternalPendingRemoves.clear()
@@ -371,6 +376,8 @@ class SongLikeRepositoryImpl(
                 qqLikedTracks = emptySet()
                 qqLegacyIdsByTrack.clear()
                 qqLocalEdits.clear()
+                qqPendingLikes.clear()
+                qqPendingExternalLikes.clear()
                 qqExternalTracks = emptyList()
                 qqExternalPendingAdds.clear()
                 qqExternalPendingRemoves.clear()
@@ -802,45 +809,45 @@ class SongLikeRepositoryImpl(
         } else {
             null
         }
-        val wasInTracks = synchronized(stateLock) {
-            val inTracks = qqExternalTracks.any { it.id == trackId }
-            if (like) {
-                qqExternalPendingRemoves.remove(trackId)
-                qqExternalPendingAdds[trackId] = legacyExternalId
-            } else {
-                qqExternalPendingAdds.remove(trackId)
-                qqExternalPendingRemoves.add(trackId)
-            }
+        val op = synchronized(stateLock) {
+            val op = QqExternalLikeOp(like, legacyExternalId)
+            qqPendingExternalLikes.getOrPut(trackId) { mutableListOf() }.add(op)
+            applyQqExternalOverlayLocked(trackId)
             rebuildStatesLocked()
-            inTracks
+            op
         }
         val result = likesStore.setUnifiedLiked(likedPlaylistId, trackId, resolvedTrack, like)
-        if (result.isSuccess) {
-            synchronized(stateLock) {
-                if (like) {
-                    val stillPendingAdd = qqExternalPendingAdds.remove(trackId) != null
-                    if (stillPendingAdd && resolvedTrack != null && qqExternalTracks.none { it.id == trackId }) {
-                        qqExternalTracks = listOf(resolvedTrack) + qqExternalTracks
-                    }
-                } else {
-                    qqExternalPendingRemoves.remove(trackId)
+        synchronized(stateLock) {
+            val ops = qqPendingExternalLikes[trackId] ?: return@synchronized
+            val index = ops.indexOf(op)
+            // 已被更晚的成功请求覆盖
+            if (index < 0) return@synchronized
+            if (result.isSuccess) {
+                ops.subList(0, index + 1).clear()
+                if (!like) {
                     qqExternalTracks = qqExternalTracks.filterNot { it.id == trackId }
+                } else if (resolvedTrack != null && qqExternalTracks.none { it.id == trackId }) {
+                    qqExternalTracks = listOf(resolvedTrack) + qqExternalTracks
                 }
-                rebuildStatesLocked()
+            } else {
+                ops.removeAt(index)
             }
-        } else {
-            synchronized(stateLock) {
-                if (like) {
-                    if (!wasInTracks) {
-                        qqExternalPendingAdds.remove(trackId)
-                    }
-                } else {
-                    qqExternalPendingRemoves.remove(trackId)
-                }
-                rebuildStatesLocked()
-            }
+            if (ops.isEmpty()) qqPendingExternalLikes.remove(trackId)
+            applyQqExternalOverlayLocked(trackId)
+            rebuildStatesLocked()
         }
         return result
+    }
+
+    private fun applyQqExternalOverlayLocked(trackId: TrackId) {
+        qqExternalPendingAdds.remove(trackId)
+        qqExternalPendingRemoves.remove(trackId)
+        val latest = qqPendingExternalLikes[trackId]?.lastOrNull() ?: return
+        if (latest.like) {
+            qqExternalPendingAdds[trackId] = latest.legacyId
+        } else {
+            qqExternalPendingRemoves.add(trackId)
+        }
     }
 
     private suspend fun performQqLike(
@@ -851,23 +858,22 @@ class SongLikeRepositoryImpl(
     ): Result<Unit> {
         val service = qqLikeService ?: return Result.failure(AppError.Unauthorized)
         val normalizedTrackId = TrackId.qq(trackId.rawId.trim())
-        val (wasLikedBefore, addedLegacyId) = synchronized(stateLock) {
-            var addedLegacy = false
+        val op = synchronized(stateLock) {
             if (legacyExternalId != null && legacyExternalId < 0L) {
-                val legacySet = qqLegacyIdsByTrack.computeIfAbsent(normalizedTrackId) {
-                    ConcurrentHashMap.newKeySet()
-                }
-                addedLegacy = legacySet.add(legacyExternalId)
+                qqLegacyIdsByTrack.computeIfAbsent(normalizedTrackId) { ConcurrentHashMap.newKeySet() }
+                    .add(legacyExternalId)
             }
-            val wasLiked = normalizedTrackId in qqLikedTracks
-            qqLikedTracks = if (like) {
-                qqLikedTracks + normalizedTrackId
-            } else {
-                qqLikedTracks - normalizedTrackId
-            }
-            qqLocalEdits[normalizedTrackId] = ++qqEditSeq to like
+            val op = QqLikeOp(
+                seq = ++qqEditSeq,
+                like = like,
+                previous = normalizedTrackId in qqLikedTracks,
+                previousEdit = qqLocalEdits[normalizedTrackId]
+            )
+            qqPendingLikes.getOrPut(normalizedTrackId) { mutableListOf() }.add(op)
+            setQqLikedLocked(normalizedTrackId, like)
+            qqLocalEdits[normalizedTrackId] = op.seq to like
             rebuildStatesLocked()
-            wasLiked to addedLegacy
+            op
         }
         val songId = track?.qqSongId ?: 0L
         val result = if (like) {
@@ -875,36 +881,44 @@ class SongLikeRepositoryImpl(
         } else {
             service.unlikeTrack(songMid = normalizedTrackId.rawId, songId = songId)
         }
-        if (result.isSuccess) {
-            // 请求期间开始的同步也可能读到旧数据，完成后刷新序号
-            synchronized(stateLock) {
+        synchronized(stateLock) {
+            val ops = qqPendingLikes[normalizedTrackId] ?: return@synchronized
+            val index = ops.indexOf(op)
+            // 已被更晚的成功请求覆盖
+            if (index < 0) return@synchronized
+            val next = ops.getOrNull(index + 1)
+            if (result.isSuccess) {
+                ops.subList(0, index + 1).clear()
+                next?.previous = like
+                // 请求期间开始的同步也可能读到旧数据，完成后刷新序号
                 if (qqLocalEdits[normalizedTrackId]?.second == like) {
-                    qqLocalEdits[normalizedTrackId] = ++qqEditSeq to like
+                    val edit = ++qqEditSeq to like
+                    qqLocalEdits[normalizedTrackId] = edit
+                    next?.previousEdit = edit
+                }
+            } else {
+                ops.removeAt(index)
+                if (next != null) {
+                    next.previous = op.previous
+                    next.previousEdit = op.previousEdit
+                } else {
+                    setQqLikedLocked(normalizedTrackId, op.previous)
+                    val edit = op.previousEdit
+                    if (edit != null) {
+                        qqLocalEdits[normalizedTrackId] = edit
+                    } else {
+                        qqLocalEdits.remove(normalizedTrackId)
+                    }
+                    rebuildStatesLocked()
                 }
             }
-        } else {
-            synchronized(stateLock) {
-                qqLocalEdits.remove(normalizedTrackId)
-                if (like && !wasLikedBefore) {
-                    qqLikedTracks = qqLikedTracks - normalizedTrackId
-                    if (addedLegacyId && legacyExternalId != null) {
-                        qqLegacyIdsByTrack[normalizedTrackId]?.remove(legacyExternalId)
-                        if (qqLegacyIdsByTrack[normalizedTrackId]?.isEmpty() == true) {
-                            qqLegacyIdsByTrack.remove(normalizedTrackId)
-                        }
-                    }
-                } else if (!like && wasLikedBefore) {
-                    qqLikedTracks = qqLikedTracks + normalizedTrackId
-                    if (legacyExternalId != null && legacyExternalId < 0L) {
-                        qqLegacyIdsByTrack.computeIfAbsent(normalizedTrackId) {
-                            ConcurrentHashMap.newKeySet()
-                        }.add(legacyExternalId)
-                    }
-                }
-                rebuildStatesLocked()
-            }
+            if (ops.isEmpty()) qqPendingLikes.remove(normalizedTrackId)
         }
         return result
+    }
+
+    private fun setQqLikedLocked(trackId: TrackId, liked: Boolean) {
+        qqLikedTracks = if (liked) qqLikedTracks + trackId else qqLikedTracks - trackId
     }
 
     private suspend fun isKugouLoggedIn(): Boolean =
@@ -1024,4 +1038,13 @@ class SongLikeRepositoryImpl(
 
     private fun matchesLegacyId(trackId: TrackId, legacyId: Long): Boolean =
         trackId.toDeterministicLegacyId() == legacyId || kugouUppercaseLegacyId(trackId) == legacyId
+
+    private class QqLikeOp(
+        val seq: Long,
+        val like: Boolean,
+        var previous: Boolean,
+        var previousEdit: Pair<Long, Boolean>?
+    )
+
+    private class QqExternalLikeOp(val like: Boolean, val legacyId: Long?)
 }

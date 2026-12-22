@@ -1,5 +1,13 @@
 package com.lin0721.linmusic.feature.kugou
 
+import kotlinx.coroutines.launch
+import com.lin0721.linmusic.core.qq.QqPlaybackService
+import com.lin0721.linmusic.core.qq.QqConfig
+import com.lin0721.linmusic.core.qq.QqCgiClient
+import com.lin0721.linmusic.core.qq.QqArtistService
+import com.lin0721.linmusic.core.platform.repository.QqPlatformArtistRepository
+import com.lin0721.linmusic.core.platform.PlatformMessages
+import com.lin0721.linmusic.core.i18n.AppI18n
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.ViewModelStore
@@ -323,6 +331,135 @@ class KugouParityPhase2SharedTest {
             if (!condition()) Thread.sleep(10)
         }
         scheduler.advanceUntilIdle()
+    }
+
+    @Test
+    fun `PlayerViewModel 加载 QQ 歌手关注状态且仅在成功后更新卡片`() = runTest(scheduler) {
+        val store = InMemoryPreferencesStore()
+        val prefs = UserPreferences(store)
+        val settings = SettingsPreferences(store)
+        settings.saveQqPlatformEnabled(true)
+        var concernCode = 0
+        val concernRequests = java.util.concurrent.CopyOnWriteArrayList<String>()
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse {
+                val body = request.body.readUtf8()
+                if ("Concern.ConcernSystemServer" in body) concernRequests += body
+                val data = when {
+                    "get_song_detail_yqq" in body -> """{"track_info":{"mid":"SONG_MID","singer":[{"mid":"SINGER_MID","name":"歌手"}]}}"""
+                    "GetSingerDetail" in body -> """{"singer_list":[{"basic_info":{"name":"歌手","singer_mid":"SINGER_MID"}}]}"""
+                    "cgi_qry_concern_status" in body -> """{"map_singer_status":{"SINGER_MID":1}}"""
+                    "cgi_concern_user_v2" in body -> """{"code":$concernCode}"""
+                    else -> return MockResponse().setResponseCode(404)
+                }
+                return MockResponse().setBody("""{"code":0,"req_0":{"code":0,"data":$data}}""")
+            }
+        }
+        val baseUrl = server.url("/").toString().trimEnd('/')
+        val cgiClient = QqCgiClient(
+            QqConfig(
+                cgiUrl = "$baseUrl/cgi-bin/musicu.fcg",
+                urlRewriter = { baseUrl + "/" + it.substringAfter("://").substringAfter("/", "") }
+            ),
+            prefs
+        )
+        val artistRouter = PlatformArtistRouter(
+            mapOf(MusicPlatform.QQ to QqPlatformArtistRepository(QqArtistService(cgiClient, prefs)))
+        )
+        val queueItem = QueueItem.fromUnified(
+            UnifiedTrack(id = TrackId.qq("SONG_MID"), name = "歌曲", artistNames = "歌手")
+        )
+        val player = object : PlaybackController by FakePlaybackController() {
+            override val nowPlaying: StateFlow<NowPlaying?> = MutableStateFlow(
+                NowPlaying(queueItem.songId.toString(), queueItem.title, queueItem.artist, null)
+            )
+            override val currentQueueItem: StateFlow<QueueItem?> = MutableStateFlow(queueItem)
+            override val queue: StateFlow<List<QueueItem>> = MutableStateFlow(listOf(queueItem))
+        }
+        val likeRepo = FakeSongLikeRepository()
+        val externalStore = PlaylistExternalTrackStore(store)
+        val playbackRepo = stubProxy<PlaybackRepository>()
+
+        fun createVm() = trackVm {
+            PlayerViewModel(
+                loadLikedSongIdsUseCase = LoadLikedSongIdsUseCase(prefs, likeRepo),
+                networkStateProvider = NetworkStateProvider { true },
+                playerRepository = stubProxy(),
+                playbackRepository = playbackRepo,
+                artistRepository = stubProxy(),
+                commentRepository = stubProxy(),
+                songLikeRepository = likeRepo,
+                songCollectDelegate = SongCollectDelegate(
+                    userPlaylistRepository = FakeUserPlaylistRepository(),
+                    playlistRepository = FakePlaylistRepository(),
+                    songLikeRepository = likeRepo,
+                    createPlaylistAndAddSongUseCase = CreatePlaylistAndAddSongUseCase(
+                        FakeCreateRepository(), FakePlaylistRepository(), PlaylistMutationBus()
+                    ),
+                    userPreferences = prefs,
+                    resourceProvider = testResourceProvider,
+                    externalStore = externalStore,
+                    externalSongLikes = ExternalSongLikes(externalStore, prefs) { emptyList() },
+                    settingsPreferences = settings
+                ),
+                playerManager = player,
+                userPreferences = prefs,
+                settingsPreferences = settings,
+                resourceProvider = testResourceProvider,
+                songDownloadManager = RecordingSongDownloader(),
+                lyricsResolver = LyricsResolver(playbackRepo, { null }, { null }),
+                podcastPlayer = PodcastPlayerController(
+                    CoroutineScope(StandardTestDispatcher(scheduler)),
+                    FakePodcastRepository(),
+                    prefs,
+                    player,
+                    testResourceProvider
+                ),
+                qqSongIdResolver = QQSongIdResolver(null),
+                platformArtistRouter = artistRouter,
+                qqPlaybackService = QqPlaybackService(cgiClient, prefs)
+            )
+        }
+        val vm = createVm()
+        val toasts = mutableListOf<String>()
+        val collector = CoroutineScope(StandardTestDispatcher(scheduler)).launch {
+            vm.toastEvent.collect { toasts += it }
+        }
+        awaitState { vm.songDetailState.value.artists.any { it.artistDetail != null } }
+
+        val card = vm.songDetailState.value.artists.single()
+        assertFalse(vm.songDetailState.value.isKugou)
+        assertEquals(
+            ArtistId.of(MusicPlatform.QQ, "SINGER_MID").canonical,
+            vm.songDetailState.value.artistEntityIds[card.artistId]
+        )
+
+        assertFalse(card.isFollowed)
+        assertTrue(concernRequests.isEmpty())
+
+        vm.toggleArtistFollow(card.artistId)
+        awaitState { toasts.size == 1 }
+        assertEquals(PlatformMessages.loginPlatformFirstHomeToast(MusicPlatform.QQ), toasts.last())
+
+        prefs.upsertPlatformAccount(
+            StoredAccount(
+                10001L, "QQ测试", platform = MusicPlatform.QQ, platformUid = "10001",
+                credentials = mapOf("musicid" to "10001", "musickey" to "TEST_KEY")
+            ),
+            activate = true
+        )
+        vm.toggleArtistFollow(card.artistId)
+        awaitState { vm.songDetailState.value.artists.single().isFollowed }
+
+        concernCode = 1
+        vm.toggleArtistFollow(card.artistId)
+        awaitState { toasts.size == 2 }
+        assertTrue(vm.songDetailState.value.artists.single().isFollowed)
+
+        val reloaded = createVm()
+        awaitState { reloaded.songDetailState.value.artists.any { it.artistDetail != null } }
+        assertTrue(reloaded.songDetailState.value.artists.single().isFollowed)
+        collector.cancel()
     }
 
     @Test

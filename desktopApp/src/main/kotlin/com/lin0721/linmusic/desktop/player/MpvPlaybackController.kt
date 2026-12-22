@@ -10,6 +10,8 @@ import com.lin0721.linmusic.core.dlna.DlnaQualityLadder
 import com.lin0721.linmusic.core.log.AppLogger
 import com.lin0721.linmusic.core.model.PlaybackQuality
 import com.lin0721.linmusic.core.platform.KugouTrackMeta
+import com.lin0721.linmusic.core.platform.PlatformEnablement
+import com.lin0721.linmusic.core.platform.usesPlatformRepository
 import com.lin0721.linmusic.core.platform.TrackId
 import com.lin0721.linmusic.core.platform.UnifiedAudioQuality
 import com.lin0721.linmusic.core.platform.repository.PlatformDiscoverRouter
@@ -136,13 +138,14 @@ class MpvPlaybackController(
     private val externalResolver: ExternalTrackResolver? = null,
     // 音量平衡结果的持久化文件，为空时只存内存
     loudnessStoreFile: File? = null,
-    // 跨平台播放路由（可选，酷狗官方直链/响度/历史接入）
+    // 跨平台播放路由（可选，平台官方直链/响度/历史接入）
     private val platformPlaybackRouter: PlatformPlaybackRouter? = null,
     private val userPreferences: UserPreferences? = null,
     private val platformDiscoverRouter: PlatformDiscoverRouter? = null,
     private val dlnaCastManager: DlnaCastManager? = null,
     private val podcastProgressPreferences: PodcastProgressPreferences? = null,
-    private val equalizerRepository: EqualizerRepository? = null
+    private val equalizerRepository: EqualizerRepository? = null,
+    private val platformEnablement: PlatformEnablement = PlatformEnablement(settingsPreferences)
 ) : DesktopPlaybackController, MpvEngine.Listener {
 
     private val playbackQueue = PlaybackQueue()
@@ -935,11 +938,7 @@ class MpvPlaybackController(
 
     override fun startPersonalFm(items: List<QueueItem>) {
         if (items.isEmpty()) return
-        val inferred = if (items.first().effectivePlatform == MusicPlatform.KUGOU) {
-            MusicPlatform.KUGOU
-        } else {
-            MusicPlatform.NETEASE
-        }
+        val inferred = items.first().effectivePlatform.takeIf { it.usesPlatformRepository } ?: MusicPlatform.NETEASE
         startPersonalFm(items, inferred)
     }
 
@@ -1120,7 +1119,7 @@ class MpvPlaybackController(
         loudnessPredictJob = scope.launch(Dispatchers.IO) {
             for (item in ordered) {
                 val path = item.localUri?.takeIf { it.isNotBlank() }
-                    ?: if (item.effectivePlatform == MusicPlatform.KUGOU) localAudioOf(item)
+                    ?: if (platformEnablement.routesToRepository(item.effectivePlatform)) localAudioOf(item)
                     else if (item.external == null) lookupOfflineNetease(item).path else null
                 if (path != null) {
                     loudnessMeter.enqueue(
@@ -1230,8 +1229,8 @@ class MpvPlaybackController(
         if (!_isPlaying.value) return
         val songId = loadedSongId ?: (if (activeDlnaSession != null) playbackQueue.currentItem()?.songId else null) ?: return
         val dur = _duration.value
-        val isKugouCurrent = playbackQueue.currentItem()?.effectivePlatform == MusicPlatform.KUGOU
-        if (dur > 0L && (isOnlineSong(songId) || isKugouCurrent)) {
+        val isPlatformCurrent = playbackQueue.currentItem()?.effectivePlatform?.usesPlatformRepository == true
+        if (dur > 0L && (isOnlineSong(songId) || isPlatformCurrent)) {
             val remainingMs = dur - _currentPosition.value
             if (isOnlineSong(songId)) {
                 roaming.onProgressTick(songId, remainingMs)
@@ -1286,7 +1285,7 @@ class MpvPlaybackController(
             }
             val playback = knownUrl?.let { Playback(it, null, knownDeclaredLevel) } ?: resolvePlayback(item).getOrElse { error ->
                 AppLogger.w(TAG, "取播放地址失败 songId=${item.songId}", error)
-                val failMsg = if (item.external != null || item.effectivePlatform == MusicPlatform.KUGOU) {
+                val failMsg = if (item.external != null || item.effectivePlatform.usesPlatformRepository) {
                     error.message?.takeIf { it.isNotBlank() } ?: AppI18n.current.desktop.playbackTrackNoSource(item.title)
                 } else {
                     AppI18n.current.desktop.playbackTrackCopyrightOrVip(item.title)
@@ -1448,7 +1447,7 @@ class MpvPlaybackController(
         var currentPlayback = knownUrl?.let { Playback(it, null, knownDeclaredLevel) }
             ?: resolvePlayback(item).getOrElse { error ->
                 AppLogger.w(TAG, "DLNA 取播放地址失败 songId=${item.songId}", error)
-                val failMsg = if (item.external != null || item.effectivePlatform == MusicPlatform.KUGOU) {
+                val failMsg = if (item.external != null || item.effectivePlatform.usesPlatformRepository) {
                     error.message?.takeIf { it.isNotBlank() } ?: AppI18n.current.desktop.playbackTrackNoSource(item.title)
                 } else {
                     AppI18n.current.desktop.playbackTrackCopyrightOrVip(item.title)
@@ -1482,7 +1481,7 @@ class MpvPlaybackController(
                     return
                 }
                 is DlnaLoadResult.UnsupportedFormat -> {
-                    if (DlnaQualityFallback.isLocalOnlyTrack(item)) {
+                    if (DlnaQualityFallback.isLocalOnlyTrack(item, platformEnablement.routesToRepository(item.effectivePlatform))) {
                         _messages.tryEmit(DlnaQualityLadder.SKIP_TOAST_MESSAGE)
                         skipToNextAfterDlnaFailure()
                         return
@@ -1587,7 +1586,7 @@ class MpvPlaybackController(
         if (isOnlineSong(songId)) {
             roaming.prefetchOnPlay(songId)
             personalFm.prefetchOnPlay(songId)
-        } else if (playbackQueue.currentItem()?.effectivePlatform == MusicPlatform.KUGOU) {
+        } else if (playbackQueue.currentItem()?.effectivePlatform?.usesPlatformRepository == true) {
             personalFm.prefetchOnPlay(songId)
         }
     }
@@ -1611,12 +1610,12 @@ class MpvPlaybackController(
         )
     }
 
-    // 队列项自带直链时直接使用；酷狗优先官方路由并支持换源/试听回退；其余外部平台经换源解析；否则按网易云歌曲 id 解析
+    // 队列项自带直链时直接使用；平台曲目优先官方路由并支持换源/试听回退；其余外部平台经换源解析；否则按网易云歌曲 id 解析
     private suspend fun resolvePlayback(item: QueueItem, maxQualityLevel: String? = null): Result<Playback> {
         if (maxQualityLevel == null) {
             item.localUri?.takeIf { it.isNotBlank() }?.let { return Result.success(Playback(it, null)) }
         }
-        if (item.effectivePlatform == MusicPlatform.KUGOU && platformPlaybackRouter != null) {
+        if (platformPlaybackRouter != null && platformEnablement.routesToRepository(item.effectivePlatform)) {
             if (maxQualityLevel == null) {
                 localAudioOf(item)?.let { return Result.success(Playback(it, null)) }
             }
@@ -1854,7 +1853,7 @@ class MpvPlaybackController(
     }
 
     private fun beginReporting(item: QueueItem) {
-        if (item.effectivePlatform == MusicPlatform.KUGOU) {
+        if (item.effectivePlatform.usesPlatformRepository) {
             reportingItem = item
             reportingSongId = item.songId
             val source = playbackQueue.playSource.value
@@ -1863,7 +1862,7 @@ class MpvPlaybackController(
             playingSince = null
             scope.launch {
                 platformPlaybackRouter?.reportPlayStart(item.effectiveTrackId, buildPlaybackTrackMeta(item, source))
-                    ?.onFailure { AppLogger.w(TAG, "酷狗打卡上报 startplay 失败 trackId=${item.effectiveTrackId}", it) }
+                    ?.onFailure { AppLogger.w(TAG, "平台打卡上报 startplay 失败 trackId=${item.effectiveTrackId}", it) }
             }
             return
         }
@@ -1903,10 +1902,10 @@ class MpvPlaybackController(
         if (played < MIN_REPORT_PLAYED_MS) return
         val playedSeconds = played / 1000
         val source = reportingSource
-        if (item?.effectivePlatform == MusicPlatform.KUGOU) {
+        if (item?.effectivePlatform?.usesPlatformRepository == true) {
             scope.launch {
                 platformPlaybackRouter?.reportPlayEnd(item.effectiveTrackId, playedSeconds, buildPlaybackTrackMeta(item, source))
-                    ?.onFailure { AppLogger.w(TAG, "酷狗播放历史上传失败 trackId=${item.effectiveTrackId}", it) }
+                    ?.onFailure { AppLogger.w(TAG, "平台播放历史上传失败 trackId=${item.effectiveTrackId}", it) }
             }
             return
         }

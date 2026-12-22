@@ -1,5 +1,6 @@
 package com.lin0721.linmusic.core.qq
 
+import com.lin0721.linmusic.core.platform.UnifiedArtist
 import com.lin0721.linmusic.core.platform.UnifiedAudioQuality
 
 // QQ 音乐明文音频文件类型（不接加密 mflac/mgg，见 issue #381）
@@ -41,6 +42,7 @@ data class QqSongDetailDto(
     val songId: Long = 0L,
     val title: String = "",
     val singers: List<String> = emptyList(),
+    val artists: List<UnifiedArtist> = emptyList(),
     val albumName: String = "",
     val durationMs: Long = 0L,
     val fileSizes: Map<UnifiedAudioQuality, Long> = emptyMap(),

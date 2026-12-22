@@ -29,7 +29,8 @@ import com.lin0721.linmusic.core.platform.UnifiedPlaylist
 import com.lin0721.linmusic.core.platform.UnifiedTrack
 import com.lin0721.linmusic.core.playlistexternal.PlaylistExternalTrackStore
 import com.lin0721.linmusic.core.source.MusicPlatform
-import com.lin0721.linmusic.core.source.QQCommentApi
+import com.lin0721.linmusic.core.qq.anonymousQqCommentService
+import com.lin0721.linmusic.core.qq.qqCommentListResponse
 import com.lin0721.linmusic.feature.podcast.ui.InMemoryPreferencesStore
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
@@ -433,9 +434,7 @@ class PlatformRoutersTest {
                     "/mcomment/v1/cmtlist" -> MockResponse().setResponseCode(200).setBody(
                         """{"status": 1, "err_code": 0, "count": 1, "special_id": "sp_auto", "list": [{"id": 11, "user_name": "用户1", "content": "酷狗评论"}]}"""
                     )
-                    "/fcgi-bin/music_global_comment.fcg" -> MockResponse().setResponseCode(200).setBody(
-                        """{"code": 0, "comment": {"commenttotal": 1, "commentlist": [{"commentid": "qq_1", "nick": "Q友", "rootcommentcontent": "QQ评论", "time": 1700000000, "praisenum": 9}]}}"""
-                    )
+                    "/cgi-bin/musicu.fcg" -> qqCommentListResponse("""{"CmId":"qq_1","Nick":"Q友","Content":"QQ评论","PubTime":1700000000,"PraiseNum":9}""")
                     else -> MockResponse().setResponseCode(404)
                 }
             }
@@ -494,11 +493,7 @@ class PlatformRoutersTest {
         assertEquals("范特西", albumDetail.name)
         assertEquals("双截棍", albumDetail.tracks.single().name)
 
-        // QQCommentApi 测试指向 MockWebServer
-        val qqApi = QQCommentApi(
-            baseUrl = server.url("/fcgi-bin/music_global_comment.fcg").toString()
-        )
-        val qqCommentRepo = QQPlatformCommentRepository(qqApi)
+        val qqCommentRepo = QqPlatformCommentRepository(anonymousQqCommentService(server))
         val commentRouter = PlatformCommentRouter(
             repositories = mapOf(
                 MusicPlatform.NETEASE to object : PlatformCommentRepository {
@@ -528,7 +523,7 @@ class PlatformRoutersTest {
         val kgComments = commentRouter.getComments(CommentTarget.TrackTarget(TrackId.kugou("AUTO_MIX"))).first().getOrThrow()
         assertEquals("酷狗评论", kgComments.comments.single().content)
 
-        // QQ 曲目走 QQ 只读评论，写操作拒绝
+        // QQ 曲目读评论无需登录，写操作拒绝
         val qqTarget = CommentTarget.TrackTarget(TrackId.qq("00123"), qqSongId = 555666L)
         val qqComments = commentRouter.getComments(qqTarget).first().getOrThrow()
         assertEquals("QQ评论", qqComments.comments.single().content)

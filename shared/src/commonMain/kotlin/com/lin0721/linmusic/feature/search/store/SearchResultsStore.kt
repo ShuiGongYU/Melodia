@@ -6,6 +6,7 @@ import com.lin0721.linmusic.core.model.Album
 import com.lin0721.linmusic.core.model.Artist
 import com.lin0721.linmusic.core.network.ResourceProvider
 import com.lin0721.linmusic.core.network.toUserMessage
+import com.lin0721.linmusic.core.platform.PlatformMessages
 import com.lin0721.linmusic.core.platform.ExternalBrowsablePlatforms
 import com.lin0721.linmusic.core.platform.TrackId
 import com.lin0721.linmusic.core.platform.UnifiedTrack
@@ -592,7 +593,7 @@ class SearchResultsStore(
         val router = platformSearchRouter ?: return
         val stateFlow = _platformResultsByType[platform]?.getValue(type) ?: return
         if (platform !in enabledPlatforms.value) {
-            stateFlow.value = SearchResultsUiState.Error(AppI18n.current.search.kugouDisabledError)
+            stateFlow.value = SearchResultsUiState.Error(PlatformMessages.searchDisabledError(platform))
             return
         }
         if (isLoadMore) {

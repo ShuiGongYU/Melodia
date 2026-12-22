@@ -53,7 +53,6 @@ import com.lin0721.linmusic.core.player.data.PlaybackRepository
 import com.lin0721.linmusic.core.player.data.PlaybackRepositoryImpl
 import com.lin0721.linmusic.core.preferences.SettingsPreferences
 import com.lin0721.linmusic.core.source.MusicPlatform
-import com.lin0721.linmusic.core.source.QQCommentApi
 import com.lin0721.linmusic.feature.playlist.domain.UpdatePlaylistCoverUseCase
 import org.koin.dsl.module
 
@@ -69,7 +68,8 @@ val platformRouterModule = module {
             ),
             playbackPreferences = getOrNull(),
             userPreferences = getOrNull(),
-            recentStoreProvider = { getOrNull<RecentStore>() }
+            recentStoreProvider = { getOrNull<RecentStore>() },
+            enablement = get()
         )
     }
 
@@ -163,7 +163,7 @@ val platformRouterModule = module {
 
     single { NeteasePlatformCommentRepository(get()) }
     single {
-        val qqComments = getOrNull<QqPlatformCommentRepository>() ?: QqPlatformCommentRepository(QQCommentApi())
+        val qqComments = get<QqPlatformCommentRepository>()
         PlatformCommentRouter(
             repositories = buildMap {
                 put(MusicPlatform.NETEASE, get<NeteasePlatformCommentRepository>())

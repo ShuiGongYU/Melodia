@@ -353,7 +353,7 @@ class ArtistViewModel(
                 }
             } catch (e: Exception) {
                 if (e is kotlinx.coroutines.CancellationException) throw e
-                AppLogger.e(TAG, "酷狗歌手详情加载失败 entityId=${parsed.canonical}", e)
+                AppLogger.e(TAG, "平台歌手详情加载失败 entityId=${parsed.canonical}", e)
                 setUiError(e.toUserMessage(resourceProvider))
             }
         }
@@ -575,7 +575,7 @@ class ArtistViewModel(
             viewModelScope.launch {
                 val account = userPreferences.activeAccountOf(entityId.platform).first()
                 if (account == null) {
-                    _toastEvent.emit(AppI18n.current.artist.toastLoginKugouFirst)
+                    _toastEvent.emit(PlatformMessages.loginPlatformFirstArtistToast(entityId.platform))
                     return@launch
                 }
                 val result = if (libraryListStore != null) {

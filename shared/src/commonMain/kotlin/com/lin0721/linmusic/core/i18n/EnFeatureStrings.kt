@@ -238,6 +238,7 @@ internal val EnLibraryStrings: LibraryStrings = object : LibraryStrings {
     override val recentPlaySubtitle = "Listening history"
     override val toastPlaylistCreated = "Playlist created"
     override val toastKugouDisabled = "Kugou Music is disabled"
+    override val toastQqDisabled = "QQ Music is disabled"
     override val toastPlatformCreatePlaylistUnsupported = "Creating playlists is not supported on this platform"
     override val toastLoginSyncingLibrary = "Signed in. Syncing library..."
     override val toastPlaylistOrderSaved = "Playlist order saved"

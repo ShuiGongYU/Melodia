@@ -14,12 +14,36 @@ object PlatformMessages {
         else -> strings.artist.errorKugouDisabled
     }
 
+    fun searchDisabledError(
+        platform: MusicPlatform,
+        strings: MelodiaStrings = AppI18n.current
+    ): String = when (platform) {
+        MusicPlatform.QQ -> strings.artist.errorQqDisabled
+        else -> strings.search.kugouDisabledError
+    }
+
+    fun loginPlatformFirstArtistToast(
+        platform: MusicPlatform,
+        strings: MelodiaStrings = AppI18n.current
+    ): String = when (platform) {
+        MusicPlatform.QQ -> strings.home.toastLoginQqFirst
+        else -> strings.artist.toastLoginKugouFirst
+    }
+
     fun playlistDisabledToast(
         platform: MusicPlatform,
         strings: MelodiaStrings = AppI18n.current
     ): String = when (platform) {
         MusicPlatform.QQ -> strings.playlist.toastQqDisabled
         else -> strings.playlist.toastKugouDisabled
+    }
+
+    fun libraryDisabledToast(
+        platform: MusicPlatform,
+        strings: MelodiaStrings = AppI18n.current
+    ): String = when (platform) {
+        MusicPlatform.QQ -> strings.library.toastQqDisabled
+        else -> strings.library.toastKugouDisabled
     }
 
     fun loginPlatformFirstPlaylistToast(
