@@ -71,7 +71,7 @@ class PlatformCapabilitiesTest {
         assertFalse(qq.supportsCloudDisk)
         assertTrue(qq.supportsCommentRead)
         assertTrue(qq.supportsCommentSend)
-        assertFalse(qq.supportsCommentDelete)
+        assertTrue(qq.supportsCommentDelete)
         assertTrue(qq.supportsPlaylistCreateEdit)
         assertTrue(qq.supportsPlaylistSort)
         assertTrue(qq.supportsLikeSync)

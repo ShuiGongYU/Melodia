@@ -88,8 +88,8 @@
 | 红心同步 | `PlaylistDetailWrite.AddSonglist/DelSonglist` 作用于 `dirid=201` |
 | Artist | `music.musichallSinger.SingerInfoInter.GetSingerDetail`、`musichall.song_list_server.GetSingerSongList`、`music.musichallAlbum.AlbumListServer.GetAlbumList`、`music.SimilarSingerSvr.GetSimilarSingerList` |
 | Album | `music.musichallAlbum.AlbumInfoServer.GetAlbumDetail`、`music.musichallAlbum.AlbumSongList.GetAlbumSongList`、`music.musicasset.AlbumFavWrite.FavAlbum/CancelFavAlbum` |
-| Discover | 日推 `music.srfDissInfo.DissInfo.CgiGetDiss dirid=202`；私人电台 `music.radioProxy.MbTrackRadioSvr.get_radio_track`；推荐歌单 `music.playlist.PlaylistSquare.GetRecommendFeed`；新歌 `newsong.NewSongServer`；新碟 `newalbum.NewAlbumServer`；首页卡片 `music.recommend.RecommendFeed.get_recommend_feed` |
-| Comment | 读：沿用并扩展 `QQPlatformCommentRepository`（`music.globalComment.CommentRead`）；写：`music.globalComment.CommentWriteServer.AddComment`；删除参考实现未覆盖，`supportsCommentDelete=false` |
+| Discover | 日推 `music.srfDissInfo.aiDissInfo.uniform_get_Dissinfo dirid=202`；私人电台 `music.radioProxy.MbTrackRadioSvr.get_radio_track`；推荐歌单 `music.playlist.PlaylistSquare.GetRecommendFeed`；新歌 `newsong.NewSongServer`；新碟 `newalbum.NewAlbumServer`；首页卡片 `music.recommend.RecommendFeed.get_recommend_feed` |
+| Comment | 读：沿用并扩展 `QQPlatformCommentRepository`（`music.globalComment.CommentRead`）；写：`music.globalComment.CommentWriteServer.AddComment/DelComment` |
 | Cloud | 参考实现无云盘接口，不注册，`supportsCloudDisk=false` |
 
 ## 分阶段计划

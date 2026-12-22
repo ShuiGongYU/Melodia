@@ -16,7 +16,7 @@ data class QqAddCommentResultDto(
     val verifyUrl: String = ""
 )
 
-// QQ 音乐评论写服务（仅支持发评论，不支持删除）
+// QQ 音乐评论写服务
 class QqCommentService(
     private val cgiClient: QqCgiClient,
     private val userPreferences: UserPreferences
@@ -55,13 +55,39 @@ class QqCommentService(
         if (subCode != 0) {
             throw AppError.BizError(subCode, msg.ifBlank { "QQ 音乐评论发送失败 ($subCode)" })
         }
+        val commentId = response.data.qqSafeString("AddedCmId")
+        val verifyUrl = response.data.qqSafeString("VerifyUrl")
+        // 触发风控时 SubCode 仍可能为 0
+        if (commentId.isBlank() && verifyUrl.isNotBlank()) {
+            throw AppError.BizError(-1, msg.ifBlank { "QQ 音乐要求安全验证，评论未发送" })
+        }
         QqAddCommentResultDto(
-            commentId = response.data.qqSafeString("AddedCmId"),
+            commentId = commentId,
             parentCommentId = response.data.qqSafeString("ParentCmId"),
             subCode = subCode,
             message = msg,
-            verifyUrl = response.data.qqSafeString("VerifyUrl")
+            verifyUrl = verifyUrl
         )
+    }
+
+    suspend fun deleteComment(commentId: String): Result<Unit> = runCatchingCancellable {
+        val credential = activeCredential() ?: throw AppError.Unauthorized
+        val cleanId = commentId.trim()
+        require(cleanId.isNotEmpty()) { "缺少 QQ 评论 ID" }
+
+        val response = cgiClient.executeCgi(
+            module = "music.globalComment.CommentWriteServer",
+            method = "DelComment",
+            param = buildJsonObject { put("CommentId", cleanId) },
+            credentialOverride = credential
+        )
+        val subCode = response.data.qqSafeInt("SubCode", 0)
+        if (subCode != 0) {
+            throw AppError.BizError(
+                subCode,
+                response.data.qqSafeString("Msg").ifBlank { "QQ 音乐评论删除失败 ($subCode)" }
+            )
+        }
     }
 
     private suspend fun activeCredential(): QqCredential? {

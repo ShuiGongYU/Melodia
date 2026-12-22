@@ -52,23 +52,17 @@ class QqDiscoverService(
     private val userPreferences: UserPreferences
 ) {
     // 日推固定 dirid=202，需登录态
-    suspend fun getDailyRecommendSongs(
-        songBegin: Int = 0,
-        songNum: Int = 50
-    ): Result<List<UnifiedTrack>> = runCatchingCancellable {
+    suspend fun getDailyRecommendSongs(): Result<List<UnifiedTrack>> = runCatchingCancellable {
         val credential = activeCredential() ?: throw AppError.Unauthorized
         val response = cgiClient.executeCgi(
-            module = "music.srfDissInfo.DissInfo",
-            method = "CgiGetDiss",
+            module = "music.srfDissInfo.aiDissInfo",
+            method = "uniform_get_Dissinfo",
             param = buildJsonObject {
-                put("disstid", 0)
                 put("dirid", DAILY_RECOMMEND_DIRID)
-                put("tag", true)
-                put("song_begin", songBegin.coerceAtLeast(0))
-                put("song_num", songNum.coerceIn(1, 100))
-                put("userinfo", true)
-                put("orderlist", true)
-                put("onlysonglist", false)
+                put("optype", 3)
+                put("tag", 1)
+                put("userinfo", 0)
+                put("pic_dpi", 300)
             },
             credentialOverride = credential
         )

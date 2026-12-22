@@ -86,7 +86,7 @@ data class PlatformCapabilities(
             supportsCloudDisk = false,
             supportsCommentRead = true,
             supportsCommentSend = true,
-            supportsCommentDelete = false,
+            supportsCommentDelete = true,
             supportsPrivateMessage = false,
             supportsPodcast = false,
             supportsListenTogether = false,

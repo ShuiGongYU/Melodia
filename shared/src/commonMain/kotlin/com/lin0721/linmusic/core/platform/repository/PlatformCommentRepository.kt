@@ -660,11 +660,19 @@ class QqPlatformCommentRepository(
         tid: String?,
         kugouSpecialId: String?
     ): Flow<Result<Unit>> = flow {
+        if (target.platform != MusicPlatform.QQ) {
+            emit(Result.failure(UnsupportedOperationException("仅 QQ 音乐资源支持删除评论")))
+            return@flow
+        }
         if (!isEnabled()) {
             emit(Result.failure(IllegalStateException("QQ 音乐平台已关闭")))
             return@flow
         }
-        emit(Result.failure(UnsupportedOperationException("QQ 音乐暂不支持删除评论")))
+        val service = commentService ?: run {
+            emit(Result.failure(UnsupportedOperationException("QQ 音乐评论只支持浏览")))
+            return@flow
+        }
+        emit(service.deleteComment(commentId))
     }
 
     override fun likeComment(

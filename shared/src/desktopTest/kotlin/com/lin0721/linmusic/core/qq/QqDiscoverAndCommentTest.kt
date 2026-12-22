@@ -135,8 +135,8 @@ class QqDiscoverAndCommentTest {
 
         val reqJson = json.parseToJsonElement(server.takeRequest().body.readUtf8()).jsonObject
         val req0 = reqJson["req_0"]!!.jsonObject
-        assertEquals("music.srfDissInfo.DissInfo", req0["module"]!!.jsonPrimitive.content)
-        assertEquals("CgiGetDiss", req0["method"]!!.jsonPrimitive.content)
+        assertEquals("music.srfDissInfo.aiDissInfo", req0["module"]!!.jsonPrimitive.content)
+        assertEquals("uniform_get_Dissinfo", req0["method"]!!.jsonPrimitive.content)
         assertEquals(202, req0["param"]!!.jsonObject["dirid"]!!.jsonPrimitive.int)
     }
 
@@ -319,7 +319,7 @@ class QqDiscoverAndCommentTest {
     }
 
     @Test
-    fun `评论发送未登录返回 Unauthorized，已登录调用 AddComment，删除返回不支持`() = runTest {
+    fun `评论发送未登录返回 Unauthorized，已登录可发送与删除`() = runTest {
         val repo = QqPlatformCommentRepository(qqCommentApi, commentService, ZoneId.of("Asia/Shanghai"))
         val target = CommentTarget.TrackTarget(TrackId.qq("0039MnYb0qxYhV"), qqSongId = 97773L)
 
@@ -356,12 +356,29 @@ class QqDiscoverAndCommentTest {
         assertEquals("97773", req0["param"]!!.jsonObject["BizId"]!!.jsonPrimitive.content)
         assertEquals(1, req0["param"]!!.jsonObject["BizType"]!!.jsonPrimitive.int)
 
-        val deleteRes = repo.deleteComment(target, "cm_new_1").first()
-        assertTrue(deleteRes.exceptionOrNull() is UnsupportedOperationException)
+        server.enqueue(
+            MockResponse().setBody(
+                """{"code":0,"req_0":{"code":0,"data":{"SubCode":0,"AddedCmId":"","VerifyUrl":"https://verify.test/"}}}"""
+            )
+        )
+        assertTrue(repo.addComment(target, "触发验证").first().exceptionOrNull() is AppError.BizError)
+
+        server.takeRequest()
+
+        server.enqueue(MockResponse().setBody("""{"code":0,"req_0":{"code":0,"data":{"SubCode":0}}}"""))
+        assertTrue(repo.deleteComment(target, "cm_new_1").first().isSuccess)
+        val deleteReq = json.parseToJsonElement(server.takeRequest().body.readUtf8()).jsonObject["req_0"]!!.jsonObject
+        assertEquals("music.globalComment.CommentWriteServer", deleteReq["module"]!!.jsonPrimitive.content)
+        assertEquals("DelComment", deleteReq["method"]!!.jsonPrimitive.content)
+        assertEquals("cm_new_1", deleteReq["param"]!!.jsonObject["CommentId"]!!.jsonPrimitive.content)
+
+        server.enqueue(MockResponse().setBody("""{"code":0,"req_0":{"code":0,"data":{"SubCode":1001,"Msg":"无权限"}}}"""))
+        assertTrue(repo.deleteComment(target, "cm_other").first().exceptionOrNull() is AppError.BizError)
 
         val kuwoTarget = CommentTarget.TrackTarget(TrackId.of(MusicPlatform.KUWO, "123"), qqSongId = 97773L)
         val crossPlatformRes = repo.addComment(kuwoTarget, "不允许").first()
         assertTrue(crossPlatformRes.exceptionOrNull() is UnsupportedOperationException)
+        assertTrue(repo.deleteComment(kuwoTarget, "cm1").first().exceptionOrNull() is UnsupportedOperationException)
     }
 
     @Test
@@ -394,7 +411,7 @@ class QqDiscoverAndCommentTest {
         assertFalse(caps.supportsCloudDisk)
         assertTrue(caps.supportsCommentRead)
         assertTrue(caps.supportsCommentSend)
-        assertFalse(caps.supportsCommentDelete)
+        assertTrue(caps.supportsCommentDelete)
         assertTrue(caps.supportsPlaylistCreateEdit)
         assertTrue(caps.supportsPlaylistSort)
         assertTrue(caps.supportsLikeSync)
