@@ -91,6 +91,9 @@ import com.lin0721.linmusic.desktop.player.DesktopVolumeBridge
 import com.lin0721.linmusic.desktop.player.MpvPlaybackController
 import com.lin0721.linmusic.desktop.player.RoutingDesktopPlaybackController
 import com.lin0721.linmusic.desktop.player.SilentPlaybackController
+import com.lin0721.linmusic.core.decrypt.EncryptedAudioDecryptor
+import com.lin0721.linmusic.core.decrypt.UnavailableAudioDecryptor
+import com.lin0721.linmusic.desktop.player.decrypt.LocalDecryptProxy
 import com.lin0721.linmusic.desktop.player.cache.AudioCache
 import com.lin0721.linmusic.desktop.player.spectrum.SpectrumHub
 import com.lin0721.linmusic.desktop.ui.cloud.CloudMusicActions
@@ -169,7 +172,8 @@ private fun createPlaybackController(
     platformDiscoverRouter: com.lin0721.linmusic.core.platform.repository.PlatformDiscoverRouter? = null,
     dlnaCastManager: DlnaCastManager? = null,
     podcastProgressPreferences: PodcastProgressPreferences? = null,
-    equalizerRepository: EqualizerRepository? = null
+    equalizerRepository: EqualizerRepository? = null,
+    localDecryptProxy: LocalDecryptProxy? = null
 ): DesktopPlaybackController = try {
     MpvPlaybackController(
         repository, settingsPreferences, playbackPreferences, desktopPreferences,
@@ -190,7 +194,8 @@ private fun createPlaybackController(
         platformDiscoverRouter = platformDiscoverRouter,
         dlnaCastManager = dlnaCastManager,
         podcastProgressPreferences = podcastProgressPreferences,
-        equalizerRepository = equalizerRepository
+        equalizerRepository = equalizerRepository,
+        localDecryptProxy = localDecryptProxy
     )
 } catch (e: LinkageError) {
     AppLogger.e(TAG, "libmpv 加载失败，播放不可用", e)
@@ -297,7 +302,9 @@ val desktopPlatformModule = module {
             defaultDir = DesktopPaths.defaultDownloadDir,
             recognizer = get(),
             urlResolver = get(),
-            platformPlaybackRouter = getOrNull()
+            platformPlaybackRouter = getOrNull(),
+            // 延迟读取，确保拿到排在 qqModule 之后的桌面覆盖绑定
+            decryptorProvider = { getOrNull<EncryptedAudioDecryptor>() ?: UnavailableAudioDecryptor }
         )
     }
     single { LocalAudioIndexStore(File(DesktopPaths.dataDir, "download_recognition_index.json")) }
@@ -328,7 +335,8 @@ val desktopPlatformModule = module {
             get(), get(), get(), get(), get(), get(), get(), get(), get(),
             getOrNull(), getOrNull(), getOrNull(), getOrNull<DlnaCastManager>(),
             getOrNull<PodcastProgressPreferences>(),
-            getOrNull<EqualizerRepository>()
+            getOrNull<EqualizerRepository>(),
+            getOrNull<LocalDecryptProxy>()
         )
     }
     single { DesktopVolumeBridge(get(named("local"))) }

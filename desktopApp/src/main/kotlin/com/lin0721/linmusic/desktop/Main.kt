@@ -84,6 +84,7 @@ import com.lin0721.linmusic.desktop.data.MiniPlayerStyle
 import com.lin0721.linmusic.desktop.data.cloud.CloudLibrary
 import com.lin0721.linmusic.desktop.data.local.LocalLibraryRepository
 import com.lin0721.linmusic.desktop.di.desktopAppDependencies
+import com.lin0721.linmusic.desktop.di.desktopEncryptedAudioModule
 import com.lin0721.linmusic.desktop.di.desktopPlatformModule
 import com.lin0721.linmusic.desktop.di.desktopViewModelModule
 import com.lin0721.linmusic.di.listenTogetherModule
@@ -231,7 +232,8 @@ fun main(args: Array<String>) {
     val koin = startKoin {
         modules(
             platformModuleFor(System.getProperty("os.name").orEmpty()),
-            desktopPlatformModule, networkModule, repositoryModule, kugouModule, qqModule, platformRouterModule, sourceModule, desktopViewModelModule,
+            desktopPlatformModule, networkModule, repositoryModule, kugouModule, qqModule, desktopEncryptedAudioModule,
+            platformRouterModule, sourceModule, desktopViewModelModule,
             updateModule(AppInfo.versionCode), pluginModule { File(DesktopPaths.dataDir, "plugins") },
             listenTogetherModule(Dispatchers.Main)
         )
