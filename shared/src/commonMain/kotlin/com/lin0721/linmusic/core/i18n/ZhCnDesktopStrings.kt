@@ -214,7 +214,7 @@ internal object ZhCnDesktopStrings : DesktopStrings {
     override val cacheRelocationCancelledToast = "已取消迁移"
     override val cacheUsedSpaceTitle = "已用空间"
     override val cacheClearTitle = "清除缓存"
-    override val cacheClearConfirmMessage = "将清除已缓存的歌曲、图片和歌词，离线数据会保留。已缓存的歌曲在离线时将无法播放。"
+    override val cacheClearConfirmMessage = "将清除已缓存的歌曲、图片、歌词和 AI 导听，离线数据会保留。已缓存的歌曲在离线时将无法播放；导听需重新生成，会再次消耗接口额度。"
     override val cacheNothingToClearToast = "没有可清除的缓存"
     override val cacheErrorNotExist = "所选目录不存在"
     override val cacheErrorNested = "不能选择缓存目录内部或包含缓存目录的位置"
@@ -1129,5 +1129,5 @@ internal object ZhCnDesktopStrings : DesktopStrings {
     override fun showingItemsExpandToReorderAnd(visible: Int, total: Int) = "已显示 ${visible}/${total} 项，展开可调整顺序与显隐"
     override fun versionBeta(version: String) = "Version ${version}（测试版）"
     override fun updateAvailableSubtitle(current: String, version: String, beta: Boolean) = "${current} → 发现新版本 ${version}${if (beta) "（测试版）" else ""}"
-    override fun cacheUsageSubtitle(total: String, audio: String, image: String, lyrics: String, metadata: String) = "${total}（歌曲 ${audio} · 图片 ${image} · 歌词 ${lyrics} · 离线数据 ${metadata}）"
+    override fun cacheUsageSubtitle(total: String, audio: String, image: String, lyrics: String, metadata: String, aiGuide: String) = "${total}（歌曲 ${audio} · 图片 ${image} · 歌词 ${lyrics} · 离线数据 ${metadata} · AI 导听 ${aiGuide}）"
 }

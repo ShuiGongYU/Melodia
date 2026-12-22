@@ -64,6 +64,7 @@ import com.lin0721.linmusic.core.player.ffmpeg.FfmpegComponentManager
 import com.lin0721.linmusic.core.player.ffmpeg.FfmpegComponentState
 import kotlinx.coroutines.Job
 import java.io.File
+import com.lin0721.linmusic.core.aiguide.AiGuideRepository
 
 private const val TAG = "SettingsViewModel"
 
@@ -82,6 +83,7 @@ class SettingsViewModel(
     private val ffmpegComponentManager: FfmpegComponentManager,
     private val lanLinkClient: LanLinkAndroidClient,
     private val syncProfileAfterLoginUseCase: SyncProfileAfterLoginUseCase,
+    private val aiGuideRepository: AiGuideRepository,
     private val kugouConfig: KugouConfig? = null
 ) : ViewModel() {
 
@@ -303,8 +305,12 @@ class SettingsViewModel(
     private val _otherCacheSize = MutableStateFlow(0L)
     val otherCacheSize = _otherCacheSize.asStateFlow()
 
+    private val _aiGuideCacheSize = MutableStateFlow(0L)
+    val aiGuideCacheSize = _aiGuideCacheSize.asStateFlow()
+
     val totalCacheSize = combine(
-        _audioCacheSize, _videoCacheSize, _imageCacheSize, _logCacheSize, _updatePackageSize, _otherCacheSize
+        _audioCacheSize, _videoCacheSize, _imageCacheSize, _logCacheSize, _updatePackageSize, _otherCacheSize,
+        _aiGuideCacheSize
     ) { values -> values.sum() }
         .asState(0L)
 
@@ -772,6 +778,9 @@ class SettingsViewModel(
                 context.getExternalFilesDir(null)?.let { dir ->
                     File(dir, "updates").listFiles()?.forEach { it.deleteRecursively() }
                 }
+
+                // 5. 清理 AI 导听
+                aiGuideRepository.clearCache()
             }.onFailure { AppLogger.e(TAG, "清理应用缓存失败", it) } }
             _audioCacheSize.value = 0L
             _videoCacheSize.value = 0L
@@ -779,6 +788,7 @@ class SettingsViewModel(
             _logCacheSize.value = 0L
             _updatePackageSize.value = 0L
             _otherCacheSize.value = 0L
+            _aiGuideCacheSize.value = 0L
             _toastEvent.emit(AppI18n.current.settingsDetail.networkStorage.toastAllTempAndImageCleared)
             _isLoading.value = false
         }
@@ -793,6 +803,7 @@ class SettingsViewModel(
             _logCacheSize.value = AppLogger.getLogsSize()
             _updatePackageSize.value = context.getExternalFilesDir(null)?.let { dirSize(File(it, "updates")) } ?: 0L
             _otherCacheSize.value = otherTempFilesSize(context)
+            _aiGuideCacheSize.value = aiGuideRepository.cacheSizeBytes()
         }
     }
 
@@ -838,6 +849,14 @@ class SettingsViewModel(
             }.onFailure { AppLogger.e(TAG, "清理图片缓存失败", it) }
             _imageCacheSize.value = 0L
             _toastEvent.emit(AppI18n.current.settingsDetail.networkStorage.toastImageCacheCleared)
+        }
+    }
+
+    fun clearAiGuideCacheOnly() {
+        viewModelScope.launch {
+            aiGuideRepository.clearCache()
+            _aiGuideCacheSize.value = aiGuideRepository.cacheSizeBytes()
+            _toastEvent.emit(AppI18n.current.settingsDetail.networkStorage.toastAiGuideCacheCleared)
         }
     }
 

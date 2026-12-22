@@ -215,7 +215,7 @@ internal object EnDesktopStrings : DesktopStrings {
     override val cacheUsedSpaceTitle = "Used Space"
     override val cacheClearTitle = "Clear Cache"
     override val cacheClearConfirmMessage =
-        "Cached songs, images, and lyrics will be cleared while offline metadata is kept. Cached songs won't play offline."
+        "Cached songs, images, lyrics, and AI guides will be cleared while offline metadata is kept. Cached songs won't play offline, and guides must be generated again, which uses your API quota."
     override val cacheNothingToClearToast = "No cache to clear"
     override val cacheErrorNotExist = "Selected folder does not exist"
     override val cacheErrorNested = "Cannot choose a folder inside or containing the current cache directory"
@@ -1147,5 +1147,5 @@ internal object EnDesktopStrings : DesktopStrings {
     override fun showingItemsExpandToReorderAnd(visible: Int, total: Int) = "Showing ${visible}/${total} items. Expand to reorder and toggle visibility"
     override fun versionBeta(version: String) = "Version ${version} (beta)"
     override fun updateAvailableSubtitle(current: String, version: String, beta: Boolean) = "${current} → New version ${version}${if (beta) " (beta)" else ""}"
-    override fun cacheUsageSubtitle(total: String, audio: String, image: String, lyrics: String, metadata: String) = "${total} (songs ${audio} · images ${image} · lyrics ${lyrics} · offline data ${metadata})"
+    override fun cacheUsageSubtitle(total: String, audio: String, image: String, lyrics: String, metadata: String, aiGuide: String) = "${total} (songs ${audio} · images ${image} · lyrics ${lyrics} · offline data ${metadata} · AI guides ${aiGuide})"
 }

@@ -62,6 +62,10 @@ class MetadataCache private constructor(
         }
     }
 
+    suspend fun sizeBytes(): Long = withContext(Dispatchers.IO) {
+        rootDir.walkTopDown().filter { it.isFile }.sumOf { it.length() }
+    }
+
     // 清空指定命名空间的缓存（如单独退出某一平台账号时调用）
     suspend fun clearScope(scopeKey: String) {
         withContext(Dispatchers.IO) {

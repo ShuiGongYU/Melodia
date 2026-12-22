@@ -538,7 +538,7 @@ internal fun settingsEntries(
         ?: (cacheDir.root.absolutePath + if (cacheDir.pendingRestart) S.desktop.cacheDirPendingRestart else "")
     val cacheUsageSubtitle = S.desktop.cacheUsageSubtitle(
         formatFileSize(cacheUsage.total), formatFileSize(cacheUsage.audio), formatFileSize(cacheUsage.image),
-        formatFileSize(cacheUsage.lyrics), formatFileSize(cacheUsage.metadata)
+        formatFileSize(cacheUsage.lyrics), formatFileSize(cacheUsage.metadata), formatFileSize(cacheUsage.aiGuide)
     )
     val unmServerSubtitle = unmServerUrl.ifBlank { S.desktop.unmNotConfigured }
     val cardLayoutSubtitle = S.desktop.nowPlayingCardsSubtitle

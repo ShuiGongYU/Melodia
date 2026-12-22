@@ -465,7 +465,7 @@ object ZhCnStrings : MelodiaStrings {
             SettingsSearchEntryText("download_fuzzy_legacy_id", "DOWNLOAD_STORAGE", 0, "旧 ID 模糊匹配", "识别 已下载 旧版本 歌曲 ID 标签 模糊"),
             SettingsSearchEntryText("download_embed_lyrics", "DOWNLOAD_STORAGE", 0, "内嵌歌词", "歌词 写入 音频文件"),
             SettingsSearchEntryText("download_ask_quality", "DOWNLOAD_STORAGE", 0, "下载前询问音质", "下载 音质 询问 弹窗 默认"),
-            SettingsSearchEntryText("storage_clear_cache", "DOWNLOAD_STORAGE", 1, "清理缓存", "存储 空间 音频缓存 图片缓存 日志 临时文件 更新安装包 最大缓存"),
+            SettingsSearchEntryText("storage_clear_cache", "DOWNLOAD_STORAGE", 1, "清理缓存", "存储 空间 音频缓存 图片缓存 AI 导听 日志 临时文件 更新安装包 最大缓存"),
 
             SettingsSearchEntryText("network_wifi_only", "NETWORK", 0, "仅 Wi-Fi 网络下联网播放", "流量 移动网络"),
             SettingsSearchEntryText("network_mobile_alert", "NETWORK", 0, "流量播放警告提示", "移动数据 提醒"),

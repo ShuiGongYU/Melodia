@@ -290,7 +290,9 @@ val desktopPlatformModule = module {
             audioCache = get(),
             lyricsCache = get(),
             lyricsDir = DesktopPaths.lyricsCacheDir,
-            metadataDir = DesktopPaths.metadataCacheDir
+            metadataDir = DesktopPaths.metadataCacheDir,
+            aiGuideDir = File(DesktopPaths.dataDir, "ai_guide"),
+            clearAiGuide = get<AiGuideRepository>()::clearCache
         )
     }
     single { CacheRelocator(get()) }

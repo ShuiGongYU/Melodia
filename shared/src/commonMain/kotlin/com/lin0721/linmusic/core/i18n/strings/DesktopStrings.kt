@@ -1005,5 +1005,5 @@ interface DesktopStrings {
     fun showingItemsExpandToReorderAnd(visible: Int, total: Int): String
     fun versionBeta(version: String): String
     fun updateAvailableSubtitle(current: String, version: String, beta: Boolean): String
-    fun cacheUsageSubtitle(total: String, audio: String, image: String, lyrics: String, metadata: String): String
+    fun cacheUsageSubtitle(total: String, audio: String, image: String, lyrics: String, metadata: String, aiGuide: String): String
 }

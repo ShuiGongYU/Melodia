@@ -20,6 +20,11 @@ class AiGuideRepository(
     suspend fun cached(track: AiGuideTrack, lang: ResolvedLanguage): String? =
         cache.read(track.cacheKey(lang), String.serializer())?.takeIf { it.isNotBlank() }
 
+    suspend fun cacheSizeBytes(): Long = cache.sizeBytes()
+
+    // 与写入共用缓存内部的锁
+    suspend fun clearCache() = cache.clearAll()
+
     fun generate(
         track: AiGuideTrack,
         lang: ResolvedLanguage,

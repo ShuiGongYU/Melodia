@@ -99,7 +99,7 @@ class DesktopSettingsViewModel(
     private val _autoStartEnabled = MutableStateFlow<Boolean?>(null)
     val autoStartEnabled: StateFlow<Boolean?> = _autoStartEnabled.asStateFlow()
 
-    private val _cacheUsage = MutableStateFlow(CacheUsage(0L, 0L, 0L, 0L))
+    private val _cacheUsage = MutableStateFlow(CacheUsage(0L, 0L, 0L, 0L, 0L))
     val cacheUsage: StateFlow<CacheUsage> = _cacheUsage.asStateFlow()
 
     val cacheDir: StateFlow<CacheDirState> = relocator.state.asState(relocator.stateFor(null))

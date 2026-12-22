@@ -434,6 +434,10 @@ interface SettingsNetworkStorageStrings {
     val imageCacheSubtitle: String
     val clearImageCacheTitle: String
     val clearImageCacheConfirm: String
+    val aiGuideCacheTitle: String
+    val aiGuideCacheSubtitle: String
+    val clearAiGuideCacheTitle: String
+    val clearAiGuideCacheConfirm: String
     val logFilesTitle: String
     val logFilesSubtitle: String
     val clearLogFilesTitle: String
@@ -454,6 +458,7 @@ interface SettingsNetworkStorageStrings {
     val toastAudioCacheCleared: String
     val toastVideoCacheCleared: String
     val toastImageCacheCleared: String
+    val toastAiGuideCacheCleared: String
     val toastLogFilesCleared: String
     val toastUpdateApkCleared: String
     val toastOtherTempCleared: String
