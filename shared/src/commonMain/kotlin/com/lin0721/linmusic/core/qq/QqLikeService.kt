@@ -21,9 +21,27 @@ open class QqLikeService(
     @Volatile
     private var cachedUid: String? = null
 
+    @Volatile
+    private var cachedTid: Long = 0L
+
     open fun clearCache() {
         midToSongInfo.clear()
         cachedUid = null
+        cachedTid = 0L
+    }
+
+    // 「我喜欢」的 tid 随账号变化，dirid=201 则所有账号相同
+    open suspend fun likedPlaylistTid(): Result<Long> = runCatchingCancellable {
+        val uid = requireActiveUid()
+        ensureCacheOwner(uid)
+        cachedTid.takeIf { it > 0L } ?: run {
+            val tid = playlistService.getLikedPlaylist(offset = 0, limit = 1).getOrThrow().tid
+            if (tid <= 0L) throw AppError.BizError(-1, "无法获取 QQ「我喜欢」歌单 ID")
+            stateMutex.withLock {
+                if (cachedUid == uid) cachedTid = tid
+            }
+            tid
+        }
     }
 
     // 分页拉取「我喜欢」歌单曲目，返回 songmid -> (songId, songType) 映射并刷新缓存
@@ -31,10 +49,12 @@ open class QqLikeService(
         runCatchingCancellable {
             val uid = requireActiveUid()
             val collected = LinkedHashMap<String, QqPlaylistSongInput>()
+            var tid = 0L
             var offset = 0
             var page = 0
             while (page < MAX_PAGES) {
                 val detail = playlistService.getLikedPlaylist(offset = offset, limit = PAGE_SIZE).getOrThrow()
+                if (detail.tid > 0L) tid = detail.tid
                 if (detail.tracks.isEmpty()) break
                 for (track in detail.tracks) {
                     val mid = track.id.rawId.trim()
@@ -48,9 +68,8 @@ open class QqLikeService(
                 page++
             }
             stateMutex.withLock {
-                if (cachedUid != uid) {
-                    cachedUid = uid
-                }
+                cachedUid = uid
+                cachedTid = tid
                 midToSongInfo.clear()
                 midToSongInfo.putAll(collected)
             }
@@ -89,10 +108,11 @@ open class QqLikeService(
         val uid = requireActiveUid()
         ensureCacheOwner(uid)
 
+        val cached = midToSongInfo[cleanMid]
         var input = if (songId > 0L) {
-            QqPlaylistSongInput(songId = songId, songType = songType)
+            QqPlaylistSongInput(songId = songId, songType = songType.takeIf { it != 0 } ?: cached?.songType ?: 0)
         } else {
-            midToSongInfo[cleanMid]
+            cached
         }
         if (input == null || input.songId <= 0L) {
             fetchLikedTracks().getOrThrow()
@@ -122,6 +142,7 @@ open class QqLikeService(
             if (cachedUid != uid) {
                 midToSongInfo.clear()
                 cachedUid = uid
+                cachedTid = 0L
             }
         }
     }

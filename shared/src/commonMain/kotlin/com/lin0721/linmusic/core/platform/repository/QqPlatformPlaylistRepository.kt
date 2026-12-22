@@ -109,7 +109,7 @@ class QqPlatformPlaylistRepository(
             return@flow
         }
         emit(
-            playlistService.createPlaylist(name).map { created ->
+            playlistService.createPlaylist(name, isPrivate).map { created ->
                 val rawId = if (created.tid > 0L) created.tid.toString() else "dir:${created.dirId}"
                 UnifiedPlaylist(
                     id = PlaylistId.of(MusicPlatform.QQ, rawId),
@@ -173,13 +173,11 @@ class QqPlatformPlaylistRepository(
             emit(Result.failure(it))
             return@flow
         }
-        val existingDetail = fetchDetailForMetadata(dirId, tid)
-        val songIdsByMid = existingDetail?.tracks
-            ?.mapNotNull { t -> t.qqSongId?.takeIf { it > 0L }?.let { t.id.rawId to it } }
-            ?.toMap()
-            .orEmpty()
-        val songTypesByMid = existingDetail?.songTypesByMid.orEmpty()
-        val inputs = resolveSongInputs(tracks, songIdsByMid, songTypesByMid).getOrElse {
+        val metadata = fetchSongMetadata(dirId, tid, tracks).getOrElse {
+            emit(Result.failure(it))
+            return@flow
+        }
+        val inputs = resolveSongInputs(tracks, metadata.songIdsByMid, metadata.songTypesByMid).getOrElse {
             emit(Result.failure(it))
             return@flow
         }
@@ -187,10 +185,10 @@ class QqPlatformPlaylistRepository(
     }
 
     override fun renamePlaylist(playlistId: PlaylistId, name: String): Flow<Result<Unit>> =
-        flowOf(Result.failure(UnsupportedOperationException("QQ 音乐暂不支持重命名歌单")))
+        editPlaylist(playlistId, name = name)
 
     override fun updateDescription(playlistId: PlaylistId, description: String): Flow<Result<Unit>> =
-        flowOf(Result.failure(UnsupportedOperationException("QQ 音乐暂不支持修改歌单简介")))
+        editPlaylist(playlistId, description = description)
 
     override fun deletePlaylist(playlistId: PlaylistId): Flow<Result<Unit>> = flow {
         if (!isEnabled()) {
@@ -224,17 +222,36 @@ class QqPlatformPlaylistRepository(
             emit(Result.failure(it))
             return@flow
         }
-        val existingDetail = fetchDetailForMetadata(dirId, tid)
-        val songIdsByMid = existingDetail?.tracks
-            ?.mapNotNull { t -> t.qqSongId?.takeIf { it > 0L }?.let { t.id.rawId to it } }
-            ?.toMap()
-            .orEmpty()
-        val songTypesByMid = existingDetail?.songTypesByMid.orEmpty()
-        val inputs = resolveSongInputs(orderedTracks, songIdsByMid, songTypesByMid).getOrElse {
+        val metadata = fetchSongMetadata(dirId, tid, orderedTracks).getOrElse {
+            emit(Result.failure(it))
+            return@flow
+        }
+        // 只提交部分曲目时服务端仍返回成功，但会打乱其余曲目的顺序
+        if (orderedTracks.size < metadata.totalCount) {
+            emit(Result.failure(IllegalStateException("歌单曲目未完整加载，无法排序")))
+            return@flow
+        }
+        val inputs = resolveSongInputs(orderedTracks, metadata.songIdsByMid, metadata.songTypesByMid).getOrElse {
             emit(Result.failure(it))
             return@flow
         }
         emit(playlistService.reorderSongs(dirId = dirId, songs = inputs, tid = tid))
+    }
+
+    private fun editPlaylist(
+        playlistId: PlaylistId,
+        name: String? = null,
+        description: String? = null
+    ): Flow<Result<Unit>> = flow {
+        if (!isEnabled()) {
+            emit(Result.failure(IllegalStateException("QQ 音乐平台已关闭")))
+            return@flow
+        }
+        val (dirId, _) = resolveWritableTarget(playlistId.rawId).getOrElse {
+            emit(Result.failure(it))
+            return@flow
+        }
+        emit(playlistService.editPlaylist(dirId = dirId, name = name, description = description))
     }
 
     private suspend fun fetchFirstPage(rawId: String): Result<QqPlaylistDetailDto> =
@@ -273,18 +290,47 @@ class QqPlatformPlaylistRepository(
             is QqPlaylistTarget.Unknown -> Result.failure(IllegalArgumentException("无效 QQ 歌单 ID: $rawId"))
         }
 
-    private suspend fun fetchDetailForMetadata(dirId: Int, tid: Long): QqPlaylistDetailDto? {
-        val result = if (dirId == QQ_LIKED_DIRID) {
-            playlistService.getLikedPlaylist(offset = 0, limit = QQ_TRACK_PAGE_SIZE)
-        } else {
-            playlistService.getPlaylistDetail(
-                songlistId = tid,
-                dirId = dirId,
-                offset = 0,
-                limit = QQ_TRACK_PAGE_SIZE
-            )
+    private class SongMetadata(
+        val songIdsByMid: Map<String, Long>,
+        val songTypesByMid: Map<String, Int>,
+        val totalCount: Int
+    )
+
+    // 翻页直到目标曲目全部命中，拉取失败时不降级，避免以错误的 songType 写入
+    private suspend fun fetchSongMetadata(
+        dirId: Int,
+        tid: Long,
+        targets: List<UnifiedTrack>
+    ): Result<SongMetadata> {
+        val pendingMids = targets.mapTo(HashSet()) { it.id.rawId.trim() }
+        val songIdsByMid = HashMap<String, Long>()
+        val songTypesByMid = HashMap<String, Int>()
+        var totalCount = 0
+        var offset = 0
+        var page = 0
+        while (pendingMids.isNotEmpty() && page < MAX_TRACK_PAGES) {
+            val detail = if (dirId == QQ_LIKED_DIRID) {
+                playlistService.getLikedPlaylist(offset = offset, limit = QQ_TRACK_PAGE_SIZE)
+            } else {
+                playlistService.getPlaylistDetail(
+                    songlistId = tid,
+                    dirId = dirId,
+                    offset = offset,
+                    limit = QQ_TRACK_PAGE_SIZE
+                )
+            }.getOrElse { return Result.failure(it) }
+            totalCount = detail.totalCount
+            if (detail.tracks.isEmpty()) break
+            detail.tracks.forEach { track ->
+                pendingMids.remove(track.id.rawId)
+                track.qqSongId?.takeIf { it > 0L }?.let { songIdsByMid[track.id.rawId] = it }
+            }
+            songTypesByMid.putAll(detail.songTypesByMid)
+            offset += detail.tracks.size
+            if (!detail.hasMore) break
+            page++
         }
-        return result.getOrNull()
+        return Result.success(SongMetadata(songIdsByMid, songTypesByMid, totalCount))
     }
 
     private suspend fun resolveSongInputs(

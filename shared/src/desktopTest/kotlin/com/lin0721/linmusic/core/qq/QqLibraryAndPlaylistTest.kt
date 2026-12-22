@@ -19,11 +19,14 @@ import com.lin0721.linmusic.core.source.MusicPlatform
 import com.lin0721.linmusic.feature.podcast.ui.InMemoryPreferencesStore
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.boolean
 import kotlinx.serialization.json.int
 import kotlinx.serialization.json.jsonArray
@@ -31,14 +34,18 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.long
 import okhttp3.OkHttpClient
+import okhttp3.mockwebserver.Dispatcher
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
+import okhttp3.mockwebserver.RecordedRequest
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
+import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 
 class QqLibraryAndPlaylistTest {
@@ -102,14 +109,18 @@ class QqLibraryAndPlaylistTest {
         )
     }
 
+    private fun cgiResponse(dataJson: String): MockResponse =
+        MockResponse()
+            .setResponseCode(200)
+            .setHeader("Content-Type", "application/json")
+            .setBody("""{"code":0,"req_0":{"code":0,"data":$dataJson}}""")
+
     private fun enqueueCgiData(dataJson: String) {
-        server.enqueue(
-            MockResponse()
-                .setResponseCode(200)
-                .setHeader("Content-Type", "application/json")
-                .setBody("""{"code":0,"req_0":{"code":0,"data":$dataJson}}""")
-        )
+        server.enqueue(cgiResponse(dataJson))
     }
+
+    private fun takeCgiRequest(): JsonObject =
+        json.parseToJsonElement(server.takeRequest().body.readUtf8()).jsonObject["req_0"]!!.jsonObject
 
     @Test
     fun `曲库列表聚合自建与收藏歌单并支持关注歌手与收藏专辑`() = runTest {
@@ -258,7 +269,7 @@ class QqLibraryAndPlaylistTest {
         assertEquals("我的歌单", detail.name)
         assertEquals(2, detail.tracks.size)
 
-        val created = playlistRepo.createPlaylist(MusicPlatform.QQ, "新歌单").first().getOrThrow()
+        val created = playlistRepo.createPlaylist(MusicPlatform.QQ, "新歌单", isPrivate = true).first().getOrThrow()
         assertEquals("9010", created.id.rawId)
         assertEquals("新歌单", created.name)
 
@@ -275,7 +286,9 @@ class QqLibraryAndPlaylistTest {
             json.parseToJsonElement(server.takeRequest().body.readUtf8()).jsonObject["req_0"]!!.jsonObject
         }
         assertEquals("CgiGetDiss", requests[0]["method"]!!.jsonPrimitive.content)
+        assertEquals(1, requests[0]["param"]!!.jsonObject["orderlist"]!!.jsonPrimitive.int)
         assertEquals("AddPlaylist", requests[1]["method"]!!.jsonPrimitive.content)
+        assertEquals(2, requests[1]["param"]!!.jsonObject["dirShow"]!!.jsonPrimitive.int)
         assertEquals("DelPlaylist", requests[2]["method"]!!.jsonPrimitive.content)
         assertEquals(8, requests[2]["param"]!!.jsonObject["dirId"]!!.jsonPrimitive.int)
 
@@ -316,32 +329,29 @@ class QqLibraryAndPlaylistTest {
         assertEquals(0, server.requestCount)
 
         loginQqAccount()
-        enqueueCgiData(
-            """
-            {
-              "dirinfo": {"id": 9001, "dirid": 201, "title": "我喜欢"},
-              "total_song_num": 1,
-              "hasmore": 0,
-              "songlist": [
-                {"id": 111, "mid": "mid_1", "name": "歌1", "type": 0}
-              ]
+        // 自动同步次数取决于调度时序，按方法分发响应而非按顺序排队
+        val received = CopyOnWriteArrayList<JsonObject>()
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse {
+                val req = json.parseToJsonElement(request.body.readUtf8()).jsonObject["req_0"]!!.jsonObject
+                received += req
+                return when (req["method"]!!.jsonPrimitive.content) {
+                    "CgiGetDiss" -> cgiResponse(
+                        """
+                        {
+                          "dirinfo": {"id": 9001, "dirid": 201, "title": "我喜欢"},
+                          "total_song_num": 1,
+                          "hasmore": 0,
+                          "songlist": [
+                            {"id": 111, "mid": "mid_1", "name": "歌1", "type": 5}
+                          ]
+                        }
+                        """.trimIndent()
+                    )
+                    else -> cgiResponse("""{"retCode":0}""")
+                }
             }
-            """.trimIndent()
-        )
-        enqueueCgiData(
-            """
-            {
-              "dirinfo": {"id": 9001, "dirid": 201, "title": "我喜欢"},
-              "total_song_num": 1,
-              "hasmore": 0,
-              "songlist": [
-                {"id": 111, "mid": "mid_1", "name": "歌1", "type": 0}
-              ]
-            }
-            """.trimIndent()
-        )
-        enqueueCgiData("""{"retCode":0}""")
-        enqueueCgiData("""{"retCode":0}""")
+        }
 
         val repoScope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
         try {
@@ -352,41 +362,170 @@ class QqLibraryAndPlaylistTest {
                 qqLikeService = likeService,
                 isQqEnabled = { true }
             )
-            // 切到 QQ 平台触发自动同步，等待异步请求完成并 consume 第 1 个 CgiGetDiss
             userPreferences.setCurrentPlatform(MusicPlatform.QQ)
             val autoSynced = songLikeRepo.likedTrackIds.first { TrackId.qq("mid_1") in it }
             assertTrue(TrackId.qq("mid_1") in autoSynced)
 
-            // 手动同步验证返回值，consume 第 2 个 CgiGetDiss
             val synced = songLikeRepo.syncQqLikedTracks().first().getOrThrow()
             assertEquals(setOf(TrackId.qq("mid_1")), synced)
+            assertEquals(9001L, likeService.likedPlaylistTid().getOrThrow())
 
             val newTrack = UnifiedTrack(id = TrackId.qq("mid_2"), name = "歌2", qqSongId = 222L)
             songLikeRepo.likeTrack(newTrack.id, like = true, track = newTrack).first().getOrThrow()
             assertTrue(TrackId.qq("mid_2") in songLikeRepo.likedTrackIds.value)
 
-            songLikeRepo.likeTrack(newTrack.id, like = false, track = newTrack).first().getOrThrow()
-            assertFalse(TrackId.qq("mid_2") in songLikeRepo.likedTrackIds.value)
+            val likedTrack = UnifiedTrack(id = TrackId.qq("mid_1"), name = "歌1", qqSongId = 111L)
+            songLikeRepo.likeTrack(likedTrack.id, like = false, track = likedTrack).first().getOrThrow()
+            assertFalse(TrackId.qq("mid_1") in songLikeRepo.likedTrackIds.value)
 
-            // 跳过自动同步请求，校验手动同步与红心读写请求
-            val autoSyncReq = json.parseToJsonElement(server.takeRequest().body.readUtf8()).jsonObject["req_0"]!!.jsonObject
-            assertEquals("CgiGetDiss", autoSyncReq["method"]!!.jsonPrimitive.content)
-            assertEquals(201, autoSyncReq["param"]!!.jsonObject["dirid"]!!.jsonPrimitive.int)
-
-            val syncReq = json.parseToJsonElement(server.takeRequest().body.readUtf8()).jsonObject["req_0"]!!.jsonObject
-            assertEquals("CgiGetDiss", syncReq["method"]!!.jsonPrimitive.content)
-            assertEquals(201, syncReq["param"]!!.jsonObject["dirid"]!!.jsonPrimitive.int)
-
-            val likeReq = json.parseToJsonElement(server.takeRequest().body.readUtf8()).jsonObject["req_0"]!!.jsonObject
-            assertEquals("AddSonglist", likeReq["method"]!!.jsonPrimitive.content)
+            received.filter { it["method"]!!.jsonPrimitive.content == "CgiGetDiss" }.forEach {
+                assertEquals(201, it["param"]!!.jsonObject["dirid"]!!.jsonPrimitive.int)
+            }
+            val likeReq = received.single { it["method"]!!.jsonPrimitive.content == "AddSonglist" }
             assertEquals(201, likeReq["param"]!!.jsonObject["dirId"]!!.jsonPrimitive.int)
 
-            val unlikeReq = json.parseToJsonElement(server.takeRequest().body.readUtf8()).jsonObject["req_0"]!!.jsonObject
-            assertEquals("DelSonglist", unlikeReq["method"]!!.jsonPrimitive.content)
+            val unlikeReq = received.single { it["method"]!!.jsonPrimitive.content == "DelSonglist" }
             assertEquals(201, unlikeReq["param"]!!.jsonObject["dirId"]!!.jsonPrimitive.int)
+            // 调用方未传 songType 时沿用缓存中的真实类型
+            assertEquals(5, unlikeReq["param"]!!.jsonObject["v_songInfo"]!!.jsonArray[0].jsonObject["songType"]!!.jsonPrimitive.int)
         } finally {
             repoScope.cancel()
         }
+    }
+
+    @Test
+    fun `同步途中的红心操作不被旧快照覆盖`() = runTest {
+        loginQqAccount()
+        val fetchStarted = CountDownLatch(1)
+        val releaseFetch = CountDownLatch(1)
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse {
+                val req = json.parseToJsonElement(request.body.readUtf8()).jsonObject["req_0"]!!.jsonObject
+                if (req["method"]!!.jsonPrimitive.content != "CgiGetDiss") return cgiResponse("""{"retCode":0}""")
+                fetchStarted.countDown()
+                releaseFetch.await(5, TimeUnit.SECONDS)
+                return cgiResponse(
+                    """{"dirinfo":{"id":9001,"dirid":201,"title":"我喜欢"},"total_song_num":2,"hasmore":0,"songlist":[{"id":111,"mid":"mid_1","name":"歌1"},{"id":333,"mid":"mid_3","name":"歌3"}]}"""
+                )
+            }
+        }
+        val repoScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        try {
+            // 不触发自动同步，只保留手动发起的一次
+            val songLikeRepo = SongLikeRepositoryImpl(
+                apiService = FakeSongLikeApi(),
+                scope = CoroutineScope(Job().apply { cancel() }),
+                userPreferences = userPreferences,
+                qqLikeService = likeService,
+                isQqEnabled = { true }
+            )
+            userPreferences.setCurrentPlatform(MusicPlatform.QQ)
+            val sync = repoScope.async { songLikeRepo.syncQqLikedTracks().first() }
+            assertTrue(fetchStarted.await(5, TimeUnit.SECONDS))
+
+            val added = UnifiedTrack(id = TrackId.qq("mid_2"), name = "歌2", qqSongId = 222L)
+            val removed = UnifiedTrack(id = TrackId.qq("mid_1"), name = "歌1", qqSongId = 111L)
+            songLikeRepo.likeTrack(added.id, like = true, track = added).first().getOrThrow()
+            songLikeRepo.likeTrack(removed.id, like = false, track = removed).first().getOrThrow()
+            releaseFetch.countDown()
+            sync.await().getOrThrow()
+
+            assertEquals(setOf(TrackId.qq("mid_2"), TrackId.qq("mid_3")), songLikeRepo.likedTrackIds.value)
+        } finally {
+            releaseFetch.countDown()
+            repoScope.cancel()
+        }
+    }
+
+    @Test
+    fun `删除第二页曲目时翻页取得真实 songType`() = runTest {
+        loginQqAccount()
+        val firstPage = (1..100).joinToString(",") { """{"id": $it, "mid": "mid_$it", "name": "歌$it", "type": 0}""" }
+        enqueueCgiData("""{"dirinfo":{"id":9002,"dirid":5},"total_song_num":101,"hasmore":1,"songlist":[$firstPage]}""")
+        enqueueCgiData(
+            """{"dirinfo":{"id":9002,"dirid":5},"total_song_num":101,"hasmore":0,"songlist":[{"id":101,"mid":"mid_101","name":"歌101","type":5}]}"""
+        )
+        enqueueCgiData("""{"retCode":0}""")
+
+        val track = UnifiedTrack(id = TrackId.qq("mid_101"), name = "歌101")
+        playlistRepo.removeTracksFromPlaylist(PlaylistId.of(MusicPlatform.QQ, "dir:5"), listOf(track)).first().getOrThrow()
+
+        val requests = List(3) {
+            json.parseToJsonElement(server.takeRequest().body.readUtf8()).jsonObject["req_0"]!!.jsonObject
+        }
+        assertEquals("ENCRYPT_UIN_10001", requests[0]["param"]!!.jsonObject["enc_host_uin"]!!.jsonPrimitive.content)
+        assertEquals(100, requests[1]["param"]!!.jsonObject["song_begin"]!!.jsonPrimitive.int)
+        val removed = requests[2]["param"]!!.jsonObject["v_songInfo"]!!.jsonArray.single().jsonObject
+        assertEquals(101L, removed["songId"]!!.jsonPrimitive.long)
+        assertEquals(5, removed["songType"]!!.jsonPrimitive.int)
+    }
+
+    @Test
+    fun `曲目不完整时拒绝排序`() = runTest {
+        loginQqAccount()
+        enqueueCgiData(
+            """{"dirinfo":{"id":9002,"dirid":5},"total_song_num":2,"hasmore":0,"songlist":[{"id":111,"mid":"mid_1","name":"歌1"},{"id":222,"mid":"mid_2","name":"歌2"}]}"""
+        )
+
+        val track = UnifiedTrack(id = TrackId.qq("mid_1"), name = "歌1", qqSongId = 111L)
+        val result = playlistRepo.sortPlaylistTracks(PlaylistId.of(MusicPlatform.QQ, "dir:5"), listOf(track)).first()
+
+        assertTrue(result.isFailure)
+        assertEquals(1, server.requestCount)
+    }
+
+    @Test
+    fun `歌单元数据拉取失败时不发送删歌请求`() = runTest {
+        loginQqAccount()
+        server.enqueue(MockResponse().setResponseCode(500))
+
+        val track = UnifiedTrack(id = TrackId.qq("mid_1"), name = "歌1", qqSongId = 111L)
+        val result = playlistRepo.removeTracksFromPlaylist(PlaylistId.of(MusicPlatform.QQ, "dir:5"), listOf(track)).first()
+
+        assertTrue(result.isFailure)
+        assertEquals(1, server.requestCount)
+    }
+
+    @Test
+    fun `改名与改简介保留歌单其余资料`() = runTest {
+        loginQqAccount()
+        val playlistId = PlaylistId.of(MusicPlatform.QQ, "dir:7")
+        val current = """{"dirinfo":{"dirid":7,"title":"旧名","desc":"旧简介","picurl":"https://img.test/1.jpg","picurl2":"https://img.test/2.jpg","dir_show":2,"tag":[{"id":11},{"id":22}]}}"""
+
+        enqueueCgiData(current)
+        enqueueCgiData("""{"retCode":0}""")
+        assertTrue(playlistRepo.renamePlaylist(playlistId, " 新名 ").first().isSuccess)
+        val read = takeCgiRequest()
+        assertEquals("uniform_get_Dissinfo", read["method"]!!.jsonPrimitive.content)
+        val rename = takeCgiRequest()
+        assertEquals("music.musicasset.PlaylistBaseWrite", rename["module"]!!.jsonPrimitive.content)
+        assertEquals("EditPlaylist", rename["method"]!!.jsonPrimitive.content)
+        assertEquals(
+            json.parseToJsonElement(
+                """{"dirId":7,"mask":95,"dirNewName":"新名","dirNewDesc":"旧简介","dirNewPicUrl":"https://img.test/1.jpg","dirNewPicUrl2":"https://img.test/2.jpg","dirNewtaglist":"11,22","dirShow":2}"""
+            ),
+            rename["param"]
+        )
+
+        enqueueCgiData(current)
+        enqueueCgiData("""{"retCode":0}""")
+        assertTrue(playlistRepo.updateDescription(playlistId, "").first().isSuccess)
+        takeCgiRequest()
+        val describe = takeCgiRequest()["param"]!!.jsonObject
+        assertEquals("旧名", describe["dirNewName"]!!.jsonPrimitive.content)
+        assertEquals("", describe["dirNewDesc"]!!.jsonPrimitive.content)
+    }
+
+    @Test
+    fun `读不到歌单原有资料时不发送编辑请求`() = runTest {
+        loginQqAccount()
+        enqueueCgiData("{}")
+        assertTrue(playlistRepo.renamePlaylist(PlaylistId.of(MusicPlatform.QQ, "dir:7"), "新名").first().isFailure)
+        assertEquals(1, server.requestCount)
+
+        assertTrue(playlistRepo.renamePlaylist(PlaylistId.of(MusicPlatform.QQ, "dir:201"), "新名").first().isFailure)
+        assertTrue(playlistRepo.renamePlaylist(PlaylistId.of(MusicPlatform.QQ, "dir:7"), " ").first().isFailure)
+        assertEquals(1, server.requestCount)
     }
 
     @Test

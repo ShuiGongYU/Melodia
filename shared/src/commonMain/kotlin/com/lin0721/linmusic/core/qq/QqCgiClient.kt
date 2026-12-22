@@ -10,9 +10,11 @@ import com.lin0721.linmusic.core.source.MusicPlatform
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.intOrNull
@@ -53,6 +55,13 @@ data class QqRawHttpResponse(
 ) {
     fun header(name: String): String? =
         headers.entries.firstOrNull { it.key.equals(name, ignoreCase = true) }?.value
+}
+
+// 服务端多数接口的布尔参数要求 0/1
+private fun JsonElement.boolToInt(): JsonElement = when (this) {
+    is JsonObject -> JsonObject(mapValues { it.value.boolToInt() })
+    is JsonArray -> JsonArray(map { it.boolToInt() })
+    is JsonPrimitive -> if (isString) this else booleanOrNull?.let { JsonPrimitive(if (it) 1 else 0) } ?: this
 }
 
 // 判定 QQ 异常是否为服务端明确拒绝凭证
@@ -102,7 +111,8 @@ class QqCgiClient(
         credentialOverride: QqCredential? = null,
         skipActiveAccountCookies: Boolean = false,
         allowErrorCodes: Set<Int> = emptySet(),
-        notifyUnauthorized: Boolean = true
+        notifyUnauthorized: Boolean = true,
+        preserveBool: Boolean = false
     ): QqCgiResponse {
         val credential = credentialOverride ?: if (skipActiveAccountCookies) {
             null
@@ -138,7 +148,7 @@ class QqCgiClient(
             put("req_0", buildJsonObject {
                 put("module", module)
                 put("method", method)
-                put("param", param)
+                put("param", if (preserveBool) param else param.boolToInt())
             })
         }.toString()
 

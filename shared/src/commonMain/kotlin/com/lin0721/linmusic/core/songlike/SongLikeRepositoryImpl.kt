@@ -15,7 +15,6 @@ import com.lin0721.linmusic.core.platform.toDisplayTrack
 import com.lin0721.linmusic.core.platform.toLegacyExternalTrackOrNull
 import com.lin0721.linmusic.core.platform.toUnified
 import com.lin0721.linmusic.core.playlistexternal.ExternalSongLikes
-import com.lin0721.linmusic.core.qq.QQ_LIKED_DIRID
 import com.lin0721.linmusic.core.qq.QqLikeService
 import com.lin0721.linmusic.core.source.ExternalTrack
 import com.lin0721.linmusic.core.source.MusicPlatform
@@ -69,6 +68,9 @@ class SongLikeRepositoryImpl(
 
     private val qqLikedPlaylistId = MutableStateFlow<PlaylistId?>(null)
     private var qqLikedTracks: Set<TrackId> = emptySet()
+    // 本地红心操作的最终状态与序号，防止操作前拉取的旧快照将其覆盖
+    private val qqLocalEdits = HashMap<TrackId, Pair<Long, Boolean>>()
+    private var qqEditSeq = 0L
     private val qqLegacyIdsByTrack = ConcurrentHashMap<TrackId, MutableSet<Long>>()
     private var qqExternalTracks: List<UnifiedTrack> = emptyList()
     private val qqExternalPendingAdds = HashMap<TrackId, Long?>()
@@ -186,6 +188,7 @@ class SongLikeRepositoryImpl(
                             synchronized(stateLock) {
                                 qqLikedTracks = emptySet()
                                 qqLegacyIdsByTrack.clear()
+                                qqLocalEdits.clear()
                                 qqExternalTracks = emptyList()
                                 qqExternalPendingAdds.clear()
                                 qqExternalPendingRemoves.clear()
@@ -367,6 +370,7 @@ class SongLikeRepositoryImpl(
             synchronized(stateLock) {
                 qqLikedTracks = emptySet()
                 qqLegacyIdsByTrack.clear()
+                qqLocalEdits.clear()
                 qqExternalTracks = emptyList()
                 qqExternalPendingAdds.clear()
                 qqExternalPendingRemoves.clear()
@@ -375,13 +379,23 @@ class SongLikeRepositoryImpl(
             emit(Result.success(emptySet()))
             return@flow
         }
+        val startSeq = synchronized(stateLock) { qqEditSeq }
         val result = service.fetchLikedTracks().map { map ->
             map.keys.mapTo(LinkedHashSet()) { TrackId.qq(it) }
         }
         result.onSuccess { synced ->
-            qqLikedPlaylistId.value = PlaylistId.of(MusicPlatform.QQ, "dir:$QQ_LIKED_DIRID")
+            service.likedPlaylistTid().getOrNull()?.let { tid ->
+                qqLikedPlaylistId.value = PlaylistId.of(MusicPlatform.QQ, tid.toString())
+            }
             synchronized(stateLock) {
-                qqLikedTracks = synced
+                val merged = LinkedHashSet(synced)
+                qqLocalEdits.forEach { (id, edit) ->
+                    val (seq, liked) = edit
+                    if (seq > startSeq) {
+                        if (liked) merged += id else merged -= id
+                    }
+                }
+                qqLikedTracks = merged
                 rebuildStatesLocked()
             }
         }
@@ -773,8 +787,10 @@ class SongLikeRepositoryImpl(
         track: UnifiedTrack?
     ): Result<Unit> {
         val likesStore = externalLikes ?: return Result.failure(IllegalStateException("该歌曲不支持收藏"))
-        val likedPlaylistId = qqLikedPlaylistId.value ?: PlaylistId.of(MusicPlatform.QQ, "dir:$QQ_LIKED_DIRID").also {
-            qqLikedPlaylistId.value = it
+        val service = qqLikeService ?: return Result.failure(AppError.Unauthorized)
+        val likedPlaylistId = qqLikedPlaylistId.value ?: run {
+            val tid = service.likedPlaylistTid().getOrElse { return Result.failure(it) }
+            PlaylistId.of(MusicPlatform.QQ, tid.toString()).also { qqLikedPlaylistId.value = it }
         }
         val resolvedTrack = if (like) {
             track?.takeIf { it.name.isNotBlank() }
@@ -849,6 +865,7 @@ class SongLikeRepositoryImpl(
             } else {
                 qqLikedTracks - normalizedTrackId
             }
+            qqLocalEdits[normalizedTrackId] = ++qqEditSeq to like
             rebuildStatesLocked()
             wasLiked to addedLegacy
         }
@@ -858,8 +875,16 @@ class SongLikeRepositoryImpl(
         } else {
             service.unlikeTrack(songMid = normalizedTrackId.rawId, songId = songId)
         }
-        if (result.isFailure) {
+        if (result.isSuccess) {
+            // 请求期间开始的同步也可能读到旧数据，完成后刷新序号
             synchronized(stateLock) {
+                if (qqLocalEdits[normalizedTrackId]?.second == like) {
+                    qqLocalEdits[normalizedTrackId] = ++qqEditSeq to like
+                }
+            }
+        } else {
+            synchronized(stateLock) {
+                qqLocalEdits.remove(normalizedTrackId)
                 if (like && !wasLikedBefore) {
                     qqLikedTracks = qqLikedTracks - normalizedTrackId
                     if (addedLegacyId && legacyExternalId != null) {

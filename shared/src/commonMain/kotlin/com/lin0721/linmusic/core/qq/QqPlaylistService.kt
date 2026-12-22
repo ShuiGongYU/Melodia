@@ -19,6 +19,9 @@ import kotlinx.serialization.json.put
 
 const val QQ_LIKED_DIRID = 201
 
+// 名称、简介、封面、标签与可见性全部更新
+private const val EDIT_MASK_ALL = 95
+
 // QQ 音乐用户歌单摘要（自建 / 收藏）
 data class QqUserPlaylistSummaryDto(
     val tid: Long,
@@ -305,7 +308,7 @@ open class QqPlaylistService(
             activeCredential()
         }
         val effectiveEncUin = encHostUin?.takeIf { it.isNotBlank() }
-            ?: if (dirId == QQ_LIKED_DIRID) credential?.encryptUin else null
+            ?: if (dirId > 0 && songlistId <= 0L) credential?.encryptUin else null
         fetchPlaylistDetailInternal(
             songlistId = songlistId,
             dirId = dirId,
@@ -317,7 +320,7 @@ open class QqPlaylistService(
     }
 
     // 创建自建歌单
-    open suspend fun createPlaylist(name: String): Result<QqCreatePlaylistResultDto> =
+    open suspend fun createPlaylist(name: String, isPrivate: Boolean = false): Result<QqCreatePlaylistResultDto> =
         runCatchingCancellable {
             val cleanName = name.trim()
             require(cleanName.isNotEmpty()) { "歌单名称不能为空" }
@@ -328,6 +331,7 @@ open class QqPlaylistService(
                 method = "AddPlaylist",
                 param = buildJsonObject {
                     put("dirName", cleanName)
+                    if (isPrivate) put("dirShow", 2)
                 },
                 credentialOverride = credential
             )
@@ -339,6 +343,59 @@ open class QqPlaylistService(
                 name = resultObj?.qqSafeString("dirName").orEmpty().ifBlank { cleanName }
             )
         }
+
+    // 修改自建歌单名称或简介，传 null 的字段保持原值
+    open suspend fun editPlaylist(
+        dirId: Int,
+        name: String? = null,
+        description: String? = null
+    ): Result<Unit> = runCatchingCancellable {
+        require(dirId > 0) { "无效 QQ 歌单目录 ID: $dirId" }
+        require(dirId != QQ_LIKED_DIRID) { "「我喜欢」歌单不支持编辑" }
+        val cleanName = name?.trim()
+        require(cleanName == null || cleanName.isNotEmpty()) { "歌单名称不能为空" }
+        val credential = activeCredential() ?: throw AppError.Unauthorized
+
+        // EditPlaylist 整体覆盖资料，读不到原值时必须中止
+        val current = cgiClient.executeCgi(
+            module = "music.srfDissInfo.aiDissInfo",
+            method = "uniform_get_Dissinfo",
+            param = buildJsonObject {
+                put("dirid", dirId)
+                put("optype", 3)
+                put("tag", 1)
+                put("userinfo", 0)
+                put("pic_dpi", 300)
+            },
+            credentialOverride = credential
+        ).data["dirinfo"] as? JsonObject
+        val currentTitle = current?.qqSafeString("title").orEmpty()
+        if (current == null || currentTitle.isBlank() || current.qqSafeInt("dirid", dirId) != dirId) {
+            throw AppError.BizError(-1, "读取歌单原有资料失败，未做修改")
+        }
+        val tagIds = ((current["tag"] ?: current["tags"]) as? JsonArray).orEmpty()
+            .mapNotNull { (it as? JsonObject)?.qqSafeLong("id")?.takeIf { id -> id > 0L } }
+        val dirShow = current.qqSafeInt("dir_show").takeIf { it > 0 }
+            ?: current.qqSafeInt("dirShow").takeIf { it > 0 }
+            ?: 1
+
+        val response = cgiClient.executeCgi(
+            module = "music.musicasset.PlaylistBaseWrite",
+            method = "EditPlaylist",
+            param = buildJsonObject {
+                put("dirId", dirId)
+                put("mask", EDIT_MASK_ALL)
+                put("dirNewName", cleanName ?: currentTitle)
+                put("dirNewDesc", description?.trim() ?: current.qqSafeString("desc"))
+                put("dirNewPicUrl", current.qqSafeString("picurl"))
+                put("dirNewPicUrl2", current.qqSafeString("picurl2"))
+                put("dirNewtaglist", tagIds.joinToString(","))
+                put("dirShow", dirShow)
+            },
+            credentialOverride = credential
+        )
+        ensureRetCodeZero(response.data, "修改歌单资料失败")
+    }
 
     // 删除自建歌单
     open suspend fun deletePlaylist(dirId: Int): Result<Unit> = runCatchingCancellable {
@@ -370,7 +427,8 @@ open class QqPlaylistService(
             module = "music.musicasset.PlaylistDetailWrite",
             method = "AddSonglist",
             param = buildSonglistOperParam(dirId = dirId, songs = songs, tid = tid),
-            credentialOverride = credential
+            credentialOverride = credential,
+            preserveBool = true
         )
         ensureRetCodeZero(response.data, "添加歌曲到歌单失败")
     }
@@ -604,7 +662,7 @@ open class QqPlaylistService(
         internal fun toSonglistWriteType(songType: Int): Int = when (songType) {
             0, 1 -> 0
             5, 111, 112, 113 -> songType
-            else -> 0
+            else -> 1
         }
     }
 }

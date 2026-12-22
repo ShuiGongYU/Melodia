@@ -84,7 +84,7 @@
 |---|---|
 | Search | `music.search.SearchCgiService.DoSearchForQQMusicMobile`（单曲/歌手/专辑/歌单）、`music.smartboxCgi.SmartBoxCgi.GetSmartBoxResult`、`music.musicsearch.HotkeyService.GetHotkeyForQQMusicMobile` |
 | Library | 自建歌单 `music.musicasset.PlaylistBaseRead.GetPlaylistByUin`；我喜欢 `music.srfDissInfo.DissInfo.CgiGetDiss dirid=201`；收藏歌单 `music.musicasset.PlaylistFavRead.CgiGetPlaylistFavInfo`；收藏专辑 `music.musicasset.AlbumFavRead.CgiGetAlbumFavInfo`；关注歌手 `music.concern.RelationList.GetFollowSingerList` |
-| Playlist | 详情 `music.srfDissInfo.DissInfo.CgiGetDiss`；建/删 `music.musicasset.PlaylistBaseWrite.AddPlaylist/DelPlaylist`；增/删/排序歌曲 `music.musicasset.PlaylistDetailWrite.AddSonglist/DelSonglist/SeqSonglist`；收藏 `music.musicasset.PlaylistFavWrite.FavPlaylist/CancelFavPlaylist` |
+| Playlist | 详情 `music.srfDissInfo.DissInfo.CgiGetDiss`；建/删 `music.musicasset.PlaylistBaseWrite.AddPlaylist/DelPlaylist`；改名/改简介 `music.musicasset.PlaylistBaseWrite.EditPlaylist`（先读原资料再整体提交）；增/删/排序歌曲 `music.musicasset.PlaylistDetailWrite.AddSonglist/DelSonglist/SeqSonglist`；收藏 `music.musicasset.PlaylistFavWrite.FavPlaylist/CancelFavPlaylist` |
 | 红心同步 | `PlaylistDetailWrite.AddSonglist/DelSonglist` 作用于 `dirid=201` |
 | Artist | `music.musichallSinger.SingerInfoInter.GetSingerDetail`、`musichall.song_list_server.GetSingerSongList`、`music.musichallAlbum.AlbumListServer.GetAlbumList`、`music.SimilarSingerSvr.GetSimilarSingerList` |
 | Album | `music.musichallAlbum.AlbumInfoServer.GetAlbumDetail`、`music.musichallAlbum.AlbumSongList.GetAlbumSongList`、`music.musicasset.AlbumFavWrite.FavAlbum/CancelFavAlbum` |
