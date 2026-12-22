@@ -244,6 +244,7 @@ internal val ZhCnSettingsDetailStrings: SettingsDetailStrings = object : Setting
         override val decryptUpdatedToast = "加密音频解码组件已更新"
         override val decryptInstalledToast = "加密音频解码组件已安装"
         override val decryptDeletedToast = "已删除加密音频解码组件"
+        override val decryptRestartRequiredToast = "组件已更新，重启应用后生效"
 
         override val downloadFolderUpdatedToast = "下载目录已更新"
         override val downloadFolderReadFailedToast = "无法读取该目录"
@@ -292,6 +293,7 @@ internal val ZhCnSettingsDetailStrings: SettingsDetailStrings = object : Setting
         override fun ffmpegSubtitle(status: String) = "用于播放 ALAC 等系统不支持的音频格式 · $status"
         override fun decryptSubtitle(status: String) = "用于 QQ 音乐加密音质 · $status"
         override fun decryptLoadFailed(reason: String) = "组件不可用：$reason"
+        override fun decryptStatusRestartRequired(version: String, size: String) = "已安装 $version（$size），需重启应用后生效"
         override fun ffmpegStatusNotInstalledSized(size: String) = "未安装（约 $size）"
         override fun ffmpegStatusDownloading(percent: Int) = "正在下载${percent}…"
         override fun ffmpegStatusInstalled(version: String, size: String) = "已安装 ${version}（$size）"

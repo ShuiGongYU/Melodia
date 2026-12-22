@@ -437,6 +437,8 @@ private fun componentStatusText(
             append(pd.ffmpegUpdateAvailableSuffix(catalogInfo.remoteVersion!!))
         }
     }
+    is NativeComponentState.RestartRequired ->
+        pd.decryptStatusRestartRequired(state.version, formatComponentSize(state.sizeBytes))
     is NativeComponentState.Failed -> pd.ffmpegStatusFailed(state.reason)
 }
 
@@ -454,7 +456,7 @@ private fun NativeComponentDialog(
     onDismiss: () -> Unit
 ) {
     val isDownloading = state is NativeComponentState.Downloading
-    val isInstalled = state is NativeComponentState.Installed
+    val isInstalled = state is NativeComponentState.Installed || state is NativeComponentState.RestartRequired
     val pd = S.settingsDetail.playbackDownload
     val common = S.common
 
@@ -486,6 +488,13 @@ private fun NativeComponentDialog(
                     is NativeComponentState.Installed -> {
                         Text(
                             text = pd.ffmpegDialogInstalledVersion(state.version, formatComponentSize(state.sizeBytes)),
+                            color = MelodiaColors.TextPrimary,
+                            fontSize = 13.sp
+                        )
+                    }
+                    is NativeComponentState.RestartRequired -> {
+                        Text(
+                            text = pd.decryptStatusRestartRequired(state.version, formatComponentSize(state.sizeBytes)),
                             color = MelodiaColors.TextPrimary,
                             fontSize = 13.sp
                         )

@@ -30,6 +30,7 @@ import java.util.Locale
 
 private const val VERSION_FILE_NAME = "version.txt"
 private const val TEMP_VERSION_FILE_NAME = "version.txt.tmp"
+private const val TEMP_ACTIVE_FILE_NAME = "active.txt.tmp"
 private const val DOWNLOAD_BUFFER_SIZE = 64 * 1024
 private const val DEFAULT_MAX_CATALOG_BYTES = 4L * 1024 * 1024
 
@@ -40,6 +41,7 @@ sealed interface NativeComponentState {
             get() = if (totalBytes > 0L) (downloadedBytes.toFloat() / totalBytes).coerceIn(0f, 1f) else null
     }
     data class Installed(val version: String, val sizeBytes: Long) : NativeComponentState
+    data class RestartRequired(val version: String, val sizeBytes: Long) : NativeComponentState
     data class Failed(val reason: String) : NativeComponentState
 }
 
@@ -61,14 +63,20 @@ class NativeComponentInstaller(
     private val supportedAbisProvider: () -> List<String>,
     private val appVersionProvider: () -> String?,
     private val maxCatalogBytes: Long = DEFAULT_MAX_CATALOG_BYTES,
-    private val onInstalled: (File, ComponentManifest) -> Unit = { _, _ -> },
+    private val fileNameForVersion: (String) -> String = { libFileName },
+    private val activeFileName: String? = null,
+    private val isRestartRequired: () -> Boolean = { false },
+    private val onInstalled: (File, ComponentManifest) -> Boolean = { _, _ -> false },
     private val onDeleted: () -> Unit = {}
 ) {
-    val soFile = File(componentDir, libFileName)
-    private val tempFile = File(componentDir, "$libFileName.tmp")
+    private val activePointerFile: File? = activeFileName?.let { File(componentDir, it) }
+    private val tempActivePointerFile = File(componentDir, TEMP_ACTIVE_FILE_NAME)
     private val versionFile = File(componentDir, VERSION_FILE_NAME)
     private val tempVersionFile = File(componentDir, TEMP_VERSION_FILE_NAME)
     private val operationMutex = Mutex()
+
+    val soFile: File
+        get() = resolveActiveSoFile()
 
     private val _state = MutableStateFlow(readInstalledState())
     val state: StateFlow<NativeComponentState> = _state.asStateFlow()
@@ -77,12 +85,13 @@ class NativeComponentInstaller(
     val catalogInfo: StateFlow<NativeComponentCatalogInfo> = _catalogInfo.asStateFlow()
 
     val isInstalled: Boolean
-        get() = soFile.isFile && soFile.length() > 0L
+        get() = resolveActiveSoFile().let { it.isFile && it.length() > 0L }
 
     // 系统对加载可写 so 已告警，后续版本会直接拒绝加载
     fun markReadOnly() {
-        if (soFile.isFile && soFile.canWrite() && !soFile.setReadOnly()) {
-            AppLogger.w(logTag, "组件文件设为只读失败: ${soFile.absolutePath}")
+        val file = resolveActiveSoFile()
+        if (file.isFile && file.canWrite() && !file.setReadOnly()) {
+            AppLogger.w(logTag, "组件文件设为只读失败: ${file.absolutePath}")
         }
     }
 
@@ -90,9 +99,13 @@ class NativeComponentInstaller(
         currentState: NativeComponentState = _state.value,
         catalog: NativeComponentCatalogInfo = _catalogInfo.value
     ): Boolean {
-        val installed = currentState as? NativeComponentState.Installed ?: return false
+        val installedVersion = when (currentState) {
+            is NativeComponentState.Installed -> currentState.version
+            is NativeComponentState.RestartRequired -> currentState.version
+            else -> return false
+        }
         val remote = catalog.remoteVersion ?: return false
-        return comparePluginVersions(remote, installed.version) > 0
+        return comparePluginVersions(remote, installedVersion) > 0
     }
 
     fun restoreLocalStateIfIdle() {
@@ -148,12 +161,16 @@ class NativeComponentInstaller(
                 return@withContext false
             }
 
+            val targetFileName = fileNameForVersion(manifest.version)
+            val targetSoFile = File(componentDir, targetFileName)
+            val tempFile = File(componentDir, "$targetFileName.tmp")
             tempFile.delete()
             tempVersionFile.delete()
+            tempActivePointerFile.delete()
             _state.value = NativeComponentState.Downloading(0L, manifest.file.sizeBytes)
 
             try {
-                downloadToTemp(manifest.file.url, manifest.file.sizeBytes) { downloaded ->
+                downloadToTemp(tempFile, manifest.file.url, manifest.file.sizeBytes) { downloaded ->
                     _state.value = NativeComponentState.Downloading(downloaded, manifest.file.sizeBytes)
                 }
                 val actualSize = tempFile.length()
@@ -172,26 +189,37 @@ class NativeComponentInstaller(
                 }
 
                 tempVersionFile.writeText(manifest.version)
-                moveAtomically(tempFile, soFile)
-                markReadOnly()
+                moveAtomically(tempFile, targetSoFile)
+                if (targetSoFile.isFile && targetSoFile.canWrite() && !targetSoFile.setReadOnly()) {
+                    AppLogger.w(logTag, "组件文件设为只读失败: ${targetSoFile.absolutePath}")
+                }
                 moveAtomically(tempVersionFile, versionFile)
-                onInstalled(soFile, manifest)
-
-                val installed = NativeComponentState.Installed(
-                    version = manifest.version,
-                    sizeBytes = soFile.length()
+                activePointerFile?.let { pointer ->
+                    tempActivePointerFile.writeText(targetFileName)
+                    moveAtomically(tempActivePointerFile, pointer)
+                }
+                val needsRestart = onInstalled(targetSoFile, manifest)
+                val sizeBytes = targetSoFile.length()
+                _state.value = if (needsRestart) {
+                    NativeComponentState.RestartRequired(version = manifest.version, sizeBytes = sizeBytes)
+                } else {
+                    NativeComponentState.Installed(version = manifest.version, sizeBytes = sizeBytes)
+                }
+                AppLogger.i(
+                    logTag,
+                    "组件安装完成 id=${requirement.id} version=${manifest.version} abi=${manifest.file.abi} size=$sizeBytes restartRequired=$needsRestart"
                 )
-                _state.value = installed
-                AppLogger.i(logTag, "组件安装完成 id=${requirement.id} version=${manifest.version} abi=${manifest.file.abi} size=${installed.sizeBytes}")
                 true
             } catch (e: CancellationException) {
                 tempFile.delete()
                 tempVersionFile.delete()
+                tempActivePointerFile.delete()
                 _state.value = readInstalledState()
                 throw e
             } catch (e: IOException) {
                 tempFile.delete()
                 tempVersionFile.delete()
+                tempActivePointerFile.delete()
                 val msg = e.message ?: playerCore.ffmpegNetworkError
                 AppLogger.w(logTag, "组件下载失败 id=${requirement.id}: $msg", e)
                 _state.value = NativeComponentState.Failed(playerCore.ffmpegDownloadFailed(msg))
@@ -199,6 +227,7 @@ class NativeComponentInstaller(
             } catch (e: Exception) {
                 tempFile.delete()
                 tempVersionFile.delete()
+                tempActivePointerFile.delete()
                 val msg = e.message ?: playerCore.ffmpegWriteFileFailed
                 AppLogger.e(logTag, "组件安装异常 id=${requirement.id}: $msg", e)
                 _state.value = NativeComponentState.Failed(playerCore.ffmpegInstallFailed(msg))
@@ -209,23 +238,60 @@ class NativeComponentInstaller(
 
     suspend fun deleteComponent() = operationMutex.withLock {
         withContext(Dispatchers.IO) {
-            tempFile.delete()
             tempVersionFile.delete()
-            soFile.delete()
+            tempActivePointerFile.delete()
+            File(componentDir, "$libFileName.tmp").delete()
+            resolveActiveSoFile().delete()
+            File(componentDir, libFileName).delete()
             versionFile.delete()
+            activePointerFile?.delete()
+            cleanupStaleFiles(emptySet())
             onDeleted()
             _state.value = NativeComponentState.NotInstalled
             AppLogger.i(logTag, "组件已删除 id=${requirement.id}")
         }
     }
 
+    // 清理不再使用的旧版本 .so 与临时文件
+    fun cleanupStaleFiles(keepFileNames: Set<String>) {
+        if (!componentDir.isDirectory) return
+        val basePrefix = libFileName.removeSuffix(".so")
+        componentDir.listFiles()?.forEach { file ->
+            if (!file.isFile) return@forEach
+            val name = file.name
+            val isManagedLib = name == libFileName ||
+                (name.startsWith("$basePrefix-") && (name.endsWith(".so") || name.endsWith(".so.tmp"))) ||
+                name == "$libFileName.tmp"
+            if (isManagedLib && name !in keepFileNames) {
+                if (!file.delete()) {
+                    AppLogger.w(logTag, "清理旧组件文件失败: ${file.absolutePath}")
+                }
+            }
+        }
+    }
+
+    private fun resolveActiveSoFile(): File {
+        val pointerName = runCatching { activePointerFile?.takeIf { it.isFile }?.readText()?.trim() }
+            .getOrNull()
+            ?.takeIf { it.isNotEmpty() && !it.contains('/') && !it.contains('\\') }
+        if (pointerName != null) {
+            return File(componentDir, pointerName)
+        }
+        return File(componentDir, libFileName)
+    }
+
     private fun readInstalledState(): NativeComponentState {
-        if (!soFile.isFile || soFile.length() <= 0L) return NativeComponentState.NotInstalled
+        val file = resolveActiveSoFile()
+        if (!file.isFile || file.length() <= 0L) return NativeComponentState.NotInstalled
         val version = runCatching { versionFile.takeIf { it.isFile }?.readText()?.trim() }
             .getOrNull()
             ?.takeIf { it.isNotEmpty() }
             ?: AppI18n.current.player.core.ffmpegInstalledFallback
-        return NativeComponentState.Installed(version = version, sizeBytes = soFile.length())
+        return if (isRestartRequired()) {
+            NativeComponentState.RestartRequired(version = version, sizeBytes = file.length())
+        } else {
+            NativeComponentState.Installed(version = version, sizeBytes = file.length())
+        }
     }
 
     private fun fetchAndResolveManifest(): ComponentCatalogResult {
@@ -265,6 +331,7 @@ class NativeComponentInstaller(
     }
 
     private suspend fun downloadToTemp(
+        tempFile: File,
         url: String,
         expectedBytes: Long,
         onProgress: (Long) -> Unit

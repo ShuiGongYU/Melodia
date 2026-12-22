@@ -244,6 +244,7 @@ internal val EnSettingsDetailStrings: SettingsDetailStrings = object : SettingsD
         override val decryptUpdatedToast = "Encrypted audio decoder updated"
         override val decryptInstalledToast = "Encrypted audio decoder installed"
         override val decryptDeletedToast = "Encrypted audio decoder removed"
+        override val decryptRestartRequiredToast = "Component updated. Restart the app to take effect."
 
         override val downloadFolderUpdatedToast = "Download folder updated"
         override val downloadFolderReadFailedToast = "Unable to read this folder"
@@ -292,6 +293,7 @@ internal val EnSettingsDetailStrings: SettingsDetailStrings = object : SettingsD
         override fun ffmpegSubtitle(status: String) = "Fallback decoder for ALAC and more · $status"
         override fun decryptSubtitle(status: String) = "QQ Music encrypted quality · $status"
         override fun decryptLoadFailed(reason: String) = "Unavailable: $reason"
+        override fun decryptStatusRestartRequired(version: String, size: String) = "Installed $version ($size), restart required"
         override fun ffmpegStatusNotInstalledSized(size: String) = "Not installed (~$size)"
         override fun ffmpegStatusDownloading(percent: Int) = "Downloading $percent%…"
         override fun ffmpegStatusInstalled(version: String, size: String) = "Installed $version ($size)"
