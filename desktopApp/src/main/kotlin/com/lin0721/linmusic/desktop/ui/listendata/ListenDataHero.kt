@@ -61,6 +61,7 @@ import com.lin0721.linmusic.core.ui.icons.ChevronRight
 import com.lin0721.linmusic.core.ui.icons.MelodiaIcons
 import com.lin0721.linmusic.core.ui.icons.Trophy
 import com.lin0721.linmusic.core.ui.theme.DataEnterDurationMs
+import com.lin0721.linmusic.core.ui.theme.HeroDarkColors
 import com.lin0721.linmusic.desktop.app.AppVisibility
 import com.lin0721.linmusic.desktop.ui.components.LocalUiMotion
 import com.lin0721.linmusic.desktop.ui.components.sizedCoverUrl
@@ -84,9 +85,6 @@ private const val COUNT_UP_MS = 1_000
 internal val ListenDataHeroHeight = 360.dp
 internal val ListenDataPagePadding = 32.dp
 private val PillShape = RoundedCornerShape(999.dp)
-private val HeroDarkBase = Color(0xFF121212)
-private val HeroBadgeSolidBg = Color(0xFF242424)
-private val HeroBadgeHoverBg = Color(0xFF303030)
 
 @Composable
 internal fun ListenDataPeriodHero(
@@ -243,7 +241,7 @@ private fun HeroBadge(
     Row(
         modifier = Modifier
             .clip(PillShape)
-            .background(HeroBadgeSolidBg)
+            .background(HeroDarkColors.control)
             .padding(horizontal = 12.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp)
@@ -436,7 +434,7 @@ private fun HeroImmersiveShell(
     content: @Composable () -> Unit
 ) {
     ImmersiveTheme {
-        val baseFill = HeroDarkBase
+        val baseFill = HeroDarkColors.base
         Box(
             modifier = modifier
                 .fillMaxWidth()
@@ -606,9 +604,9 @@ private fun HeroIconCircleButton(
     val interaction = remember { MutableInteractionSource() }
     val hovered by interaction.collectIsHoveredAsState()
     val bg = when {
-        !enabled -> HeroBadgeSolidBg.copy(alpha = 0.45f)
-        hovered -> HeroBadgeHoverBg
-        else -> HeroBadgeSolidBg
+        !enabled -> HeroDarkColors.control.copy(alpha = 0.45f)
+        hovered -> HeroDarkColors.controlHover
+        else -> HeroDarkColors.control
     }
     Box(
         modifier = Modifier

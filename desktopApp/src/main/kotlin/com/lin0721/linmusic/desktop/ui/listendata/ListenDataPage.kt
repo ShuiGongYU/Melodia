@@ -22,7 +22,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -39,6 +38,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.lin0721.linmusic.core.i18n.S
 import com.lin0721.linmusic.core.player.PlaybackController
+import com.lin0721.linmusic.desktop.ui.components.DialogButton
 import com.lin0721.linmusic.desktop.ui.components.HoverScrollbarBox
 import com.lin0721.linmusic.desktop.ui.components.LocalUiMotion
 import com.lin0721.linmusic.desktop.ui.components.TabBar
@@ -103,11 +103,12 @@ fun ListenDataPage(
                     CircularProgressIndicator(color = DesktopColors.Accent)
                 }
                 is ListenDataContent.Error -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
                         Text(content.message, color = DesktopColors.TextGray)
-                        TextButton(onClick = viewModel::retry) {
-                            Text(S.common.retry, color = DesktopColors.TextPrimary)
-                        }
+                        DialogButton(S.common.retry, onClick = viewModel::retry)
                     }
                 }
                 is ListenDataContent.Today -> TodayScrollBody(

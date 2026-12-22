@@ -3,6 +3,7 @@ package com.lin0721.linmusic.feature.listendata.ui
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.lin0721.linmusic.core.i18n.AppI18n
+import com.lin0721.linmusic.core.kugou.runCatchingCancellable
 import com.lin0721.linmusic.core.log.AppLogger
 import com.lin0721.linmusic.core.network.ResourceProvider
 import com.lin0721.linmusic.core.network.toUserMessage
@@ -21,6 +22,7 @@ import com.lin0721.linmusic.feature.listendata.domain.resolveListenPeriod
 import java.time.LocalDate
 import java.time.YearMonth
 import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -140,7 +142,7 @@ class ListenDataViewModel(
     // 累计时长独立于 Tab，失败也不阻断页面主体
     private fun loadTotalDuration() {
         viewModelScope.launch {
-            runCatching { repository.getTotalDuration().first() }
+            runCatchingCancellable { repository.getTotalDuration().first() }
                 .getOrNull()
                 ?.onSuccess { seconds -> _uiState.update { it.copy(totalSeconds = seconds) } }
                 ?.onFailure { AppLogger.w(TAG, "累计收听时长加载失败", it) }
@@ -179,7 +181,7 @@ class ListenDataViewModel(
                 onFailure = { ListenDataContent.Error(it.toUserMessage(resourceProvider)) }
             )
 
-    private suspend fun loadPeriod(tab: ListenTab, period: String, offset: Int): ListenDataContent {
+    private suspend fun loadPeriod(tab: ListenTab, period: String, offset: Int): ListenDataContent = coroutineScope {
         val currentRange = resolveListenPeriod(period, offset, todayProvider())
         // offset 0 不传 endTime，直接走接口默认的「上一个完整周期」
         val requestEndTime = if (offset == 0) null else currentRange.endTimeMillis
@@ -188,36 +190,34 @@ class ListenDataViewModel(
         val prevEndTime = previousPeriodEndTime(period, currentRange)
 
         val cachedCurrentReport = reportCache[currentKey]
-        val reportDeferred = viewModelScope.async {
+        val reportDeferred = async {
             if (cachedCurrentReport != null) {
                 Result.success(cachedCurrentReport)
             } else {
                 fetch("收听报告") { repository.getReport(period, requestEndTime).first() }
-                    .onSuccess { reportCache[currentKey] = it }
             }
         }
-        val rankDeferred = viewModelScope.async {
+        val rankDeferred = async {
             fetch("播放排行") { repository.getSongRank(period, requestEndTime).first() }
         }
         val cachedPrevReport = reportCache[prevKey]
-        val prevReportDeferred = viewModelScope.async {
+        val prevReportDeferred = async {
             if (cachedPrevReport != null) {
                 Result.success(cachedPrevReport)
             } else {
                 fetch("上一期收听报告") { repository.getReport(period, prevEndTime).first() }
-                    .onSuccess { reportCache[prevKey] = it }
             }
         }
 
-        val report = reportDeferred.await()
+        val report = reportDeferred.await().onSuccess { reportCache[currentKey] = it }
         val rank = rankDeferred.await()
         // 上一期失败只让对比百分比为空，不影响本期展示
-        val prevReport = prevReportDeferred.await().getOrNull()
+        val prevReport = prevReportDeferred.await().onSuccess { reportCache[prevKey] = it }.getOrNull()
 
         // 两个主接口都挂了才算失败，只挂一个时另一半照常展示
         if (report.isFailure && rank.isFailure) {
             val cause = report.exceptionOrNull() ?: rank.exceptionOrNull()
-            return ListenDataContent.Error(
+            return@coroutineScope ListenDataContent.Error(
                 cause?.toUserMessage(resourceProvider) ?: AppI18n.current.social.listenData.loadFailed
             )
         }
@@ -243,7 +243,7 @@ class ListenDataViewModel(
             fallbackRange = currentRange
         )
 
-        return ListenDataContent.Period(
+        ListenDataContent.Period(
             report = reportData,
             rank = rankData,
             offset = offset,
@@ -294,7 +294,7 @@ class ListenDataViewModel(
 
     // 单个请求的异常兜底，避免并行分支里任一抛出后另一半结果一起丢失
     private suspend fun <T> fetch(label: String, block: suspend () -> Result<T>): Result<T> =
-        runCatching { block() }
+        runCatchingCancellable { block() }
             .getOrElse { e ->
                 AppLogger.w(TAG, "$label 加载异常", e)
                 Result.failure(e)

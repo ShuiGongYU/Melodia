@@ -60,6 +60,7 @@ import com.lin0721.linmusic.core.ui.icons.ChevronRight
 import com.lin0721.linmusic.core.ui.icons.MelodiaIcons
 import com.lin0721.linmusic.core.ui.icons.Trophy
 import com.lin0721.linmusic.core.ui.interaction.pressable
+import com.lin0721.linmusic.core.ui.theme.HeroDarkColors
 import com.lin0721.linmusic.core.ui.theme.ImmersiveTheme
 import com.lin0721.linmusic.core.ui.theme.LocalUiMotion
 import com.lin0721.linmusic.core.ui.theme.MelodiaColors
@@ -80,8 +81,6 @@ private const val HERO_TOP_CLEARANCE_DP = 118
 private const val HERO_MIN_HEIGHT_DP = 360
 private const val NUMBER_ROLL_DURATION_MS = 850
 private const val WALL_DRIFT_DURATION_MS = 38_000
-private val HeroDarkBase = Color(0xFF121212)
-private val HeroBadgeSolidBg = Color(0xFF242424)
 
 // 数字从旧值平滑滚动到新值；关闭动效时直接落到目标值
 @Composable
@@ -140,8 +139,8 @@ fun PeriodHero(
     val outerPageFill = MelodiaColors.PageFill
     val wallUrls = report?.wallpaperUrls.orEmpty().filter { it.isNotBlank() }
 
-    ImmersiveTheme(base = HeroDarkBase) {
-        val heroBg = HeroDarkBase
+    ImmersiveTheme(base = HeroDarkColors.base) {
+        val heroBg = HeroDarkColors.base
         val onHero = MelodiaColors.OnPlayer
         val onHeroSecondary = MelodiaColors.OnCoverSecondary
         val onHeroAccent = MelodiaColors.OnCoverAccent
@@ -325,8 +324,8 @@ fun TodayHero(
         songs.map { it.coverUrl }.filter { it.isNotBlank() }.distinct()
     }
 
-    ImmersiveTheme(base = HeroDarkBase) {
-        val heroBg = HeroDarkBase
+    ImmersiveTheme(base = HeroDarkColors.base) {
+        val heroBg = HeroDarkColors.base
         val onHero = MelodiaColors.OnPlayer
         val onHeroSecondary = MelodiaColors.OnCoverSecondary
         val onHeroAccent = MelodiaColors.OnCoverAccent
@@ -428,8 +427,8 @@ fun YearHero(
     val hours = currentStat?.let { toHours(it.durationSeconds).toInt() } ?: 0
 
     // 年度接口无封面数据，采用暗黑沉浸铺底
-    ImmersiveTheme(base = HeroDarkBase) {
-        val heroBg = HeroDarkBase
+    ImmersiveTheme(base = HeroDarkColors.base) {
+        val heroBg = HeroDarkColors.base
         val onHero = MelodiaColors.OnPlayer
         val onHeroSecondary = MelodiaColors.OnCoverSecondary
         val onHeroAccent = MelodiaColors.OnCoverAccent
@@ -581,7 +580,7 @@ private fun PeriodArrowButton(
             .size(32.dp)
             .alpha(if (enabled) 1f else 0.28f)
             .clip(CircleShape)
-            .background(HeroBadgeSolidBg)
+            .background(HeroDarkColors.control)
             .then(if (enabled) Modifier.pressable(MelodiaPress.Icon, onClick = onClick) else Modifier),
         contentAlignment = Alignment.Center
     ) {
@@ -608,7 +607,7 @@ private fun HeroBadge(
         horizontalArrangement = Arrangement.spacedBy(MelodiaSpacing.xs + 2.dp),
         modifier = Modifier
             .clip(shape)
-            .background(HeroBadgeSolidBg)
+            .background(HeroDarkColors.control)
             .padding(horizontal = 12.dp, vertical = 6.dp)
     ) {
         if (icon != null) {

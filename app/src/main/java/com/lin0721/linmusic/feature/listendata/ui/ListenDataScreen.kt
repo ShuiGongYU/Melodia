@@ -71,6 +71,7 @@ import com.lin0721.linmusic.core.ui.icons.MelodiaIcons
 import com.lin0721.linmusic.core.ui.icons.Play
 import com.lin0721.linmusic.core.ui.interaction.pressable
 import com.lin0721.linmusic.core.ui.theme.DataEnterSpec
+import com.lin0721.linmusic.core.ui.theme.HeroDarkColors
 import com.lin0721.linmusic.core.ui.theme.LightStatusBarIconsWhile
 import com.lin0721.linmusic.core.ui.theme.LocalUiMotion
 import com.lin0721.linmusic.core.ui.theme.MelodiaColors
@@ -112,17 +113,17 @@ fun ListenDataScreen(
     }
     val topBarProgress = if (showHero) heroScrollProgress else 1f
     val tabActiveColor = if (showHero) {
-        lerp(Color.White, MelodiaColors.TextPrimary, topBarProgress)
+        lerp(HeroDarkColors.content, MelodiaColors.TextPrimary, topBarProgress)
     } else {
         MelodiaColors.TextPrimary
     }
     val tabInactiveColor = if (showHero) {
-        lerp(Color.White.copy(alpha = 0.62f), MelodiaColors.TextSecondary, topBarProgress)
+        lerp(HeroDarkColors.contentMuted, MelodiaColors.TextSecondary, topBarProgress)
     } else {
         MelodiaColors.TextSecondary
     }
     val tabIndicatorColor = if (showHero) {
-        lerp(Color.White, MelodiaColors.TextPrimary, topBarProgress)
+        lerp(HeroDarkColors.content, MelodiaColors.TextPrimary, topBarProgress)
     } else {
         MelodiaColors.TextPrimary
     }
@@ -134,7 +135,7 @@ fun ListenDataScreen(
         onBack = onBack,
         transparentTopBar = true,
         topBarScrollProgress = topBarProgress,
-        topBarContentColor = if (showHero) Color.White else null,
+        topBarContentColor = if (showHero) HeroDarkColors.content else null,
         topBarBottomContent = {
             ListenDataTabBar(
                 labels = tabLabels,
