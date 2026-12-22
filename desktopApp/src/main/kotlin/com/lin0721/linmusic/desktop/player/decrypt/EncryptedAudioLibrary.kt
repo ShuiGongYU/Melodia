@@ -3,6 +3,7 @@ package com.lin0721.linmusic.desktop.player.decrypt
 import com.sun.jna.IntegerType
 import com.sun.jna.Library
 import com.sun.jna.Native
+import com.sun.jna.NativeLibrary
 import com.sun.jna.Pointer
 import com.sun.jna.ptr.IntByReference
 import java.io.File
@@ -21,6 +22,7 @@ interface EncryptedAudioLibrary {
     fun decrypt(handle: Long, offset: Long, buf: ByteArray, len: Int): Int
     fun audioLength(handle: Long, fileSize: Long, tail: ByteArray): Long
     fun closeSession(handle: Long)
+    fun dispose() {}
 }
 
 @Suppress("FunctionName")
@@ -34,7 +36,8 @@ internal interface RawEncryptedAudioLib : Library {
 
 // 通过 JNA 直接按绝对路径加载组件动态库并绑定 C ABI v1
 internal class JnaEncryptedAudioLibrary(
-    private val native: RawEncryptedAudioLib
+    private val native: RawEncryptedAudioLib,
+    private val libraryPath: String? = null
 ) : EncryptedAudioLibrary {
 
     override fun abiVersion(): Int = native.mdc_abi_version()
@@ -63,10 +66,17 @@ internal class JnaEncryptedAudioLibrary(
         native.mdc_session_close(Pointer(handle))
     }
 
+    override fun dispose() {
+        val path = libraryPath ?: return
+        // 探测加载后尝试释放原生模块句柄，避免 Windows 锁住临时 DLL
+        runCatching { NativeLibrary.getInstance(path).dispose() }
+    }
+
     companion object {
         fun load(libraryFile: File): EncryptedAudioLibrary {
-            val lib = Native.load(libraryFile.absolutePath, RawEncryptedAudioLib::class.java)
-            return JnaEncryptedAudioLibrary(lib)
+            val path = libraryFile.absolutePath
+            val lib = Native.load(path, RawEncryptedAudioLib::class.java)
+            return JnaEncryptedAudioLibrary(lib, path)
         }
     }
 }

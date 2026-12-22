@@ -1690,7 +1690,7 @@ class MpvPlaybackController(
             val cause = officialResult.exceptionOrNull()
                 ?: IllegalStateException(
                     if (officialInfo?.encrypted == true) {
-                        "加密音频解密中转不可用"
+                        AppI18n.current.desktop.encryptedAudioProxyUnavailable
                     } else {
                         item.external?.let { externalResolver?.explainFailure(it) } ?: AppI18n.current.player.core.noPlayableSourceForPlatform
                     }

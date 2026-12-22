@@ -1026,4 +1026,41 @@ interface DesktopStrings {
     fun encryptedAudioInstalled(version: String, size: String): String
     fun encryptedAudioUpdateAvailableSuffix(remoteVersion: String): String
     fun encryptedAudioFailed(reason: String): String
+    val encryptedAudioPendingDelete: String
+    val encryptedAudioPendingDeleteToast: String
+    val encryptedAudioCreateDirFailed: String
+    val encryptedAudioChecksumFailed: String
+    val encryptedAudioNetworkError: String
+    val encryptedAudioWriteFileFailed: String
+    val encryptedAudioUnavailable: String
+    val encryptedAudioInstalledFallback: String
+    val encryptedAudioCatalogHttpsRequired: String
+    val encryptedAudioCatalogRedirectNotHttps: String
+    val encryptedAudioCatalogEmpty: String
+    val encryptedAudioCatalogTooLarge: String
+    val encryptedAudioDownloadHttpsRequired: String
+    val encryptedAudioDownloadUrlInvalid: String
+    val encryptedAudioDownloadRedirectNotHttps: String
+    val encryptedAudioDownloadBodyEmpty: String
+    val encryptedAudioDownloadSizeInconsistent: String
+    val encryptedAudioDownloadExceededSize: String
+    val encryptedAudioDecryptInvalidArgs: String
+    val encryptedAudioDecryptSessionClosed: String
+    val encryptedAudioDecryptInvalidFileSize: String
+    val encryptedAudioProxyUnavailable: String
+    val encryptedAudioDownloaderUnavailable: String
+    val encryptedAudioDownloaderSessionFailed: String
+    fun encryptedAudioSizeMismatch(expectedBytes: Long, actualBytes: Long): String
+    fun encryptedAudioDownloadFailed(reason: String): String
+    fun encryptedAudioInstallFailed(reason: String): String
+    fun encryptedAudioLoadFailed(reason: String): String
+    fun encryptedAudioLoadException(reason: String): String
+    fun encryptedAudioAbiReadFailed(reason: String): String
+    fun encryptedAudioAbiReadException(reason: String): String
+    fun encryptedAudioAbiMismatch(expected: Int, actual: Int): String
+    fun encryptedAudioCatalogHttpFailed(code: Int): String
+    fun encryptedAudioCatalogFetchFailed(reason: String): String
+    fun encryptedAudioDownloadHttpFailed(code: Int): String
+    fun encryptedAudioDecryptFailed(code: Int): String
+    fun encryptedAudioDecryptInvalidAudioLength(length: Long): String
 }
