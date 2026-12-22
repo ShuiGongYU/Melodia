@@ -580,4 +580,12 @@ class DownloadUrlResolverTest {
         assertTrue(download.fromPlugin)
         assertEquals("https://plugin.example.com/qq.mp3", download.url)
     }
+
+    @Test
+    fun `QQ 官方直链取不到时回退插件下载源`() = runBlocking {
+        val fixture = Fixture(official(null), link = link())
+        val outcome = ready(fixture.resolver.resolvePlatform(TrackId.qq("SONG_MID"), "exhigh", query))
+        assertTrue(outcome.fromPlugin)
+        assertEquals(1, fixture.pluginCalls)
+    }
 }

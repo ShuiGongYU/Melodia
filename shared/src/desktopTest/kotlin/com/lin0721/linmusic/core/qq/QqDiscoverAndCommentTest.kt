@@ -12,7 +12,6 @@ import com.lin0721.linmusic.core.platform.repository.CommentTarget
 import com.lin0721.linmusic.core.platform.repository.QqPlatformCommentRepository
 import com.lin0721.linmusic.core.platform.repository.QqPlatformDiscoverRepository
 import com.lin0721.linmusic.core.source.MusicPlatform
-import com.lin0721.linmusic.core.source.QQCommentApi
 import com.lin0721.linmusic.feature.podcast.ui.InMemoryPreferencesStore
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
@@ -21,8 +20,10 @@ import kotlinx.serialization.json.int
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import okhttp3.OkHttpClient
+import okhttp3.mockwebserver.Dispatcher
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
+import okhttp3.mockwebserver.RecordedRequest
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -40,7 +41,6 @@ class QqDiscoverAndCommentTest {
     private lateinit var cgiClient: QqCgiClient
     private lateinit var discoverService: QqDiscoverService
     private lateinit var commentService: QqCommentService
-    private lateinit var qqCommentApi: QQCommentApi
     private val json = Json { ignoreUnknownKeys = true }
 
     @Before
@@ -64,7 +64,6 @@ class QqDiscoverAndCommentTest {
         )
         discoverService = QqDiscoverService(cgiClient, userPreferences)
         commentService = QqCommentService(cgiClient, userPreferences)
-        qqCommentApi = QQCommentApi(baseUrl = "$baseUrl/fcgi-bin/music_global_comment.fcg")
     }
 
     @After
@@ -320,7 +319,7 @@ class QqDiscoverAndCommentTest {
 
     @Test
     fun `评论发送未登录返回 Unauthorized，已登录可发送与删除`() = runTest {
-        val repo = QqPlatformCommentRepository(qqCommentApi, commentService, ZoneId.of("Asia/Shanghai"))
+        val repo = QqPlatformCommentRepository(commentService, ZoneId.of("Asia/Shanghai"))
         val target = CommentTarget.TrackTarget(TrackId.qq("0039MnYb0qxYhV"), qqSongId = 97773L)
 
         val unauth = repo.addComment(target, "好听").first()
@@ -385,7 +384,7 @@ class QqDiscoverAndCommentTest {
     fun `平台关闭时发现与写评论拦截，QQ 评论仍可读`() = runTest {
         loginQqAccount()
         val discoverRepo = QqPlatformDiscoverRepository(discoverService) { false }
-        val commentRepo = QqPlatformCommentRepository(qqCommentApi, commentService) { false }
+        val commentRepo = QqPlatformCommentRepository(commentService) { false }
         val target = CommentTarget.TrackTarget(TrackId.qq("0039MnYb0qxYhV"), qqSongId = 97773L)
 
         assertTrue(discoverRepo.getDailyRecommendSongs(MusicPlatform.QQ).first().isFailure)
@@ -397,25 +396,213 @@ class QqDiscoverAndCommentTest {
         assertTrue(commentRepo.deleteComment(target, "cm1").first().isFailure)
         assertEquals(0, server.requestCount)
 
-        // QQ 关闭时读评论不拦截，正常发起公开评论接口请求
-        server.enqueue(
-            MockResponse().setBody(
-                """
-                {
-                  "code": 0,
-                  "comment": {
-                    "commenttotal": 1,
-                    "commentlist": [
-                      {"commentid": "c_read_1", "nick": "路人", "rootcommentcontent": "关闭也可读", "time": 1700000000, "praisenum": 3}
-                    ]
-                  }
-                }
-                """.trimIndent()
-            )
-        )
+        // QQ 关闭时读评论不拦截
+        server.enqueue(qqCommentListResponse("""{"CmId":"c_read_1","Nick":"路人","Content":"关闭也可读","PubTime":1700000000}"""))
         val page = commentRepo.getComments(target, 1, 20, "0", CommentSortType.LATEST).first().getOrThrow()
         assertEquals("关闭也可读", page.comments.single().content)
+        assertTrue(page.readOnly)
         assertEquals(1, server.requestCount)
+    }
+
+    private val ownAndOtherComments =
+        """{"CmId":"1!mine","SeqNo":"2","Nick":"我","Content":"自己的","IsSelf":1,"IsPraised":1,"PraiseNum":5,"ReplyCnt":3},
+           {"CmId":"1!other","SeqNo":"1","Nick":"他","Content":"别人的","IsSelf":0}"""
+
+    @Test
+    fun `评论读取解析 IsSelf 与游标，开关关闭时匿名请求`() = runTest {
+        loginQqAccount()
+        server.enqueue(qqCommentListResponse(ownAndOtherComments, total = 2, hasMore = true))
+        val page = commentService.getComments("97773", hot = false, pageNo = 2, pageSize = 20, cursor = "900").getOrThrow()
+
+        assertEquals(listOf(true, false), page.comments.map { it.isSelf })
+        assertTrue(page.comments[0].liked)
+        assertEquals(3, page.comments[0].replyCount)
+        assertEquals("1", page.cursor)
+        assertTrue(page.hasMore)
+
+        val request = server.takeRequest()
+        assertTrue(request.getHeader("Cookie").orEmpty().contains("qm_keyst="))
+        val req0 = json.parseToJsonElement(request.body.readUtf8()).jsonObject["req_0"]!!.jsonObject
+        assertEquals("GetNewCommentList", req0["method"]!!.jsonPrimitive.content)
+        val param = req0["param"]!!.jsonObject
+        assertEquals("900", param["LastCommentSeqNo"]!!.jsonPrimitive.content)
+        assertEquals(1, param["PageNum"]!!.jsonPrimitive.int)
+        assertEquals(1, param["BizType"]!!.jsonPrimitive.int)
+        assertEquals(1, param["SelfSeeEnable"]!!.jsonPrimitive.int)
+
+        server.enqueue(qqCommentListResponse(ownAndOtherComments))
+        QqCommentService(cgiClient, userPreferences) { false }
+            .getComments("97773", hot = false, pageNo = 1, pageSize = 20, cursor = "").getOrThrow()
+        assertEquals(null, server.takeRequest().getHeader("Cookie"))
+    }
+
+    @Test
+    fun `凭证失效时评论改为匿名读取`() = runTest {
+        loginQqAccount()
+        server.enqueue(MockResponse().setBody("""{"code":0,"req_0":{"code":1000,"data":{}}}"""))
+        server.enqueue(qqCommentListResponse(ownAndOtherComments))
+
+        val page = commentService.getComments("97773", hot = false, pageNo = 1, pageSize = 20, cursor = "")
+
+        assertEquals(2, page.getOrThrow().comments.size)
+        server.takeRequest()
+        assertEquals(null, server.takeRequest().getHeader("Cookie"))
+    }
+
+    private fun requestMethod(body: String): String =
+        json.parseToJsonElement(body).jsonObject["req_0"]!!.jsonObject["method"]!!.jsonPrimitive.content
+
+    @Test
+    fun `推荐页首屏附热评，回复携带 RepliedCmId 并回填本人资料`() = runTest {
+        loginQqAccount()
+        val repo = QqPlatformCommentRepository(commentService)
+        val target = CommentTarget.TrackTarget(TrackId.qq("0039MnYb0qxYhV"), qqSongId = 97773L)
+
+        // 热评与最新并发请求，按方法名应答
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse =
+                when (requestMethod(request.body.clone().readUtf8())) {
+                    "GetHotCommentList" -> qqCommentListResponse("""{"CmId":"1!hot","Content":"热评"}""")
+                    "GetNewCommentList" -> qqCommentListResponse(ownAndOtherComments)
+                    "AddComment" -> MockResponse()
+                        .setBody("""{"code":0,"req_0":{"code":0,"data":{"SubCode":0,"AddedCmId":"1!reply"}}}""")
+                    else -> MockResponse().setResponseCode(404)
+                }
+        }
+        val page = repo.getComments(target, 1, 20, "", CommentSortType.RECOMMEND).first().getOrThrow()
+        assertEquals(listOf("1!hot"), page.hotComments.map { it.id })
+        assertEquals(listOf("1!mine", "1!other"), page.comments.map { it.id })
+        assertEquals(listOf(true, false), page.comments.map { it.isSelf })
+        val methods = List(2) { requestMethod(server.takeRequest().body.readUtf8()) }.toSet()
+        assertEquals(setOf("GetHotCommentList", "GetNewCommentList"), methods)
+
+        val reply = repo.replyComment(target, "1!other", "同意").first().getOrThrow()!!
+        assertEquals("QQ测试账号", reply.author.nickname)
+        assertTrue(reply.isSelf)
+        val param = json.parseToJsonElement(server.takeRequest().body.readUtf8())
+            .jsonObject["req_0"]!!.jsonObject["param"]!!.jsonObject
+        assertEquals("1!other", param["RepliedCmId"]!!.jsonPrimitive.content)
+
+        repo.replyComment(target, "1!root", "同意", pid = "1!child").first().getOrThrow()
+        val subParam = json.parseToJsonElement(server.takeRequest().body.readUtf8())
+            .jsonObject["req_0"]!!.jsonObject["param"]!!.jsonObject
+        assertEquals("1!child", subParam["RepliedCmId"]!!.jsonPrimitive.content)
+    }
+
+    @Test
+    fun `楼层回复携带 SeqNo 游标且每页不超过 20 条`() = runTest {
+        val repo = QqPlatformCommentRepository(commentService) { false }
+        val target = CommentTarget.TrackTarget(TrackId.qq("0039MnYb0qxYhV"), qqSongId = 97773L)
+        server.enqueue(qqCommentListResponse("""{"CmId":"1!r1","SeqNo":"1668661708538358019"}""", total = 166, hasMore = true))
+        server.enqueue(qqCommentListResponse(""))
+
+        val first = repo.getFloorComments(target, "1!root", pageNo = 1, limit = 25).first().getOrThrow()
+        assertEquals(1668661708538358019L, first.nextCursor)
+        assertEquals(166, first.totalCount)
+        assertTrue(first.hasMore)
+        repo.getFloorComments(target, "1!root", cursorOrTime = first.nextCursor!!, pageNo = 2).first().getOrThrow()
+
+        val requests = List(2) {
+            json.parseToJsonElement(server.takeRequest().body.readUtf8()).jsonObject["req_0"]!!.jsonObject
+        }
+        assertEquals("music.globalComment.CommentRead", requests[0]["module"]!!.jsonPrimitive.content)
+        assertEquals("GetReplyCommentList", requests[0]["method"]!!.jsonPrimitive.content)
+        val params = requests.map { it["param"]!!.jsonObject }
+        assertEquals("1!root", params[0]["RootCmId"]!!.jsonPrimitive.content)
+        assertEquals("", params[0]["LastCommentSeqNo"]!!.jsonPrimitive.content)
+        assertEquals("", params[0]["LastRankScore"]!!.jsonPrimitive.content)
+        assertEquals(20, params[0]["PageSize"]!!.jsonPrimitive.int)
+        assertEquals(0, params[0]["PageNum"]!!.jsonPrimitive.int)
+        assertEquals("1668661708538358019", params[1]["LastCommentSeqNo"]!!.jsonPrimitive.content)
+        assertEquals(1, params[1]["PageNum"]!!.jsonPrimitive.int)
+    }
+
+    @Test
+    fun `歌单与专辑评论使用各自资源类型，专辑 mid 只解析一次数字 ID`() = runTest {
+        val repo = QqPlatformCommentRepository(
+            commentService,
+            albumService = QqAlbumService(cgiClient, userPreferences)
+        )
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse =
+                if (request.body.clone().readUtf8().contains("GetAlbumDetail")) {
+                    MockResponse().setBody(
+                        """{"code":0,"req_0":{"code":0,"data":{"basicInfo":{"albumID":8220,"albumMid":"000MkMni19ClKG"}}}}"""
+                    )
+                } else {
+                    qqCommentListResponse("")
+                }
+        }
+        val playlist = CommentTarget.PlaylistTarget(PlaylistId.of(MusicPlatform.QQ, "7052783"))
+        val album = CommentTarget.AlbumTarget(AlbumId.of(MusicPlatform.QQ, "000MkMni19ClKG"))
+        repo.getComments(playlist, 1, 20, "", CommentSortType.LATEST).first().getOrThrow()
+        repeat(2) { repo.getComments(album, 1, 20, "", CommentSortType.LATEST).first().getOrThrow() }
+
+        val requests = List(server.requestCount) {
+            json.parseToJsonElement(server.takeRequest().body.readUtf8()).jsonObject["req_0"]!!.jsonObject
+        }
+        assertEquals(1, requests.count { it["method"]!!.jsonPrimitive.content == "GetAlbumDetail" })
+        val targets = requests.filter { it["method"]!!.jsonPrimitive.content != "GetAlbumDetail" }
+            .map { it["param"]!!.jsonObject }
+            .map { it["BizType"]!!.jsonPrimitive.int to it["BizId"]!!.jsonPrimitive.content }
+        assertEquals(listOf(3 to "7052783", 2 to "8220", 2 to "8220"), targets)
+
+        val unresolvable = CommentTarget.PlaylistTarget(PlaylistId.of(MusicPlatform.QQ, "dir:5"))
+        assertTrue(repo.getComments(unresolvable, 1, 20, "", CommentSortType.LATEST).first().isFailure)
+    }
+
+    @Test
+    fun `歌曲缺少数字 ID 时按 mid 反查一次`() = runTest {
+        val repo = QqPlatformCommentRepository(
+            commentService,
+            playbackService = QqPlaybackService(cgiClient, userPreferences)
+        )
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse =
+                if (request.body.clone().readUtf8().contains("get_song_detail_yqq")) {
+                    MockResponse().setBody(
+                        """{"code":0,"req_0":{"code":0,"data":{"track_info":{"id":97773,"mid":"0039MnYb0qxYhV","name":"晴天"}}}}"""
+                    )
+                } else {
+                    qqCommentListResponse("")
+                }
+        }
+        val target = CommentTarget.TrackTarget(TrackId.qq("0039MnYb0qxYhV"))
+        repeat(2) { repo.getComments(target, 1, 20, "", CommentSortType.LATEST).first().getOrThrow() }
+
+        val requests = List(server.requestCount) {
+            json.parseToJsonElement(server.takeRequest().body.readUtf8()).jsonObject["req_0"]!!.jsonObject
+        }
+        assertEquals(1, requests.count { it["method"]!!.jsonPrimitive.content == "get_song_detail_yqq" })
+        val bizIds = requests.mapNotNull { it["param"]!!.jsonObject["BizId"]?.jsonPrimitive?.content }
+        assertEquals(listOf("97773", "97773"), bizIds)
+    }
+
+    @Test
+    fun `点赞与取消发送 UpdateHotComment，未登录或关闭时不发请求`() = runTest {
+        val target = CommentTarget.TrackTarget(TrackId.qq("0039MnYb0qxYhV"), qqSongId = 97773L)
+        val repo = QqPlatformCommentRepository(commentService)
+        assertTrue(repo.likeComment(target, "1!c", true).first().exceptionOrNull() is AppError.Unauthorized)
+        loginQqAccount()
+        assertTrue(QqPlatformCommentRepository(commentService) { false }.likeComment(target, "1!c", true).first().isFailure)
+        assertEquals(0, server.requestCount)
+
+        repeat(2) { server.enqueue(MockResponse().setBody("""{"code":0,"req_0":{"code":0,"data":{}}}""")) }
+        assertTrue(repo.likeComment(target, "1!c", true).first().isSuccess)
+        assertTrue(repo.likeComment(target, "1!c", false).first().isSuccess)
+        listOf(3, 4).forEach { type ->
+            val req0 = json.parseToJsonElement(server.takeRequest().body.readUtf8()).jsonObject["req_0"]!!.jsonObject
+            assertEquals("GlobalComment.GlobalCommentWriteServer", req0["module"]!!.jsonPrimitive.content)
+            assertEquals("UpdateHotComment", req0["method"]!!.jsonPrimitive.content)
+            val param = req0["param"]!!.jsonObject
+            assertEquals("1!c", param["comment_id"]!!.jsonPrimitive.content)
+            assertEquals(type, param["type"]!!.jsonPrimitive.int)
+            assertEquals("10001", param["uin"]!!.jsonPrimitive.content)
+        }
+
+        server.enqueue(MockResponse().setBody("""{"code":0,"req_0":{"code":10000,"data":{}}}"""))
+        assertTrue(repo.likeComment(target, "1!c", true).first().exceptionOrNull() is AppError.BizError)
+        assertEquals(3, server.requestCount)
     }
 
     @Test

@@ -3,8 +3,10 @@ package com.lin0721.linmusic.core.player
 import com.lin0721.linmusic.core.auth.UserPreferences
 import com.lin0721.linmusic.core.librarystore.RecentStore
 import com.lin0721.linmusic.core.platform.AlbumId
+import com.lin0721.linmusic.core.platform.PlatformEnablement
 import com.lin0721.linmusic.core.platform.PlaylistId
 import com.lin0721.linmusic.core.platform.toDeterministicLegacyId
+import com.lin0721.linmusic.core.platform.usesPlatformRepository
 import com.lin0721.linmusic.core.kugou.KugouCloudService
 import com.lin0721.linmusic.core.kugou.KugouPlaybackService
 import com.lin0721.linmusic.core.kugou.KugouSongUrlResult
@@ -23,6 +25,7 @@ import com.lin0721.linmusic.feature.recent.domain.RecentAlbum
 import com.lin0721.linmusic.feature.recent.domain.RecentPlaylist
 import com.lin0721.linmusic.feature.recent.domain.formatClockTime
 import kotlinx.coroutines.flow.first
+import java.util.concurrent.ConcurrentHashMap
 
 // 跨平台播放/歌词/打卡所需的曲目补充元数据
 data class PlaybackTrackMeta(
@@ -267,11 +270,12 @@ class PlatformPlaybackRouter(
     providers: List<PlatformPlaybackProvider>,
     private val playbackPreferences: PlaybackPreferences? = null,
     private val userPreferences: UserPreferences? = null,
-    private val recentStoreProvider: () -> RecentStore? = { null }
+    private val recentStoreProvider: () -> RecentStore? = { null },
+    private val enablement: PlatformEnablement = PlatformEnablement.AlwaysEnabled
 ) {
     private val providerMap: Map<MusicPlatform, PlatformPlaybackProvider> =
         providers.associateBy { it.platform }
-    private var lastRecordedKugouSourceKey: String? = null
+    private val lastRecordedSourceKeys = ConcurrentHashMap<MusicPlatform, String>()
 
     fun providerFor(platform: MusicPlatform): PlatformPlaybackProvider? = providerMap[platform]
 
@@ -312,29 +316,31 @@ class PlatformPlaybackRouter(
         trackId: TrackId,
         meta: PlaybackTrackMeta? = null
     ): Result<Unit> {
-        if (trackId.platform == MusicPlatform.KUGOU) {
-            recordKugouRecentSource(meta?.playSource)
+        val platform = trackId.platform
+        val tracksRecent = platform.usesPlatformRepository && enablement.routesToRepository(platform)
+        if (tracksRecent) {
+            recordRecentSource(platform, meta?.playSource)
         }
-        val result = providerFor(trackId.platform)?.reportPlayStart(trackId, meta) ?: Result.success(Unit)
-        if (result.isSuccess && trackId.platform == MusicPlatform.KUGOU) {
-            val accountKey = userPreferences?.activeAccountOf(MusicPlatform.KUGOU)
+        val result = providerFor(platform)?.reportPlayStart(trackId, meta) ?: Result.success(Unit)
+        if (result.isSuccess && tracksRecent) {
+            val accountKey = userPreferences?.activeAccountOf(platform)
                 ?.first()?.accountId?.canonical
-            recentStoreProvider()?.markPlatformStale(MusicPlatform.KUGOU, accountKey)
+            recentStoreProvider()?.markPlatformStale(platform, accountKey)
         }
         return result
     }
 
-    // 酷狗歌单/专辑/榜单起播时写入本机最近播放，同一来源连续切歌不重复记录
-    private suspend fun recordKugouRecentSource(source: PlaySource?) {
+    // 平台歌单/专辑/榜单起播时写入本机最近播放，同一来源连续切歌不重复记录
+    private suspend fun recordRecentSource(platform: MusicPlatform, source: PlaySource?) {
         val prefs = playbackPreferences ?: return
-        if (source == null || source.platform != MusicPlatform.KUGOU) return
+        if (source == null || source.platform != platform) return
         val rawId = source.effectiveRawId
         if (rawId.isBlank() || rawId == "0") return
-        val accountKey = userPreferences?.activeAccountOf(MusicPlatform.KUGOU)
+        val accountKey = userPreferences?.activeAccountOf(platform)
             ?.first()?.accountId?.canonical
         val sourceKey = "${accountKey.orEmpty()}:${source.kind.name}:$rawId"
-        if (sourceKey == lastRecordedKugouSourceKey) return
-        lastRecordedKugouSourceKey = sourceKey
+        if (sourceKey == lastRecordedSourceKeys[platform]) return
+        lastRecordedSourceKeys[platform] = sourceKey
         runCatchingCancellable {
             val now = System.currentTimeMillis()
             prefs.recordRecentPlaylist(
@@ -343,7 +349,7 @@ class PlatformPlaybackRouter(
                     name = source.name,
                     coverUrl = source.coverUrl,
                     playTime = now,
-                    platform = MusicPlatform.KUGOU,
+                    platform = platform,
                     rawId = rawId,
                     accountKey = accountKey,
                     kind = source.kind
@@ -352,9 +358,9 @@ class PlatformPlaybackRouter(
             val store = recentStoreProvider()
             if (store != null) {
                 if (source.kind == PlaySource.Kind.ALBUM) {
-                    val albumId = AlbumId.of(MusicPlatform.KUGOU, rawId)
+                    val albumId = AlbumId.of(platform, rawId)
                     store.prependLocalPlaylist(
-                        platform = MusicPlatform.KUGOU,
+                        platform = platform,
                         accountKey = accountKey,
                         album = RecentAlbum(
                             id = albumId.toDeterministicLegacyId(),
@@ -367,9 +373,9 @@ class PlatformPlaybackRouter(
                         )
                     )
                 } else {
-                    val playlistId = PlaylistId.of(MusicPlatform.KUGOU, rawId)
+                    val playlistId = PlaylistId.of(platform, rawId)
                     store.prependLocalPlaylist(
-                        platform = MusicPlatform.KUGOU,
+                        platform = platform,
                         accountKey = accountKey,
                         playlist = RecentPlaylist(
                             id = playlistId.toDeterministicLegacyId(),
@@ -383,7 +389,7 @@ class PlatformPlaybackRouter(
                     )
                 }
             }
-        }.onFailure { AppLogger.w("PlatformPlaybackRouter", "记录酷狗最近播放来源失败 rawId=$rawId", it) }
+        }.onFailure { AppLogger.w("PlatformPlaybackRouter", "记录平台最近播放来源失败 rawId=$rawId", it) }
     }
 
     suspend fun reportPlayEnd(

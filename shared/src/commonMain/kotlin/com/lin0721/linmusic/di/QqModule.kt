@@ -23,7 +23,6 @@ import com.lin0721.linmusic.core.qq.QqPlaybackService
 import com.lin0721.linmusic.core.qq.QqPlaylistService
 import com.lin0721.linmusic.core.qq.QqSearchService
 import com.lin0721.linmusic.core.source.MusicPlatform
-import com.lin0721.linmusic.core.source.QQCommentApi
 import org.koin.dsl.module
 
 // QQ 音乐独立 Web 协议网络、鉴权、播放与目录模块
@@ -38,12 +37,12 @@ val qqModule = module {
     single { QqAuthProvider(get(), get()) }
     single { QqPlaybackService(get(), get()) }
     single { QqSearchService(get()) }
-    single { QqArtistService(get()) }
+    single { QqArtistService(get(), get()) }
     single { QqAlbumService(get(), get()) }
     single { QqPlaylistService(get(), get()) }
     single { QqLikeService(get(), get(), get()) }
     single { QqDiscoverService(get(), get()) }
-    single { QqCommentService(get(), get()) }
+    single { QqCommentService(get(), get(), isQqEnabled()) }
     single {
         QqPlaybackProvider(
             playbackService = get(),
@@ -91,8 +90,9 @@ val qqModule = module {
     }
     single {
         QqPlatformCommentRepository(
-            qqApi = QQCommentApi(),
             commentService = get(),
+            albumService = get(),
+            playbackService = get(),
             isEnabled = isQqEnabled()
         )
     }

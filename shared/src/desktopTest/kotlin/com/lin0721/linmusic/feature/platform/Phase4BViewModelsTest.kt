@@ -16,6 +16,7 @@ import com.lin0721.linmusic.core.comment.data.CommentsV2Data
 import com.lin0721.linmusic.core.comment.data.FloorCommentsData
 import com.lin0721.linmusic.core.download.recognition.DownloadRecognizer
 import com.lin0721.linmusic.core.download.recognition.LocalAudioIndexStore
+import com.lin0721.linmusic.core.librarystore.LibraryListStore
 import com.lin0721.linmusic.core.model.ArtistDetailInfo
 import com.lin0721.linmusic.core.model.ArtistInfo
 import com.lin0721.linmusic.core.model.CommentItem
@@ -388,6 +389,119 @@ class Phase4BViewModelsTest {
         collectJob.cancel()
         assertEquals(1, kugouPlaylistRepo.createdNames.size)
         assertTrue(toasts.any { it.contains("未启用") })
+    }
+
+    @Test
+    fun `LibraryViewModel 支持QQ歌单收藏专辑关注歌手且默认关闭时不出现`() = runTest(scheduler) {
+        val prefs = UserPreferences(InMemoryPreferencesStore())
+        val settings = SettingsPreferences(InMemoryPreferencesStore())
+        val externalStore = PlaylistExternalTrackStore(InMemoryPreferencesStore())
+        val qqAcc = StoredAccount(
+            uid = 2002L,
+            nickname = "QQ用户",
+            platform = MusicPlatform.QQ,
+            platformUid = "88880001",
+            avatarUrl = "https://qq/avatar.jpg",
+            credentials = mapOf("qqmusic_key" to "k")
+        )
+        prefs.upsertPlatformAccount(qqAcc)
+        prefs.setCurrentPlatform(MusicPlatform.QQ)
+
+        val qqLib = FakeKugouLibraryRepo().apply {
+            playlists = listOf(
+                UnifiedUserPlaylist(
+                    id = PlaylistId.of(MusicPlatform.QQ, "5001"),
+                    name = "QQ我喜欢",
+                    trackCount = 8,
+                    isLikedPlaylist = true
+                ),
+                UnifiedUserPlaylist(
+                    id = PlaylistId.of(MusicPlatform.QQ, "5002"),
+                    name = "QQ收藏单",
+                    trackCount = 5,
+                    isCollected = true
+                )
+            )
+            artists = listOf(UnifiedArtist(id = ArtistId.of(MusicPlatform.QQ, "singer_1"), name = "林俊杰"))
+            albums = listOf(
+                UnifiedCollectedAlbum(
+                    id = AlbumId.of(MusicPlatform.QQ, "alb_mid_1"),
+                    name = "她说",
+                    coverUrl = "https://qq/alb.jpg",
+                    artists = listOf(UnifiedArtist(id = ArtistId.of(MusicPlatform.QQ, "singer_1"), name = "林俊杰")),
+                    size = 10
+                )
+            )
+        }
+        val qqPlaylistRepo = FakeKugouPlaylistRepo()
+        val libraryRouter = PlatformLibraryRouter(
+            repositories = mapOf(MusicPlatform.NETEASE to StubPlatformLibraryRepo(), MusicPlatform.QQ to qqLib),
+            enablement = com.lin0721.linmusic.core.platform.PlatformEnablement(settings)
+        )
+        val playlistRouter = PlatformPlaylistRouter(
+            repositories = mapOf(MusicPlatform.NETEASE to StubPlatformPlaylistRepo(), MusicPlatform.QQ to qqPlaylistRepo),
+            externalStore = externalStore,
+            enablement = com.lin0721.linmusic.core.platform.PlatformEnablement(settings)
+        )
+
+        val vm = trackVm {
+            LibraryViewModel(
+                syncProfileAfterLoginUseCase = SyncProfileAfterLoginUseCase(prefs, FakeAuthRepository()),
+                createRepository = FakeCreateRepository(),
+                libraryRepository = StubLibraryRepo(),
+                playlistRepository = FakePlaylistRepository(),
+                artistRepository = StubArtistRepo(),
+                userPlaylistRepository = FakeUserPlaylistRepository(),
+                userArtistRepository = object : UserArtistRepository {
+                    override fun getFavoriteArtists() = flowOf(Result.success(emptyList<ArtistInfo>()))
+                },
+                userPreferences = prefs,
+                playerManager = FakePlaybackController(),
+                libraryPreferences = InMemoryLibraryPreferences(),
+                resourceProvider = testResourceProvider,
+                playlistMutationBus = PlaylistMutationBus(),
+                songDownloadManager = FakeSongDownloader(),
+                recentRepository = StubRecentRepo(),
+                playbackRepository = StubPlaybackRepo(),
+                onlineState = AlwaysOnlineProvider(),
+                updatePlaylistCoverUseCase = UpdatePlaylistCoverUseCase(StubCloudUploadApi(), NosUploadClient(), FakePlaylistRepository()),
+                externalStore = externalStore,
+                platformLibraryRouter = libraryRouter,
+                platformPlaylistRouter = playlistRouter,
+                settingsPreferences = settings
+            )
+        }
+        advanceUntilIdle()
+
+        // 默认 QQ 开关关闭：不加载 QQ 音乐库，建单提示 QQ 未启用
+        assertTrue(vm.uiState.value is LibraryUiState.Loading)
+        val disabledToasts = mutableListOf<String>()
+        val toastJob = launch { vm.toastEvent.collect { disabledToasts += it } }
+        vm.createPlaylistForPlatform(MusicPlatform.QQ, "被关闭的QQ歌单")
+        advanceUntilIdle()
+        toastJob.cancel()
+        assertTrue(qqPlaylistRepo.createdNames.isEmpty())
+        assertTrue(disabledToasts.any { it.contains("QQ") && it.contains("未启用") })
+
+        // 开启 QQ 开关后正常加载歌单、收藏专辑、关注歌手，且不出现酷狗最近播放项
+        settings.saveQqPlatformEnabled(true)
+        advanceUntilIdle()
+        val success = vm.uiState.value as LibraryUiState.Success
+        assertTrue(success.allItems.any { it.entityId == "qq:5001" && it.platform == MusicPlatform.QQ })
+        assertTrue(success.allItems.any { it.entityId == "qq:5002" && it.platform == MusicPlatform.QQ })
+        assertTrue(success.allItems.any { it.entityId == "qq:singer_1" && it.platform == MusicPlatform.QQ })
+        assertTrue(success.allItems.any { it.entityId == "qq:alb_mid_1" && it.platform == MusicPlatform.QQ })
+        assertFalse(success.allItems.any { it.entityId == PlatformSpecialIds.KUGOU_RECENT_PLAYLIST_ID })
+        assertEquals(2, success.playlistCount)
+        assertEquals(1, success.artistCount)
+        assertEquals(1, success.albumCount)
+
+        // QQ 建单路由到 QQ 仓库
+        var createdId: String? = null
+        vm.createPlaylistForPlatform(MusicPlatform.QQ, "新建QQ歌单") { id, _ -> createdId = id }
+        advanceUntilIdle()
+        assertEquals("qq:4002", createdId)
+        assertEquals(listOf("新建QQ歌单"), qqPlaylistRepo.createdNames)
     }
 
     @Test
@@ -846,13 +960,69 @@ class Phase4BViewModelsTest {
         assertTrue((aVm.uiState.value as ArtistUiState.Error).message.contains("关闭"))
     }
 
+    @Test
+    fun `QQ 专辑收藏状态取自音乐库，切换后同步列表，酷狗专辑仍不支持`() = runTest(scheduler) {
+        val prefs = UserPreferences(InMemoryPreferencesStore())
+        val settings = SettingsPreferences(InMemoryPreferencesStore())
+        settings.saveQqPlatformEnabled(true)
+        settings.saveKugouPlatformEnabled(true)
+        val account = StoredAccount(uid = 0L, platform = MusicPlatform.QQ, platformUid = "wx_abc")
+        prefs.upsertPlatformAccount(account)
+        val albumId = AlbumId.of(MusicPlatform.QQ, "alb_mid_1")
+        val library = FakeKugouLibraryRepo().apply {
+            albums = listOf(UnifiedCollectedAlbum(id = albumId, name = "江南"))
+        }
+        val store = LibraryListStore(
+            userPlaylistRepository = FakeUserPlaylistRepository(),
+            userArtistRepository = object : UserArtistRepository {
+                override fun getFavoriteArtists() = flowOf(Result.success(emptyList<ArtistInfo>()))
+            },
+            libraryRepository = StubLibraryRepo(),
+            platformLibraryRouter = PlatformLibraryRouter(
+                repositories = mapOf(MusicPlatform.NETEASE to StubPlatformLibraryRepo(), MusicPlatform.QQ to library),
+                enablement = com.lin0721.linmusic.core.platform.PlatformEnablement(settings)
+            ),
+            userPreferences = prefs,
+            scope = backgroundScope,
+            ioDispatcher = StandardTestDispatcher(scheduler)
+        )
+        val albumRepo = FakeKugouAlbumRepo().apply { albumDetail = UnifiedAlbumDetail(id = albumId, name = "江南") }
+        val vm = buildPlaylistViewModel(
+            prefs, settings, PlaylistExternalTrackStore(InMemoryPreferencesStore()),
+            FakeKugouPlaylistRepo(), albumRepo, libraryListStore = store
+        )
+
+        vm.loadEntity(albumId.canonical, isAlbum = true)
+        advanceUntilIdle()
+        assertTrue((vm.uiState.value as PlaylistUiState.Success).isSubscribed)
+
+        vm.toggleSubscribePlaylist()
+        advanceUntilIdle()
+        assertFalse((vm.uiState.value as PlaylistUiState.Success).isSubscribed)
+        assertEquals(emptyList<UnifiedCollectedAlbum>(), store.observeCollectedAlbums(account.accountId).value.data)
+
+        vm.toggleSubscribePlaylist()
+        advanceUntilIdle()
+        assertTrue((vm.uiState.value as PlaylistUiState.Success).isSubscribed)
+        assertEquals(listOf(albumId), store.observeCollectedAlbums(account.accountId).value.data?.map { it.id })
+        assertEquals(listOf(albumId to false, albumId to true), albumRepo.subscribeCalls)
+
+        albumRepo.albumDetail = UnifiedAlbumDetail(id = AlbumId.kugou("9001"), name = "叶惠美")
+        vm.loadEntity("kugou:9001", isAlbum = true)
+        advanceUntilIdle()
+        vm.toggleSubscribePlaylist()
+        advanceUntilIdle()
+        assertEquals(2, albumRepo.subscribeCalls.size)
+    }
+
     private fun buildPlaylistViewModel(
         prefs: UserPreferences,
         settings: SettingsPreferences,
         externalStore: PlaylistExternalTrackStore,
         kugouPlaylistRepo: PlatformPlaylistRepository,
         kugouAlbumRepo: PlatformAlbumRepository,
-        kugouCommentRepo: PlatformCommentRepository = StubPlatformCommentRepo()
+        kugouCommentRepo: PlatformCommentRepository = StubPlatformCommentRepo(),
+        libraryListStore: LibraryListStore? = null
     ): PlaylistViewModel {
         val likeRepo = RecordingSongLikeRepository()
         val playlistRepo = FakePlaylistRepository()
@@ -861,12 +1031,12 @@ class Phase4BViewModelsTest {
         val createAndAdd = CreatePlaylistAndAddSongUseCase(createRepo, playlistRepo, PlaylistMutationBus())
         val enablement = com.lin0721.linmusic.core.platform.PlatformEnablement(settings)
         val playlistRouter = PlatformPlaylistRouter(
-            repositories = mapOf(MusicPlatform.NETEASE to StubPlatformPlaylistRepo(), MusicPlatform.KUGOU to kugouPlaylistRepo),
+            repositories = mapOf(MusicPlatform.NETEASE to StubPlatformPlaylistRepo(), MusicPlatform.KUGOU to kugouPlaylistRepo, MusicPlatform.QQ to kugouPlaylistRepo),
             externalStore = externalStore,
             enablement = enablement
         )
         val albumRouter = PlatformAlbumRouter(
-            repositories = mapOf(MusicPlatform.NETEASE to StubPlatformAlbumRepo(), MusicPlatform.KUGOU to kugouAlbumRepo),
+            repositories = mapOf(MusicPlatform.NETEASE to StubPlatformAlbumRepo(), MusicPlatform.KUGOU to kugouAlbumRepo, MusicPlatform.QQ to kugouAlbumRepo),
             enablement = enablement
         )
         val qqCommentStub = StubPlatformCommentRepo()
@@ -944,7 +1114,8 @@ class Phase4BViewModelsTest {
                 platformAlbumRouter = albumRouter,
                 platformCommentRouter = commentRouter,
                 platformLibraryRouter = libraryRouter,
-                settingsPreferences = settings
+                settingsPreferences = settings,
+                libraryListStore = libraryListStore
             )
         }
     }
@@ -1015,6 +1186,7 @@ private class InMemoryLibraryPreferences : LibraryPreferences {
 private class FakeKugouLibraryRepo : PlatformLibraryRepository {
     var playlists = emptyList<UnifiedUserPlaylist>()
     var artists = emptyList<UnifiedArtist>()
+    var albums = emptyList<UnifiedCollectedAlbum>()
     var records = emptyList<UnifiedUserRecordTrack>()
 
     override fun getUserPlaylists(accountId: AccountId, limit: Int): Flow<Result<List<UnifiedUserPlaylist>>> =
@@ -1022,7 +1194,7 @@ private class FakeKugouLibraryRepo : PlatformLibraryRepository {
     override fun getFavoriteArtists(platform: MusicPlatform): Flow<Result<List<UnifiedArtist>>> =
         flowOf(Result.success(artists))
     override fun getCollectedAlbums(platform: MusicPlatform, limit: Int): Flow<Result<List<UnifiedCollectedAlbum>>> =
-        flowOf(Result.success(emptyList()))
+        flowOf(Result.success(albums))
     override fun getUserRecord(accountId: AccountId, type: Int): Flow<Result<List<UnifiedUserRecordTrack>>> =
         flowOf(Result.success(records))
     override fun getUserSubcount(platform: MusicPlatform): Flow<Result<UnifiedUserSubcount>> =
@@ -1059,7 +1231,7 @@ private class FakeKugouPlaylistRepo : PlatformPlaylistRepository {
     override fun loadAllTracks(detail: UnifiedPlaylist) = flowOf(Result.success(detail.tracks))
     override fun createPlaylist(platform: MusicPlatform, name: String, isPrivate: Boolean): Flow<Result<UnifiedPlaylist>> {
         createdNames += name
-        return flowOf(Result.success(UnifiedPlaylist(id = PlaylistId.kugou("4002"), name = name)))
+        return flowOf(Result.success(UnifiedPlaylist(id = PlaylistId.of(platform, "4002"), name = name)))
     }
     override fun subscribePlaylist(playlistId: PlaylistId, subscribe: Boolean) = flowOf(Result.success(Unit))
     override fun addTracksToPlaylist(playlistId: PlaylistId, tracks: List<UnifiedTrack>): Flow<Result<Unit>> {
@@ -1101,7 +1273,11 @@ private class FakeKugouAlbumRepo : PlatformAlbumRepository {
         return flowOf(Result.success(albumDetail))
     }
     override fun getAlbumSongs(albumId: AlbumId, offset: Int, limit: Int) = flowOf(Result.success(albumDetail.tracks))
-    override fun subscribeAlbum(albumId: AlbumId, subscribe: Boolean) = flowOf(Result.success(Unit))
+    val subscribeCalls = mutableListOf<Pair<AlbumId, Boolean>>()
+    override fun subscribeAlbum(albumId: AlbumId, subscribe: Boolean): Flow<Result<Unit>> {
+        subscribeCalls += albumId to subscribe
+        return flowOf(Result.success(Unit))
+    }
 }
 
 private class StubPlatformAlbumRepo : PlatformAlbumRepository {

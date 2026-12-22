@@ -26,7 +26,8 @@ data class PlatformCapabilities(
     val supportsLikeSync: Boolean = false,
     val supportsDownload: Boolean = false,
     val supportsLyrics: Boolean = false,
-    val supportsFollowNewWorks: Boolean = false
+    val supportsFollowNewWorks: Boolean = false,
+    val supportsAlbumSubscribe: Boolean = false
 ) {
     companion object {
         private val NETEASE = PlatformCapabilities(
@@ -49,7 +50,8 @@ data class PlatformCapabilities(
             supportsPlaylistSort = true,
             supportsLikeSync = true,
             supportsDownload = true,
-            supportsLyrics = true
+            supportsLyrics = true,
+            supportsAlbumSubscribe = true
         )
 
         private val KUGOU = PlatformCapabilities(
@@ -96,7 +98,8 @@ data class PlatformCapabilities(
             supportsPlaylistSort = true,
             supportsLikeSync = true,
             supportsDownload = true,
-            supportsLyrics = true
+            supportsLyrics = true,
+            supportsAlbumSubscribe = true
         )
 
         private val KUWO = PlatformCapabilities(
@@ -135,3 +138,6 @@ data class PlatformCapabilities(
         }
     }
 }
+
+fun supportsAlbumSubscribe(platform: MusicPlatform): Boolean =
+    PlatformCapabilities.of(platform).supportsAlbumSubscribe

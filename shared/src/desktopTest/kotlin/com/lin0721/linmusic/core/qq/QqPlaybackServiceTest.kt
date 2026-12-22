@@ -1,5 +1,11 @@
 package com.lin0721.linmusic.core.qq
 
+import kotlinx.coroutines.flow.first
+import com.lin0721.linmusic.core.player.PlaybackTrackMeta
+import com.lin0721.linmusic.core.player.PlaybackPreferences
+import com.lin0721.linmusic.core.player.PlaySource
+import com.lin0721.linmusic.core.platform.PlatformEnablement
+import com.lin0721.linmusic.core.platform.ArtistId
 import com.lin0721.linmusic.core.auth.StoredAccount
 import com.lin0721.linmusic.core.auth.UserPreferences
 import com.lin0721.linmusic.core.network.AppError
@@ -427,5 +433,52 @@ class QqPlaybackServiceTest {
         assertEquals(UnifiedAudioQuality.EXHIGH, UnifiedAudioQuality.fromCode("O800", MusicPlatform.QQ))
         assertEquals(UnifiedAudioQuality.STANDARD, UnifiedAudioQuality.fromCode("M500", MusicPlatform.QQ))
         assertEquals(UnifiedAudioQuality.STANDARD, UnifiedAudioQuality.fromCode("C400", MusicPlatform.QQ))
+    }
+
+    @Test
+    fun `歌曲详情带出歌手 MID`() {
+        val detail = QqPlaybackService.parseSongDetail(
+            "SONG_MID",
+            json.parseToJsonElement("""{"mid":"SONG_MID","singer":[{"mid":"SINGER_MID","name":"歌手"}]}""").jsonObject
+        )
+        assertEquals(listOf(ArtistId.of(MusicPlatform.QQ, "SINGER_MID")), detail.artists.map { it.id })
+        assertEquals(listOf("歌手"), detail.singers)
+    }
+
+    @Test
+    fun `起播来源按平台记录且去重键互不影响`() = runTest {
+        val preferences = PlaybackPreferences(InMemoryPreferencesStore())
+        val recentRouter = PlatformPlaybackRouter(emptyList(), playbackPreferences = preferences)
+        fun meta(platform: MusicPlatform, name: String) = PlaybackTrackMeta(
+            playSource = PlaySource(PlaySource.Kind.PLAYLIST, 0L, name, platform = platform, rawId = "100")
+        )
+
+        recentRouter.reportPlayStart(TrackId.qq("A"), meta(MusicPlatform.QQ, "QQ 歌单"))
+        recentRouter.reportPlayStart(TrackId.kugou("B"), meta(MusicPlatform.KUGOU, "酷狗歌单"))
+        recentRouter.reportPlayStart(TrackId.qq("C"), meta(MusicPlatform.QQ, "QQ 歌单改名"))
+
+        assertEquals(
+            listOf(MusicPlatform.KUGOU to "酷狗歌单", MusicPlatform.QQ to "QQ 歌单"),
+            preferences.recentPlaylists.first().map { it.platform to it.name }
+        )
+    }
+
+    @Test
+    fun `QQ 开关关闭时不记录起播来源`() = runTest {
+        val preferences = PlaybackPreferences(InMemoryPreferencesStore())
+        val recentRouter = PlatformPlaybackRouter(
+            emptyList(),
+            playbackPreferences = preferences,
+            enablement = PlatformEnablement { false }
+        )
+
+        recentRouter.reportPlayStart(
+            TrackId.qq("A"),
+            PlaybackTrackMeta(
+                playSource = PlaySource(PlaySource.Kind.ALBUM, 0L, "专辑", platform = MusicPlatform.QQ, rawId = "100")
+            )
+        )
+
+        assertTrue(preferences.recentPlaylists.first().isEmpty())
     }
 }

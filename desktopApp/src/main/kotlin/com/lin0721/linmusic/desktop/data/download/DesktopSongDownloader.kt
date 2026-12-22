@@ -18,6 +18,7 @@ import com.lin0721.linmusic.core.i18n.AppI18n
 import com.lin0721.linmusic.core.log.AppLogger
 import com.lin0721.linmusic.core.platform.TrackId
 import com.lin0721.linmusic.core.player.PlaybackTrackMeta
+import com.lin0721.linmusic.core.platform.PlatformEnablement
 import com.lin0721.linmusic.core.player.PlatformPlaybackRouter
 import com.lin0721.linmusic.core.player.data.PlaybackRepository
 import com.lin0721.linmusic.core.plugin.PluginTrackQuery
@@ -96,7 +97,8 @@ class DesktopSongDownloader(
         official = { id, level -> downloadApi.getSongDownloadUrl(SongDownloadUrlRequest(id = id, level = level)) },
         downgradeFallbackEnabled = { settingsPreferences.downloadFallbackHighestQuality.first() }
     ),
-    private val platformPlaybackRouter: PlatformPlaybackRouter? = null
+    private val platformPlaybackRouter: PlatformPlaybackRouter? = null,
+    private val platformEnablement: PlatformEnablement = PlatformEnablement(settingsPreferences)
 ) : SongDownloader {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -623,7 +625,7 @@ class DesktopSongDownloader(
         val router = platformPlaybackRouter
         val rawLyrics = if (!track.isPodcast && settingsPreferences.downloadLyricsEnabled.first()) {
             when {
-                track.effectivePlatform == MusicPlatform.KUGOU && router != null -> {
+                router != null && platformEnablement.routesToRepository(track.effectivePlatform) -> {
                     val meta = PlaybackTrackMeta(
                         title = track.songName,
                         artists = track.artistName,
@@ -632,7 +634,7 @@ class DesktopSongDownloader(
                         kugouMeta = track.kugouMeta
                     )
                     runCatching { router.getRawLyrics(track.effectiveTrackId, meta).getOrNull() }
-                        .onFailure { AppLogger.w(TAG, "获取酷狗歌词失败，跳过 trackId=${track.effectiveTrackId.canonical}", it) }
+                        .onFailure { AppLogger.w(TAG, "获取平台歌词失败，跳过 trackId=${track.effectiveTrackId.canonical}", it) }
                         .getOrNull()
                 }
                 track.songId > 0L -> {

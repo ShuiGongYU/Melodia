@@ -199,7 +199,8 @@ data class UnifiedComment(
     val liked: Boolean = false,
     val replyCount: Int = 0,
     val parentCommentId: String? = null,
-    val repliedTo: List<UnifiedRepliedComment> = emptyList()
+    val repliedTo: List<UnifiedRepliedComment> = emptyList(),
+    val isSelf: Boolean = false
 )
 
 @Serializable

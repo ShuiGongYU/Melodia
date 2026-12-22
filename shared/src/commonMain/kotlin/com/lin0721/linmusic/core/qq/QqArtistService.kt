@@ -1,16 +1,30 @@
 package com.lin0721.linmusic.core.qq
 
+import com.lin0721.linmusic.core.auth.UserPreferences
 import com.lin0721.linmusic.core.kugou.runCatchingCancellable
 import com.lin0721.linmusic.core.network.AppError
 import com.lin0721.linmusic.core.platform.UnifiedAlbum
 import com.lin0721.linmusic.core.platform.UnifiedArtist
 import com.lin0721.linmusic.core.platform.UnifiedTrack
+import com.lin0721.linmusic.core.source.MusicPlatform
+import kotlinx.coroutines.flow.first
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.put
+
+private const val CONCERN_MODULE = "Concern.ConcernSystemServer"
+
+// 关注接口使用的客户端参数
+private val CONCERN_COMM = mapOf(
+    "ct" to JsonPrimitive(20),
+    "cv" to JsonPrimitive(2276),
+    "platform" to JsonPrimitive("wk_v17"),
+    "needNewCode" to JsonPrimitive(1)
+)
 
 data class QqArtistDetailDto(
     val mid: String,
@@ -34,9 +48,10 @@ data class QqArtistAlbumsPageDto(
     val hasMore: Boolean
 )
 
-// QQ 音乐歌手详情、歌曲、专辑与相似歌手服务（参数对照 L-1124/QQMusicApi singer.py）
+// QQ 音乐歌手详情、歌曲、专辑、相似歌手与关注服务（参数对照 L-1124/QQMusicApi singer.py）
 class QqArtistService(
-    private val cgiClient: QqCgiClient
+    private val cgiClient: QqCgiClient,
+    private val userPreferences: UserPreferences
 ) {
     suspend fun getArtistDetail(singerMid: String): Result<QqArtistDetailDto> = runCatchingCancellable {
         val cleanMid = singerMid.trim()
@@ -162,6 +177,62 @@ class QqArtistService(
             val obj = elem as? JsonObject ?: return@mapNotNull null
             QqTrackMapper.toUnifiedArtist(obj)
         }
+    }
+
+    // 匿名查询会返回凭证失效码，未登录直接视为未关注
+    suspend fun isArtistFollowed(singerMid: String): Result<Boolean> = runCatchingCancellable {
+        val cleanMid = singerMid.trim()
+        require(cleanMid.isNotEmpty()) { "缺少 QQ 歌手 MID" }
+        val credential = activeCredential() ?: return@runCatchingCancellable false
+
+        val response = cgiClient.executeCgi(
+            module = CONCERN_MODULE,
+            method = "cgi_qry_concern_status",
+            param = buildJsonObject {
+                put("vec_userinfo", buildJsonArray { add(concernUser(cleanMid)) })
+                put("opertype", 5)
+                put("encrypt_singerid", 1)
+            },
+            commOverrides = CONCERN_COMM,
+            credentialOverride = credential
+        )
+        val status = response.data["map_singer_status"] as? JsonObject ?: throw AppError.ParseError
+        status.qqSafeInt(cleanMid) == 1
+    }
+
+    suspend fun setArtistFollowed(singerMid: String, follow: Boolean): Result<Unit> = runCatchingCancellable {
+        val cleanMid = singerMid.trim()
+        require(cleanMid.isNotEmpty()) { "缺少 QQ 歌手 MID" }
+        val credential = activeCredential() ?: throw AppError.Unauthorized
+
+        val response = cgiClient.executeCgi(
+            module = CONCERN_MODULE,
+            method = "cgi_concern_user_v2",
+            param = buildJsonObject {
+                put("opertype", if (follow) 0 else 1)
+                put("source", 0)
+                put("encrypt_singerid", 1)
+                put("userinfo", concernUser(cleanMid))
+            },
+            commOverrides = CONCERN_COMM,
+            credentialOverride = credential
+        )
+        // 子请求成功时业务结果仍可能失败，缺少 code 同样按失败处理
+        val code = (response.data["code"] as? JsonPrimitive)?.intOrNull
+        if (code != 0) {
+            throw AppError.BizError(code ?: -1, "QQ 音乐关注操作失败")
+        }
+    }
+
+    private fun concernUser(singerMid: String): JsonObject = buildJsonObject {
+        put("usertype", 1)
+        put("userid", singerMid)
+    }
+
+    private suspend fun activeCredential(): QqCredential? {
+        val account = userPreferences.activeAccountOf(MusicPlatform.QQ).first() ?: return null
+        return QqCredential.fromCredentialMap(account.credentials, fallbackUid = account.effectivePlatformUid)
+            .takeIf { it.isValid }
     }
 
     internal fun parseArtistDetail(fallbackMid: String, item: JsonObject): QqArtistDetailDto {

@@ -85,11 +85,21 @@ class QqPlatformArtistRepository(
         emit(res)
     }
 
-    override fun subscribeArtist(artistId: ArtistId, subscribe: Boolean): Flow<Result<Unit>> =
-        flowOf(Result.failure(UnsupportedOperationException("QQ 音乐暂不支持关注歌手操作")))
+    override fun subscribeArtist(artistId: ArtistId, subscribe: Boolean): Flow<Result<Unit>> = flow {
+        if (!isEnabled()) {
+            emit(Result.failure(IllegalStateException("QQ 音乐平台已关闭")))
+            return@flow
+        }
+        emit(artistService.setArtistFollowed(artistId.rawId, subscribe))
+    }
 
-    override fun checkArtistFollowed(artistId: ArtistId): Flow<Result<Boolean>> =
-        flowOf(Result.success(false))
+    override fun checkArtistFollowed(artistId: ArtistId): Flow<Result<Boolean>> = flow {
+        if (!isEnabled()) {
+            emit(Result.failure(IllegalStateException("QQ 音乐平台已关闭")))
+            return@flow
+        }
+        emit(artistService.isArtistFollowed(artistId.rawId))
+    }
 
     override fun getArtistFansCount(artistId: ArtistId): Flow<Result<Long>> =
         flowOf(Result.success(0L))

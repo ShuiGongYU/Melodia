@@ -36,6 +36,7 @@ import com.lin0721.linmusic.core.network.toUserMessage
 import com.lin0721.linmusic.core.offline.OfflinePlayability
 import com.lin0721.linmusic.core.platform.AccountId
 import com.lin0721.linmusic.core.platform.AlbumId
+import com.lin0721.linmusic.core.platform.ArtistId
 import com.lin0721.linmusic.core.platform.BrowsablePlatforms
 import com.lin0721.linmusic.core.platform.ExternalBrowsablePlatforms
 import com.lin0721.linmusic.core.platform.PlatformEnablement
@@ -45,6 +46,7 @@ import com.lin0721.linmusic.core.platform.PlaylistId
 import com.lin0721.linmusic.core.platform.observeActiveAccounts
 import com.lin0721.linmusic.core.platform.usesPlatformRepository
 import com.lin0721.linmusic.core.platform.TrackId
+import com.lin0721.linmusic.core.platform.UnifiedArtist
 import com.lin0721.linmusic.core.platform.UnifiedPlaylist
 import com.lin0721.linmusic.core.platform.UnifiedTrack
 import com.lin0721.linmusic.core.platform.repository.ArtistAvatarKey
@@ -61,6 +63,7 @@ import com.lin0721.linmusic.core.platform.repository.UnifiedRank
 import com.lin0721.linmusic.core.platform.repository.UnifiedSearchResultItem
 import com.lin0721.linmusic.core.platform.repository.UnifiedSearchType
 import com.lin0721.linmusic.core.platform.repository.UnifiedUserPlaylist
+import com.lin0721.linmusic.core.platform.supportsAlbumSubscribe
 import com.lin0721.linmusic.core.platform.toDeterministicLegacyId
 import com.lin0721.linmusic.core.platform.toDisplayPlaylistDetail
 import com.lin0721.linmusic.core.platform.toDisplayTrack
@@ -937,7 +940,7 @@ class PlaylistViewModel(
             setUiSuccess(
                 PlaylistUiState.Success(
                     playlist = content.detail,
-                    isSubscribed = content.detail.subscribed,
+                    isSubscribed = librarySubscribed(key) ?: content.detail.subscribed,
                     entityId = (key as PlaylistContentKey.Album).albumId.canonical,
                     platform = (key as PlaylistContentKey.Album).albumId.platform,
                     artistEntityIds = content.artistEntityIds,
@@ -945,6 +948,7 @@ class PlaylistViewModel(
                     trackIdByLegacyId = buildTrackIdMap(content.unifiedTracks)
                 )
             )
+            loadLibrarySubscribedIfMissing(key)
             return
         }
 
@@ -975,7 +979,7 @@ class PlaylistViewModel(
         setUiSuccess(
             PlaylistUiState.Success(
                 playlist = displayDetail,
-                isSubscribed = unifiedPlaylist.subscribed,
+                isSubscribed = librarySubscribed(PlaylistContentKey.Playlist(playlistId)) ?: unifiedPlaylist.subscribed,
                 entityId = unifiedPlaylist.id.canonical,
                 platform = unifiedPlaylist.id.platform,
                 creatorEntityId = unifiedPlaylist.creator?.id?.canonical,
@@ -985,8 +989,52 @@ class PlaylistViewModel(
                 trackIdByLegacyId = buildTrackIdMap(unifiedPlaylist.tracks)
             )
         )
+        loadLibrarySubscribedIfMissing(PlaylistContentKey.Playlist(playlistId))
         if (externalPlaylistId != playlistId) {
             observeKugouExternalTracks(playlistId, displayDetail.id)
+        }
+    }
+
+    // QQ 详情接口不返回收藏状态，以音乐库列表为准；null 表示列表尚未加载
+    private suspend fun librarySubscribed(key: PlaylistContentKey): Boolean? {
+        val store = libraryListStore ?: return null
+        val accountId = qqLibraryAccountId(key) ?: return null
+        return when (key) {
+            is PlaylistContentKey.Album ->
+                store.observeCollectedAlbums(accountId).value.data?.any { it.id == key.albumId }
+            is PlaylistContentKey.Playlist ->
+                store.observeUserPlaylists(accountId).value.data?.any { it.isCollected && it.id == key.playlistId }
+        }
+    }
+
+    private suspend fun qqLibraryAccountId(key: PlaylistContentKey): AccountId? {
+        val platform = when (key) {
+            is PlaylistContentKey.Album -> key.albumId.platform
+            is PlaylistContentKey.Playlist -> key.playlistId.platform
+        }
+        if (platform != MusicPlatform.QQ) return null
+        return userPreferences.activeAccountOf(platform).first()?.accountId
+    }
+
+    private suspend fun loadLibrarySubscribedIfMissing(key: PlaylistContentKey) {
+        val store = libraryListStore ?: return
+        val accountId = qqLibraryAccountId(key) ?: return
+        if (librarySubscribed(key) != null) return
+        val entityId = when (key) {
+            is PlaylistContentKey.Album -> key.albumId.canonical
+            is PlaylistContentKey.Playlist -> key.playlistId.canonical
+        }
+        viewModelScope.launch {
+            when (key) {
+                is PlaylistContentKey.Album -> store.refreshCollectedAlbums(accountId)
+                is PlaylistContentKey.Playlist -> store.refreshUserPlaylists(accountId)
+            }
+            val subscribed = librarySubscribed(key) ?: return@launch
+            _uiState.update { state ->
+                if (state is PlaylistUiState.Success && state.entityId == entityId) {
+                    state.copy(isSubscribed = subscribed)
+                } else state
+            }
         }
     }
 
@@ -2156,7 +2204,11 @@ class PlaylistViewModel(
         val targetSubscribe = !successState.isSubscribed
         if (successState.platform.usesPlatformRepository) {
             if (isAlbumMode) {
-                viewModelScope.launch { _toastEvent.emit(AppI18n.current.playlist.toastKugouSubscribeAlbumUnsupported) }
+                if (supportsAlbumSubscribe(successState.platform)) {
+                    togglePlatformAlbumSubscribed(successState, targetSubscribe)
+                } else {
+                    viewModelScope.launch { _toastEvent.emit(AppI18n.current.playlist.toastKugouSubscribeAlbumUnsupported) }
+                }
                 return
             }
             val pid = PlaylistId.parseOrNull(successState.entityId) ?: return
@@ -2278,6 +2330,53 @@ class PlaylistViewModel(
         }
     }
 
+    private fun togglePlatformAlbumSubscribed(successState: PlaylistUiState.Success, subscribe: Boolean) {
+        val albumId = AlbumId.parseOrNull(successState.entityId) ?: return
+        val router = platformAlbumRouter ?: return
+        viewModelScope.launch {
+            val accountId = userPreferences.activeAccountOf(albumId.platform).first()?.accountId
+            val album = successState.playlist
+            val result = if (accountId != null && libraryListStore != null) {
+                libraryListStore.setAlbumSubscribed(
+                    accountId = accountId,
+                    albumId = albumId,
+                    subscribe = subscribe,
+                    optimisticItem = if (subscribe) {
+                        UnifiedCollectedAlbum(
+                            id = albumId,
+                            name = album.name,
+                            coverUrl = album.coverImgUrl,
+                            artists = album.artists.map { artist ->
+                                UnifiedArtist(
+                                    id = successState.artistEntityIds[artist.id]?.let(ArtistId::parseOrNull),
+                                    name = artist.name
+                                )
+                            },
+                            size = maxOf(album.trackCount, album.tracks.size)
+                        )
+                    } else {
+                        null
+                    }
+                ) {
+                    router.subscribeAlbum(albumId, subscribe).first()
+                }
+            } else {
+                router.subscribeAlbum(albumId, subscribe).first()
+            }
+            result.onSuccess {
+                contentStore.updateAlbumSubscribed(albumId, subscribe)
+                _uiState.update { state ->
+                    if (state is PlaylistUiState.Success && state.entityId == successState.entityId) {
+                        state.copy(isSubscribed = subscribe)
+                    } else state
+                }
+                _toastEvent.emit(AppI18n.current.playlist.toastSubscribedChanged(subscribe, isAlbum = true))
+            }.onFailure { e ->
+                _toastEvent.emit(e.toUserMessage(resourceProvider))
+            }
+        }
+    }
+
     // 评论区 threadId：歌单为 A_PL_0_，专辑为 R_AL_3_，二者接口不通用
     private fun commentThreadId(id: Long): String = if (isAlbumMode) "R_AL_3_$id" else "A_PL_0_$id"
 
@@ -2325,10 +2424,17 @@ class PlaylistViewModel(
         }
     }
 
+    private fun commentLoginRequiredToast(): String =
+        if (commentsController.activePlatform == MusicPlatform.QQ) {
+            PlatformMessages.loginPlatformFirstPlaylistToast(MusicPlatform.QQ)
+        } else {
+            AppI18n.current.playlist.toastLoginRequired
+        }
+
     fun likeComment(comment: CommentItem) {
         viewModelScope.launch {
             if (activeCommentUser() == null) {
-                _toastEvent.emit(AppI18n.current.playlist.toastLoginRequired)
+                _toastEvent.emit(commentLoginRequiredToast())
                 return@launch
             }
             commentsController.like(comment)
@@ -2341,7 +2447,7 @@ class PlaylistViewModel(
         viewModelScope.launch {
             val user = activeCommentUser()
             if (user == null) {
-                _toastEvent.emit(AppI18n.current.playlist.toastLoginRequired)
+                _toastEvent.emit(commentLoginRequiredToast())
                 return@launch
             }
             commentsController.submitComment(content, user)
@@ -2352,7 +2458,7 @@ class PlaylistViewModel(
         viewModelScope.launch {
             val user = activeCommentUser()
             if (user == null) {
-                _toastEvent.emit(AppI18n.current.playlist.toastLoginRequired)
+                _toastEvent.emit(commentLoginRequiredToast())
                 return@launch
             }
             commentsController.submitReply(parentCommentId, content, user)

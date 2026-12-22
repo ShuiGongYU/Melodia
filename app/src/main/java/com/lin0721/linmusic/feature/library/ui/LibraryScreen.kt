@@ -71,6 +71,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.isActive
 import com.lin0721.linmusic.core.auth.UserProfile
 import com.lin0721.linmusic.core.auth.resolveCurrentPlatformAvatarUrl
+import com.lin0721.linmusic.core.platform.ExternalBrowsablePlatforms
 import com.lin0721.linmusic.core.source.MusicPlatform
 import com.lin0721.linmusic.core.ui.icons.MelodiaIcons
 import com.lin0721.linmusic.core.ui.icons.ArrowBack
@@ -101,10 +102,12 @@ fun LibraryScreen(
     val enabledPlatforms by viewModel.enabledPlatforms.collectAsStateWithLifecycle()
     val kugouAccount = platformAccounts[MusicPlatform.KUGOU]
     val isKugouEnabled = MusicPlatform.KUGOU in enabledPlatforms
+    val qqAccount = platformAccounts[MusicPlatform.QQ]
+    val isQqEnabled = MusicPlatform.QQ in enabledPlatforms
     val browsePlatform by viewModel.browsePlatform.collectAsStateWithLifecycle()
     val currentPlatform by viewModel.currentPlatform.collectAsStateWithLifecycle()
-    val effectiveKugouLoggedIn = isKugouEnabled && kugouAccount != null
-    val hasCloudAccount = userProfile != null || effectiveKugouLoggedIn
+    val hasCloudAccount = userProfile != null ||
+        ExternalBrowsablePlatforms.any { it in enabledPlatforms && platformAccounts[it] != null }
     val selectedFilter by viewModel.selectedFilter.collectAsStateWithLifecycle()
     val selectedPlaylistOwnerFilter by viewModel.selectedPlaylistOwnerFilter.collectAsStateWithLifecycle()
     val sortOrder by viewModel.sortOrder.collectAsStateWithLifecycle()
@@ -295,7 +298,9 @@ fun LibraryScreen(
                             neteaseAvatarUrl = userProfile?.avatarUrl,
                             kugouAvatarUrl = kugouAccount?.avatarUrl,
                             isKugouEnabled = isKugouEnabled,
-                            neteaseSizeParam = "100y100"
+                            neteaseSizeParam = "100y100",
+                            qqAvatarUrl = qqAccount?.avatarUrl,
+                            isQqEnabled = isQqEnabled
                         )
                         if (avatarUrl != null) {
                             AsyncImage(
@@ -516,7 +521,11 @@ fun LibraryScreen(
         if (showCreateDialog) {
             val availablePlatforms = buildList {
                 if (userProfile != null) add(MusicPlatform.NETEASE)
-                if (effectiveKugouLoggedIn) add(MusicPlatform.KUGOU)
+                ExternalBrowsablePlatforms.forEach { platform ->
+                    if (platform in enabledPlatforms && platformAccounts[platform] != null) {
+                        add(platform)
+                    }
+                }
             }
             LibraryCreatePlaylistSheet(
                 onDismiss = { showCreateDialog = false },

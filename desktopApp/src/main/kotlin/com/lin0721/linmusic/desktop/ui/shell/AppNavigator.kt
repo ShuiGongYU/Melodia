@@ -20,6 +20,11 @@ internal fun desktopNavigator(
     defaultPlaylistPrivate: Boolean,
     isKugouLoggedIn: Boolean = false,
     isKugouEnabled: Boolean = false,
+    enabledPlatforms: Set<MusicPlatform> = if (isKugouEnabled) setOf(MusicPlatform.NETEASE, MusicPlatform.KUGOU) else setOf(MusicPlatform.NETEASE),
+    loggedInPlatforms: Set<MusicPlatform> = buildSet {
+        if (isLoggedIn) add(MusicPlatform.NETEASE)
+        if (isKugouLoggedIn) add(MusicPlatform.KUGOU)
+    },
     browsePlatform: MusicPlatform = MusicPlatform.NETEASE,
     onOpenSettings: (category: String?) -> Unit = {}
 ): DesktopNavigator = remember(
@@ -30,6 +35,8 @@ internal fun desktopNavigator(
     defaultPlaylistPrivate,
     isKugouLoggedIn,
     isKugouEnabled,
+    enabledPlatforms,
+    loggedInPlatforms,
     browsePlatform,
     onOpenSettings
 ) {
@@ -44,6 +51,8 @@ internal fun desktopNavigator(
         isLoggedIn = isLoggedIn,
         isKugouLoggedIn = isKugouLoggedIn,
         isKugouEnabled = isKugouEnabled,
+        enabledPlatforms = enabledPlatforms,
+        loggedInPlatforms = loggedInPlatforms,
         browsePlatform = browsePlatform,
         openArtist = { id, name -> state.navigate(DesktopRoute.Artist(id, name)) },
         openArtistEntity = state::openArtistEntity,
@@ -63,6 +72,15 @@ internal fun desktopNavigator(
         openKugouLogin = {
             state.platformLoginAddAccount = false
             state.platformLoginDialog = MusicPlatform.KUGOU
+        },
+        openPlatformLogin = { platform ->
+            if (platform == MusicPlatform.NETEASE) {
+                state.loginAddAccount = false
+                state.showLogin = true
+            } else {
+                state.platformLoginAddAccount = false
+                state.platformLoginDialog = platform
+            }
         },
         downloadLevel = downloadLevel,
         defaultPlaylistPrivate = defaultPlaylistPrivate,

@@ -84,7 +84,7 @@ class QqCatalogTest {
                 .build()
         )
         searchService = QqSearchService(cgiClient, searchIdProvider = { "999999" })
-        artistService = QqArtistService(cgiClient)
+        artistService = QqArtistService(cgiClient, userPreferences)
         albumService = QqAlbumService(cgiClient, userPreferences)
     }
 
@@ -315,6 +315,19 @@ class QqCatalogTest {
     }
 
     @Test
+    fun `歌词搜索把字面换行符还原为换行`() = runTest {
+        server.enqueue(
+            MockResponse().setBody(
+                """{"code":0,"req_0":{"code":0,"data":{"body":{"item_song":[{"mid":"m1","name":"晴天","content":"第一句\\n第二句"}]}}}}"""
+            )
+        )
+
+        val page = searchService.search("第一句", QqSearchType.LYRIC).getOrThrow()
+
+        assertEquals("第一句\n第二句", page.lyrics.single().lyricSnippet)
+    }
+
+    @Test
     fun `QqSearchService 支持联想与热搜`() = runTest {
         server.enqueue(
             MockResponse().setBody(
@@ -458,6 +471,68 @@ class QqCatalogTest {
         val similar = repo.getSimilarArtists(artistId).first().getOrThrow()
         assertEquals("林俊杰", similar.first().name)
     }
+
+    @Test
+    fun `QqArtistService 关注与状态查询参数正确`() = runTest {
+        loginQqAccount()
+        server.enqueue(cgiResponse("""{"code":0}"""))
+        server.enqueue(cgiResponse("""{"code":0}"""))
+        server.enqueue(cgiResponse("""{"map_singer_status":{"SINGER_MID":1}}"""))
+        server.enqueue(cgiResponse("""{"map_singer_status":{}}"""))
+
+        assertTrue(artistService.setArtistFollowed("SINGER_MID", true).isSuccess)
+        assertTrue(artistService.setArtistFollowed("SINGER_MID", false).isSuccess)
+        assertEquals(true, artistService.isArtistFollowed("SINGER_MID").getOrThrow())
+        assertEquals(false, artistService.isArtistFollowed("SINGER_MID").getOrThrow())
+
+        listOf(0, 1).forEach { opertype ->
+            val body = json.parseToJsonElement(server.takeRequest().body.readUtf8()).jsonObject
+            val comm = body["comm"]!!.jsonObject
+            assertEquals(20, comm["ct"]!!.jsonPrimitive.int)
+            assertEquals(2276, comm["cv"]!!.jsonPrimitive.int)
+            assertEquals("wk_v17", comm["platform"]!!.jsonPrimitive.content)
+            assertEquals(1, comm["needNewCode"]!!.jsonPrimitive.int)
+            val req = body["req_0"]!!.jsonObject
+            assertEquals("Concern.ConcernSystemServer", req["module"]!!.jsonPrimitive.content)
+            assertEquals("cgi_concern_user_v2", req["method"]!!.jsonPrimitive.content)
+            val param = req["param"]!!.jsonObject
+            assertEquals(opertype, param["opertype"]!!.jsonPrimitive.int)
+            assertEquals(0, param["source"]!!.jsonPrimitive.int)
+            assertEquals(1, param["encrypt_singerid"]!!.jsonPrimitive.int)
+            val user = param["userinfo"]!!.jsonObject
+            assertEquals(1, user["usertype"]!!.jsonPrimitive.int)
+            assertEquals("SINGER_MID", user["userid"]!!.jsonPrimitive.content)
+        }
+        val statusReq = json.parseToJsonElement(server.takeRequest().body.readUtf8()).jsonObject["req_0"]!!.jsonObject
+        assertEquals("cgi_qry_concern_status", statusReq["method"]!!.jsonPrimitive.content)
+        val statusParam = statusReq["param"]!!.jsonObject
+        assertEquals(5, statusParam["opertype"]!!.jsonPrimitive.int)
+        assertEquals(1, statusParam["encrypt_singerid"]!!.jsonPrimitive.int)
+        val user = statusParam["vec_userinfo"]!!.jsonArray.single().jsonObject
+        assertEquals(1, user["usertype"]!!.jsonPrimitive.int)
+        assertEquals("SINGER_MID", user["userid"]!!.jsonPrimitive.content)
+    }
+
+    @Test
+    fun `QqArtistService 业务 code 非 0 或缺失判为失败且不重发`() = runTest {
+        loginQqAccount()
+        server.enqueue(cgiResponse("""{"code":10}"""))
+        server.enqueue(cgiResponse("{}"))
+
+        assertTrue(artistService.setArtistFollowed("SINGER_MID", true).exceptionOrNull() is AppError.BizError)
+        assertTrue(artistService.setArtistFollowed("SINGER_MID", true).exceptionOrNull() is AppError.BizError)
+        assertEquals(2, server.requestCount)
+    }
+
+    @Test
+    fun `QqArtistService 未登录时关注与状态查询均不发请求`() = runTest {
+        assertEquals(false, artistService.isArtistFollowed("SINGER_MID").getOrThrow())
+        assertEquals(AppError.Unauthorized, artistService.setArtistFollowed("SINGER_MID", true).exceptionOrNull())
+        assertEquals(0, server.requestCount)
+    }
+
+    private fun cgiResponse(data: String): MockResponse =
+        MockResponse().setBody("""{"code":0,"req_0":{"code":0,"data":$data}}""")
 
     @Test
     fun `QqAlbumService 详情与歌曲参数区分大小写且未登录收藏返回 Unauthorized`() = runTest {
