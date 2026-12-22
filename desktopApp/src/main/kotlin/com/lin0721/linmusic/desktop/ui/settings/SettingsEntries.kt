@@ -1,6 +1,8 @@
 package com.lin0721.linmusic.desktop.ui.settings
 
 import kotlinx.coroutines.flow.flowOf
+import com.lin0721.linmusic.core.aiguide.AiGuideClient
+import com.lin0721.linmusic.core.aiguide.AiGuideConfigStore
 import com.lin0721.linmusic.core.i18n.AppI18n
 import com.lin0721.linmusic.core.preferences.PlayerButton
 import com.lin0721.linmusic.core.preferences.PlayerButtonLayout
@@ -152,6 +154,7 @@ internal enum class SettingsCategory(private val labelProvider: () -> String) {
     Storage({ AppI18n.current.desktop.settingsCategoryStorageDownload }),
     Network({ AppI18n.current.desktop.settingsCategoryNetwork }),
     Interface({ AppI18n.current.desktop.settingsCategoryInterfaceLyrics }),
+    AiGuide({ AppI18n.current.settingsDetail.aiGuide.sectionTitle }),
     System({ AppI18n.current.desktop.settingsCategorySystemWindow }),
     Hotkeys({ AppI18n.current.desktop.hotkeysCategory }),
     Plugins({ AppI18n.current.desktop.settingsCategoryPlugins }),
@@ -428,6 +431,8 @@ internal fun settingsEntries(
     equalizer: EqualizerViewModel? = null,
     userPreferences: UserPreferences? = null,
     accountSwitcher: AccountSwitcher? = null,
+    aiGuideConfigStore: AiGuideConfigStore? = null,
+    aiGuideClient: AiGuideClient? = null,
     onOpenNeteaseLogin: (addAccount: Boolean) -> Unit = {},
     onOpenPlatformLogin: (platform: MusicPlatform, addAccount: Boolean) -> Unit = { _, _ -> }
 ): List<SettingsEntry> {
@@ -1611,6 +1616,10 @@ internal fun settingsEntries(
                     }
                 )
             }
+        }
+
+        if (aiGuideConfigStore != null && aiGuideClient != null) {
+            addAll(aiGuideSettingsEntries(aiGuideConfigStore, aiGuideClient))
         }
 
         add(

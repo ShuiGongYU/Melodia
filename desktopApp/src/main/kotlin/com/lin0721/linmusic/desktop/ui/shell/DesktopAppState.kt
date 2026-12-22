@@ -282,6 +282,8 @@ class DesktopAppState(
 
     fun openLyricsView() = record { lyricsView.open() }
 
+    fun openLyricsGuide() = record { lyricsView.openGuide() }
+
     fun openLyricsFullscreen() = record { lyricsView.openWithFullscreen() }
 
     fun closeLyricsView() = record { lyricsView.close() }

@@ -604,6 +604,9 @@ fun main(args: Array<String>) {
         val fullscreen = rememberFullscreenState(windowState, windowEffects)
         val lyricsView = rememberLyricsViewState(fullscreen)
         val shellSession = rememberDesktopShellSession(appDependencies, lyricsView, desktopStartup)
+        DisposableEffect(appDependencies) {
+            onDispose { appDependencies.aiGuideViewModel?.clear() }
+        }
         var deferredServicesStarted by remember { mutableStateOf(false) }
         // 关到托盘久了销毁主窗口，连同 GPU 上下文与整棵界面树一起释放；页面现场留在 shellSession，重建后原样接回
         LaunchedEffect(Unit) {

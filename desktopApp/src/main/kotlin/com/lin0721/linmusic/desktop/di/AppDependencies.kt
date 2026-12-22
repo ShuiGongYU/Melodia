@@ -77,6 +77,10 @@ fun Koin.desktopAppDependencies(): DesktopAppDependencies {
         pageViewModels = object : PageViewModelFactory {
             override fun <T : ViewModel> create(modelClass: KClass<T>): T = koin.get(modelClass)
         },
-        equalizerViewModelLazy = lazy { get() }
+        equalizerViewModelLazy = lazy { get() },
+        aiGuideConfigStoreLazy = lazy { get() },
+        aiGuideClientLazy = lazy { get() },
+        aiGuideRepositoryLazy = lazy { get() },
+        aiGuideViewModelLazy = lazy { get() }
     )
 }
