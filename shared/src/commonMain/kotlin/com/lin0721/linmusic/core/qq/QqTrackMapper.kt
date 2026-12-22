@@ -86,7 +86,9 @@ object QqTrackMapper {
             albumName = albumName,
             durationMs = durationMs,
             fileSizes = fileSizes,
-            highestQuality = highestQuality(fileSizes)
+            highestQuality = highestQuality(fileSizes),
+            vs = (trackInfo["vs"] as? JsonArray).orEmpty()
+                .map { (it as? JsonPrimitive)?.contentOrNull?.trim().orEmpty() }
         )
     }
 

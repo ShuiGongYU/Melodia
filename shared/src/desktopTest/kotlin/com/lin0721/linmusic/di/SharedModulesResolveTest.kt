@@ -134,6 +134,7 @@ class SharedModulesResolveTest {
                 com.lin0721.linmusic.core.qq.QqCgiClient::class,
                 com.lin0721.linmusic.core.qq.QqAuthService::class,
                 com.lin0721.linmusic.core.qq.QqAuthProvider::class,
+                com.lin0721.linmusic.core.decrypt.EncryptedAudioDecryptor::class,
                 com.lin0721.linmusic.core.qq.QqPlaybackService::class,
                 com.lin0721.linmusic.core.qq.QqPlaybackProvider::class,
                 com.lin0721.linmusic.core.platform.PlatformEnablement::class,

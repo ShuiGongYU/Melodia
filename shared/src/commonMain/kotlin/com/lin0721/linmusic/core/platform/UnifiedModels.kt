@@ -79,11 +79,11 @@ enum class UnifiedAudioQuality(
                 else -> null
             }
 
-        // QQ 音乐明文文件类型码映射（不接加密 mflac/mgg）
+        // QQ 音乐明文文件类型码映射
         fun fromQqCode(code: String?): UnifiedAudioQuality? =
             when (code?.trim()?.lowercase()) {
                 "ai00", "master" -> MASTER
-                "hires" -> HIRES
+                "rs01", "hires" -> HIRES
                 "f000", "flac" -> LOSSLESS
                 "m800", "o800", "320" -> EXHIGH
                 "m500", "c400", "128" -> STANDARD

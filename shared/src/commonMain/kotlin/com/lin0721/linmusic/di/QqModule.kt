@@ -1,5 +1,7 @@
 package com.lin0721.linmusic.di
 
+import com.lin0721.linmusic.core.decrypt.EncryptedAudioDecryptor
+import com.lin0721.linmusic.core.decrypt.UnavailableAudioDecryptor
 import com.lin0721.linmusic.core.platform.PlatformEnablement
 import com.lin0721.linmusic.core.platform.repository.QqPlatformAlbumRepository
 import com.lin0721.linmusic.core.platform.repository.QqPlatformArtistRepository
@@ -36,7 +38,9 @@ val qqModule = module {
     single { QqCgiClient(get(), get()) }
     single { QqAuthService(get()) }
     single { QqAuthProvider(get(), get()) }
-    single { QqPlaybackService(get(), get()) }
+    // 平台模块须排在 qqModule 之后才能覆盖
+    single<EncryptedAudioDecryptor> { UnavailableAudioDecryptor }
+    single { QqPlaybackService(get(), get(), get()) }
     single { QqSearchService(get()) }
     single { QqArtistService(get()) }
     single { QqAlbumService(get(), get()) }

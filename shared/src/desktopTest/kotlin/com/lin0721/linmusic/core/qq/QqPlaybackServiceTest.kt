@@ -164,6 +164,7 @@ class QqPlaybackServiceTest {
         assertEquals(
             listOf(
                 "AI00MEDIA_MID_1.flac",
+                "RS01MEDIA_MID_1.flac",
                 "F000MEDIA_MID_1.flac",
                 "M800MEDIA_MID_1.mp3",
                 "O800MEDIA_MID_1.ogg",
@@ -422,6 +423,7 @@ class QqPlaybackServiceTest {
     @Test
     fun `UnifiedAudioQuality fromCode 支持 QQ 音质码映射`() {
         assertEquals(UnifiedAudioQuality.MASTER, UnifiedAudioQuality.fromCode("AI00", MusicPlatform.QQ))
+        assertEquals(UnifiedAudioQuality.HIRES, UnifiedAudioQuality.fromCode("RS01", MusicPlatform.QQ))
         assertEquals(UnifiedAudioQuality.LOSSLESS, UnifiedAudioQuality.fromCode("F000", MusicPlatform.QQ))
         assertEquals(UnifiedAudioQuality.EXHIGH, UnifiedAudioQuality.fromCode("M800", MusicPlatform.QQ))
         assertEquals(UnifiedAudioQuality.EXHIGH, UnifiedAudioQuality.fromCode("O800", MusicPlatform.QQ))
