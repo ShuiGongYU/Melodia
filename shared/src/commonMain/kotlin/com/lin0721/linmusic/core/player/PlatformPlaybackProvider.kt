@@ -25,6 +25,7 @@ import com.lin0721.linmusic.feature.recent.domain.RecentAlbum
 import com.lin0721.linmusic.feature.recent.domain.RecentPlaylist
 import com.lin0721.linmusic.feature.recent.domain.formatClockTime
 import kotlinx.coroutines.flow.first
+import java.util.concurrent.ConcurrentHashMap
 
 // 跨平台播放/歌词/打卡所需的曲目补充元数据
 data class PlaybackTrackMeta(
@@ -274,7 +275,7 @@ class PlatformPlaybackRouter(
 ) {
     private val providerMap: Map<MusicPlatform, PlatformPlaybackProvider> =
         providers.associateBy { it.platform }
-    private val lastRecordedSourceKeys = mutableMapOf<MusicPlatform, String>()
+    private val lastRecordedSourceKeys = ConcurrentHashMap<MusicPlatform, String>()
 
     fun providerFor(platform: MusicPlatform): PlatformPlaybackProvider? = providerMap[platform]
 

@@ -20,6 +20,7 @@ import com.lin0721.linmusic.core.platform.UnifiedComment
 import com.lin0721.linmusic.core.platform.UnifiedCreator
 import com.lin0721.linmusic.core.platform.toUnified
 import com.lin0721.linmusic.core.qq.QqAlbumService
+import com.lin0721.linmusic.core.qq.QqPlaybackService
 import com.lin0721.linmusic.core.source.MusicPlatform
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
@@ -502,10 +503,11 @@ class QqPlatformCommentRepository(
     private val commentService: QqCommentService,
     private val zone: ZoneId = ZoneId.systemDefault(),
     private val albumService: QqAlbumService? = null,
+    private val playbackService: QqPlaybackService? = null,
     private val isEnabled: suspend () -> Boolean = { true }
 ) : PlatformCommentRepository {
 
-    private val albumNumericIds = ConcurrentHashMap<String, Long>()
+    private val numericIds = ConcurrentHashMap<String, Long>()
 
     override fun getComments(
         target: CommentTarget,
@@ -671,9 +673,20 @@ class QqPlatformCommentRepository(
 
     private suspend fun resolveBizTarget(target: CommentTarget): Result<Pair<Int, String>> = runCatchingCancellable {
         val (bizType, id) = when (target) {
-            is CommentTarget.TrackTarget -> QqCommentService.BIZ_TYPE_SONG to target.qqSongId
+            is CommentTarget.TrackTarget -> QqCommentService.BIZ_TYPE_SONG to (
+                target.qqSongId?.takeIf { it > 0L }
+                    ?: target.trackId.takeIf { it.platform == MusicPlatform.QQ }?.let { track ->
+                        resolveNumericId(QqCommentService.BIZ_TYPE_SONG, track.rawId) {
+                            playbackService?.getSongDetail(track.rawId)?.getOrThrow()?.songId
+                        }
+                    }
+                )
             is CommentTarget.AlbumTarget -> QqCommentService.BIZ_TYPE_ALBUM to
-                target.albumId.takeIf { it.platform == MusicPlatform.QQ }?.let { resolveAlbumNumericId(it.rawId) }
+                target.albumId.takeIf { it.platform == MusicPlatform.QQ }?.let { album ->
+                    resolveNumericId(QqCommentService.BIZ_TYPE_ALBUM, album.rawId) {
+                        albumService?.getAlbumDetail(album.rawId)?.getOrThrow()?.id
+                    }
+                }
             is CommentTarget.PlaylistTarget -> QqCommentService.BIZ_TYPE_PLAYLIST to
                 target.playlistId.takeIf { it.platform == MusicPlatform.QQ }?.rawId?.toLongOrNull()
             is CommentTarget.RawNeteaseThread -> QqCommentService.BIZ_TYPE_SONG to null
@@ -681,13 +694,12 @@ class QqPlatformCommentRepository(
         requireNotNull(id?.takeIf { it > 0L }) { "缺少 QQ 评论资源数字 ID" }.let { bizType to it.toString() }
     }
 
-    // 专辑评论只认数字 ID，页面持有的是 mid
-    private suspend fun resolveAlbumNumericId(rawId: String): Long? {
-        rawId.toLongOrNull()?.let { return it }
-        albumNumericIds[rawId]?.let { return it }
-        val id = albumService?.getAlbumDetail(rawId)?.getOrThrow()?.id?.takeIf { it > 0L } ?: return null
-        albumNumericIds[rawId] = id
-        return id
+    // 评论只认数字 ID，页面与队列可能只持有 mid
+    private suspend fun resolveNumericId(bizType: Int, mid: String, fetch: suspend () -> Long?): Long? {
+        mid.toLongOrNull()?.let { return it }
+        val key = "$bizType:$mid"
+        numericIds[key]?.let { return it }
+        return fetch()?.takeIf { it > 0L }?.also { numericIds[key] = it }
     }
 
     private fun QqCommentDto.toUnifiedComment(): UnifiedComment = UnifiedComment(

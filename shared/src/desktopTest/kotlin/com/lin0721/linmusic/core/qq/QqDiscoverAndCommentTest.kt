@@ -552,6 +552,33 @@ class QqDiscoverAndCommentTest {
     }
 
     @Test
+    fun `歌曲缺少数字 ID 时按 mid 反查一次`() = runTest {
+        val repo = QqPlatformCommentRepository(
+            commentService,
+            playbackService = QqPlaybackService(cgiClient, userPreferences)
+        )
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse =
+                if (request.body.clone().readUtf8().contains("get_song_detail_yqq")) {
+                    MockResponse().setBody(
+                        """{"code":0,"req_0":{"code":0,"data":{"track_info":{"id":97773,"mid":"0039MnYb0qxYhV","name":"晴天"}}}}"""
+                    )
+                } else {
+                    qqCommentListResponse("")
+                }
+        }
+        val target = CommentTarget.TrackTarget(TrackId.qq("0039MnYb0qxYhV"))
+        repeat(2) { repo.getComments(target, 1, 20, "", CommentSortType.LATEST).first().getOrThrow() }
+
+        val requests = List(server.requestCount) {
+            json.parseToJsonElement(server.takeRequest().body.readUtf8()).jsonObject["req_0"]!!.jsonObject
+        }
+        assertEquals(1, requests.count { it["method"]!!.jsonPrimitive.content == "get_song_detail_yqq" })
+        val bizIds = requests.mapNotNull { it["param"]!!.jsonObject["BizId"]?.jsonPrimitive?.content }
+        assertEquals(listOf("97773", "97773"), bizIds)
+    }
+
+    @Test
     fun `点赞与取消发送 UpdateHotComment，未登录或关闭时不发请求`() = runTest {
         val target = CommentTarget.TrackTarget(TrackId.qq("0039MnYb0qxYhV"), qqSongId = 97773L)
         val repo = QqPlatformCommentRepository(commentService)

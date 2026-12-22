@@ -92,6 +92,7 @@ val qqModule = module {
         QqPlatformCommentRepository(
             commentService = get(),
             albumService = get(),
+            playbackService = get(),
             isEnabled = isQqEnabled()
         )
     }

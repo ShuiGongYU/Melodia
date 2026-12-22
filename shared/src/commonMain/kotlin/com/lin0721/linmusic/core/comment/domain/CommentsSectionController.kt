@@ -441,7 +441,7 @@ class CommentsSectionController(
                     val current = _floorState.value as? CommentFloorState.Success
                     if (current != null && current.ownerComment.commentId == ownerId) {
                         val replies = current.replies.toMutableList()
-                        replies.add(index.coerceAtMost(replies.size), comment)
+                        replies.add(index.coerceIn(0, replies.size), comment)
                         _floorState.value = current.copy(replies = replies)
                     }
                     adjustReplyCount(ownerId, 1)
