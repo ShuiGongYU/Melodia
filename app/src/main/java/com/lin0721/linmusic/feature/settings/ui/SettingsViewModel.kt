@@ -59,6 +59,9 @@ import com.lin0721.linmusic.core.lanlink.LanLinkConnectionState
 import com.lin0721.linmusic.core.lanlink.LanLinkPlaybackMode
 import com.lin0721.linmusic.core.lanlink.LanLinkSyncState
 import com.lin0721.linmusic.core.lanlink.PairedLanDevice
+import com.lin0721.linmusic.core.player.decrypt.DecryptCatalogInfo
+import com.lin0721.linmusic.core.player.decrypt.DecryptComponentManager
+import com.lin0721.linmusic.core.player.decrypt.DecryptComponentState
 import com.lin0721.linmusic.core.player.ffmpeg.FfmpegCatalogInfo
 import com.lin0721.linmusic.core.player.ffmpeg.FfmpegComponentManager
 import com.lin0721.linmusic.core.player.ffmpeg.FfmpegComponentState
@@ -80,6 +83,7 @@ class SettingsViewModel(
     val fonts: FontRepository,
     val fontStore: FontStore,
     private val ffmpegComponentManager: FfmpegComponentManager,
+    private val decryptComponentManager: DecryptComponentManager,
     private val lanLinkClient: LanLinkAndroidClient,
     private val syncProfileAfterLoginUseCase: SyncProfileAfterLoginUseCase,
     private val kugouConfig: KugouConfig? = null
@@ -915,6 +919,52 @@ class SettingsViewModel(
         viewModelScope.launch {
             ffmpegComponentManager.deleteComponent()
             _toastEvent.emit(AppI18n.current.settingsDetail.playbackDownload.ffmpegDeletedToast)
+        }
+    }
+
+    // ─── 加密音频解码组件管理 ───
+
+    val decryptComponentState: StateFlow<DecryptComponentState> = decryptComponentManager.state
+    val decryptCatalogInfo: StateFlow<DecryptCatalogInfo> = decryptComponentManager.catalogInfo
+    val decryptLoadFailureReason: StateFlow<String?> = decryptComponentManager.loadFailureReason
+    private var decryptInstallJob: Job? = null
+
+    fun hasDecryptUpdate(state: DecryptComponentState, catalog: DecryptCatalogInfo): Boolean =
+        decryptComponentManager.hasUpdate(state, catalog)
+
+    fun refreshDecryptCatalog() {
+        viewModelScope.launch {
+            decryptComponentManager.refreshCatalog()
+        }
+    }
+
+    fun installOrUpdateDecryptComponent() {
+        if (decryptInstallJob?.isActive == true) return
+        val hadInstalled = decryptComponentManager.isInstalled
+        decryptInstallJob = viewModelScope.launch {
+            try {
+                if (decryptComponentManager.installOrUpdate()) {
+                    val pd = AppI18n.current.settingsDetail.playbackDownload
+                    _toastEvent.emit(if (hadInstalled) pd.decryptUpdatedToast else pd.decryptInstalledToast)
+                }
+            } finally {
+                decryptInstallJob = null
+            }
+        }
+    }
+
+    fun cancelDecryptInstallOrRestore() {
+        decryptInstallJob?.cancel()
+        decryptInstallJob = null
+        decryptComponentManager.restoreLocalStateIfIdle()
+    }
+
+    fun deleteDecryptComponent() {
+        decryptInstallJob?.cancel()
+        decryptInstallJob = null
+        viewModelScope.launch {
+            decryptComponentManager.deleteComponent()
+            _toastEvent.emit(AppI18n.current.settingsDetail.playbackDownload.decryptDeletedToast)
         }
     }
 

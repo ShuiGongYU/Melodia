@@ -239,6 +239,11 @@ internal val ZhCnSettingsDetailStrings: SettingsDetailStrings = object : Setting
         override val ffmpegUpdatedToast = "ffmpeg 解码组件已更新"
         override val ffmpegInstalledToast = "ffmpeg 解码组件已安装"
         override val ffmpegDeletedToast = "已删除 ffmpeg 解码组件"
+        override val decryptTitle = "加密音频解码组件"
+        override val decryptDialogBody = "用于播放和下载 QQ 音乐加密音质（mflac / mgg），未安装时自动回退到明文音质。"
+        override val decryptUpdatedToast = "加密音频解码组件已更新"
+        override val decryptInstalledToast = "加密音频解码组件已安装"
+        override val decryptDeletedToast = "已删除加密音频解码组件"
 
         override val downloadFolderUpdatedToast = "下载目录已更新"
         override val downloadFolderReadFailedToast = "无法读取该目录"
@@ -285,6 +290,8 @@ internal val ZhCnSettingsDetailStrings: SettingsDetailStrings = object : Setting
         }
 
         override fun ffmpegSubtitle(status: String) = "用于播放 ALAC 等系统不支持的音频格式 · $status"
+        override fun decryptSubtitle(status: String) = "用于 QQ 音乐加密音质 · $status"
+        override fun decryptLoadFailed(reason: String) = "组件不可用：$reason"
         override fun ffmpegStatusNotInstalledSized(size: String) = "未安装（约 $size）"
         override fun ffmpegStatusDownloading(percent: Int) = "正在下载${percent}…"
         override fun ffmpegStatusInstalled(version: String, size: String) = "已安装 ${version}（$size）"
