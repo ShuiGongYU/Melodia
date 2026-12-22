@@ -84,6 +84,9 @@ import com.lin0721.linmusic.desktop.data.MiniLyricFontSize
 import com.lin0721.linmusic.desktop.data.MiniLyricSettings
 import com.lin0721.linmusic.desktop.data.MiniPlayerStyle
 import com.lin0721.linmusic.desktop.data.download.DesktopDownloadFolderScanner
+import com.lin0721.linmusic.desktop.player.decrypt.DesktopEncryptedAudioComponentManager
+import com.lin0721.linmusic.desktop.player.decrypt.EncryptedAudioComponentState
+import com.lin0721.linmusic.desktop.player.decrypt.formatEncryptedComponentSize
 import com.lin0721.linmusic.desktop.data.local.LocalLibraryRepository
 import com.lin0721.linmusic.desktop.data.local.LocalScanFilter
 import com.lin0721.linmusic.desktop.data.local.LocalScanState
@@ -97,6 +100,7 @@ import com.lin0721.linmusic.desktop.ui.components.DialogTextField
 import com.lin0721.linmusic.desktop.ui.components.uiTween
 import com.lin0721.linmusic.desktop.ui.nowplaying.SupportedInfoCards
 import com.lin0721.linmusic.desktop.ui.player.PlayerSlider
+import com.lin0721.linmusic.desktop.ui.shell.DesktopNavigator
 import com.lin0721.linmusic.desktop.ui.shell.LocalDesktopNavigator
 import com.lin0721.linmusic.desktop.ui.theme.DesktopColors
 import com.lin0721.linmusic.desktop.ui.tray.isTraySupported
@@ -854,6 +858,7 @@ internal fun settingsEntries(
                 }
             }
         )
+        add(encryptedAudioDecoderEntry(navigator, scope))
 
         add(
             rowEntry(
@@ -2174,6 +2179,131 @@ private fun CloseOption(label: String, selected: Boolean, enabled: Boolean = tru
             color = if (enabled) DesktopColors.TextPrimary else DesktopColors.TextGray,
             fontSize = 14.sp
         )
+    }
+}
+
+@Composable
+private fun encryptedAudioDecoderEntry(
+    navigator: DesktopNavigator,
+    scope: kotlinx.coroutines.CoroutineScope
+): SettingsEntry {
+    val manager = remember {
+        runCatching { org.koin.mp.KoinPlatform.getKoin().getOrNull<DesktopEncryptedAudioComponentManager>() }.getOrNull()
+    }
+    if (manager == null) {
+        return rowEntry(
+            key = "encryptedAudioDecoder",
+            category = SettingsCategory.Playback,
+            title = S.desktop.encryptedAudioComponentTitle,
+            subtitle = S.desktop.encryptedAudioUnsupportedPlatform,
+            keywords = listOf("qq", "mflac", "mgg", "decrypt", "component", S.desktop.encryptedAudioComponentTitle)
+        ) {}
+    }
+    val state by manager.state.collectAsState()
+    val catalog by manager.catalogInfo.collectAsState()
+    val hasUpdate = manager.hasUpdate(state, catalog)
+    val subtitle = when (val current = state) {
+        EncryptedAudioComponentState.NotInstalled -> when {
+            !manager.isPlatformSupported -> S.desktop.encryptedAudioUnsupportedPlatform
+            catalog.checking -> S.desktop.encryptedAudioChecking
+            catalog.remoteSizeBytes != null && catalog.remoteSizeBytes!! > 0L ->
+                S.desktop.encryptedAudioNotInstalledSized(formatEncryptedComponentSize(catalog.remoteSizeBytes!!))
+            catalog.error != null -> S.desktop.encryptedAudioFailed(catalog.error!!)
+            else -> S.desktop.encryptedAudioNotInstalled
+        }
+        is EncryptedAudioComponentState.Downloading -> {
+            val downloaded = formatEncryptedComponentSize(current.downloadedBytes)
+            val progress = current.progress
+            if (progress != null && current.totalBytes > 0L) {
+                S.desktop.encryptedAudioDownloading(
+                    (progress * 100).toInt(),
+                    downloaded,
+                    formatEncryptedComponentSize(current.totalBytes)
+                )
+            } else {
+                S.desktop.encryptedAudioDownloadingIndeterminate(downloaded)
+            }
+        }
+        is EncryptedAudioComponentState.Installed -> {
+            val base = S.desktop.encryptedAudioInstalled(current.version, formatEncryptedComponentSize(current.sizeBytes))
+            val remote = catalog.remoteVersion
+            if (hasUpdate && remote != null) base + S.desktop.encryptedAudioUpdateAvailableSuffix(remote) else base
+        }
+        is EncryptedAudioComponentState.Failed -> S.desktop.encryptedAudioFailed(current.reason)
+    }
+
+    return rowEntry(
+        key = "encryptedAudioDecoder",
+        category = SettingsCategory.Playback,
+        title = S.desktop.encryptedAudioComponentTitle,
+        subtitle = subtitle,
+        keywords = listOf("qq", "mflac", "mgg", "decrypt", "component", S.desktop.encryptedAudioComponentTitle)
+    ) {
+        when (state) {
+            is EncryptedAudioComponentState.Downloading -> {
+                val downloading = state as EncryptedAudioComponentState.Downloading
+                val progress = downloading.progress
+                if (progress != null) {
+                    LinearProgressIndicator(
+                        progress = { progress },
+                        modifier = Modifier.width(120.dp)
+                    )
+                } else {
+                    LinearProgressIndicator(modifier = Modifier.width(120.dp))
+                }
+            }
+            is EncryptedAudioComponentState.Installed -> {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (hasUpdate) {
+                        SettingsActionButton(S.desktop.encryptedAudioUpdateButton, onClick = {
+                            scope.launch {
+                                if (manager.installOrUpdate()) {
+                                    navigator.showMessage(AppI18n.current.desktop.encryptedAudioUpdatedToast)
+                                }
+                            }
+                        })
+                    } else {
+                        SettingsActionButton(
+                            if (catalog.checking) S.desktop.encryptedAudioChecking else S.desktop.encryptedAudioCheckButton,
+                            enabled = !catalog.checking,
+                            onClick = { scope.launch { manager.refreshCatalog() } }
+                        )
+                    }
+                    SettingsActionButton(S.desktop.encryptedAudioDeleteButton, onClick = {
+                        scope.launch {
+                            manager.deleteComponent()
+                            navigator.showMessage(AppI18n.current.desktop.encryptedAudioDeletedToast)
+                        }
+                    })
+                }
+            }
+            is EncryptedAudioComponentState.Failed -> {
+                SettingsActionButton(
+                    S.desktop.encryptedAudioRetryButton,
+                    enabled = manager.isPlatformSupported,
+                    onClick = {
+                        scope.launch {
+                            if (manager.installOrUpdate()) {
+                                navigator.showMessage(AppI18n.current.desktop.encryptedAudioInstalledToast)
+                            }
+                        }
+                    }
+                )
+            }
+            EncryptedAudioComponentState.NotInstalled -> {
+                SettingsActionButton(
+                    S.desktop.encryptedAudioInstallButton,
+                    enabled = manager.isPlatformSupported && !catalog.checking,
+                    onClick = {
+                        scope.launch {
+                            if (manager.installOrUpdate()) {
+                                navigator.showMessage(AppI18n.current.desktop.encryptedAudioInstalledToast)
+                            }
+                        }
+                    }
+                )
+            }
+        }
     }
 }
 

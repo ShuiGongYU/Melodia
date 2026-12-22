@@ -44,11 +44,13 @@ data class ResolvedDownload(
     val fromPlugin: Boolean,
     val encrypted: Boolean = false,
     val ekey: String? = null,
+    val encryptedFileSize: Long? = null,
     val audioLength: Long? = null
 ) {
     override fun toString(): String =
         "ResolvedDownload(url=$url, encodeType=$encodeType, size=$size, level=$level, " +
-            "fromPlugin=$fromPlugin, encrypted=$encrypted, ekey=${ekey?.let { "***" }}, audioLength=$audioLength)"
+            "headers=$headers, fromPlugin=$fromPlugin, encrypted=$encrypted, " +
+            "ekey=${ekey?.let { "***" }}, encryptedFileSize=$encryptedFileSize, audioLength=$audioLength)"
 }
 
 val PLUGIN_NOT_BETTER: String
@@ -279,12 +281,13 @@ class DownloadUrlResolver(
                 return ResolvedDownload(
                     url = officialUrl,
                     encodeType = encodeType,
-                    size = officialInfo.encryptedFileSize ?: 0L,
+                    size = audioLength,
                     level = resolvedLevel,
                     headers = emptyMap(),
                     fromPlugin = false,
                     encrypted = true,
                     ekey = ekey,
+                    encryptedFileSize = officialInfo.encryptedFileSize,
                     audioLength = audioLength
                 ) to ""
             }

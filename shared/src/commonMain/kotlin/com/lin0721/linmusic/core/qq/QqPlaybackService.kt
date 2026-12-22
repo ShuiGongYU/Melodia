@@ -54,7 +54,8 @@ class QqPlaybackService(
     suspend fun getSongUrl(
         songMid: String,
         quality: UnifiedAudioQuality = UnifiedAudioQuality.EXHIGH,
-        mediaMid: String? = null
+        mediaMid: String? = null,
+        allowEncrypted: Boolean = true
     ): Result<QqSongUrlResult> = runCatchingCancellable {
         val cleanMid = songMid.trim()
         require(cleanMid.isNotEmpty()) { "缺少 QQ 歌曲 songmid" }
@@ -73,7 +74,7 @@ class QqPlaybackService(
         val preferredEncrypted = chain
             .takeWhile { it != plain?.fileType }
             .filter { it.encrypted }
-        val encrypted = if (preferredEncrypted.isNotEmpty() && decryptor.isAvailable) {
+        val encrypted = if (allowEncrypted && preferredEncrypted.isNotEmpty() && decryptor.isAvailable) {
             // 加密链路失败不影响已拿到的明文结果
             runCatchingCancellable {
                 requestEncryptedUrl(cleanMid, resolvedMediaMid, preferredEncrypted, detail, credential)

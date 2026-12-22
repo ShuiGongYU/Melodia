@@ -31,7 +31,9 @@ data class PlaybackTrackMeta(
     val albumName: String = "",
     val durationMs: Long = 0L,
     val kugouMeta: KugouTrackMeta? = null,
-    val playSource: PlaySource? = null
+    val playSource: PlaySource? = null,
+    // 无法走解密播放的路径（如 DLNA 投放）设为 false 以退回明文
+    val allowEncrypted: Boolean = true
 )
 
 // 跨平台播放能力抽象契约（与网易云 PlaybackRepository 并存，供 PlatformPlaybackRouter 统一路由）
