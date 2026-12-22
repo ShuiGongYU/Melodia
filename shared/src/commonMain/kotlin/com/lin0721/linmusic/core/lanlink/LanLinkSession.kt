@@ -7,9 +7,9 @@ import com.lin0721.linmusic.core.i18n.strings.ConnectivityStrings
 import com.lin0721.linmusic.core.log.AppLogger
 import com.lin0721.linmusic.core.playlistexternal.PlaylistExternalTrackStore
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.FlowPreview
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.debounce
@@ -79,6 +79,9 @@ internal class LanLinkSession(
     @Volatile
     private var closed: Boolean = false
 
+    // 发送锁可能被导听批次占用，读循环不能等它；积压时只应答最新一次心跳
+    private val pendingPong = Channel<Long>(Channel.CONFLATED)
+
     suspend fun run() {
         try {
             socket.soTimeout = LanLinkConstants.HEARTBEAT_TIMEOUT_MS.toInt()
@@ -100,6 +103,19 @@ internal class LanLinkSession(
                                 close()
                                 return@launch
                             }
+                    }
+                }
+
+                val pongJob = launch(Dispatchers.IO) {
+                    for (timestampMs in pendingPong) {
+                        try {
+                            sendEncrypted(LanLinkMessage.Pong(timestampMs))
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (_: Exception) {
+                            // 失败时 sendEncrypted 已关闭连接
+                            return@launch
+                        }
                     }
                 }
 
@@ -140,13 +156,14 @@ internal class LanLinkSession(
 
                 try {
                     withContext(Dispatchers.IO) {
-                        readLoop(this@coroutineScope)
+                        readLoop()
                     }
                 } finally {
                     // 读循环结束后必须取消永不终止的流收集子协程，否则 coroutineScope 永久挂起导致会话对象泄漏
                     // 阻塞中的写出无法取消，须先关套接字
                     close()
                     heartbeatJob.cancel()
+                    pongJob.cancel()
                     uidJob.cancel()
                     snapshotJob.cancel()
                     aiGuideJobs.forEach { it.cancel() }
@@ -193,7 +210,7 @@ internal class LanLinkSession(
     private fun accountExchange(uid: Long?, accounts: Map<String, String>) =
         LanLinkMessage.AccountExchange(uid = uid, activeAccounts = accounts, aiGuideSync = aiGuideSync != null)
 
-    private suspend fun readLoop(sessionScope: CoroutineScope) {
+    private suspend fun readLoop() {
         while (!closed && !socket.isClosed) {
             val frame = try {
                 LanLinkFrameCodec.readFrame(input)
@@ -238,11 +255,7 @@ internal class LanLinkSession(
                 }
 
                 is LanLinkMessage.Ping -> {
-                    // 发送锁可能被导听批次占用，读循环不能等它
-                    sessionScope.launch(Dispatchers.IO) {
-                        // 失败时 sendEncrypted 已关闭连接
-                        runCatching { sendEncrypted(LanLinkMessage.Pong(message.timestampMs)) }
-                    }
+                    pendingPong.trySend(message.timestampMs)
                 }
 
                 is LanLinkMessage.Pong -> Unit

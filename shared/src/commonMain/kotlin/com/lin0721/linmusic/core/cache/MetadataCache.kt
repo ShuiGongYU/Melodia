@@ -75,21 +75,26 @@ class MetadataCache private constructor(
             .orEmpty()
     }
 
-    private suspend fun <T> writeLocked(key: String, serializer: KSerializer<T>, value: T, modifiedAtMs: Long?): Boolean =
-        try {
+    private suspend fun <T> writeLocked(key: String, serializer: KSerializer<T>, value: T, modifiedAtMs: Long?): Boolean {
+        var temp: File? = null
+        return try {
             val target = fileFor(key)
             target.parentFile?.mkdirs()
-            val temp = File(target.parentFile, "${target.name}.tmp")
-            temp.writeText(json.encodeToString(serializer, value))
-            if (modifiedAtMs != null) temp.setLastModified(modifiedAtMs)
-            replace(temp, target)
+            val pending = File(target.parentFile, "${target.name}.tmp").also { temp = it }
+            pending.writeText(json.encodeToString(serializer, value))
+            if (modifiedAtMs != null && !pending.setLastModified(modifiedAtMs)) {
+                AppLogger.w(TAG, "设置缓存修改时间失败 key=$key")
+            }
+            replace(pending, target)
             true
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             AppLogger.w(TAG, "写入缓存失败 key=$key", e)
+            temp?.delete()
             false
         }
+    }
 
     suspend fun sizeBytes(): Long = withContext(Dispatchers.IO) {
         rootDir.walkTopDown().filter { it.isFile }.sumOf { it.length() }

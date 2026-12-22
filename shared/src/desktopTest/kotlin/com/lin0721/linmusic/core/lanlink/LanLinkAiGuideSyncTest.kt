@@ -21,6 +21,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.encodeToString
@@ -40,6 +41,7 @@ import java.util.Collections
 
 private const val OLD = 1_600_000_000_000L
 private const val NEW = 1_700_000_000_000L
+private const val PING_COUNT = 500L
 
 class LanLinkAiGuideSyncTest {
 
@@ -219,6 +221,45 @@ class LanLinkAiGuideSyncTest {
         assertTrue(sent[0] is LanLinkMessage.AiGuideManifest)
         assertEquals("ne_1_zh", (sent[1] as LanLinkMessage.AiGuideEntries).entries.single().key)
         jobs.forEach { it.cancel() }
+    }
+
+    @Test
+    fun pongsStayOrderedAndEndWithLatestPing() = runBlocking {
+        val key = LanLinkCrypto.randomBytes(LanLinkCrypto.AES_KEY_BYTES)
+        ServerSocket(0, 1, InetAddress.getByName("127.0.0.1")).use { listener ->
+            val accept = async(Dispatchers.IO) { listener.accept() }
+            Socket(listener.inetAddress, listener.localPort).use { peer ->
+                val session = LanLinkSession(
+                    socket = accept.await(),
+                    sessionKey = key,
+                    isHost = true,
+                    peerDeviceId = "peer",
+                    peerDeviceName = "Peer",
+                    store = PlaylistExternalTrackStore(PreferencesStores.get(File(dir, "ext.preferences_pb"))),
+                    userPreferences = UserPreferences(PreferencesStores.get(File(dir, "user.preferences_pb"))),
+                    onUnpairedByPeer = {},
+                    onSyncStateChanged = { _, _ -> }
+                )
+                val job = launch(Dispatchers.IO) { session.run() }
+                val cipher = LanLinkSessionCipher(key, isHost = false)
+                val pongs = mutableListOf<Long>()
+                withContext(Dispatchers.IO) {
+                    peer.soTimeout = 5_000
+                    for (timestampMs in 1L..PING_COUNT) {
+                        val ping = LanLinkJson.encodeToString<LanLinkMessage>(LanLinkMessage.Ping(timestampMs))
+                        LanLinkFrameCodec.writeFrame(peer.getOutputStream(), cipher.encryptFrame(ping.encodeToByteArray()))
+                    }
+                    while (pongs.lastOrNull() != PING_COUNT) {
+                        val frame = LanLinkFrameCodec.readFrame(peer.getInputStream())!!
+                        val message = LanLinkJson.decodeFromString<LanLinkMessage>(cipher.decryptFrame(frame).decodeToString())
+                        if (message is LanLinkMessage.Pong) pongs += message.timestampMs
+                    }
+                }
+                assertEquals(pongs.sorted(), pongs)
+                session.close()
+                withTimeout(5_000L) { job.join() }
+            }
+        }
     }
 
     @Test

@@ -33,4 +33,22 @@ class AiGuideCacheTest {
             dir.deleteRecursively()
         }
     }
+
+    @Test
+    fun failedWriteLeavesNoTempFile() = runBlocking {
+        val dir = Files.createTempDirectory("melodia-guide-temp").toFile()
+        try {
+            val cache = MetadataCache.scoped(dir) { "global" }
+            cache.write("ne_1_zh", String.serializer(), "正文", 1_600_000_000_000L)
+            val target = File(dir, "global").listFiles()!!.single()
+            // 用非空目录占住目标路径，使替换失败
+            target.delete()
+            File(target, "child").mkdirs()
+
+            cache.write("ne_1_zh", String.serializer(), "正文", 1_600_000_000_000L)
+            assertEquals(listOf(target.name), File(dir, "global").list()!!.toList())
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
 }

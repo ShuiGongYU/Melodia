@@ -400,7 +400,7 @@ internal class AiGuideSettingsState internal constructor(
 
     private fun formatThrowable(error: Throwable): String = when (error) {
         is AiGuideError -> formatAiGuideError(error)
-        else -> error.message?.takeIf { it.isNotBlank() } ?: AppI18n.current.player.aiGuide.errorNetwork
+        else -> AppI18n.current.player.aiGuide.errorNetwork
     }
 
     private fun publish() {
