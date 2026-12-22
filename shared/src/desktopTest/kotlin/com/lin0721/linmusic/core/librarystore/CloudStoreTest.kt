@@ -11,7 +11,6 @@ import com.lin0721.linmusic.core.platform.repository.PlatformCloudRouter
 import com.lin0721.linmusic.core.platform.repository.UnifiedCloudPage
 import com.lin0721.linmusic.core.platform.repository.UnifiedCloudQuota
 import com.lin0721.linmusic.core.platform.repository.UnifiedCloudTrack
-import com.lin0721.linmusic.core.preferences.PreferencesStores
 import com.lin0721.linmusic.core.preferences.SettingsPreferences
 import com.lin0721.linmusic.core.source.MusicPlatform
 import com.lin0721.linmusic.feature.cloud.data.CloudPage
@@ -262,13 +261,12 @@ class CloudStoreTest {
 
     @Test
     fun `切换账号清空内存缓存并重新加载`() = runBlocking {
-        val prefs = UserPreferences(PreferencesStores.get(File(dir, "user.preferences_pb")))
+        val prefs = UserPreferences(InMemoryPreferencesStore())
         prefs.upsertPlatformAccount(
             StoredAccount(uid = 100L, nickname = "A", platform = MusicPlatform.NETEASE),
             activate = true
         )
-        val coordinator = LibraryStoreCoordinator(userPreferences = prefs, scope = storeScope)
-        delay(100)
+        val coordinator = testLibraryStoreCoordinator(prefs, storeScope)
         val repo = FakeCloudRepo()
         val calls = AtomicInteger(0)
         repo.pageHandler = { _, _ ->

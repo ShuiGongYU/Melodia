@@ -6,8 +6,8 @@ import com.lin0721.linmusic.core.cache.FakeOnlineState
 import com.lin0721.linmusic.core.cache.MetadataCache
 import com.lin0721.linmusic.core.cache.testMetadataCache
 import com.lin0721.linmusic.core.network.AppError
-import com.lin0721.linmusic.core.preferences.PreferencesStores
 import com.lin0721.linmusic.core.source.MusicPlatform
+import com.lin0721.linmusic.feature.podcast.ui.InMemoryPreferencesStore
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
@@ -374,13 +374,12 @@ class KeyedStoreTest {
 
     @Test
     fun `账号或主平台切换清空内存层并取消进行中的刷新`() = runBlocking {
-        val prefs = UserPreferences(PreferencesStores.get(File(dir, "user.preferences_pb")))
+        val prefs = UserPreferences(InMemoryPreferencesStore())
         prefs.upsertPlatformAccount(
             StoredAccount(uid = 100L, nickname = "A", platform = MusicPlatform.NETEASE),
             activate = true
         )
-        val coordinator = LibraryStoreCoordinator(prefs, storeScope)
-        delay(100)
+        val coordinator = testLibraryStoreCoordinator(prefs, storeScope)
         val gate = CompletableDeferred<Unit>()
         var cancelled = false
         val store = createStore(coordinator = coordinator) { key ->

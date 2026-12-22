@@ -31,6 +31,7 @@ import com.lin0721.linmusic.feature.library.data.UserRecordTrack
 import com.lin0721.linmusic.feature.library.data.UserSubcountResponse
 import com.lin0721.linmusic.feature.playlist.data.PlaylistRepository
 import com.lin0721.linmusic.feature.playlist.domain.FakePlaylistRepository
+import com.lin0721.linmusic.feature.podcast.ui.InMemoryPreferencesStore
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -227,11 +228,11 @@ class LibraryListStoreTest {
 
     @Test
     fun `切换账号时 Coordinator 清空所有库列表缓存`() = runBlocking {
-        val prefs = UserPreferences(PreferencesStores.get(File(dir, "prefs.preferences_pb")))
+        val prefs = UserPreferences(InMemoryPreferencesStore())
         prefs.upsertPlatformAccount(StoredAccount(uid = 100L, nickname = "A", platform = MusicPlatform.NETEASE))
         prefs.setCurrentPlatform(MusicPlatform.NETEASE)
 
-        val coordinator = LibraryStoreCoordinator(prefs, storeScope)
+        val coordinator = testLibraryStoreCoordinator(prefs, storeScope)
         val store = LibraryListStore(
             userPlaylistRepository = FakeUserPlaylistsRepo {
                 Result.success(listOf(UserPlaylist(id = 1L, name = "A的歌单", userId = it)))
