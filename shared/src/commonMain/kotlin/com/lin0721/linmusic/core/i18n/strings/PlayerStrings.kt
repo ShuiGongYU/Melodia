@@ -15,6 +15,7 @@ interface PlayerStrings {
     val queue: PlayerQueueStrings
     val audio: PlayerAudioStrings
     val share: PlayerShareStrings
+    val aiGuide: PlayerAiGuideStrings
 }
 
 // 播控按钮、播放来源展示、歌曲百科/艺人卡、更多操作与播放器提示文案
@@ -493,4 +494,31 @@ interface PlayerShareStrings {
     fun lyricCardSubtitle(artist: String): String
     fun shareCardKindLabel(kind: ShareCardKind): String
     fun shareCardStyleLabel(style: ShareCardStyle): String
+}
+
+// AI 作品导听弹层与状态文案
+@Immutable
+interface PlayerAiGuideStrings {
+    val buttonTitle: String
+    val sheetTitle: String
+    val generating: String
+    val generateAction: String
+    val regenerateAction: String
+    val cardHint: String
+    val viewFullAction: String
+    val showLyricsAction: String
+    val notConfiguredTitle: String
+    val notConfiguredHint: String
+    val goToSettingsAction: String
+    val trackChangedHint: String
+    val disclaimer: String
+    val errorInvalidKey: String
+    val errorNotFound: String
+    val errorRateLimited: String
+    val errorNetwork: String
+    val errorParse: String
+    val errorNotConfigured: String
+    val errorWebSearchUnsupported: String
+    val errorIncomplete: String
+    fun errorServer(code: Int): String
 }

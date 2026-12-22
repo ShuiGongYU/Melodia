@@ -1,5 +1,6 @@
 package com.lin0721.linmusic.core.i18n
 
+import com.lin0721.linmusic.core.i18n.strings.PlayerAiGuideStrings
 import com.lin0721.linmusic.core.i18n.strings.PlayerAudioStrings
 import com.lin0721.linmusic.core.i18n.strings.PlayerCoreStrings
 import com.lin0721.linmusic.core.i18n.strings.PlayerLyricStrings
@@ -538,5 +539,30 @@ internal val ZhCnPlayerStrings: PlayerStrings = object : PlayerStrings {
             ShareCardStyle.ALBUM_VINYL -> styleVinyl
             ShareCardStyle.ARTIST_POSTER -> styleArtistPoster
         }
+    }
+
+    override val aiGuide: PlayerAiGuideStrings = object : PlayerAiGuideStrings {
+        override val buttonTitle = "导听"
+        override val sheetTitle = "AI 作品导听"
+        override val generating = "正在生成导听…"
+        override val generateAction = "生成导听"
+        override val regenerateAction = "重新生成"
+        override val cardHint = "了解这首作品的作曲家、创作背景与欣赏要点"
+        override val viewFullAction = "查看全文"
+        override val showLyricsAction = "显示歌词"
+        override val notConfiguredTitle = "尚未配置 AI 接口"
+        override val notConfiguredHint = "请在设置中填写接口地址、API Key 和模型名后使用导听功能"
+        override val goToSettingsAction = "前往设置"
+        override val trackChangedHint = "已切换曲目，点击生成当前作品导听"
+        override val disclaimer = "内容由 AI 生成，仅供参考"
+        override val errorInvalidKey = "API Key 无效或无权限（401/403）"
+        override val errorNotFound = "接口地址或模型不存在（404）"
+        override val errorRateLimited = "请求过于频繁，请稍后重试（429）"
+        override val errorNetwork = "网络连接失败，请检查网络或接口地址"
+        override val errorParse = "响应解析失败或曲目信息不足"
+        override val errorNotConfigured = "请先配置 AI 接口信息"
+        override val errorWebSearchUnsupported = "当前模型可能不支持联网搜索，请更换模型或关闭联网搜索"
+        override val errorIncomplete = "生成中断，内容不完整，请重试"
+        override fun errorServer(code: Int) = "服务端返回错误（$code）"
     }
 }

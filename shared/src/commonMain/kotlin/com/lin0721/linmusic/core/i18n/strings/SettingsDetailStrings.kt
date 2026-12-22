@@ -1,6 +1,8 @@
 package com.lin0721.linmusic.core.i18n.strings
 
 import androidx.compose.runtime.Immutable
+import com.lin0721.linmusic.core.aiguide.AiGuideConfigField
+import com.lin0721.linmusic.core.aiguide.AiGuideProvider
 import com.lin0721.linmusic.core.model.QualityBadge
 import com.lin0721.linmusic.core.player.floatinglyric.FloatingLyricAlign
 import com.lin0721.linmusic.core.player.floatinglyric.FloatingLyricSecondary
@@ -17,6 +19,7 @@ interface SettingsDetailStrings {
     val networkStorage: SettingsNetworkStorageStrings
     val accountAbout: SettingsAccountAboutStrings
     val plugins: SettingsPluginStrings
+    val aiGuide: SettingsAiGuideStrings
 }
 
 // 音质与音源设置页、社区插件脚本导入文案
@@ -687,4 +690,40 @@ interface SettingsPluginStrings {
     fun statusLoadFailed(reason: String): String
     fun statusRunningError(error: String): String
     fun activePluginLayout(pluginName: String): String
+}
+
+// AI 作品导听设置页文案
+@Immutable
+interface SettingsAiGuideStrings {
+    val sectionTitle: String
+    val sectionSubtitle: String
+    val providerLabel: String
+    val baseUrlLabel: String
+    val baseUrlPlaceholder: String
+    val apiKeyLabel: String
+    val apiKeyPlaceholder: String
+    val modelLabel: String
+    val modelPlaceholder: String
+    val fetchModelsAction: String
+    val fetchingModels: String
+    val fetchModelsFailed: String
+    val fetchModelsManualHint: String
+    val selectModelTitle: String
+    val searchModelPlaceholder: String
+    val noMatchingModel: String
+    val autoGenerateTitle: String
+    val autoGenerateSubtitle: String
+    val webSearchTitle: String
+    val webSearchSubtitle: String
+    val webSearchUnsupportedProvider: String
+    fun webSearchRequiresModel(model: String): String
+    val testConnectionAction: String
+    val testingConnection: String
+    val testSuccess: String
+    val testFailed: String
+    val pasteApiKeyAction: String
+    val showApiKeyAction: String
+    val hideApiKeyAction: String
+    fun providerName(provider: AiGuideProvider): String
+    fun missingField(field: AiGuideConfigField): String
 }

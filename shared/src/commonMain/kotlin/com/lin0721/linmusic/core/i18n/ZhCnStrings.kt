@@ -269,6 +269,7 @@ object ZhCnStrings : MelodiaStrings {
         override val subMenuDownloadStorage = SettingsSubMenuText("下载与存储", listOf("下载", "存储管理"))
         override val subMenuNetwork = SettingsSubMenuText("网络设置", listOf("网络连接", "网络访问", "局域网联动"))
         override val subMenuLyrics = SettingsSubMenuText("歌词设置", listOf("全屏歌词", "悬浮歌词", "外部与系统歌词", "歌词过滤"))
+        override val subMenuAiGuide = SettingsSubMenuText("AI 作品导听", listOf("接口配置", "自动生成"))
         override val subMenuAppearance = SettingsSubMenuText("外观", listOf("显示", "底部导航栏", "播放页布局", "界面精简"))
         override val subMenuSystem = SettingsSubMenuText("系统与集成", listOf("悬浮与桌面", "设备与集成", "沉浸", "插件"))
         override val subMenuAbout = SettingsSubMenuText("关于", listOf("版本更新", "应用说明与协议", "诊断与日志", "特别感谢"))
@@ -524,7 +525,11 @@ object ZhCnStrings : MelodiaStrings {
             SettingsSearchEntryText("about_licenses", "ABOUT", 1, "开源协议", "license gpl gplv3 libusb"),
             SettingsSearchEntryText("about_log_level", "ABOUT", 2, "日志级别", "诊断 调试"),
             SettingsSearchEntryText("about_export_logs", "ABOUT", 2, "导出并分享日志", "反馈 故障"),
-            SettingsSearchEntryText("about_credits", "ABOUT", 3, "特别感谢", "致谢 开源项目")
+            SettingsSearchEntryText("about_credits", "ABOUT", 3, "特别感谢", "致谢 开源项目"),
+
+            SettingsSearchEntryText("ai_guide_config", "AI_GUIDE", 0, "AI 作品导听接口配置", "ai 导听 古典 openai api key 模型 接口地址 测试连接"),
+            SettingsSearchEntryText("ai_guide_auto_generate", "AI_GUIDE", 1, "切歌自动生成导听", "ai 导听 自动 切歌"),
+            SettingsSearchEntryText("ai_guide_web_search", "AI_GUIDE", 1, "联网搜索", "ai 导听 联网 搜索")
         )
 
         override fun accentSelectedDesc(name: String) = "$name，已选中"
