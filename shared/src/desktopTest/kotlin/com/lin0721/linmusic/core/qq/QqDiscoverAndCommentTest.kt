@@ -365,14 +365,14 @@ class QqDiscoverAndCommentTest {
 
         server.takeRequest()
 
-        server.enqueue(MockResponse().setBody("""{"code":0,"req_0":{"code":0,"data":{"SubCode":0}}}"""))
+        server.enqueue(MockResponse().setBody("""{"code":0,"req_0":{"code":0,"data":{"Subcode":0}}}"""))
         assertTrue(repo.deleteComment(target, "cm_new_1").first().isSuccess)
         val deleteReq = json.parseToJsonElement(server.takeRequest().body.readUtf8()).jsonObject["req_0"]!!.jsonObject
         assertEquals("music.globalComment.CommentWriteServer", deleteReq["module"]!!.jsonPrimitive.content)
         assertEquals("DelComment", deleteReq["method"]!!.jsonPrimitive.content)
         assertEquals("cm_new_1", deleteReq["param"]!!.jsonObject["CommentId"]!!.jsonPrimitive.content)
 
-        server.enqueue(MockResponse().setBody("""{"code":0,"req_0":{"code":0,"data":{"SubCode":1001,"Msg":"无权限"}}}"""))
+        server.enqueue(MockResponse().setBody("""{"code":0,"req_0":{"code":0,"data":{"Subcode":1001,"Msg":"无权限"}}}"""))
         assertTrue(repo.deleteComment(target, "cm_other").first().exceptionOrNull() is AppError.BizError)
 
         val kuwoTarget = CommentTarget.TrackTarget(TrackId.of(MusicPlatform.KUWO, "123"), qqSongId = 97773L)

@@ -172,16 +172,11 @@ object QqTrackMapper {
             .ifBlank { raw.qqSafeString("singerMID") }
             .ifBlank { raw.qqSafeString("singer_mid") }
             .ifBlank { raw.qqSafeString("SingerMid") }
-        val numericId = raw.qqSafeLong("id").takeIf { it > 0L }
-            ?: raw.qqSafeLong("singerId").takeIf { it > 0L }
-            ?: raw.qqSafeLong("singerID").takeIf { it > 0L }
-            ?: raw.qqSafeLong("singer_id").takeIf { it > 0L }
-        val rawId = mid.ifBlank { numericId?.toString().orEmpty() }
         val name = raw.qqSafeString("name")
             .ifBlank { raw.qqSafeString("singerName") }
             .ifBlank { raw.qqSafeString("singer_name") }
             .ifBlank { raw.qqSafeString("title") }
-        if (rawId.isEmpty() && name.isEmpty()) return null
+        if (mid.isEmpty() && name.isEmpty()) return null
 
         val pmid = raw.qqSafeString("pmid")
             .ifBlank { raw.qqSafeString("singerPmid") }
@@ -192,7 +187,8 @@ object QqTrackMapper {
             .ifBlank { raw.qqSafeString("pic") }
             .ifBlank { singerCoverUrl(mid.ifBlank { pmid }) }
         return UnifiedArtist(
-            id = rawId.takeIf { it.isNotEmpty() }?.let { ArtistId.of(MusicPlatform.QQ, it) },
+            // 歌手接口只认 MID，专辑搜索结果仅有数字 ID 时留空
+            id = mid.takeIf { it.isNotEmpty() }?.let { ArtistId.of(MusicPlatform.QQ, it) },
             name = name,
             avatarUrl = pic,
             picUrl = pic
@@ -244,6 +240,7 @@ object QqTrackMapper {
             .ifBlank { raw.qqSafeString("title") }
             .ifBlank { raw.qqSafeString("name") }
             .ifBlank { raw.qqSafeString("dirName") }
+            .let(::stripHighlightTags)
         val coverUrl = raw.qqSafeString("imgurl")
             .ifBlank { raw.qqSafeString("picurl") }
             .ifBlank { raw.qqSafeString("picUrl") }
@@ -252,6 +249,7 @@ object QqTrackMapper {
         val description = raw.qqSafeString("introduction")
             .ifBlank { raw.qqSafeString("desc") }
             .ifBlank { raw.qqSafeString("description") }
+            .let(::stripHighlightTags)
             .takeIf { it.isNotBlank() }
         val playCount = raw.qqSafeLong("listennum").takeIf { it > 0L }
             ?: raw.qqSafeLong("playCnt").takeIf { it > 0L }

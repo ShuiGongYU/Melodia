@@ -399,7 +399,7 @@ class QqAuthLayerTest {
         )
         server.enqueue(
             MockResponse().setBody(
-                """{"code":0,"req_0":{"code":0,"data":{"uin":"10001","nick":"VIP用户","headurl":"https://img/u.jpg"}}}"""
+                """{"code":0,"req_0":{"code":0,"data":{"info":{"nick":"VIP用户","logo":"https://img/u.jpg"}}}}"""
             )
         )
         server.enqueue(

@@ -251,7 +251,7 @@ class QqCatalogTest {
                       "meta": {"nextpage": -1, "sum": 1},
                       "body": {
                         "item_album": [
-                          {"albumID": 20, "albumMid": "AL20", "albumName": "范特西", "singer": "<em>周杰伦</em>", "publishDate": "2001-09-14"}
+                          {"albumID": 20, "albumMid": "AL20", "albumName": "范特西", "singer": "<em>周杰伦</em>", "singer_list": [{"id": 4558, "mid": "", "name": "周杰伦"}], "publishDate": "2001-09-14"}
                         ]
                       }
                     }
@@ -271,7 +271,7 @@ class QqCatalogTest {
                       "meta": {"nextpage": -1, "sum": 1},
                       "body": {
                         "item_songlist": [
-                          {"dissid": 30, "dissname": "周杰伦合集", "song_count": 50, "listennum": 12000}
+                          {"dissid": 30, "dissname": "<em>周杰伦</em>合集", "song_count": 50, "listennum": 12000}
                         ]
                       }
                     }
@@ -306,10 +306,12 @@ class QqCatalogTest {
         val albumItem = albumPage.items.first() as UnifiedSearchResultItem.AlbumItem
         assertEquals("范特西", albumItem.album.name)
         assertEquals("周杰伦", albumItem.album.artists.first().name)
+        assertEquals(null, albumItem.album.artists.first().id)
 
         val playlistPage = repo.search(MusicPlatform.QQ, "合集", UnifiedSearchType.PLAYLIST).first().getOrThrow()
         val playlistItem = playlistPage.items.first() as UnifiedSearchResultItem.PlaylistItem
         assertEquals(PlaylistId.of(MusicPlatform.QQ, "30"), playlistItem.playlist.id)
+        assertEquals("周杰伦合集", playlistItem.playlist.name)
     }
 
     @Test
@@ -517,6 +519,7 @@ class QqCatalogTest {
 
         val songReq = json.parseToJsonElement(server.takeRequest().body.readUtf8()).jsonObject["req_0"]!!.jsonObject
         assertEquals("000MkMni19ClKG", songReq["param"]!!.jsonObject["albumMid"]!!.jsonPrimitive.content)
+        assertEquals(2, songReq["param"]!!.jsonObject["order"]!!.jsonPrimitive.int)
 
         // 未登录收藏直接返回 Unauthorized
         val unauth = repo.subscribeAlbum(albumId, true).first()

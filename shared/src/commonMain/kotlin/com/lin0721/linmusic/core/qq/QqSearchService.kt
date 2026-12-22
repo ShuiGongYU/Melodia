@@ -189,6 +189,7 @@ class QqSearchService(
                     val obj = elem as? JsonObject ?: return@forEach
                     val track = QqTrackMapper.toUnifiedTrack(obj) ?: return@forEach
                     val snippet = QqTrackMapper.stripHighlightTags(obj.qqSafeString("content"))
+                        .replace("\\n", "\n")
                     lyrics.add(QqSearchLyricDto(track = track, lyricSnippet = snippet))
                 }
             }

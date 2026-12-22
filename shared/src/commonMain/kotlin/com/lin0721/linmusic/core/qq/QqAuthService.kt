@@ -81,7 +81,7 @@ class QqAuthService(
             .ifBlank { credential.nick }
         val avatar = userInfo.qqString("headurl")
             .ifBlank { userInfo.qqString("logo") }
-            .ifBlank { (userInfo["info"] as? JsonObject)?.qqString("headurl").orEmpty() }
+            .ifBlank { (userInfo["info"] as? JsonObject)?.qqString("logo").orEmpty() }
             .ifBlank { credential.logo }
         val uid = userInfo.qqString("uin")
             .ifBlank { userInfo.qqString("str_musicid") }

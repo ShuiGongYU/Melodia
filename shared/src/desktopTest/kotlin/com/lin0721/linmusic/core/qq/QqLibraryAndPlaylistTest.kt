@@ -131,9 +131,9 @@ class QqLibraryAndPlaylistTest {
               "total": 3,
               "bFinish": true,
               "v_playlist": [
-                {"id": 9001, "dirid": 201, "title": "我喜欢", "picurl": "https://img/like.jpg", "songnum": 12, "play_cnt": 100, "uin": "10001", "nick": "Tester", "updateTime": 1700000000, "invalid": false},
-                {"id": 9002, "dirid": 5, "title": "自建歌单", "picurl": "https://img/c.jpg", "songnum": 3, "play_cnt": 20, "uin": "10001", "nick": "Tester", "updateTime": 1700000010, "invalid": false},
-                {"id": 9003, "dirid": 6, "title": "无效歌单", "invalid": true}
+                {"tid": 9001, "dirId": 201, "dirName": "我喜欢", "picUrl": "https://img/like.jpg", "songNum": 12, "dirShow": 1, "play_cnt": 100, "uin": "10001", "nick": "Tester", "updateTime": 1700000000, "invalid": false},
+                {"tid": 9002, "dirId": 5, "dirName": "自建歌单", "picUrl": "https://img/c.jpg", "songNum": 3, "dirShow": 2, "play_cnt": 20, "uin": "10001", "nick": "Tester", "updateTime": 1700000010, "invalid": false},
+                {"tid": 9003, "dirId": 6, "dirName": "无效歌单", "invalid": true}
               ]
             }
             """.trimIndent()
@@ -144,7 +144,7 @@ class QqLibraryAndPlaylistTest {
               "total": 1,
               "hasmore": 0,
               "v_list": [
-                {"id": 8001, "dirid": 0, "title": "收藏歌单", "picurl": "https://img/fav.jpg", "songnum": 25, "uin": "20002", "nickname": "Author", "orderTime": 1700000020}
+                {"tid": 8001, "dirId": 9, "name": "收藏歌单", "logo": "https://img/fav.jpg", "songnum": 25, "uin": "20002", "nickname": "Author", "orderTime": 1700000020}
               ]
             }
             """.trimIndent()
@@ -176,9 +176,16 @@ class QqLibraryAndPlaylistTest {
         assertEquals(3, playlists.size)
         assertTrue(playlists[0].isLikedPlaylist)
         assertEquals(201L, playlists[0].listId)
+        assertEquals("https://img/like.jpg", playlists[0].coverUrl)
+        assertEquals(12, playlists[0].trackCount)
+        assertFalse(playlists[0].isPrivate)
         assertEquals("9002", playlists[1].id.rawId)
+        assertEquals("自建歌单", playlists[1].name)
+        assertTrue(playlists[1].isPrivate)
         assertTrue(playlists[2].isCollected)
         assertEquals("8001", playlists[2].id.rawId)
+        assertEquals("收藏歌单", playlists[2].name)
+        assertEquals("https://img/fav.jpg", playlists[2].coverUrl)
 
         val reqCreated = json.parseToJsonElement(server.takeRequest().body.readUtf8()).jsonObject["req_0"]!!.jsonObject
         assertEquals("music.musicasset.PlaylistBaseRead", reqCreated["module"]!!.jsonPrimitive.content)
@@ -227,7 +234,7 @@ class QqLibraryAndPlaylistTest {
             """.trimIndent()
         )
         // 2. 建歌单
-        enqueueCgiData("""{"retCode":0,"result":{"tid":9010,"dirId":8,"dirName":"新歌单"}}""")
+        enqueueCgiData("""{"retCode":0,"result":{"tid":9010,"dirId":8,"dirName":"\uFFFD\uFFFD"}}""")
         // 3. 删歌单
         enqueueCgiData("""{"retCode":0}""")
         // 4. 加歌
@@ -283,7 +290,16 @@ class QqLibraryAndPlaylistTest {
         playlistRepo.subscribePlaylist(PlaylistId.of(MusicPlatform.QQ, "8001"), subscribe = true).first().getOrThrow()
 
         val requests = (0 until server.requestCount).map {
-            json.parseToJsonElement(server.takeRequest().body.readUtf8()).jsonObject["req_0"]!!.jsonObject
+            val recorded = server.takeRequest()
+            val body = recorded.body.readUtf8()
+            val req0 = json.parseToJsonElement(body).jsonObject["req_0"]!!.jsonObject
+            if (req0["method"]!!.jsonPrimitive.content in setOf("AddSonglist", "DelSonglist")) {
+                assertEquals("/cgi-bin/musics.fcg", recorded.requestUrl!!.encodedPath)
+                assertEquals(QqSigner.zzcSign(body), recorded.requestUrl!!.queryParameter("sign"))
+            } else {
+                assertEquals("/cgi-bin/musicu.fcg", recorded.requestUrl!!.encodedPath)
+            }
+            req0
         }
         assertEquals("CgiGetDiss", requests[0]["method"]!!.jsonPrimitive.content)
         assertEquals(1, requests[0]["param"]!!.jsonObject["orderlist"]!!.jsonPrimitive.int)

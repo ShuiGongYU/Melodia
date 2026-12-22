@@ -21,6 +21,7 @@ const val QQ_LIKED_DIRID = 201
 
 // 名称、简介、封面、标签与可见性全部更新
 private const val EDIT_MASK_ALL = 95
+private const val DIR_SHOW_PRIVATE = 2
 
 // QQ 音乐用户歌单摘要（自建 / 收藏）
 data class QqUserPlaylistSummaryDto(
@@ -119,17 +120,17 @@ open class QqPlaylistService(
             rawList.mapNotNull { elem ->
                 val obj = elem as? JsonObject ?: return@mapNotNull null
                 if (obj.qqSafeBool("invalid")) return@mapNotNull null
-                val dirId = obj.qqSafeInt("dirid")
-                val tid = obj.qqSafeLong("id").takeIf { it > 0L } ?: obj.qqSafeLong("tid")
+                val dirId = obj.qqSafeInt("dirId")
+                val tid = obj.qqSafeLong("tid")
                 if (tid <= 0L && dirId <= 0) return@mapNotNull null
-                val cover = obj.qqSafeString("picurl").ifBlank { obj.qqSafeString("albumPicUrl") }
+                val cover = obj.qqSafeString("picUrl").ifBlank { obj.qqSafeString("albumPicUrl") }
                 QqUserPlaylistSummaryDto(
                     tid = tid,
                     dirId = dirId,
-                    name = obj.qqSafeString("title").ifBlank { obj.qqSafeString("dirName") },
+                    name = obj.qqSafeString("dirName"),
                     coverUrl = cover,
                     playCount = obj.qqSafeLong("play_cnt"),
-                    trackCount = obj.qqSafeInt("songnum"),
+                    trackCount = obj.qqSafeInt("songNum"),
                     uin = obj.qqSafeString("uin").ifBlank { targetUin },
                     nickname = obj.qqSafeString("nick"),
                     avatarUrl = obj.qqSafeString("avatar"),
@@ -137,7 +138,7 @@ open class QqPlaylistService(
                     updateTimeMs = obj.qqSafeLong("updateTime").toEpochMs(),
                     isLikedPlaylist = dirId == QQ_LIKED_DIRID,
                     isCollected = false,
-                    isPrivate = false
+                    isPrivate = obj.qqSafeInt("dirShow") == DIR_SHOW_PRIVATE
                 )
             }
         }
@@ -182,13 +183,13 @@ open class QqPlaylistService(
         val rawList = (response.data["v_list"] as? JsonArray).orEmpty()
         val playlists = rawList.mapNotNull { elem ->
             val obj = elem as? JsonObject ?: return@mapNotNull null
-            val tid = obj.qqSafeLong("id").takeIf { it > 0L } ?: obj.qqSafeLong("tid")
+            val tid = obj.qqSafeLong("tid")
             if (tid <= 0L) return@mapNotNull null
-            val cover = obj.qqSafeString("picurl").ifBlank { obj.qqSafeString("albumPicUrl") }
+            val cover = obj.qqSafeString("logo").ifBlank { obj.qqSafeString("albumPicUrl") }
             QqUserPlaylistSummaryDto(
                 tid = tid,
-                dirId = obj.qqSafeInt("dirid"),
-                name = obj.qqSafeString("title").ifBlank { obj.qqSafeString("name") },
+                dirId = obj.qqSafeInt("dirId"),
+                name = obj.qqSafeString("name"),
                 coverUrl = cover,
                 playCount = obj.qqSafeLong("play_cnt"),
                 trackCount = obj.qqSafeInt("songnum"),
@@ -331,7 +332,7 @@ open class QqPlaylistService(
                 method = "AddPlaylist",
                 param = buildJsonObject {
                     put("dirName", cleanName)
-                    if (isPrivate) put("dirShow", 2)
+                    if (isPrivate) put("dirShow", DIR_SHOW_PRIVATE)
                 },
                 credentialOverride = credential
             )
@@ -340,7 +341,8 @@ open class QqPlaylistService(
             QqCreatePlaylistResultDto(
                 tid = resultObj?.qqSafeLong("tid") ?: response.data.qqSafeLong("tid"),
                 dirId = resultObj?.qqSafeInt("dirId") ?: response.data.qqSafeInt("dirId"),
-                name = resultObj?.qqSafeString("dirName").orEmpty().ifBlank { cleanName }
+                // 响应里的 dirName 是 GBK，按 UTF-8 解码会乱码
+                name = cleanName
             )
         }
 
@@ -428,7 +430,8 @@ open class QqPlaylistService(
             method = "AddSonglist",
             param = buildSonglistOperParam(dirId = dirId, songs = songs, tid = tid),
             credentialOverride = credential,
-            preserveBool = true
+            preserveBool = true,
+            signed = true
         )
         ensureRetCodeZero(response.data, "添加歌曲到歌单失败")
     }
@@ -447,7 +450,8 @@ open class QqPlaylistService(
             module = "music.musicasset.PlaylistDetailWrite",
             method = "DelSonglist",
             param = buildSonglistOperParam(dirId = dirId, songs = songs, tid = tid),
-            credentialOverride = credential
+            credentialOverride = credential,
+            signed = true
         )
         ensureRetCodeZero(response.data, "从歌单移除歌曲失败")
     }
@@ -603,7 +607,8 @@ open class QqPlaylistService(
             hasMore = hasMore,
             creator = creator,
             tracks = tracks,
-            songTypesByMid = songTypes
+            songTypesByMid = songTypes,
+            isPrivate = dirInfo?.qqSafeInt("dir_show") == DIR_SHOW_PRIVATE
         )
     }
 

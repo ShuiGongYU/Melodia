@@ -81,7 +81,8 @@ class QqCommentService(
             param = buildJsonObject { put("CommentId", cleanId) },
             credentialOverride = credential
         )
-        val subCode = response.data.qqSafeInt("SubCode", 0)
+        // 字段名与 AddComment 的 SubCode 大小写不同
+        val subCode = response.data.qqSafeInt("Subcode", 0)
         if (subCode != 0) {
             throw AppError.BizError(
                 subCode,

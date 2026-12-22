@@ -102,7 +102,7 @@ class QqCgiClient(
         .writeTimeout(30, TimeUnit.SECONDS)
         .build()
 
-    // 发送单个 musicu.fcg CGI 请求并解包 req_0
+    // 发送单个 CGI 请求并解包 req_0；signed 走签名网关，歌单增删歌曲不签名会返回 80105
     suspend fun executeCgi(
         module: String,
         method: String,
@@ -112,7 +112,8 @@ class QqCgiClient(
         skipActiveAccountCookies: Boolean = false,
         allowErrorCodes: Set<Int> = emptySet(),
         notifyUnauthorized: Boolean = true,
-        preserveBool: Boolean = false
+        preserveBool: Boolean = false,
+        signed: Boolean = false
     ): QqCgiResponse {
         val credential = credentialOverride ?: if (skipActiveAccountCookies) {
             null
@@ -151,9 +152,16 @@ class QqCgiClient(
                 put("param", if (preserveBool) param else param.boolToInt())
             })
         }.toString()
+        val url = if (signed) {
+            config.resolveUrl(config.signedCgiUrl).toHttpUrl().newBuilder()
+                .addQueryParameter("sign", QqSigner.zzcSign(body))
+                .build()
+        } else {
+            config.resolveUrl(config.cgiUrl).toHttpUrl()
+        }
 
         val requestBuilder = Request.Builder()
-            .url(config.resolveUrl(config.cgiUrl))
+            .url(url)
             .post(body.toRequestBody("application/json; charset=utf-8".toMediaType()))
             .header("Referer", QqConfig.DEFAULT_REFERER)
             .header("User-Agent", QqConfig.DEFAULT_USER_AGENT)

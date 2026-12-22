@@ -71,6 +71,8 @@ class QqAlbumService(
         val param = buildJsonObject {
             put("begin", safeOffset)
             put("num", safeLimit)
+            // 缺省时返回倒序，2 为按曲目序号
+            put("order", 2)
             if (numericId != null) {
                 put("albumId", numericId)
             } else {

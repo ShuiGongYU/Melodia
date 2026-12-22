@@ -3,6 +3,7 @@ package com.lin0721.linmusic.core.qq
 // QQ 音乐 Web 协议配置与常量（参数对照 L-1124/QQMusicApi）
 class QqConfig(
     val cgiUrl: String = DEFAULT_CGI_URL,
+    val signedCgiUrl: String = DEFAULT_SIGNED_CGI_URL,
     // 仅供测试将多域名请求重定向到 MockWebServer，默认原样返回
     internal val urlRewriter: (String) -> String = { it }
 ) {
@@ -10,6 +11,7 @@ class QqConfig(
 
     companion object {
         const val DEFAULT_CGI_URL = "https://u.y.qq.com/cgi-bin/musicu.fcg"
+        const val DEFAULT_SIGNED_CGI_URL = "https://u.y.qq.com/cgi-bin/musics.fcg"
         const val DEFAULT_REFERER = "https://y.qq.com/"
         const val DEFAULT_USER_AGENT =
             "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 " +
