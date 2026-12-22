@@ -403,7 +403,7 @@ fun main(args: Array<String>) {
         val nowPlaying by controller.nowPlaying.collectAsState()
         val userProfile by appDependencies.homeViewModel.userProfile.collectAsState()
         val kugouAccount by appDependencies.userPreferences
-            .activeAccountOf(com.lin0721.linmusic.core.source.MusicPlatform.KUGOU)
+            .activeAccountOf(MusicPlatform.KUGOU)
             .collectAsState(initial = null)
         val platformEnablement = remember(settingsPreferences) {
             PlatformEnablement(settingsPreferences)

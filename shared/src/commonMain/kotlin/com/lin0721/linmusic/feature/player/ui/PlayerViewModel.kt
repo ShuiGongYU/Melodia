@@ -239,7 +239,7 @@ class PlayerViewModel(
             val currentItem = playerManager.currentQueueItem.value
                 ?.takeIf { songId == 0L || it.songId == songId }
                 ?: playerManager.queue.value.firstOrNull { it.songId == songId }
-            val kugouItem = currentItem?.takeIf { !isPodcast && it.effectivePlatform.usesPlatformRepository }
+            val kugouItem = currentItem?.takeIf { !isPodcast && platformEnablement.routesToRepository(it.effectivePlatform) }
             if (kugouItem != null) {
                 val base = kugouItem.toUnifiedTrack().toDownloadTrackInfo()
                 val resolvedAlbum = albumName.ifBlank {
@@ -752,7 +752,8 @@ class PlayerViewModel(
                         val currentItem = playerManager.currentQueueItem.value?.takeIf { it.songId == songId }
                             ?: playerManager.queue.value.firstOrNull { it.songId == songId }
                         val external = currentItem?.external
-                        val isKugouTrack = currentItem?.effectivePlatform?.usesPlatformRepository == true
+                        val isKugouTrack = currentItem?.effectivePlatform
+                            ?.let { platformEnablement.routesToRepository(it) } == true
                         val isExternalTrack = external != null || isKugouTrack
                         val isLiked = (currentItem?.effectiveTrackId in songLikeRepository.likedTrackIds.value) ||
                             ((songId > 0L || isExternalSong(songId)) && songId in songLikeRepository.likedSongIds.value)

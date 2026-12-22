@@ -29,12 +29,14 @@ class PlatformEnablement(
         checker = { platform ->
             when (platform) {
                 MusicPlatform.KUGOU -> settingsPreferences?.kugouPlatformEnabled?.first() ?: true
+                MusicPlatform.QQ -> settingsPreferences?.qqPlatformEnabled?.first() ?: true
                 else -> true
             }
         },
         observer = { platform ->
             when (platform) {
                 MusicPlatform.KUGOU -> settingsPreferences?.kugouPlatformEnabled ?: flowOf(true)
+                MusicPlatform.QQ -> settingsPreferences?.qqPlatformEnabled ?: flowOf(true)
                 else -> flowOf(true)
             }
         }
@@ -42,6 +44,10 @@ class PlatformEnablement(
 
     suspend fun isEnabled(platform: MusicPlatform): Boolean =
         platform == MusicPlatform.NETEASE || checker(platform)
+
+    // 曲目是否按平台仓库处理：有公开兜底的平台关闭后走外部曲目链路，其余平台关闭时由路由统一报错
+    suspend fun routesToRepository(platform: MusicPlatform): Boolean =
+        platform.usesPlatformRepository && (!platform.hasPublicFallback || isEnabled(platform))
 
     fun observe(platform: MusicPlatform): Flow<Boolean> =
         if (platform == MusicPlatform.NETEASE) {

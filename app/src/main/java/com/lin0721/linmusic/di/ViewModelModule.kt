@@ -4,6 +4,8 @@ import com.lin0721.linmusic.core.source.MusicPlatform
 import com.lin0721.linmusic.core.auth.PlatformLoginViewModel
 import com.lin0721.linmusic.core.auth.LoginViewModel
 import com.lin0721.linmusic.core.kugou.KugouAuthProvider
+import com.lin0721.linmusic.core.qq.QqAuthProvider
+import com.lin0721.linmusic.core.platform.repository.PlatformLibraryRouter
 import com.lin0721.linmusic.feature.settings.ui.EqualizerViewModel
 import com.lin0721.linmusic.feature.settings.ui.SettingsViewModel
 import com.lin0721.linmusic.core.onboarding.OnboardingCoverSource
@@ -242,7 +244,13 @@ val viewModelModule = module {
     viewModelOf(::LoginViewModel)
     single { OnboardingCoverSource.fromRepository(get(), File(androidContext().cacheDir, "onboarding_covers.json")) }
     viewModelOf(::OnboardingViewModel)
-    viewModel { PlatformLoginViewModel(get<KugouAuthProvider>(), get(), get()) }
+    viewModel { (platform: MusicPlatform) ->
+        val authProvider = when (platform) {
+            MusicPlatform.QQ -> get<QqAuthProvider>()
+            else -> get<KugouAuthProvider>()
+        }
+        PlatformLoginViewModel(authProvider, get(), get())
+    }
 
     viewModelOf(::MessageViewModel)
     viewModelOf(::PrivateChatViewModel)
@@ -250,7 +258,13 @@ val viewModelModule = module {
     viewModelOf(::ListenTogetherViewModel)
     viewModelOf(::RoomSongPickerViewModel)
     viewModelOf(::ProfileViewModel)
-    viewModel { PlatformProfileViewModel(get(), get<KugouAuthProvider>(), get()) }
+    viewModel { (platform: MusicPlatform) ->
+        val authProvider = when (platform) {
+            MusicPlatform.QQ -> get<QqAuthProvider>()
+            else -> get<KugouAuthProvider>()
+        }
+        PlatformProfileViewModel(get(), authProvider, get<PlatformLibraryRouter>())
+    }
     viewModelOf(::FollowListViewModel)
 
 }

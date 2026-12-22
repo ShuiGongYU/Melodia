@@ -86,10 +86,17 @@ class SongCollectDelegate(
         private fun kugouTrackCacheKey(accountId: AccountId, playlistId: PlaylistId): String =
             "${accountId.canonical}|${playlistId.canonical}"
 
-        fun clearKugouCache() {
-            kugouPlaylistsCache.clear()
-            kugouPlaylistTrackKeysCache.clear()
+        fun clearPlatformCache(platform: MusicPlatform) {
+            if (platform == MusicPlatform.NETEASE) {
+                clearNeteaseCache()
+                return
+            }
+            val prefix = "${platform.key}:"
+            kugouPlaylistsCache.keys.removeAll { it.startsWith(prefix) }
+            kugouPlaylistTrackKeysCache.keys.removeAll { it.startsWith(prefix) }
         }
+
+        fun clearKugouCache() = clearPlatformCache(MusicPlatform.KUGOU)
 
         fun clearNeteaseCache() {
             userPlaylistsCache.clear()
@@ -98,7 +105,8 @@ class SongCollectDelegate(
 
         fun clearCache() {
             clearNeteaseCache()
-            clearKugouCache()
+            kugouPlaylistsCache.clear()
+            kugouPlaylistTrackKeysCache.clear()
         }
     }
 

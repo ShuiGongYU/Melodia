@@ -59,8 +59,8 @@ internal fun desktopNavigator(
         openPodcastCategory = { id, name -> state.navigate(DesktopRoute.PodcastCategory(id, name)) },
         openLogin = { state.showLogin = true },
         openKugouLogin = {
-            state.kugouLoginAddAccount = false
-            state.showKugouLogin = true
+            state.platformLoginAddAccount = false
+            state.platformLoginDialog = MusicPlatform.KUGOU
         },
         downloadLevel = downloadLevel,
         defaultPlaylistPrivate = defaultPlaylistPrivate,

@@ -18,6 +18,7 @@ import com.lin0721.linmusic.core.platform.ExternalBrowsablePlatforms
 import com.lin0721.linmusic.core.platform.PlatformEnablement
 import com.lin0721.linmusic.core.platform.TrackId
 import com.lin0721.linmusic.core.platform.observeActiveAccounts
+import com.lin0721.linmusic.core.platform.hasPublicFallback
 import com.lin0721.linmusic.core.platform.usesPlatformRepository
 import com.lin0721.linmusic.core.platform.UnifiedTrack
 import com.lin0721.linmusic.core.platform.repository.ArtistAvatarKey
@@ -131,7 +132,7 @@ class SearchViewModel(
             val available = searchProviders.mapTo(hashSetOf()) { it.platform }
             ALL_EXTERNAL_PLATFORMS.filter {
                 it != MusicPlatform.LX &&
-                    (!it.usesPlatformRepository || it in enabled) &&
+                    (!it.usesPlatformRepository || it.hasPublicFallback || it in enabled) &&
                     (it in available || (it.usesPlatformRepository && it in enabledNative))
             }
         } else {
@@ -337,7 +338,7 @@ class SearchViewModel(
 
     fun selectPlatform(platform: MusicPlatform) {
         if (_selectedPlatform.value == platform) return
-        if (platform.usesPlatformRepository && platform !in enabledPlatforms.value) return
+        if (platform.usesPlatformRepository && !platform.hasPublicFallback && platform !in enabledPlatforms.value) return
         followCurrentPlatform = false
         _selectedPlatform.value = platform
         discoveryStore.onPlatformSelected(platform)

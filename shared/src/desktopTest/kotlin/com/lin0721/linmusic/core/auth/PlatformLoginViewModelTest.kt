@@ -1,9 +1,13 @@
 package com.lin0721.linmusic.core.auth
 
+import com.lin0721.linmusic.core.i18n.EnStrings
+import com.lin0721.linmusic.core.i18n.ZhCnStrings
 import com.lin0721.linmusic.core.kugou.KugouRiskException
 import com.lin0721.linmusic.core.network.AppError
 import com.lin0721.linmusic.core.platform.AccountId
+import com.lin0721.linmusic.core.platform.PlatformMessages
 import com.lin0721.linmusic.core.source.MusicPlatform
+import java.util.Base64
 import com.lin0721.linmusic.feature.podcast.ui.InMemoryPreferencesStore
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -20,6 +24,8 @@ import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -255,6 +261,128 @@ class PlatformLoginViewModelTest {
         assertEquals(0, provider.pollCalls)
         assertEquals(0, vm.captchaCountdownSec.value)
     }
+
+    @Test
+    fun qqLoginPassesQrMethodAndDoesNotUseKugouCopy() = runTest(testDispatcher) {
+        val provider = FakeQqAuthProvider()
+        val prefs = UserPreferences(InMemoryPreferencesStore())
+        val switcher = AccountSwitcher(
+            userPreferences = prefs,
+            authRepository = FakeAuthRepository(prefs),
+            platformSessionRegistry = PlatformSessionRegistry(listOf(provider))
+        )
+        val vm = PlatformLoginViewModel(
+            authProvider = provider,
+            userPreferences = prefs,
+            accountSwitcher = switcher,
+            pollIntervalMs = 1_000L,
+            qrDispatcher = testDispatcher
+        )
+
+        vm.startQrLogin(method = QrLoginMethod.QQ)
+        runCurrent()
+        assertEquals(listOf(QrLoginMethod.QQ), provider.qrMethods)
+
+        vm.startQrLogin(method = QrLoginMethod.WECHAT)
+        runCurrent()
+        assertEquals(listOf(QrLoginMethod.QQ, QrLoginMethod.WECHAT), provider.qrMethods)
+
+        provider.createQrResult = Result.failure(AppError.RiskControl)
+        vm.startQrLogin(method = QrLoginMethod.QQ)
+        runCurrent()
+        val riskState = vm.qrState.value as PlatformQrState.Error
+        assertTrue(riskState.suggestQrFallback)
+        assertFalse(riskState.message.contains("酷狗"))
+        assertFalse(riskState.message.contains("Kugou", ignoreCase = true))
+
+        provider.createQrResult = Result.success(
+            PlatformQrKey(platform = MusicPlatform.QQ, key = "q1", qrUrl = "https://qq.test/qr?k=q1")
+        )
+        provider.pollResults = ArrayDeque(listOf(Result.success(PlatformQrPollResult.Failed(""))))
+        vm.startQrLogin(method = QrLoginMethod.WECHAT)
+        runCurrent()
+        advanceTimeBy(1_000L)
+        runCurrent()
+        val failedState = vm.qrState.value as PlatformQrState.Error
+        assertFalse(failedState.message.contains("酷狗"))
+        assertFalse(failedState.message.contains("Kugou", ignoreCase = true))
+    }
+
+    @Test
+    fun platformLoginTabsMatchCapabilitiesAndQqSupportsImageQr() = runTest(testDispatcher) {
+        assertEquals(listOf(PlatformLoginTab.QQ_QR, PlatformLoginTab.WECHAT_QR), platformLoginTabs(MusicPlatform.QQ))
+        assertEquals(listOf(PlatformLoginTab.QR, PlatformLoginTab.PHONE), platformLoginTabs(MusicPlatform.KUGOU))
+        assertEquals(listOf(PlatformLoginTab.QR), platformLoginTabs(MusicPlatform.KUWO))
+
+        val sampleBytes = byteArrayOf(1, 2, 3, 4)
+        val encoded = Base64.getEncoder().encodeToString(sampleBytes)
+        val provider = FakeQqAuthProvider().apply {
+            createQrResult = Result.success(
+                PlatformQrKey(platform = MusicPlatform.QQ, key = "wx:u1", qrImageBase64 = encoded)
+            )
+        }
+        val prefs = UserPreferences(InMemoryPreferencesStore())
+        val switcher = AccountSwitcher(
+            userPreferences = prefs,
+            authRepository = FakeAuthRepository(prefs),
+            platformSessionRegistry = PlatformSessionRegistry(listOf(provider))
+        )
+        val vm = PlatformLoginViewModel(
+            authProvider = provider,
+            userPreferences = prefs,
+            accountSwitcher = switcher,
+            pollIntervalMs = 1_000L,
+            qrDispatcher = testDispatcher
+        )
+
+        vm.startQrLogin(method = QrLoginMethod.QQ)
+        runCurrent()
+        val qqWaiting = vm.qrState.value as PlatformQrState.WaitingScan
+        assertTrue(qqWaiting.qrImageBytes.contentEquals(sampleBytes))
+
+        vm.startQrLogin(method = QrLoginMethod.WECHAT)
+        runCurrent()
+        assertEquals(listOf(QrLoginMethod.QQ, QrLoginMethod.WECHAT), provider.qrMethods)
+        advanceTimeBy(1_000L)
+        runCurrent()
+        assertEquals(1, provider.pollCalls)
+
+        // 同时返回链接与图片时沿用本地点阵
+        provider.createQrResult = Result.success(
+            PlatformQrKey(platform = MusicPlatform.QQ, key = "k", qrUrl = "https://example.com/qr", qrImageBase64 = encoded)
+        )
+        vm.startQrLogin()
+        runCurrent()
+        val linkWaiting = vm.qrState.value as PlatformQrState.WaitingScan
+        assertNotNull(linkWaiting.qrMatrix)
+        assertNull(linkWaiting.qrImageBytes)
+        vm.reset()
+    }
+
+    @Test
+    fun qqMessagesInZhAndEnDoNotMentionKugou() {
+        listOf(ZhCnStrings, EnStrings).forEach { s ->
+            val samples = listOf(
+                PlatformMessages.sessionExpiredSwitchedToast(MusicPlatform.QQ, "Alice", s),
+                PlatformMessages.sessionExpiredReloginToast(MusicPlatform.QQ, s),
+                PlatformMessages.platformLoggedInToast(MusicPlatform.QQ, "Alice", s),
+                PlatformMessages.platformNoAccountTitle(MusicPlatform.QQ, s),
+                s.desktop.accountQqLoggedOutToast("Alice"),
+                s.auth.qqLoginTitle,
+                s.auth.qqAddAccountTitle,
+                s.auth.qqSessionIsolationHint,
+                s.auth.qqQrCodeDesc,
+                s.auth.qqQrGenerating,
+                s.auth.qqQrWaitingScanQq,
+                s.auth.qqQrWaitingScanWechat,
+                s.nav.onboardingLoginQq
+            )
+            samples.forEach { text ->
+                assertFalse("Unexpected Kugou in: $text", text.contains("酷狗"))
+                assertFalse("Unexpected Kugou in: $text", text.contains("Kugou", ignoreCase = true))
+            }
+        }
+    }
 }
 
 private class FakeKugouAuthProvider : PlatformAuthProvider {
@@ -288,6 +416,39 @@ private class FakeKugouAuthProvider : PlatformAuthProvider {
 
     override suspend fun loginByPhone(mobile: String, code: String, userid: String?): Result<PlatformAuthResult> =
         phoneLoginResult
+
+    override suspend fun refreshSession(account: StoredAccount): Result<PlatformAuthResult> =
+        Result.failure(UnsupportedOperationException())
+
+    override suspend fun fetchUserDetail(account: StoredAccount): Result<PlatformUserDetail> =
+        Result.failure(UnsupportedOperationException())
+}
+
+private class FakeQqAuthProvider : PlatformAuthProvider {
+    override val platform: MusicPlatform = MusicPlatform.QQ
+
+    val qrMethods = mutableListOf<QrLoginMethod>()
+    var pollCalls = 0
+    var createQrResult: Result<PlatformQrKey> = Result.success(
+        PlatformQrKey(platform = MusicPlatform.QQ, key = "q1", qrUrl = "https://qq.test/qr?k=q1")
+    )
+    var pollResults: ArrayDeque<Result<PlatformQrPollResult>> = ArrayDeque()
+
+    override suspend fun createQrLogin(method: QrLoginMethod): Result<PlatformQrKey> {
+        qrMethods.add(method)
+        return createQrResult
+    }
+
+    override suspend fun pollQrLogin(key: String): Result<PlatformQrPollResult> {
+        pollCalls++
+        return if (pollResults.isEmpty()) Result.success(PlatformQrPollResult.Waiting) else pollResults.removeFirst()
+    }
+
+    override suspend fun sendPhoneCaptcha(mobile: String): Result<Unit> =
+        Result.failure(UnsupportedOperationException())
+
+    override suspend fun loginByPhone(mobile: String, code: String, userid: String?): Result<PlatformAuthResult> =
+        Result.failure(UnsupportedOperationException())
 
     override suspend fun refreshSession(account: StoredAccount): Result<PlatformAuthResult> =
         Result.failure(UnsupportedOperationException())

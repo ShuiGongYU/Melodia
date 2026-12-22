@@ -78,6 +78,7 @@ internal val ZhCnHomeStrings: HomeStrings = object : HomeStrings {
     override val toastHeartModeFailed = "获取心动推荐失败"
     override val toastPlaySongFirst = "请先播放一首歌曲"
     override val toastLoginKugouFirst = "请先登录酷狗账号"
+    override val toastLoginQqFirst = "请先登录 QQ 音乐账号"
     override val toastLoginAccountFirst = "请先登录账号"
     override val toastPersonalFmEmpty = "暂无可播放的私人FM歌曲"
 

@@ -984,9 +984,14 @@ class SettingsViewModel(
     val activeNeteaseAccount = userPreferences.activeAccountOf(MusicPlatform.NETEASE).asState(null)
     val kugouPlatformEnabled = settingsPreferences.kugouPlatformEnabled.asState(true)
     val kugouClientMode = settingsPreferences.kugouClientMode.asState(KugouClientMode.LITE)
+    val qqPlatformEnabled = settingsPreferences.qqPlatformEnabled.asState(false)
 
     fun updateKugouPlatformEnabled(enabled: Boolean) = launchSave {
         settingsPreferences.saveKugouPlatformEnabled(enabled)
+    }
+
+    fun updateQqPlatformEnabled(enabled: Boolean) = launchSave {
+        settingsPreferences.saveQqPlatformEnabled(enabled)
     }
 
     fun updateKugouClientMode(mode: KugouClientMode) {

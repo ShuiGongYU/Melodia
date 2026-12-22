@@ -11,6 +11,7 @@ import com.lin0721.linmusic.core.network.toUserMessage
 import com.lin0721.linmusic.core.platform.AccountId
 import com.lin0721.linmusic.core.platform.AlbumId
 import com.lin0721.linmusic.core.platform.PlatformEnablement
+import com.lin0721.linmusic.core.platform.PlatformMessages
 import com.lin0721.linmusic.core.platform.PlaylistId
 import com.lin0721.linmusic.core.platform.TrackId
 import com.lin0721.linmusic.core.platform.UnifiedTrack
@@ -285,7 +286,7 @@ class PlatformFollowNewViewModel(
         importJob = viewModelScope.launch {
             val account = userPreferences.activeAccountOf(platform).first()
             if (!isAccountUsable(account)) {
-                _toastEvent.emit(AppI18n.current.home.toastLoginKugouFirst)
+                _toastEvent.emit(PlatformMessages.loginPlatformFirstHomeToast(platform))
                 return@launch
             }
             onReady()
@@ -329,7 +330,7 @@ class PlatformFollowNewViewModel(
         viewModelScope.launch {
             val account = userPreferences.activeAccountOf(platform).first()
             if (!isAccountUsable(account)) {
-                _toastEvent.emit(AppI18n.current.home.toastLoginKugouFirst)
+                _toastEvent.emit(PlatformMessages.loginPlatformFirstHomeToast(platform))
                 return@launch
             }
             val tracks = resolveAlbumTracks(album) ?: return@launch
@@ -360,7 +361,7 @@ class PlatformFollowNewViewModel(
         }
         val account = userPreferences.activeAccountOf(platform).first()
         if (!isAccountUsable(account)) {
-            _toastEvent.emit(AppI18n.current.home.toastLoginKugouFirst)
+            _toastEvent.emit(PlatformMessages.loginPlatformFirstHomeToast(platform))
             return null
         }
         val detail = runCatchingCancellable {

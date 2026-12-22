@@ -161,6 +161,7 @@ interface DesktopStrings {
     val accountKugouLoginButton: String
     val accountKugouAddButton: String
     val accountKugouConfigGroup: String
+    val accountQqConfigGroup: String
     val accountActiveBadge: String
 
     // 迷你播放器与桌面独立歌词窗
@@ -485,6 +486,7 @@ interface DesktopStrings {
     fun accountNeteaseLoggedOutToast(name: String): String
     fun accountKugouSwitchedToast(name: String): String
     fun accountKugouLoggedOutToast(name: String): String
+    fun accountQqLoggedOutToast(name: String): String
     fun crossfadeSeconds(secondsText: String): String
     fun cacheRelocating(copied: String, total: String): String
     fun cacheDirChangeFailedToast(reason: String): String
@@ -788,6 +790,7 @@ interface DesktopStrings {
     val keepLyricsLegibleOnLightBackgrounds: String
     val aWhiteShadowGlowsOnDark: String
     val whenOffSearchAndPlaybackFallback: String
+    val whenOffQqFallback: String
     val switchTheKugouProtocolIdentityBetween: String
     val onlinePlaybackQuality: String
     val showTheActualSampleRateBitrate: String

@@ -2946,19 +2946,19 @@ class PlaylistViewModel(
             ?: "playlist_$playlistId"
         withAllTracks { all ->
             val unifiedMap = buildUnifiedTrackMap()
-            val downloadTracks = all.mapNotNull { track ->
-                val unified = unifiedMap[track.id]
-                when {
-                    unified != null && unified.platform.usesPlatformRepository -> unified.toDownloadTrackInfo()
-                    track.id > 0L -> track.toDownloadTrackInfo()
-                    else -> null
-                }
-            }
-            if (downloadTracks.isEmpty()) {
-                viewModelScope.launch { _toastEvent.emit(AppI18n.current.playlist.toastNoDownloadableTracks) }
-                return@withAllTracks
-            }
             viewModelScope.launch {
+                val downloadTracks = all.mapNotNull { track ->
+                    val unified = unifiedMap[track.id]
+                    when {
+                        unified != null && platformEnablement.routesToRepository(unified.platform) -> unified.toDownloadTrackInfo()
+                        track.id > 0L -> track.toDownloadTrackInfo()
+                        else -> null
+                    }
+                }
+                if (downloadTracks.isEmpty()) {
+                    _toastEvent.emit(AppI18n.current.playlist.toastNoDownloadableTracks)
+                    return@launch
+                }
                 val result = songDownloadManager.enqueueBatch(
                     downloadTracks, level, batchTag = batchTag, batchLabel = playlistName
                 )
@@ -2973,16 +2973,18 @@ class PlaylistViewModel(
     // 下载单首歌曲
     fun downloadTrack(track: Track, level: String) {
         val unified = buildUnifiedTrackMap()[track.id]
-        val downloadTrack = when {
-            unified != null && unified.platform.usesPlatformRepository -> unified.toDownloadTrackInfo()
-            track.id > 0L -> track.toDownloadTrackInfo()
-            else -> {
-                viewModelScope.launch { _toastEvent.emit(AppI18n.current.playlist.toastExternalDownloadUnsupported) }
-                return
+        viewModelScope.launch {
+            val downloadTrack = when {
+                unified != null && platformEnablement.routesToRepository(unified.platform) -> unified.toDownloadTrackInfo()
+                track.id > 0L -> track.toDownloadTrackInfo()
+                else -> {
+                    _toastEvent.emit(AppI18n.current.playlist.toastExternalDownloadUnsupported)
+                    return@launch
+                }
             }
+            songDownloadManager.enqueueSingle(downloadTrack, level)
+            _toastEvent.emit(AppI18n.current.playlist.toastAddedToDownloadQueue)
         }
-        songDownloadManager.enqueueSingle(downloadTrack, level)
-        viewModelScope.launch { _toastEvent.emit(AppI18n.current.playlist.toastAddedToDownloadQueue) }
     }
 }
 

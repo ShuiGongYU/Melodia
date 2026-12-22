@@ -233,7 +233,8 @@ internal fun performLibraryShortcutClick(
             if (isKugouMode) {
                 if (!isKugouLoggedIn) {
                     appState.showMessage(AppI18n.current.playlist.toastLoginKugouFirst)
-                    appState.showKugouLogin = true
+                    appState.platformLoginAddAccount = false
+                    appState.platformLoginDialog = MusicPlatform.KUGOU
                 } else {
                     deps.playerViewModel.startPersonalFm()
                 }
@@ -295,7 +296,12 @@ internal fun performLibraryShortcutClick(
         LibraryShortcutClickAction.OPEN_CLOUD -> {
             if (!hasCloudAccount) {
                 appState.showMessage(AppI18n.current.playlist.toastLoginRequired)
-                if (isKugouMode) appState.showKugouLogin = true else appState.showLogin = true
+                if (isKugouMode) {
+                    appState.platformLoginAddAccount = false
+                    appState.platformLoginDialog = MusicPlatform.KUGOU
+                } else {
+                    appState.showLogin = true
+                }
             } else {
                 appState.openCloud()
             }

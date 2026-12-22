@@ -468,6 +468,8 @@ interface SettingsAccountAboutStrings {
     // 酷狗平台与账号管理提示
     val enableKugouPlatformTitle: String
     val enableKugouPlatformSubtitle: String
+    val enableQqPlatformTitle: String
+    val enableQqPlatformSubtitle: String
     val kugouClientModeTitle: String
     val kugouModeLiteSubtitle: String
     val kugouModeStandardSubtitle: String

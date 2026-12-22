@@ -382,7 +382,7 @@ class QqDiscoverAndCommentTest {
     }
 
     @Test
-    fun `平台关闭时发现与评论仓库均拦截且不发网络请求`() = runTest {
+    fun `平台关闭时发现与写评论拦截，QQ 评论仍可读`() = runTest {
         loginQqAccount()
         val discoverRepo = QqPlatformDiscoverRepository(discoverService) { false }
         val commentRepo = QqPlatformCommentRepository(qqCommentApi, commentService) { false }
@@ -392,10 +392,30 @@ class QqDiscoverAndCommentTest {
         assertTrue(discoverRepo.getPersonalFmSongs(MusicPlatform.QQ).first().isFailure)
         assertTrue(discoverRepo.getRecommendedPlaylists(MusicPlatform.QQ).first().isFailure)
         assertTrue(discoverRepo.getDiscoverFeed(MusicPlatform.QQ).first().isFailure)
-        assertTrue(commentRepo.getComments(target, 1, 20, "0", CommentSortType.LATEST).first().isFailure)
         assertTrue(commentRepo.addComment(target, "hi").first().isFailure)
+        assertTrue(commentRepo.replyComment(target, "cm1", "reply").first().isFailure)
         assertTrue(commentRepo.deleteComment(target, "cm1").first().isFailure)
         assertEquals(0, server.requestCount)
+
+        // QQ 关闭时读评论不拦截，正常发起公开评论接口请求
+        server.enqueue(
+            MockResponse().setBody(
+                """
+                {
+                  "code": 0,
+                  "comment": {
+                    "commenttotal": 1,
+                    "commentlist": [
+                      {"commentid": "c_read_1", "nick": "路人", "rootcommentcontent": "关闭也可读", "time": 1700000000, "praisenum": 3}
+                    ]
+                  }
+                }
+                """.trimIndent()
+            )
+        )
+        val page = commentRepo.getComments(target, 1, 20, "0", CommentSortType.LATEST).first().getOrThrow()
+        assertEquals("关闭也可读", page.comments.single().content)
+        assertEquals(1, server.requestCount)
     }
 
     @Test

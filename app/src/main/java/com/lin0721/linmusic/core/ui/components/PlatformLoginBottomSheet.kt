@@ -1,6 +1,7 @@
 package com.lin0721.linmusic.core.ui.components
 
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
@@ -26,13 +27,15 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.google.zxing.common.BitMatrix
+import com.lin0721.linmusic.core.auth.PlatformLoginTab
 import com.lin0721.linmusic.core.auth.PlatformLoginViewModel
 import com.lin0721.linmusic.core.auth.PlatformPhoneLoginState
 import com.lin0721.linmusic.core.auth.PlatformQrState
 import com.lin0721.linmusic.core.auth.StoredAccount
+import com.lin0721.linmusic.core.auth.platformLoginTabs
 import com.lin0721.linmusic.core.i18n.S
 import com.lin0721.linmusic.core.i18n.strings.AuthUiStrings
-import com.lin0721.linmusic.core.platform.PlatformCapabilities
+import com.lin0721.linmusic.core.source.MusicPlatform
 import com.lin0721.linmusic.core.ui.icons.MelodiaIcons
 import com.lin0721.linmusic.core.ui.icons.Phone
 import com.lin0721.linmusic.core.ui.icons.QrCode
@@ -40,47 +43,49 @@ import com.lin0721.linmusic.core.ui.theme.BottomSheetShape
 import com.lin0721.linmusic.core.ui.theme.MelodiaColors
 import com.lin0721.linmusic.core.ui.theme.MelodiaSpacing
 import org.koin.androidx.compose.koinViewModel
+import org.koin.core.parameter.parametersOf
 
-private enum class KugouLoginTab {
-    QR,
-    PHONE;
-
-    fun label(auth: AuthUiStrings): String = when (this) {
-        QR -> auth.kugouTabQr
-        PHONE -> auth.kugouTabPhone
-    }
+private fun PlatformLoginTab.label(auth: AuthUiStrings): String = when (this) {
+    PlatformLoginTab.QR -> auth.kugouTabQr
+    PlatformLoginTab.PHONE -> auth.kugouTabPhone
+    PlatformLoginTab.QQ_QR -> auth.qqTabQrQq
+    PlatformLoginTab.WECHAT_QR -> auth.qqTabQrWechat
 }
 
-// 酷狗音乐登录底部弹窗：支持二维码扫码与手机短信验证码登录，风控时引导一键切至扫码登录
+// 通用平台登录底部弹窗：酷狗支持扫码与短信验证码，QQ 支持 QQ 与微信扫码
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun KugouLoginBottomSheet(
+fun PlatformLoginBottomSheet(
+    platform: MusicPlatform,
     onDismiss: () -> Unit,
     onLoginSuccess: (StoredAccount) -> Unit,
     addAccount: Boolean = false
 ) {
-    val viewModel: PlatformLoginViewModel = koinViewModel()
-    var activeTab by remember { mutableStateOf(KugouLoginTab.QR) }
+    val viewModel: PlatformLoginViewModel = koinViewModel(
+        key = "platform_login_${platform.key}",
+        parameters = { parametersOf(platform) }
+    )
+    val availableTabs = remember(platform) { platformLoginTabs(platform) }
+    var activeTab by remember(platform) { mutableStateOf(availableTabs.first()) }
     val currentOnLoginSuccess by rememberUpdatedState(onLoginSuccess)
     val stableOnLoginSuccess = remember {
         { account: StoredAccount -> currentOnLoginSuccess(account) }
     }
 
-    DisposableEffect(Unit) {
+    DisposableEffect(platform) {
         onDispose { viewModel.reset() }
     }
 
-    LaunchedEffect(Unit) {
+    LaunchedEffect(platform) {
         viewModel.reset()
-        activeTab = KugouLoginTab.QR
     }
 
-    LaunchedEffect(activeTab) {
-        if (activeTab == KugouLoginTab.QR) {
-            val cur = viewModel.qrState.value
-            if (cur is PlatformQrState.Idle || cur is PlatformQrState.Expired) {
-                viewModel.startQrLogin(onLoginSuccess = stableOnLoginSuccess)
-            }
+    LaunchedEffect(platform, activeTab) {
+        if (activeTab.isQrTab) {
+            viewModel.startQrLogin(
+                method = activeTab.qrLoginMethod,
+                onLoginSuccess = stableOnLoginSuccess
+            )
         } else {
             viewModel.stopQrPolling()
         }
@@ -98,6 +103,17 @@ fun KugouLoginBottomSheet(
         dragHandle = { MelodiaDragHandle() }
     ) {
         val auth = S.auth
+        val title = when {
+            platform == MusicPlatform.QQ && addAccount -> auth.qqAddAccountTitle
+            platform == MusicPlatform.QQ -> auth.qqLoginTitle
+            addAccount -> auth.kugouAddAccountTitle
+            else -> auth.kugouLoginTitle
+        }
+        val isolationHint = if (platform == MusicPlatform.QQ) {
+            auth.qqSessionIsolationHint
+        } else {
+            auth.kugouSessionIsolationHint
+        }
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -107,26 +123,20 @@ fun KugouLoginBottomSheet(
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Text(
-                text = if (addAccount) auth.kugouAddAccountTitle else auth.kugouLoginTitle,
+                text = title,
                 fontSize = 22.sp,
                 fontWeight = FontWeight.ExtraBold,
                 color = MelodiaColors.TextPrimary
             )
             Spacer(modifier = Modifier.height(6.dp))
             Text(
-                text = auth.kugouSessionIsolationHint,
+                text = isolationHint,
                 fontSize = 12.sp,
                 color = MelodiaColors.HintText
             )
 
             Spacer(modifier = Modifier.height(MelodiaSpacing.md))
 
-            val supportsPhoneLogin = remember(viewModel.platform) {
-                PlatformCapabilities.of(viewModel.platform).supportsPhoneLogin
-            }
-            val availableTabs = remember(supportsPhoneLogin) {
-                if (supportsPhoneLogin) KugouLoginTab.entries else listOf(KugouLoginTab.QR)
-            }
             if (availableTabs.size > 1) {
                 // 方式切换胶囊
                 Row(
@@ -150,7 +160,7 @@ fun KugouLoginBottomSheet(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Icon(
-                                imageVector = if (tab == KugouLoginTab.QR) MelodiaIcons.QrCode else MelodiaIcons.Phone,
+                                imageVector = if (tab.isQrTab) MelodiaIcons.QrCode else MelodiaIcons.Phone,
                                 contentDescription = null,
                                 modifier = Modifier.size(16.dp),
                                 tint = if (selected) MelodiaColors.AccentText else MelodiaColors.HintText
@@ -171,24 +181,24 @@ fun KugouLoginBottomSheet(
 
             AnimatedContent(
                 targetState = activeTab,
-                label = "KugouLoginTabContent"
+                label = "PlatformLoginTabContent"
             ) { tab ->
                 Column(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
-                    when (tab) {
-                        KugouLoginTab.QR -> KugouQrLoginContent(
+                    if (tab.isQrTab) {
+                        PlatformQrLoginContent(
                             viewModel = viewModel,
+                            platform = platform,
+                            activeTab = tab,
                             onLoginSuccess = stableOnLoginSuccess
                         )
-                        KugouLoginTab.PHONE -> KugouPhoneLoginContent(
+                    } else {
+                        KugouPhoneLoginContent(
                             viewModel = viewModel,
                             onLoginSuccess = stableOnLoginSuccess,
-                            onSwitchToQr = {
-                                activeTab = KugouLoginTab.QR
-                                viewModel.startQrLogin(onLoginSuccess = stableOnLoginSuccess)
-                            }
+                            onSwitchToQr = { activeTab = PlatformLoginTab.QR }
                         )
                     }
                 }
@@ -198,12 +208,24 @@ fun KugouLoginBottomSheet(
 }
 
 @Composable
-private fun KugouQrLoginContent(
+private fun PlatformQrLoginContent(
     viewModel: PlatformLoginViewModel,
+    platform: MusicPlatform,
+    activeTab: PlatformLoginTab,
     onLoginSuccess: (StoredAccount) -> Unit
 ) {
     val auth = S.auth
     val qrState by viewModel.qrState.collectAsStateWithLifecycle()
+    val qrCodeDesc = if (platform == MusicPlatform.QQ) auth.qqQrCodeDesc else auth.kugouQrCodeDesc
+    val qrGenerating = if (platform == MusicPlatform.QQ) auth.qqQrGenerating else auth.kugouQrGenerating
+    val qrWaitingScan = when (activeTab) {
+        PlatformLoginTab.QQ_QR -> auth.qqQrWaitingScanQq
+        PlatformLoginTab.WECHAT_QR -> auth.qqQrWaitingScanWechat
+        else -> auth.kugouQrWaitingScan
+    }
+    val retryQr: () -> Unit = {
+        viewModel.startQrLogin(method = activeTab.qrLoginMethod, onLoginSuccess = onLoginSuccess)
+    }
 
     Box(
         modifier = Modifier
@@ -214,29 +236,39 @@ private fun KugouQrLoginContent(
     ) {
         when (val s = qrState) {
             is PlatformQrState.WaitingScan -> {
-                val bitmap = remember(s.qrMatrix) { s.qrMatrix.toImageBitmap() }
-                Image(
-                    bitmap = bitmap,
-                    contentDescription = auth.kugouQrCodeDesc,
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(12.dp)
-                )
+                val bitmap = remember(s.qrImageBytes, s.qrMatrix) {
+                    s.qrImageBytes?.toImageBitmap() ?: s.qrMatrix?.toImageBitmap()
+                }
+                if (bitmap != null) {
+                    Image(
+                        bitmap = bitmap,
+                        contentDescription = qrCodeDesc,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(12.dp)
+                    )
+                } else {
+                    CircularProgressIndicator(color = MelodiaColors.Accent)
+                }
             }
             is PlatformQrState.Confirming -> {
-                val bitmap = remember(s.qrMatrix) { s.qrMatrix.toImageBitmap() }
-                Image(
-                    bitmap = bitmap,
-                    contentDescription = auth.kugouQrCodeDesc,
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(12.dp)
-                        .alpha(0.3f)
-                )
+                val bitmap = remember(s.qrImageBytes, s.qrMatrix) {
+                    s.qrImageBytes?.toImageBitmap() ?: s.qrMatrix?.toImageBitmap()
+                }
+                if (bitmap != null) {
+                    Image(
+                        bitmap = bitmap,
+                        contentDescription = qrCodeDesc,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(12.dp)
+                            .alpha(0.3f)
+                    )
+                }
                 CircularProgressIndicator(color = MelodiaColors.Accent)
             }
             is PlatformQrState.Expired, is PlatformQrState.Error -> {
-                MelodiaTextButton(onClick = { viewModel.startQrLogin(onLoginSuccess = onLoginSuccess) }) {
+                MelodiaTextButton(onClick = retryQr) {
                     Text(auth.kugouTapRefreshQr, color = MelodiaColors.AccentText, fontWeight = FontWeight.Bold)
                 }
             }
@@ -247,8 +279,8 @@ private fun KugouQrLoginContent(
     Spacer(modifier = Modifier.height(MelodiaSpacing.md))
 
     val statusText = when (val s = qrState) {
-        PlatformQrState.Idle, PlatformQrState.Loading -> auth.kugouQrGenerating
-        is PlatformQrState.WaitingScan -> auth.kugouQrWaitingScan
+        PlatformQrState.Idle, PlatformQrState.Loading -> qrGenerating
+        is PlatformQrState.WaitingScan -> qrWaitingScan
         is PlatformQrState.Confirming -> {
             val name = s.nickname?.takeIf { it.isNotBlank() }
             if (name != null) auth.kugouQrConfirmingWithName(name) else auth.kugouQrConfirmingFallback
@@ -266,7 +298,7 @@ private fun KugouQrLoginContent(
 
     if (qrState is PlatformQrState.Expired || qrState is PlatformQrState.Error) {
         Spacer(modifier = Modifier.height(MelodiaSpacing.sm))
-        MelodiaTextButton(onClick = { viewModel.startQrLogin(onLoginSuccess = onLoginSuccess) }) {
+        MelodiaTextButton(onClick = retryQr) {
             Text(auth.kugouRetryGetQr, color = MelodiaColors.AccentText, fontWeight = FontWeight.Bold)
         }
     }
@@ -403,3 +435,6 @@ private fun BitMatrix.toImageBitmap(): ImageBitmap {
     bitmap.setPixels(pixels, 0, width, 0, 0, width, height)
     return bitmap.asImageBitmap()
 }
+
+private fun ByteArray.toImageBitmap(): ImageBitmap? =
+    BitmapFactory.decodeByteArray(this, 0, size)?.asImageBitmap()

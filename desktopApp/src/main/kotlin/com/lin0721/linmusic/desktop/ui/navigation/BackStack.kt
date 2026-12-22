@@ -4,6 +4,7 @@ import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.derivedStateOf
+import com.lin0721.linmusic.core.source.MusicPlatform
 import com.lin0721.linmusic.feature.profile.ui.FollowListMode
 
 sealed interface DesktopRoute {
@@ -31,7 +32,7 @@ sealed interface DesktopRoute {
     data object RecentPlay : DesktopRoute
     data object ListenData : DesktopRoute
     data class Profile(val uid: Long) : DesktopRoute
-    data object KugouProfile : DesktopRoute
+    data class PlatformProfile(val platform: MusicPlatform) : DesktopRoute
     data class FollowList(val uid: Long, val mode: FollowListMode) : DesktopRoute
     data object Settings : DesktopRoute
     data class PluginPage(val pluginId: String, val pageId: String) : DesktopRoute

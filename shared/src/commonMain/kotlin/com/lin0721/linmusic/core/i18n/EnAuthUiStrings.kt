@@ -57,6 +57,22 @@ internal object EnAuthUiStrings : AuthUiStrings {
     override val kugouPhoneLoginFailedRetry = "Verification code sign-in failed. Please try again"
     override val networkCheckAndRetry = "Network error. Check your connection and try again"
 
+    override val qqLoginTitle = "Sign in to QQ Music"
+    override val qqAddAccountTitle = "Add QQ Music Account"
+    override val qqSessionIsolationHint =
+        "QQ Music sessions are stored separately and won't affect your NetEase sign-in or playback"
+    override val qqQrCodeDesc = "QQ Music Sign-in QR Code"
+    override val qqQrGenerating = "Generating QQ Music QR code…"
+    override val qqTabQrQq = "QQ QR"
+    override val qqTabQrWechat = "WeChat QR"
+    override val qqQrWaitingScanQq = "Scan with the QQ app to sign in"
+    override val qqQrWaitingScanWechat = "Scan with WeChat to sign in"
+    override val qqQrRiskRetry = "QQ Music security check triggered. Try QR code again later"
+    override val qqRiskUseQr = "QQ Music security check triggered. Try QR code sign-in instead"
+    override val qqQrLoginFailedRetry = "QQ Music QR sign-in failed. Please try again"
+    override val qqSendCaptchaFailedRetry = "Failed to send verification code. Please try again"
+    override val qqPhoneLoginFailedRetry = "Verification code sign-in failed. Please try again"
+
     override fun qrScanAbnormal(code: Int) = "QR scan error ($code)"
     override fun kugouQrConfirmingWithName(name: String) = "Scanned ($name). Confirm sign-in on your phone"
     override fun kugouQrSuccess(name: String) = "Signed in: $name"

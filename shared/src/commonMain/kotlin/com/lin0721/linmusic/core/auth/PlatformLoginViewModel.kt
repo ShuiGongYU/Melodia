@@ -10,7 +10,10 @@ import com.lin0721.linmusic.core.i18n.strings.AuthUiStrings
 import com.lin0721.linmusic.core.kugou.KugouRiskException
 import com.lin0721.linmusic.core.log.AppLogger
 import com.lin0721.linmusic.core.network.AppError
+import com.lin0721.linmusic.core.platform.PlatformCapabilities
 import com.lin0721.linmusic.core.source.MusicPlatform
+import java.util.Base64
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -28,15 +31,46 @@ private const val QR_SIZE_PX = 480
 private const val MAX_CONSECUTIVE_POLL_FAILURES = 5
 private const val CAPTCHA_COUNTDOWN_SECONDS = 60
 
+// 平台登录方式标签，供双端共用与单测验证
+enum class PlatformLoginTab {
+    QR,
+    PHONE,
+    QQ_QR,
+    WECHAT_QR;
+
+    val qrLoginMethod: QrLoginMethod
+        get() = when (this) {
+            QQ_QR -> QrLoginMethod.QQ
+            WECHAT_QR -> QrLoginMethod.WECHAT
+            QR, PHONE -> QrLoginMethod.DEFAULT
+        }
+
+    val isQrTab: Boolean
+        get() = this != PHONE
+}
+
+fun platformLoginTabs(platform: MusicPlatform): List<PlatformLoginTab> = when (platform) {
+    MusicPlatform.QQ -> listOf(PlatformLoginTab.QQ_QR, PlatformLoginTab.WECHAT_QR)
+    else -> if (PlatformCapabilities.of(platform).supportsPhoneLogin) {
+        listOf(PlatformLoginTab.QR, PlatformLoginTab.PHONE)
+    } else {
+        listOf(PlatformLoginTab.QR)
+    }
+}
+
 // 平台二维码登录状态机
 sealed interface PlatformQrState {
     data object Idle : PlatformQrState
     data object Loading : PlatformQrState
-    data class WaitingScan(val qrMatrix: BitMatrix) : PlatformQrState
+    data class WaitingScan(
+        val qrMatrix: BitMatrix? = null,
+        val qrImageBytes: ByteArray? = null
+    ) : PlatformQrState
     data class Confirming(
-        val qrMatrix: BitMatrix,
+        val qrMatrix: BitMatrix? = null,
         val nickname: String? = null,
-        val avatarUrl: String? = null
+        val avatarUrl: String? = null,
+        val qrImageBytes: ByteArray? = null
     ) : PlatformQrState
     data object Expired : PlatformQrState
     data class Success(val account: StoredAccount) : PlatformQrState
@@ -119,35 +153,55 @@ class PlatformLoginViewModel(
             val qr = qrResult.getOrElse { err ->
                 AppLogger.w(TAG, "获取${platform.shortName}登录二维码失败", err)
                 if (isRiskError(err)) {
-                    setQrError(suggestQrFallback = true) { it.kugouQrRiskRetry }
+                    setQrError(suggestQrFallback = true) { qrRiskRetryMessage(it) }
                 } else {
                     setQrError { formatFriendlyError(err, it.qrGenerateFailedRetry, it) }
                 }
                 return@launch
             }
 
-            val content = qr.qrUrl.ifBlank { qr.key }
-            if (content.isBlank()) {
-                setQrError { it.kugouQrEmptyRetry }
-                return@launch
+            // 有链接时本地生成点阵，仅返回图片的平台（QQ/微信）直接展示原图
+            val rawBase64 = qr.qrImageBase64?.takeIf { qr.qrUrl.isBlank() && it.isNotBlank() }
+            val imageBytes: ByteArray?
+            val matrix: BitMatrix?
+            if (rawBase64 != null) {
+                imageBytes = try {
+                    withContext(qrDispatcher) { decodeQrBase64(rawBase64) }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    AppLogger.e(TAG, "解码${platform.shortName}二维码图片失败", e)
+                    setQrError { it.qrGenerateFailedRetry }
+                    return@launch
+                }
+                matrix = null
+            } else {
+                val content = qr.qrUrl.ifBlank { qr.key }
+                if (content.isBlank()) {
+                    setQrError { it.kugouQrEmptyRetry }
+                    return@launch
+                }
+                matrix = try {
+                    withContext(qrDispatcher) { generateQrMatrix(content) }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    AppLogger.e(TAG, "生成${platform.shortName}二维码点阵失败", e)
+                    setQrError { it.qrGenerateFailedRetry }
+                    return@launch
+                }
+                imageBytes = null
             }
 
-            val matrix = try {
-                withContext(qrDispatcher) { generateQrMatrix(content) }
-            } catch (e: Exception) {
-                AppLogger.e(TAG, "生成${platform.shortName}二维码点阵失败", e)
-                setQrError { it.qrGenerateFailedRetry }
-                return@launch
-            }
-
-            _qrState.value = PlatformQrState.WaitingScan(matrix)
-            pollQrStatus(qr.key, matrix, onLoginSuccess)
+            _qrState.value = PlatformQrState.WaitingScan(qrMatrix = matrix, qrImageBytes = imageBytes)
+            pollQrStatus(qr.key, matrix, imageBytes, onLoginSuccess)
         }
     }
 
     private fun pollQrStatus(
         key: String,
-        matrix: BitMatrix,
+        matrix: BitMatrix?,
+        imageBytes: ByteArray?,
         onLoginSuccess: (StoredAccount) -> Unit
     ) {
         pollJob = viewModelScope.launch {
@@ -160,7 +214,7 @@ class PlatformLoginViewModel(
                 if (err != null) {
                     if (isRiskError(err)) {
                         AppLogger.w(TAG, "${platform.shortName}二维码轮询触发风控", err)
-                        setQrError(suggestQrFallback = true) { it.kugouRiskUseQr }
+                        setQrError(suggestQrFallback = true) { riskUseQrMessage(it) }
                         return@launch
                     }
                     consecutiveFailures++
@@ -174,13 +228,14 @@ class PlatformLoginViewModel(
                 consecutiveFailures = 0
                 when (val status = pollResult.getOrThrow()) {
                     PlatformQrPollResult.Waiting -> {
-                        _qrState.value = PlatformQrState.WaitingScan(matrix)
+                        _qrState.value = PlatformQrState.WaitingScan(qrMatrix = matrix, qrImageBytes = imageBytes)
                     }
                     is PlatformQrPollResult.Confirming -> {
                         _qrState.value = PlatformQrState.Confirming(
                             qrMatrix = matrix,
                             nickname = status.nickname,
-                            avatarUrl = status.avatarUrl
+                            avatarUrl = status.avatarUrl,
+                            qrImageBytes = imageBytes
                         )
                     }
                     PlatformQrPollResult.Expired -> {
@@ -193,7 +248,7 @@ class PlatformLoginViewModel(
                             qrErrorBuilder = null
                             _qrState.value = PlatformQrState.Error(rawMessage)
                         } else {
-                            setQrError { it.kugouQrLoginFailedRetry }
+                            setQrError { qrLoginFailedRetryMessage(it) }
                         }
                         return@launch
                     }
@@ -227,9 +282,9 @@ class PlatformLoginViewModel(
             if (err != null) {
                 AppLogger.w(TAG, "发送${platform.shortName}短信验证码失败", err)
                 if (isRiskError(err)) {
-                    setPhoneError(suggestQrFallback = true) { it.kugouRiskUseQr }
+                    setPhoneError(suggestQrFallback = true) { riskUseQrMessage(it) }
                 } else {
-                    setPhoneError { formatFriendlyError(err, it.kugouSendCaptchaFailedRetry, it) }
+                    setPhoneError { formatFriendlyError(err, sendCaptchaFailedRetryMessage(it), it) }
                 }
                 return@launch
             }
@@ -261,9 +316,9 @@ class PlatformLoginViewModel(
             if (err != null) {
                 AppLogger.w(TAG, "${platform.shortName}手机验证码登录失败", err)
                 if (isRiskError(err)) {
-                    setPhoneError(suggestQrFallback = true) { it.kugouRiskUseQr }
+                    setPhoneError(suggestQrFallback = true) { riskUseQrMessage(it) }
                 } else {
-                    setPhoneError { formatFriendlyError(err, it.kugouPhoneLoginFailedRetry, it) }
+                    setPhoneError { formatFriendlyError(err, phoneLoginFailedRetryMessage(it), it) }
                 }
                 return@launch
             }
@@ -335,6 +390,31 @@ class PlatformLoginViewModel(
         return fallback
     }
 
+    private fun qrRiskRetryMessage(auth: AuthUiStrings): String = when (platform) {
+        MusicPlatform.QQ -> auth.qqQrRiskRetry
+        else -> auth.kugouQrRiskRetry
+    }
+
+    private fun riskUseQrMessage(auth: AuthUiStrings): String = when (platform) {
+        MusicPlatform.QQ -> auth.qqRiskUseQr
+        else -> auth.kugouRiskUseQr
+    }
+
+    private fun qrLoginFailedRetryMessage(auth: AuthUiStrings): String = when (platform) {
+        MusicPlatform.QQ -> auth.qqQrLoginFailedRetry
+        else -> auth.kugouQrLoginFailedRetry
+    }
+
+    private fun sendCaptchaFailedRetryMessage(auth: AuthUiStrings): String = when (platform) {
+        MusicPlatform.QQ -> auth.qqSendCaptchaFailedRetry
+        else -> auth.kugouSendCaptchaFailedRetry
+    }
+
+    private fun phoneLoginFailedRetryMessage(auth: AuthUiStrings): String = when (platform) {
+        MusicPlatform.QQ -> auth.qqPhoneLoginFailedRetry
+        else -> auth.kugouPhoneLoginFailedRetry
+    }
+
     private fun isRiskError(error: Throwable): Boolean =
         error is KugouRiskException || error is AppError.RiskControl
 
@@ -346,6 +426,11 @@ class PlatformLoginViewModel(
 
     private fun generateQrMatrix(content: String): BitMatrix =
         MultiFormatWriter().encode(content, BarcodeFormat.QR_CODE, QR_SIZE_PX, QR_SIZE_PX)
+
+    private fun decodeQrBase64(raw: String): ByteArray {
+        val payload = raw.substringAfter("base64,", missingDelimiterValue = raw).trim()
+        return Base64.getDecoder().decode(payload)
+    }
 
     override fun onCleared() {
         reset()

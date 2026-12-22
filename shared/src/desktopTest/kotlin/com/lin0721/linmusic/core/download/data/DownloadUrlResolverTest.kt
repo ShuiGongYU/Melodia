@@ -554,4 +554,30 @@ class DownloadUrlResolverTest {
             rejected(Fixture(SongDownloadUrlResponse(code = 500, data = null), fallback = false).resolver.resolve(1L, "exhigh", query))
         )
     }
+
+    @Test
+    fun `QQ 平台关闭时跳过官方解析并回退插件下载`() = runBlocking {
+        var officialCalled = false
+        var pluginCalls = 0
+        val resolver = DownloadUrlResolver(
+            official = { _, _ -> SongDownloadUrlResponse(code = -1) },
+            fallbackEnabled = { true },
+            plugins = { _, _ ->
+                pluginCalls++
+                link(url = "https://plugin.example.com/qq.mp3", quality = "exhigh")
+            },
+            platformResolver = { _, _, _, _ ->
+                officialCalled = true
+                SongPlaybackInfo(url = "https://official.qq.example/a.mp3", level = "lossless")
+            },
+            isPlatformEnabled = { it != MusicPlatform.QQ }
+        )
+
+        val qqQuery = PluginTrackQuery("0039MnYb0qxYhV", "晴天", "周杰伦", "叶惠美", 269_000L, MusicPlatform.QQ)
+        val download = ready(resolver.resolvePlatform(TrackId.qq("0039MnYb0qxYhV"), "lossless", qqQuery))
+        assertFalse(officialCalled)
+        assertEquals(1, pluginCalls)
+        assertTrue(download.fromPlugin)
+        assertEquals("https://plugin.example.com/qq.mp3", download.url)
+    }
 }

@@ -7,18 +7,23 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 
-// 可浏览平台清单（保持现有界面顺序，不含尚未开放切换的平台）
+// 可浏览平台清单（保持现有界面顺序）
 val BrowsablePlatforms: List<MusicPlatform> = listOf(
     MusicPlatform.NETEASE,
-    MusicPlatform.KUGOU
+    MusicPlatform.KUGOU,
+    MusicPlatform.QQ
 )
 
-// 走通用平台仓库的非网易云可浏览平台清单；未列入清单的平台（如 QQ）自动走原路径
+// 走通用平台仓库的非网易云可浏览平台清单
 val ExternalBrowsablePlatforms: List<MusicPlatform> =
     BrowsablePlatforms.filter { it != MusicPlatform.NETEASE }
 
 val MusicPlatform.usesPlatformRepository: Boolean
     get() = this in ExternalBrowsablePlatforms
+
+// 开关关闭后仍可搜索、只读评论并由插件播放的平台
+val MusicPlatform.hasPublicFallback: Boolean
+    get() = this == MusicPlatform.QQ
 
 // 监听指定平台清单的当前活跃账号（直接组合原始偏好流，避免 stateIn 初值导致误清空）
 fun UserPreferences.observeActiveAccounts(

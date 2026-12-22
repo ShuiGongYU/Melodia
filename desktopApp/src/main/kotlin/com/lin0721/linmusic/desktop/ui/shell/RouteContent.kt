@@ -20,7 +20,7 @@ import com.lin0721.linmusic.desktop.ui.podcast.PodcastSubscribedPage
 import com.lin0721.linmusic.desktop.ui.podcast.PodcastToplistPage
 import com.lin0721.linmusic.desktop.ui.podcast.RadioDetailPage
 import com.lin0721.linmusic.desktop.ui.profile.FollowListPage
-import com.lin0721.linmusic.desktop.ui.profile.KugouProfilePage
+import com.lin0721.linmusic.desktop.ui.profile.PlatformProfilePage
 import com.lin0721.linmusic.desktop.ui.profile.ProfilePage
 import com.lin0721.linmusic.desktop.ui.profile.RecentPlayPage
 import com.lin0721.linmusic.desktop.ui.search.BrowsePage
@@ -31,6 +31,7 @@ import com.lin0721.linmusic.desktop.ui.listentogether.ListenTogetherPage
 import com.lin0721.linmusic.desktop.ui.message.MessagesPage
 import com.lin0721.linmusic.core.ui.components.CollectPromptEvent
 import com.lin0721.linmusic.desktop.ui.settings.SettingsPage
+import com.lin0721.linmusic.feature.profile.ui.PlatformProfileViewModel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
 
@@ -160,8 +161,10 @@ internal fun RouteContent(
             viewModel = frameHost.pageViewModel(entry, factory, toasts = { it.toastEvent }),
             controller = controller
         )
-        DesktopRoute.KugouProfile -> KugouProfilePage(
-            viewModel = frameHost.pageViewModel(entry, factory)
+        is DesktopRoute.PlatformProfile -> PlatformProfilePage(
+            viewModel = frameHost.viewModelFor(entry.id, PlatformProfileViewModel::class, { emptyFlow() }) {
+                deps.platformProfileViewModel(route.platform)
+            }
         )
         is DesktopRoute.FollowList -> FollowListPage(
             uid = route.uid,
@@ -198,9 +201,9 @@ internal fun RouteContent(
                 state.loginAddAccount = addAccount
                 state.showLogin = true
             },
-            onOpenKugouLogin = { addAccount ->
-                state.kugouLoginAddAccount = addAccount
-                state.showKugouLogin = true
+            onOpenPlatformLogin = { platform, addAccount ->
+                state.platformLoginAddAccount = addAccount
+                state.platformLoginDialog = platform
             },
             focusCategory = state.settingsFocus,
             onFocusConsumed = { state.settingsFocus = null }

@@ -98,6 +98,7 @@ object EnStrings : MelodiaStrings {
 
         override val accountExpiredRelogin = "Session expired. Please sign in again"
         override val kugouExpiredRelogin = "Kugou session expired. Please sign in again"
+        override val qqExpiredRelogin = "QQ Music session expired. Please sign in again"
         override val switchedToNeteaseGuest = "Switched to NetEase Guest"
         override val enteredLocalMode = "Switched to Local Mode"
         override val switchAccountMessage = "Switching will clear your current playback queue."
@@ -113,8 +114,10 @@ object EnStrings : MelodiaStrings {
 
         override val platformNetease = "NetEase"
         override val platformKugou = "Kugou"
+        override val platformQq = "QQ Music"
         override val platformNeteaseFull = "NetEase Cloud Music"
         override val platformKugouFull = "Kugou Music"
+        override val platformQqFull = "QQ Music"
 
         override val skinCannotOpenFile = "Unable to open the selected file"
         override val skinNoReadPermission = "No permission to read the selected file"
@@ -152,7 +155,12 @@ object EnStrings : MelodiaStrings {
         override fun kugouExpiredSwitched(name: String) =
             "Kugou session expired. Switched to $name"
 
+        override fun qqExpiredSwitched(name: String) =
+            "QQ Music session expired. Switched to $name"
+
         override fun kugouLoggedInToast(name: String) = "Signed in to Kugou: $name"
+
+        override fun qqLoggedInToast(name: String) = "Signed in to QQ Music: $name"
 
         override fun platformUserFallback(platformLabel: String, uid: String) =
             "$platformLabel User $uid"
@@ -243,6 +251,7 @@ object EnStrings : MelodiaStrings {
         override val onboardingLocal = "Local"
         override val onboardingLoginNetease = "Sign in with NetEase"
         override val onboardingLoginKugou = "Sign in with Kugou"
+        override val onboardingLoginQq = "Sign in with QQ Music"
         override val onboardingBack = "Back"
 
         override fun playingOnDevice(deviceName: String) = "Playing on $deviceName"

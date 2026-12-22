@@ -72,9 +72,16 @@ internal fun WindowScope.AppTitleBar(
     val isLocalMode = currentPlatform == MusicPlatform.LOCAL
     val activeNeteaseAccount by deps.userPreferences.activeAccountOf(MusicPlatform.NETEASE).collectAsState(initial = null)
     val activeKugouAccount by deps.userPreferences.activeAccountOf(MusicPlatform.KUGOU).collectAsState(initial = null)
-    val kugouPlatformEnabled by remember(deps.settingsPreferences) {
-        PlatformEnablement(deps.settingsPreferences).observe(MusicPlatform.KUGOU)
-    }.collectAsState(initial = true)
+    val platformEnablement = remember(deps.settingsPreferences) {
+        PlatformEnablement(deps.settingsPreferences)
+    }
+    val enabledPlatforms by remember(platformEnablement) {
+        platformEnablement.observeEnabledPlatforms()
+    }.collectAsState(initial = setOf(MusicPlatform.NETEASE, MusicPlatform.KUGOU))
+    val kugouPlatformEnabled = MusicPlatform.KUGOU in enabledPlatforms
+    val activePlatformAccount by remember(deps.userPreferences, currentPlatform) {
+        deps.userPreferences.activeAccountOf(currentPlatform)
+    }.collectAsState(initial = null)
     val browsePlatform by deps.homeViewModel.browsePlatform.collectAsState()
     val capabilities = PlatformCapabilities.of(browsePlatform)
     val titleBarLayout by deps.desktopSettingsViewModel.titleBarLayout.collectAsState()
@@ -87,18 +94,18 @@ internal fun WindowScope.AppTitleBar(
     val common = strings.common
     val desktop = strings.desktop
     val accountScope = rememberCoroutineScope()
-    val accountEntries = remember(allAccounts, currentAccountId, activeNeteaseAccount, kugouPlatformEnabled, currentPlatform, common) {
+    val accountEntries = remember(allAccounts, currentAccountId, activeNeteaseAccount, enabledPlatforms, currentPlatform, common) {
         buildAccountMenuEntries(
             allAccounts,
             currentAccountId,
             activeNeteaseAccount != null,
-            kugouPlatformEnabled,
+            enabledPlatforms,
             isLocalMode = isLocalMode,
             common = common
         )
     }
-    val addablePlatforms = remember(allAccounts, kugouPlatformEnabled) {
-        addableAccountPlatforms(allAccounts, kugouPlatformEnabled)
+    val addablePlatforms = remember(allAccounts, enabledPlatforms) {
+        addableAccountPlatforms(allAccounts, enabledPlatforms)
     }
     var pendingSwitch by remember { mutableStateOf<AccountMenuEntry?>(null) }
     var pendingEnterLocal by remember { mutableStateOf(false) }
@@ -285,12 +292,12 @@ internal fun WindowScope.AppTitleBar(
         },
         onAddAccount = { platform ->
             val hasAccounts = allAccounts.any { it.platform == platform }
-            if (platform == MusicPlatform.KUGOU) {
-                state.kugouLoginAddAccount = hasAccounts
-                state.showKugouLogin = true
-            } else {
+            if (platform == MusicPlatform.NETEASE) {
                 state.loginAddAccount = hasAccounts
                 state.showLogin = true
+            } else {
+                state.platformLoginAddAccount = hasAccounts
+                state.platformLoginDialog = platform
             }
         },
         onLogoutAccount = { accountId ->
@@ -305,7 +312,8 @@ internal fun WindowScope.AppTitleBar(
             }
         },
         canOpenProfile = (currentPlatform == MusicPlatform.NETEASE && userProfile != null) ||
-            (currentPlatform == MusicPlatform.KUGOU && kugouPlatformEnabled && activeKugouAccount != null),
+            (currentPlatform != MusicPlatform.NETEASE && currentPlatform != MusicPlatform.LOCAL &&
+                currentPlatform in enabledPlatforms && activePlatformAccount != null),
         canOpenRecent = !isLocalMode && currentAccountId != null,
         isLocalMode = isLocalMode,
         onEnterLocalMode = { pendingSwitch = null; pendingEnterLocal = true },
@@ -313,10 +321,10 @@ internal fun WindowScope.AppTitleBar(
         onProfileClick = {
             when (currentPlatform) {
                 MusicPlatform.NETEASE -> userProfile?.let { state.navigate(DesktopRoute.Profile(it.uid)) }
-                MusicPlatform.KUGOU -> if (kugouPlatformEnabled && activeKugouAccount != null) {
-                    state.navigate(DesktopRoute.KugouProfile)
+                MusicPlatform.LOCAL -> Unit
+                else -> if (currentPlatform in enabledPlatforms && activePlatformAccount != null) {
+                    state.navigate(DesktopRoute.PlatformProfile(currentPlatform))
                 }
-                else -> Unit
             }
         },
         onListenDataClick = { state.navigate(DesktopRoute.ListenData) },

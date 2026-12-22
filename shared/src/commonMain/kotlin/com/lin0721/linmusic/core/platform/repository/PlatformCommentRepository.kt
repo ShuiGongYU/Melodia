@@ -7,6 +7,7 @@ import com.lin0721.linmusic.core.log.AppLogger
 import com.lin0721.linmusic.core.kugou.KugouCommentService
 import com.lin0721.linmusic.core.kugou.KugouPlaybackService
 import com.lin0721.linmusic.core.qq.QqCommentService
+import com.lin0721.linmusic.core.platform.hasPublicFallback
 import com.lin0721.linmusic.core.platform.AlbumId
 import com.lin0721.linmusic.core.platform.PlatformEnablement
 import com.lin0721.linmusic.core.platform.PlaylistId
@@ -507,11 +508,6 @@ class QqPlatformCommentRepository(
         cursor: String,
         sortType: CommentSortType
     ): Flow<Result<UnifiedCommentsPage>> = flow {
-        // 酷我/咪咕/LX 共用 QQ 公开评论读兜底，仅对 QQ 资源执行 QQ 平台开关拦截
-        if (target.platform == MusicPlatform.QQ && !isEnabled()) {
-            emit(Result.failure(IllegalStateException("QQ 音乐平台已关闭")))
-            return@flow
-        }
         val topId = (target as? CommentTarget.TrackTarget)?.qqSongId ?: 0L
         if (topId <= 0L) {
             emit(Result.failure(IllegalStateException("未在 QQ 音乐找到这首歌的评论")))
@@ -734,7 +730,7 @@ class PlatformCommentRouter(
         pageSize: Int,
         cursor: String,
         sortType: CommentSortType
-    ): Flow<Result<UnifiedCommentsPage>> = route(target) {
+    ): Flow<Result<UnifiedCommentsPage>> = route(target, allowWhenDisabled = target.platform.hasPublicFallback) {
         it.getComments(target, pageNo, pageSize, cursor, sortType)
     }
 
@@ -745,7 +741,7 @@ class PlatformCommentRouter(
         pageNo: Int,
         limit: Int,
         kugouSpecialId: String?
-    ): Flow<Result<UnifiedFloorCommentsPage>> = route(target) {
+    ): Flow<Result<UnifiedFloorCommentsPage>> = route(target, allowWhenDisabled = target.platform.hasPublicFallback) {
         it.getFloorComments(target, parentCommentId, cursorOrTime, pageNo, limit, kugouSpecialId)
     }
 
@@ -778,6 +774,7 @@ class PlatformCommentRouter(
 
     private fun <T> route(
         target: CommentTarget,
+        allowWhenDisabled: Boolean = false,
         call: (PlatformCommentRepository) -> Flow<Result<T>>
     ): Flow<Result<T>> {
         val platform = target.platform
@@ -793,7 +790,7 @@ class PlatformCommentRouter(
                     )
                 )
             )
-        return if (platform == MusicPlatform.NETEASE) {
+        return if (platform == MusicPlatform.NETEASE || allowWhenDisabled) {
             call(repo)
         } else {
             flow {

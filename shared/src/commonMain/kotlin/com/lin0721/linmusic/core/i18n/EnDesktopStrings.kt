@@ -161,6 +161,7 @@ internal object EnDesktopStrings : DesktopStrings {
     override val accountKugouLoginButton = "Sign in to Kugou"
     override val accountKugouAddButton = "Add Kugou Account"
     override val accountKugouConfigGroup = "Kugou Platform"
+    override val accountQqConfigGroup = "QQ Music Platform"
     override val accountActiveBadge = "Active"
 
     // 迷你播放器与桌面独立歌词窗
@@ -520,6 +521,7 @@ internal object EnDesktopStrings : DesktopStrings {
     override fun accountKugouSwitchedToast(name: String) = "Switched Kugou account to $name"
 
     override fun accountKugouLoggedOutToast(name: String) = "Signed out of Kugou account $name"
+    override fun accountQqLoggedOutToast(name: String) = "Signed out of QQ Music account $name"
 
     override fun crossfadeSeconds(secondsText: String) = "${secondsText}s"
 
@@ -930,6 +932,7 @@ internal object EnDesktopStrings : DesktopStrings {
     override val keepLyricsLegibleOnLightBackgrounds = "Keep lyrics legible on light backgrounds"
     override val aWhiteShadowGlowsOnDark = "A white shadow glows on dark backgrounds"
     override val whenOffSearchAndPlaybackFallback = "When off, search and playback fallback skip the Kugou source. The saved account stays on this device"
+    override val whenOffQqFallback = "When off, read-only comments and fallback search remain available. The saved account stays on this device"
     override val switchTheKugouProtocolIdentityBetween = "Switch the Kugou protocol identity between Lite (LITE) and Standard (STANDARD)"
     override val onlinePlaybackQuality = "Online playback quality"
     override val showTheActualSampleRateBitrate = "Show the actual sample rate/bitrate of the current track in the player bar. Hover or click for details"

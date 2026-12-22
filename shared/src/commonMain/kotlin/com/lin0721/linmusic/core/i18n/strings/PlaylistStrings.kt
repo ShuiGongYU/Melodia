@@ -111,7 +111,9 @@ interface PlaylistStrings {
     val toastNoDownloadablePlaylistTracks: String
     val toastPlaylistSubscribed: String
     val toastKugouDisabled: String
+    val toastQqDisabled: String
     val toastLoginKugouFirst: String
+    val toastLoginQqFirst: String
     val toastLoginRequired: String
     val toastLoginFirst: String
     val toastSongNotFound: String

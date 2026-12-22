@@ -42,6 +42,7 @@ interface ProfileStrings {
     val errorFetchFollowers: String
     val errorFetchProfile: String
     val kugouNoAccountTitle: String
+    val qqNoAccountTitle: String
     val toastFollowSuccess: String
     val toastUnfollowSuccess: String
     val toastFollowFailed: String

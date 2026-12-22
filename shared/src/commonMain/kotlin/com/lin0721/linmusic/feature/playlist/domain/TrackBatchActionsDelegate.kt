@@ -102,7 +102,10 @@ class TrackBatchActionsDelegate(
         onToast: suspend (String) -> Unit
     ): Boolean {
         if (tracks.isEmpty()) return false
-        val platformRepoSelected = tracks.filter { unifiedTracks[it.id]?.platform?.usesPlatformRepository == true }
+        val platformRepoSelected = tracks.filter {
+            val platform = unifiedTracks[it.id]?.platform ?: return@filter false
+            platformEnablement.routesToRepository(platform)
+        }
         if (platformRepoSelected.isNotEmpty() && platformPlaylistRouter != null) {
             return addToUnifiedPlaylist(
                 targetPlaylistId = PlaylistId.netease(targetPlaylistId),
@@ -220,7 +223,10 @@ class TrackBatchActionsDelegate(
                 }
             )
         }
-        val (platformTracks, restTracks) = tracks.partition { unifiedTracks[it.id]?.platform?.usesPlatformRepository == true }
+        val (platformTracks, restTracks) = tracks.partition {
+            val platform = unifiedTracks[it.id]?.platform ?: return@partition false
+            platformEnablement.routesToRepository(platform)
+        }
         val (externalTracks, neteaseTracks) = restTracks.partition { it.id in externals }
         return createPlaylistAndAddSongUseCase(name, neteaseTracks.map { it.id }, privacy).first().fold(
             onSuccess = { playlist ->
@@ -263,7 +269,7 @@ class TrackBatchActionsDelegate(
         val downloadable = tracks.mapNotNull { track ->
             val unified = unifiedTracks[track.id]
             when {
-                unified != null && unified.platform.usesPlatformRepository -> unified.toDownloadTrackInfo()
+                unified != null && platformEnablement.routesToRepository(unified.platform) -> unified.toDownloadTrackInfo()
                 track.id > 0L -> track.toDownloadTrackInfo()
                 else -> null
             }

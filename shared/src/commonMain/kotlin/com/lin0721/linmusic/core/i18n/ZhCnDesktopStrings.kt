@@ -161,6 +161,7 @@ internal object ZhCnDesktopStrings : DesktopStrings {
     override val accountKugouLoginButton = "登录酷狗音乐"
     override val accountKugouAddButton = "添加酷狗帐号"
     override val accountKugouConfigGroup = "酷狗平台配置"
+    override val accountQqConfigGroup = "QQ 音乐平台配置"
     override val accountActiveBadge = "当前活跃"
 
     // 迷你播放器与桌面独立歌词窗
@@ -508,6 +509,7 @@ internal object ZhCnDesktopStrings : DesktopStrings {
     override fun accountKugouSwitchedToast(name: String) = "已切换酷狗账号至 $name"
 
     override fun accountKugouLoggedOutToast(name: String) = "已退出酷狗账号 $name"
+    override fun accountQqLoggedOutToast(name: String) = "已退出 QQ 音乐账号 $name"
 
     override fun crossfadeSeconds(secondsText: String) = "$secondsText 秒"
 
@@ -912,6 +914,7 @@ internal object ZhCnDesktopStrings : DesktopStrings {
     override val keepLyricsLegibleOnLightBackgrounds = "浅色背景上也能看清歌词"
     override val aWhiteShadowGlowsOnDark = "白色阴影在深色背景上呈发光效果"
     override val whenOffSearchAndPlaybackFallback = "关闭后搜索与播放降级将跳过酷狗音乐源，已保存账号保留在本地"
+    override val whenOffQqFallback = "关闭后保留只读评论与聚合搜索回退，已保存账号保留在本地"
     override val switchTheKugouProtocolIdentityBetween = "切换酷狗概念版（LITE）或正式版（STANDARD）协议身份"
     override val onlinePlaybackQuality = "在线播放音质"
     override val showTheActualSampleRateBitrate = "在播放栏显示当前曲目的实际采样率/码率，悬停或点击查看详情"

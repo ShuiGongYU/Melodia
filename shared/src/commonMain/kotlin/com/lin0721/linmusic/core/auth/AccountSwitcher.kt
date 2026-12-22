@@ -395,9 +395,8 @@ class AccountSwitcher(
         vararg accountIds: AccountId?
     ) {
         when (platform) {
-            MusicPlatform.KUGOU -> SongCollectDelegate.clearKugouCache()
             MusicPlatform.NETEASE -> SongCollectDelegate.clearNeteaseCache()
-            else -> Unit
+            else -> SongCollectDelegate.clearPlatformCache(platform)
         }
         val cache = metadataCache ?: return
         cache.clearScope(platform.key)

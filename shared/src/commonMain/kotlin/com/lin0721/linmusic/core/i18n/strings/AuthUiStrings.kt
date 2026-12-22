@@ -58,6 +58,21 @@ interface AuthUiStrings {
     val kugouPhoneLoginFailedRetry: String
     val networkCheckAndRetry: String
 
+    val qqLoginTitle: String
+    val qqAddAccountTitle: String
+    val qqSessionIsolationHint: String
+    val qqQrCodeDesc: String
+    val qqQrGenerating: String
+    val qqTabQrQq: String
+    val qqTabQrWechat: String
+    val qqQrWaitingScanQq: String
+    val qqQrWaitingScanWechat: String
+    val qqQrRiskRetry: String
+    val qqRiskUseQr: String
+    val qqQrLoginFailedRetry: String
+    val qqSendCaptchaFailedRetry: String
+    val qqPhoneLoginFailedRetry: String
+
     fun qrScanAbnormal(code: Int): String
     fun kugouQrConfirmingWithName(name: String): String
     fun kugouQrSuccess(name: String): String

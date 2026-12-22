@@ -91,9 +91,9 @@ class PlatformParameterizationTest {
     }
 
     @Test
-    fun browsablePlatformsContainOnlyNeteaseAndKugouInOrder() {
-        assertEquals(listOf(MusicPlatform.NETEASE, MusicPlatform.KUGOU), BrowsablePlatforms)
-        assertFalse(MusicPlatform.QQ in BrowsablePlatforms)
+    fun browsablePlatformsContainNeteaseKugouAndQqInOrder() {
+        assertEquals(listOf(MusicPlatform.NETEASE, MusicPlatform.KUGOU, MusicPlatform.QQ), BrowsablePlatforms)
+        assertTrue(MusicPlatform.QQ in BrowsablePlatforms)
     }
 
     @Test
@@ -128,27 +128,31 @@ class PlatformParameterizationTest {
     }
 
     @Test
-    fun usesPlatformRepositoryExcludesUnlistedQqAndNetease() {
+    fun usesPlatformRepositoryIncludesKugouAndQqAndExcludesNetease() {
         assertTrue(MusicPlatform.KUGOU.usesPlatformRepository)
+        assertTrue(MusicPlatform.QQ.usesPlatformRepository)
         assertFalse(MusicPlatform.NETEASE.usesPlatformRepository)
         assertFalse(MusicPlatform.LOCAL.usesPlatformRepository)
-        assertFalse(MusicPlatform.QQ.usesPlatformRepository)
     }
 
     @Test
     fun resolveAndObserveEffectivePlatformFallBackToNetease() = runTest(testDispatcher) {
         var kugouEnabled = true
+        var qqEnabled = false
         val kugouFlow = kotlinx.coroutines.flow.MutableStateFlow(true)
+        val qqFlow = kotlinx.coroutines.flow.MutableStateFlow(false)
         val enablement = PlatformEnablement(
             checker = { platform ->
                 when (platform) {
                     MusicPlatform.KUGOU -> kugouEnabled
+                    MusicPlatform.QQ -> qqEnabled
                     else -> true
                 }
             },
             observer = { platform ->
                 when (platform) {
                     MusicPlatform.KUGOU -> kugouFlow
+                    MusicPlatform.QQ -> qqFlow
                     else -> kotlinx.coroutines.flow.flowOf(true)
                 }
             }
@@ -157,8 +161,10 @@ class PlatformParameterizationTest {
         assertEquals(MusicPlatform.NETEASE, enablement.resolveEffectivePlatform(MusicPlatform.NETEASE))
         assertEquals(MusicPlatform.LOCAL, enablement.resolveEffectivePlatform(MusicPlatform.LOCAL))
         assertEquals(MusicPlatform.KUGOU, enablement.resolveEffectivePlatform(MusicPlatform.KUGOU))
-        // 未加入 BrowsablePlatforms 的 QQ 自动回退网易云
+        // QQ 默认关闭时回退网易云，开启后保留 QQ
         assertEquals(MusicPlatform.NETEASE, enablement.resolveEffectivePlatform(MusicPlatform.QQ))
+        qqEnabled = true
+        assertEquals(MusicPlatform.QQ, enablement.resolveEffectivePlatform(MusicPlatform.QQ))
 
         kugouEnabled = false
         assertEquals(MusicPlatform.NETEASE, enablement.resolveEffectivePlatform(MusicPlatform.KUGOU))

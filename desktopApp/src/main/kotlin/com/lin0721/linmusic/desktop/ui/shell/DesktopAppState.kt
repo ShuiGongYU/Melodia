@@ -19,6 +19,7 @@ import com.lin0721.linmusic.desktop.ui.home.HOME_TAB_ALL
 import com.lin0721.linmusic.desktop.ui.home.HOME_TAB_MUSIC
 import com.lin0721.linmusic.desktop.ui.library.LibraryExtraFilter
 import com.lin0721.linmusic.desktop.ui.lyricsview.LyricsViewState
+import com.lin0721.linmusic.core.source.MusicPlatform
 import com.lin0721.linmusic.desktop.ui.navigation.BackStack
 import com.lin0721.linmusic.desktop.ui.navigation.DesktopRoute
 import com.lin0721.linmusic.desktop.ui.nowplaying.DockOverlay
@@ -48,9 +49,9 @@ class DesktopAppState(
     var showLogin by mutableStateOf(false)
     // 登录弹窗以「添加帐号」模式打开
     var loginAddAccount by mutableStateOf(false)
-    var showKugouLogin by mutableStateOf(false)
-    // 酷狗登录弹窗以「添加帐号」模式打开
-    var kugouLoginAddAccount by mutableStateOf(false)
+    var platformLoginDialog by mutableStateOf<MusicPlatform?>(null)
+    // 平台登录弹窗以「添加帐号」模式打开
+    var platformLoginAddAccount by mutableStateOf(false)
 
     // 非空时显示分享卡片对话框；song 为 null 时分享当前正在播放的歌曲
     var shareCardTarget by mutableStateOf<ShareCardTarget?>(null)

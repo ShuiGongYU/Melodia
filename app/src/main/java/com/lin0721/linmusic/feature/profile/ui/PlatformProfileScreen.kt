@@ -21,6 +21,8 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.lin0721.linmusic.LocalBottomOverlayInset
 import com.lin0721.linmusic.core.i18n.S
+import com.lin0721.linmusic.core.platform.PlatformMessages
+import com.lin0721.linmusic.core.source.MusicPlatform
 import com.lin0721.linmusic.core.ui.components.AdaptiveContentWidth
 import com.lin0721.linmusic.core.ui.components.EmptyState
 import com.lin0721.linmusic.core.ui.components.ErrorState
@@ -28,10 +30,15 @@ import com.lin0721.linmusic.core.ui.icons.MelodiaIcons
 import com.lin0721.linmusic.core.ui.theme.MelodiaColors
 import com.lin0721.linmusic.core.ui.theme.MelodiaSpacing
 import org.koin.androidx.compose.koinViewModel
+import org.koin.core.parameter.parametersOf
 
 @Composable
-fun KugouProfileScreen(
-    viewModel: PlatformProfileViewModel = koinViewModel(),
+fun PlatformProfileScreen(
+    platform: MusicPlatform,
+    viewModel: PlatformProfileViewModel = koinViewModel(
+        key = "platform_profile_${platform.key}",
+        parameters = { parametersOf(platform) }
+    ),
     onBack: () -> Unit,
     onPlaylistEntityClick: (String) -> Unit
 ) {
@@ -78,7 +85,7 @@ fun KugouProfileScreen(
                     ) {
                         EmptyState(
                             icon = MelodiaIcons.Person,
-                            title = p.kugouNoAccountTitle
+                            title = PlatformMessages.platformNoAccountTitle(platform)
                         )
                     }
                 }

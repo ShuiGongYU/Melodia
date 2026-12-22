@@ -18,6 +18,7 @@ import com.lin0721.linmusic.core.platform.PlaylistId
 import com.lin0721.linmusic.core.platform.toDeterministicLegacyId
 import com.lin0721.linmusic.feature.home.ui.TAB_ALL
 import com.lin0721.linmusic.feature.home.ui.TAB_MUSIC
+import com.lin0721.linmusic.core.source.MusicPlatform
 import com.lin0721.linmusic.feature.profile.ui.FollowListMode
 import kotlin.math.absoluteValue
 import kotlinx.serialization.Serializable
@@ -101,6 +102,8 @@ sealed class Screen {
     data class PrivateChat(val uid: Long) : Screen()
     @Serializable
     data object MyProfile : Screen()
+    @Serializable
+    data class PlatformProfile(val platformKey: String) : Screen()
     @Serializable
     data object KugouProfile : Screen()
     // 个人主页与关注/粉丝列表
@@ -472,8 +475,8 @@ class MelodiaNavigationState(
         navigateTo(Screen.MyProfile)
     }
 
-    fun openKugouProfile() {
-        navigateTo(Screen.KugouProfile)
+    fun openPlatformProfile(platform: MusicPlatform) {
+        navigateTo(Screen.PlatformProfile(platform.key))
     }
 
     fun openProfile(uid: Long) {

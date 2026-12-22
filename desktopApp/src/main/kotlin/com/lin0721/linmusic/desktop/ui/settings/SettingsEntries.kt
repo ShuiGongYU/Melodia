@@ -429,7 +429,7 @@ internal fun settingsEntries(
     userPreferences: UserPreferences? = null,
     accountSwitcher: AccountSwitcher? = null,
     onOpenNeteaseLogin: (addAccount: Boolean) -> Unit = {},
-    onOpenKugouLogin: (addAccount: Boolean) -> Unit = {}
+    onOpenPlatformLogin: (platform: MusicPlatform, addAccount: Boolean) -> Unit = { _, _ -> }
 ): List<SettingsEntry> {
     val navigator = LocalDesktopNavigator.current
     val scope = rememberCoroutineScope()
@@ -444,6 +444,11 @@ internal fun settingsEntries(
         .collectAsState(initial = null)
     val kugouPlatformEnabled by common.kugouPlatformEnabled.collectAsState()
     val kugouClientMode by common.kugouClientMode.collectAsState()
+    val qqPlatformEnabled by common.qqPlatformEnabled.collectAsState()
+    val qqAccounts by (userPreferences?.accountsOf(MusicPlatform.QQ) ?: flowOf(emptyList()))
+        .collectAsState(initial = emptyList())
+    val activeQq by (userPreferences?.activeAccountOf(MusicPlatform.QQ) ?: flowOf(null))
+        .collectAsState(initial = null)
 
     val quality by common.wifiQuality.collectAsState()
     val downloadFallbackHighestQuality by common.downloadFallbackHighestQuality.collectAsState()
@@ -588,7 +593,7 @@ internal fun settingsEntries(
                         activeAccountId = activeKugou?.accountId,
                         addButtonText = if (kugouAccounts.isEmpty()) S.desktop.accountKugouLoginButton else S.desktop.accountKugouAddButton,
                         canAddAccount = kugouAccounts.size < UserPreferences.MAX_ACCOUNTS,
-                        onAddAccount = { onOpenKugouLogin(kugouAccounts.isNotEmpty()) },
+                        onAddAccount = { onOpenPlatformLogin(MusicPlatform.KUGOU, kugouAccounts.isNotEmpty()) },
                         onSwitch = { account ->
                             val switcher = accountSwitcher ?: return@MultiPlatformAccountListSection
                             scope.launch {
@@ -640,6 +645,54 @@ internal fun settingsEntries(
                 )
             }
         )
+        add(
+            rowEntry(
+                key = "qqPlatformEnabled",
+                category = SettingsCategory.Account,
+                title = S.settingsDetail.accountAbout.enableQqPlatformTitle,
+                subtitle = S.desktop.whenOffQqFallback,
+                keywords = listOf(S.common.platformQq, "qq", "qqmusic", S.desktop.kwEnableLabel, S.desktop.kwToggleLabel, S.desktop.kwPlatformLabel),
+                group = S.desktop.accountQqConfigGroup
+            ) {
+                SettingSwitch(qqPlatformEnabled, onChange = common::updateQqPlatformEnabled)
+            }
+        )
+        if (qqPlatformEnabled && userPreferences != null && accountSwitcher != null) {
+            add(
+                SettingsEntry(
+                    key = "accountQqList",
+                    category = SettingsCategory.Account,
+                    title = S.common.platformQqFull,
+                    keywords = listOf(S.desktop.kwAccountLabel, S.common.platformQq, "qq", "qqmusic", "vip", S.common.switchAction, S.common.logoutShort, S.auth.loginTitle),
+                    group = S.desktop.accountQqConfigGroup
+                ) {
+                    MultiPlatformAccountListSection(
+                        title = S.common.platformQqFull,
+                        emptyText = S.social.profile.qqNoAccountTitle,
+                        accounts = qqAccounts,
+                        activeAccountId = activeQq?.accountId,
+                        addButtonText = if (qqAccounts.isEmpty()) S.auth.qqLoginTitle else S.auth.qqAddAccountTitle,
+                        canAddAccount = qqAccounts.size < UserPreferences.MAX_ACCOUNTS,
+                        onAddAccount = { onOpenPlatformLogin(MusicPlatform.QQ, qqAccounts.isNotEmpty()) },
+                        onSwitch = { account ->
+                            scope.launch {
+                                val name = account.nickname.ifBlank { account.effectivePlatformUid }
+                                if (accountSwitcher.switchToAccount(account.accountId)) {
+                                    navigator.showMessage(AppI18n.current.common.switchedToAccount(name))
+                                }
+                            }
+                        },
+                        onLogout = { account ->
+                            scope.launch {
+                                val name = account.nickname.ifBlank { account.effectivePlatformUid }
+                                accountSwitcher.logout(account.accountId)
+                                navigator.showMessage(AppI18n.current.desktop.accountQqLoggedOutToast(name))
+                            }
+                        }
+                    )
+                }
+            )
+        }
         add(
             rowEntry(
                 "autoPlayNext", SettingsCategory.Playback, S.settingsDetail.playbackDownload.autoPlayRecommendTitle,

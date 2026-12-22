@@ -12,6 +12,7 @@ import com.lin0721.linmusic.core.auth.PlatformLoginViewModel
 import com.lin0721.linmusic.core.auth.LoginViewModel
 import com.lin0721.linmusic.core.auth.UserPreferences
 import com.lin0721.linmusic.core.kugou.KugouAuthProvider
+import com.lin0721.linmusic.core.qq.QqAuthProvider
 import com.lin0721.linmusic.core.cache.MetadataCache
 import com.lin0721.linmusic.core.contentfilter.ContentFilter
 import com.lin0721.linmusic.core.download.SongDownloader
@@ -471,7 +472,13 @@ val desktopPlatformModule = module {
 // 单窗口应用，页面级 ViewModel 随窗口常驻
 val desktopViewModelModule = module {
     singleOf(::LoginViewModel)
-    single { PlatformLoginViewModel(get<KugouAuthProvider>(), get(), get()) }
+    factory { (platform: MusicPlatform) ->
+        val authProvider = when (platform) {
+            MusicPlatform.QQ -> get<QqAuthProvider>()
+            else -> get<KugouAuthProvider>()
+        }
+        PlatformLoginViewModel(authProvider, get(), get())
+    }
     single {
         HomeViewModel(
             syncProfileAfterLoginUseCase = get(),
@@ -557,7 +564,13 @@ val desktopViewModelModule = module {
         )
     }
     factoryOf(::ProfileViewModel)
-    factory { PlatformProfileViewModel(get(), get<KugouAuthProvider>(), get()) }
+    factory { (platform: MusicPlatform) ->
+        val authProvider = when (platform) {
+            MusicPlatform.QQ -> get<QqAuthProvider>()
+            else -> get<KugouAuthProvider>()
+        }
+        PlatformProfileViewModel(get(), authProvider, get())
+    }
     factoryOf(::FollowListViewModel)
     factory { ListenDataViewModel(get(), get(), get(), getOrNull()) }
     single {

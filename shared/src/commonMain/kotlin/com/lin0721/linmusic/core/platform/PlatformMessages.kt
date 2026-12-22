@@ -6,23 +6,28 @@ import com.lin0721.linmusic.core.source.MusicPlatform
 
 // 按平台取既有文案，避免业务层写死平台分支或改动现有文案内容
 object PlatformMessages {
-    @Suppress("UNUSED_PARAMETER")
     fun artistDisabledError(
         platform: MusicPlatform,
         strings: MelodiaStrings = AppI18n.current
-    ): String = strings.artist.errorKugouDisabled
+    ): String = when (platform) {
+        MusicPlatform.QQ -> strings.artist.errorQqDisabled
+        else -> strings.artist.errorKugouDisabled
+    }
 
-    @Suppress("UNUSED_PARAMETER")
     fun playlistDisabledToast(
         platform: MusicPlatform,
         strings: MelodiaStrings = AppI18n.current
-    ): String = strings.playlist.toastKugouDisabled
+    ): String = when (platform) {
+        MusicPlatform.QQ -> strings.playlist.toastQqDisabled
+        else -> strings.playlist.toastKugouDisabled
+    }
 
     fun loginPlatformFirstPlaylistToast(
         platform: MusicPlatform,
         strings: MelodiaStrings = AppI18n.current
     ): String = when (platform) {
         MusicPlatform.KUGOU -> strings.playlist.toastLoginKugouFirst
+        MusicPlatform.QQ -> strings.playlist.toastLoginQqFirst
         else -> strings.playlist.toastLoginRequired
     }
 
@@ -31,6 +36,43 @@ object PlatformMessages {
         strings: MelodiaStrings = AppI18n.current
     ): String = when (platform) {
         MusicPlatform.KUGOU -> strings.home.toastLoginKugouFirst
+        MusicPlatform.QQ -> strings.home.toastLoginQqFirst
         else -> strings.home.toastLoginAccountFirst
+    }
+
+    fun sessionExpiredSwitchedToast(
+        platform: MusicPlatform,
+        name: String,
+        strings: MelodiaStrings = AppI18n.current
+    ): String = when (platform) {
+        MusicPlatform.QQ -> strings.common.qqExpiredSwitched(name)
+        MusicPlatform.KUGOU -> strings.common.kugouExpiredSwitched(name)
+        else -> strings.common.accountExpiredSwitched(name)
+    }
+
+    fun sessionExpiredReloginToast(
+        platform: MusicPlatform,
+        strings: MelodiaStrings = AppI18n.current
+    ): String = when (platform) {
+        MusicPlatform.QQ -> strings.common.qqExpiredRelogin
+        MusicPlatform.KUGOU -> strings.common.kugouExpiredRelogin
+        else -> strings.common.accountExpiredRelogin
+    }
+
+    fun platformLoggedInToast(
+        platform: MusicPlatform,
+        name: String,
+        strings: MelodiaStrings = AppI18n.current
+    ): String = when (platform) {
+        MusicPlatform.QQ -> strings.common.qqLoggedInToast(name)
+        else -> strings.common.kugouLoggedInToast(name)
+    }
+
+    fun platformNoAccountTitle(
+        platform: MusicPlatform,
+        strings: MelodiaStrings = AppI18n.current
+    ): String = when (platform) {
+        MusicPlatform.QQ -> strings.social.profile.qqNoAccountTitle
+        else -> strings.social.profile.kugouNoAccountTitle
     }
 }

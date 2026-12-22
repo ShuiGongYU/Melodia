@@ -33,6 +33,7 @@ import com.lin0721.linmusic.core.player.equalizer.EqualizerJson
 import com.lin0721.linmusic.core.player.equalizer.EqualizerPreset
 import com.lin0721.linmusic.core.player.equalizer.EqualizerProfile
 import com.lin0721.linmusic.core.player.equalizer.EqualizerProfilesPayload
+import com.lin0721.linmusic.core.source.MusicPlatform
 import com.lin0721.linmusic.core.ui.font.FONT_ID_FOLLOW
 import com.lin0721.linmusic.core.ui.font.FONT_ID_SKIN
 import com.lin0721.linmusic.core.ui.font.FontRole
@@ -313,6 +314,8 @@ class SettingsPreferences(
         // 酷狗音乐平台启用开关（默认开启）与客户端模式（默认概念版 LITE）
         private val KEY_KUGOU_PLATFORM_ENABLED = booleanPreferencesKey("kugou_platform_enabled")
         private val KEY_KUGOU_CLIENT_MODE = stringPreferencesKey("kugou_client_mode")
+        // QQ 音乐平台启用开关（默认关闭）
+        private val KEY_QQ_PLATFORM_ENABLED = booleanPreferencesKey("qq_platform_enabled")
         // 分享图片时是否附带歌曲链接，默认 false
         private val KEY_SHARE_IMAGE_WITH_LINK = booleanPreferencesKey("share_image_with_link")
         // 应用语言偏好，默认跟随系统
@@ -1624,6 +1627,20 @@ class SettingsPreferences(
         }
         if (!enabled) {
             SongCollectDelegate.clearKugouCache()
+        }
+    }
+
+    // QQ 音乐平台总开关，默认关闭
+    val qqPlatformEnabled: Flow<Boolean> = dataStore.data.map { prefs ->
+        prefs[KEY_QQ_PLATFORM_ENABLED] ?: false
+    }.distinctUntilChanged()
+
+    suspend fun saveQqPlatformEnabled(enabled: Boolean) {
+        dataStore.edit { prefs ->
+            prefs[KEY_QQ_PLATFORM_ENABLED] = enabled
+        }
+        if (!enabled) {
+            SongCollectDelegate.clearPlatformCache(MusicPlatform.QQ)
         }
     }
 

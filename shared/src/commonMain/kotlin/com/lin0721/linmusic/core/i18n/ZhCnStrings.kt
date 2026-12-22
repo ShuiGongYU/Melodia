@@ -98,6 +98,7 @@ object ZhCnStrings : MelodiaStrings {
 
         override val accountExpiredRelogin = "登录已过期，请重新登录"
         override val kugouExpiredRelogin = "酷狗账号登录已过期，请重新登录"
+        override val qqExpiredRelogin = "QQ 音乐账号登录已过期，请重新登录"
         override val switchedToNeteaseGuest = "已切换为网易云游客"
         override val enteredLocalMode = "已进入本地模式"
         override val switchAccountMessage = "切换后将清空当前播放队列"
@@ -113,8 +114,10 @@ object ZhCnStrings : MelodiaStrings {
 
         override val platformNetease = "网易云"
         override val platformKugou = "酷狗"
+        override val platformQq = "QQ音乐"
         override val platformNeteaseFull = "网易云音乐"
         override val platformKugouFull = "酷狗音乐"
+        override val platformQqFull = "QQ 音乐"
 
         override val skinCannotOpenFile = "无法打开所选文件"
         override val skinNoReadPermission = "没有读取所选文件的权限"
@@ -152,7 +155,12 @@ object ZhCnStrings : MelodiaStrings {
         override fun kugouExpiredSwitched(name: String) =
             "酷狗账号登录已过期，已切换至 $name"
 
+        override fun qqExpiredSwitched(name: String) =
+            "QQ 音乐账号登录已过期，已切换至 $name"
+
         override fun kugouLoggedInToast(name: String) = "已登录酷狗：$name"
+
+        override fun qqLoggedInToast(name: String) = "已登录 QQ 音乐：$name"
 
         override fun platformUserFallback(platformLabel: String, uid: String) =
             "${platformLabel}用户 $uid"
@@ -237,6 +245,7 @@ object ZhCnStrings : MelodiaStrings {
         override val onboardingLocal = "本地"
         override val onboardingLoginNetease = "登录网易云音乐"
         override val onboardingLoginKugou = "登录酷狗音乐"
+        override val onboardingLoginQq = "登录 QQ 音乐"
         override val onboardingBack = "返回"
 
         override fun playingOnDevice(deviceName: String) = "在 $deviceName 上播放"

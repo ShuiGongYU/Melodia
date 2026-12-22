@@ -78,6 +78,7 @@ interface HomeStrings {
     val toastHeartModeFailed: String
     val toastPlaySongFirst: String
     val toastLoginKugouFirst: String
+    val toastLoginQqFirst: String
     val toastLoginAccountFirst: String
     val toastPersonalFmEmpty: String
 

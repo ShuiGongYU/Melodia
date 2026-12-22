@@ -2,6 +2,7 @@ package com.lin0721.linmusic.desktop.di
 
 import androidx.lifecycle.ViewModel
 import com.lin0721.linmusic.core.onboarding.OnboardingCoverSource
+import com.lin0721.linmusic.core.source.MusicPlatform
 import com.lin0721.linmusic.desktop.app.DesktopPaths
 import com.lin0721.linmusic.desktop.data.download.DesktopDownloadPreferences
 import com.lin0721.linmusic.desktop.ui.shell.DesktopAppDependencies
@@ -13,6 +14,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.stateIn
 import org.koin.core.Koin
+import org.koin.core.parameter.parametersOf
 import java.io.File
 import kotlin.reflect.KClass
 
@@ -28,7 +30,8 @@ fun Koin.desktopAppDependencies(): DesktopAppDependencies {
         newWorksViewModelLazy = lazy { get() },
         libraryViewModel = get(),
         loginViewModelLazy = lazy { get() },
-        kugouLoginViewModelLazy = lazy { get() },
+        platformLoginViewModelFactory = { platform -> koin.get { parametersOf(platform) } },
+        platformProfileViewModelFactory = { platform -> koin.get { parametersOf(platform) } },
         kugouConfig = get(),
         playerViewModel = get(),
         searchViewModelLazy = lazy { get() },

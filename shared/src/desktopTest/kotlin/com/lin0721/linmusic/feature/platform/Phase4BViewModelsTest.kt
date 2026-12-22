@@ -1399,13 +1399,13 @@ class PlaylistPlatformRegressionTest {
     }
 
     @Test
-    fun `QQ歌单标识仍报不支持的内容`() = runTest(scheduler) {
+    fun `QQ 开关默认关闭时加载 QQ 歌单返回禁用提示`() = runTest(scheduler) {
         val store = InMemoryPreferencesStore()
         val vm = buildVm(UserPreferences(store), SettingsPreferences(store), PlaylistExternalTrackStore(store))
         vm.loadEntity("qq:123456", isAlbum = false)
         advanceUntilIdle()
         val error = vm.uiState.value as PlaylistUiState.Error
-        assertTrue(error.message.contains("不支持") || error.message.contains("qq:123456"))
+        assertEquals("QQ 音乐平台已关闭", error.message)
     }
 
     @Test

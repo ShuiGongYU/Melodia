@@ -40,14 +40,16 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.google.zxing.common.BitMatrix
+import com.lin0721.linmusic.core.auth.PlatformLoginTab
 import com.lin0721.linmusic.core.auth.PlatformLoginViewModel
 import com.lin0721.linmusic.core.auth.PlatformPhoneLoginState
 import com.lin0721.linmusic.core.auth.PlatformQrState
 import com.lin0721.linmusic.core.auth.StoredAccount
+import com.lin0721.linmusic.core.auth.platformLoginTabs
 import com.lin0721.linmusic.core.i18n.S
 import com.lin0721.linmusic.core.i18n.strings.AuthUiStrings
 import com.lin0721.linmusic.core.i18n.strings.DesktopStrings
-import com.lin0721.linmusic.core.platform.PlatformCapabilities
+import com.lin0721.linmusic.core.source.MusicPlatform
 import com.lin0721.linmusic.core.ui.icons.CheckCircle
 import com.lin0721.linmusic.core.ui.icons.MelodiaIcons
 import com.lin0721.linmusic.core.ui.icons.Warning
@@ -55,21 +57,20 @@ import com.lin0721.linmusic.desktop.ui.components.TabBar
 import com.lin0721.linmusic.desktop.ui.components.DialogButton
 import com.lin0721.linmusic.desktop.ui.components.DialogTextField
 import com.lin0721.linmusic.desktop.ui.theme.DesktopColors
+import org.jetbrains.skia.Image as SkiaImage
 import java.awt.image.BufferedImage
 
-private enum class KugouLoginTab {
-    SCAN,
-    PHONE;
-
-    fun localizedLabel(auth: AuthUiStrings): String = when (this) {
-        SCAN -> auth.kugouTabQr
-        PHONE -> auth.kugouTabPhone
-    }
+private fun PlatformLoginTab.localizedLabel(auth: AuthUiStrings): String = when (this) {
+    PlatformLoginTab.QR -> auth.kugouTabQr
+    PlatformLoginTab.PHONE -> auth.kugouTabPhone
+    PlatformLoginTab.QQ_QR -> auth.qqTabQrQq
+    PlatformLoginTab.WECHAT_QR -> auth.qqTabQrWechat
 }
 
-// 桌面端酷狗登录弹窗：支持二维码扫码与手机验证码登录，关闭或切出扫码标签自动清理轮询协程
+// 桌面端通用平台登录弹窗：酷狗支持扫码与手机验证码，QQ 支持 QQ 与微信扫码，关闭或切走自动停止轮询
 @Composable
-fun KugouLoginDialog(
+fun PlatformLoginDialog(
+    platform: MusicPlatform,
     viewModel: PlatformLoginViewModel,
     onLoginSuccess: (StoredAccount) -> Unit,
     onDismiss: () -> Unit,
@@ -77,20 +78,28 @@ fun KugouLoginDialog(
 ) {
     val auth = S.auth
     val common = S.common
-    var tab by remember { mutableStateOf(KugouLoginTab.SCAN) }
+    val availableTabs = remember(platform) { platformLoginTabs(platform) }
+    var tab by remember(platform) { mutableStateOf(availableTabs.first()) }
 
     // 停留在扫码标签时启动二维码轮询，切走立即停止，防止后台空转
-    LaunchedEffect(tab) {
-        if (tab == KugouLoginTab.SCAN) {
-            viewModel.startQrLogin(onLoginSuccess = onLoginSuccess)
+    LaunchedEffect(platform, tab) {
+        if (tab.isQrTab) {
+            viewModel.startQrLogin(method = tab.qrLoginMethod, onLoginSuccess = onLoginSuccess)
         } else {
             viewModel.stopQrPolling()
         }
     }
-    DisposableEffect(Unit) {
+    DisposableEffect(platform) {
         onDispose {
             viewModel.reset()
         }
+    }
+
+    val title = when {
+        platform == MusicPlatform.QQ && addAccount -> auth.qqAddAccountTitle
+        platform == MusicPlatform.QQ -> auth.qqLoginTitle
+        addAccount -> auth.kugouAddAccountTitle
+        else -> auth.kugouLoginTitle
     }
 
     Dialog(
@@ -106,17 +115,11 @@ fun KugouLoginDialog(
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 Text(
-                    if (addAccount) auth.kugouAddAccountTitle else auth.kugouLoginTitle,
+                    title,
                     color = DesktopColors.TextPrimary,
                     fontSize = 20.sp,
                     fontWeight = FontWeight.Bold
                 )
-                val supportsPhoneLogin = remember(viewModel.platform) {
-                    PlatformCapabilities.of(viewModel.platform).supportsPhoneLogin
-                }
-                val availableTabs = remember(supportsPhoneLogin) {
-                    if (supportsPhoneLogin) KugouLoginTab.entries else listOf(KugouLoginTab.SCAN)
-                }
                 if (availableTabs.size > 1) {
                     TabBar(
                         tabs = availableTabs,
@@ -129,12 +132,13 @@ fun KugouLoginDialog(
                 } else {
                     Spacer(Modifier.height(14.dp))
                 }
-                when (tab) {
-                    KugouLoginTab.SCAN -> KugouScanLogin(viewModel, onLoginSuccess)
-                    KugouLoginTab.PHONE -> KugouPhoneLogin(
+                if (tab.isQrTab) {
+                    PlatformScanLogin(viewModel, platform, tab, onLoginSuccess)
+                } else {
+                    KugouPhoneLogin(
                         viewModel = viewModel,
                         onLoginSuccess = onLoginSuccess,
-                        onSwitchToQr = { tab = KugouLoginTab.SCAN }
+                        onSwitchToQr = { tab = PlatformLoginTab.QR }
                     )
                 }
                 Spacer(Modifier.height(8.dp))
@@ -145,14 +149,21 @@ fun KugouLoginDialog(
 }
 
 @Composable
-private fun KugouScanLogin(
+private fun PlatformScanLogin(
     viewModel: PlatformLoginViewModel,
+    platform: MusicPlatform,
+    activeTab: PlatformLoginTab,
     onLoginSuccess: (StoredAccount) -> Unit
 ) {
     val auth = S.auth
     val state by viewModel.qrState.collectAsState()
+    val hint = when (activeTab) {
+        PlatformLoginTab.QQ_QR -> auth.qqQrWaitingScanQq
+        PlatformLoginTab.WECHAT_QR -> auth.qqQrWaitingScanWechat
+        else -> auth.kugouQrWaitingScan
+    }
     Text(
-        auth.kugouQrWaitingScan,
+        hint,
         color = DesktopColors.TextGray,
         fontSize = 13.sp,
         textAlign = TextAlign.Center
@@ -162,11 +173,15 @@ private fun KugouScanLogin(
         Modifier.size(220.dp).clip(RoundedCornerShape(12.dp)).background(Color.White),
         contentAlignment = Alignment.Center
     ) {
-        KugouQrContent(state, onRetry = { viewModel.startQrLogin(onLoginSuccess = onLoginSuccess) })
+        PlatformQrContent(
+            state = state,
+            platform = platform,
+            onRetry = { viewModel.startQrLogin(method = activeTab.qrLoginMethod, onLoginSuccess = onLoginSuccess) }
+        )
     }
     Spacer(Modifier.height(16.dp))
     Text(
-        text = kugouQrStatusText(state, auth, S.desktop),
+        text = platformQrStatusText(state, platform, activeTab, auth, S.desktop),
         color = if (state is PlatformQrState.Error) DesktopColors.AccentText else DesktopColors.TextGray,
         fontSize = 13.sp,
         textAlign = TextAlign.Center
@@ -253,15 +268,15 @@ private fun KugouPhoneLogin(
 }
 
 @Composable
-private fun KugouQrContent(state: PlatformQrState, onRetry: () -> Unit) {
+private fun PlatformQrContent(state: PlatformQrState, platform: MusicPlatform, onRetry: () -> Unit) {
     val auth = S.auth
     val common = S.common
     val desktop = S.desktop
     when (state) {
         PlatformQrState.Idle, PlatformQrState.Loading -> CircularProgressIndicator(color = DesktopColors.Accent)
-        is PlatformQrState.WaitingScan -> KugouQrImage(state.qrMatrix, dimmed = false)
+        is PlatformQrState.WaitingScan -> PlatformQrImage(state.qrMatrix, state.qrImageBytes, platform, dimmed = false)
         is PlatformQrState.Confirming -> Box(contentAlignment = Alignment.Center) {
-            KugouQrImage(state.qrMatrix, dimmed = true)
+            PlatformQrImage(state.qrMatrix, state.qrImageBytes, platform, dimmed = true)
             CircularProgressIndicator(color = DesktopColors.Accent)
         }
         PlatformQrState.Expired -> DialogButton(auth.kugouTapRefreshQr, onRetry)
@@ -293,18 +308,38 @@ private fun KugouQrContent(state: PlatformQrState, onRetry: () -> Unit) {
 }
 
 @Composable
-private fun KugouQrImage(matrix: BitMatrix, dimmed: Boolean) {
-    val image = remember(matrix) { matrix.toComposeImageBitmap() }
-    Image(
-        bitmap = image,
-        contentDescription = S.auth.kugouQrCodeDesc,
-        modifier = Modifier.fillMaxSize().padding(12.dp).alpha(if (dimmed) 0.3f else 1f)
-    )
+private fun PlatformQrImage(
+    matrix: BitMatrix?,
+    imageBytes: ByteArray?,
+    platform: MusicPlatform,
+    dimmed: Boolean
+) {
+    val image = remember(matrix, imageBytes) {
+        imageBytes?.toComposeImageBitmap() ?: matrix?.toComposeImageBitmap()
+    }
+    if (image != null) {
+        Image(
+            bitmap = image,
+            contentDescription = if (platform == MusicPlatform.QQ) S.auth.qqQrCodeDesc else S.auth.kugouQrCodeDesc,
+            modifier = Modifier.fillMaxSize().padding(12.dp).alpha(if (dimmed) 0.3f else 1f)
+        )
+    }
 }
 
-private fun kugouQrStatusText(state: PlatformQrState, auth: AuthUiStrings, desktop: DesktopStrings): String = when (state) {
-    PlatformQrState.Idle, PlatformQrState.Loading -> auth.kugouQrGenerating
-    is PlatformQrState.WaitingScan -> auth.kugouQrWaitingScan
+private fun platformQrStatusText(
+    state: PlatformQrState,
+    platform: MusicPlatform,
+    activeTab: PlatformLoginTab,
+    auth: AuthUiStrings,
+    desktop: DesktopStrings
+): String = when (state) {
+    PlatformQrState.Idle, PlatformQrState.Loading ->
+        if (platform == MusicPlatform.QQ) auth.qqQrGenerating else auth.kugouQrGenerating
+    is PlatformQrState.WaitingScan -> when (activeTab) {
+        PlatformLoginTab.QQ_QR -> auth.qqQrWaitingScanQq
+        PlatformLoginTab.WECHAT_QR -> auth.qqQrWaitingScanWechat
+        else -> auth.kugouQrWaitingScan
+    }
     is PlatformQrState.Confirming -> {
         val nick = state.nickname?.takeIf { it.isNotBlank() }
         if (nick != null) auth.kugouQrConfirmingWithName(nick) else auth.kugouQrConfirmingFallback
@@ -313,6 +348,9 @@ private fun kugouQrStatusText(state: PlatformQrState, auth: AuthUiStrings, deskt
     is PlatformQrState.Success -> desktop.kugouWelcomeUser(state.account.nickname.ifBlank { state.account.effectivePlatformUid })
     is PlatformQrState.Error -> state.message
 }
+
+private fun ByteArray.toComposeImageBitmap(): ImageBitmap? =
+    runCatching { SkiaImage.makeFromEncoded(this).toComposeImageBitmap() }.getOrNull()
 
 private fun BitMatrix.toComposeImageBitmap(): ImageBitmap {
     val image = BufferedImage(width, height, BufferedImage.TYPE_INT_RGB)

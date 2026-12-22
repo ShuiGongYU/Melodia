@@ -26,6 +26,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.lin0721.linmusic.core.i18n.S
+import com.lin0721.linmusic.core.platform.PlatformMessages
+import com.lin0721.linmusic.core.source.MusicPlatform
 import com.lin0721.linmusic.desktop.ui.components.DialogButton
 import com.lin0721.linmusic.desktop.ui.components.HoverScrollbarBox
 import com.lin0721.linmusic.desktop.ui.shell.LocalDesktopNavigator
@@ -34,8 +36,9 @@ import com.lin0721.linmusic.feature.profile.ui.PlatformProfileUiState
 import com.lin0721.linmusic.feature.profile.ui.PlatformProfileViewModel
 
 @Composable
-fun KugouProfilePage(
+fun PlatformProfilePage(
     viewModel: PlatformProfileViewModel,
+    platform: MusicPlatform = viewModel.platform,
     modifier: Modifier = Modifier
 ) {
     val uiState by viewModel.uiState.collectAsState()
@@ -45,7 +48,7 @@ fun KugouProfilePage(
             CircularProgressIndicator(color = DesktopColors.Accent)
         }
         PlatformProfileUiState.NoAccount -> Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            Text(S.social.profile.kugouNoAccountTitle, color = DesktopColors.TextGray, fontSize = 14.sp)
+            Text(PlatformMessages.platformNoAccountTitle(platform), color = DesktopColors.TextGray, fontSize = 14.sp)
         }
         is PlatformProfileUiState.Error -> Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -54,12 +57,12 @@ fun KugouProfilePage(
                 DialogButton(S.common.retry, onClick = viewModel::retry, primary = true)
             }
         }
-        is PlatformProfileUiState.Success -> KugouProfileContent(state, modifier)
+        is PlatformProfileUiState.Success -> PlatformProfileContent(state, modifier)
     }
 }
 
 @Composable
-private fun KugouProfileContent(
+private fun PlatformProfileContent(
     state: PlatformProfileUiState.Success,
     modifier: Modifier = Modifier
 ) {

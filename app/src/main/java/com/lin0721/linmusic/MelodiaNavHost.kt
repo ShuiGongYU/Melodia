@@ -41,6 +41,8 @@ import com.lin0721.linmusic.feature.localmusic.ui.playlist.LocalPlaylistsScreen
 import com.lin0721.linmusic.feature.localmusic.ui.songs.LocalSongsScreen
 import com.lin0721.linmusic.feature.localmusic.ui.tageditor.LocalTagEditorScreen
 import com.lin0721.linmusic.feature.profile.ui.FollowListMode
+import com.lin0721.linmusic.feature.profile.ui.PlatformProfileScreen
+import com.lin0721.linmusic.feature.profile.ui.ProfileScreen
 
 // ────────────────────────────────────────────────────────────────────────────
 // 六个主屏幕之间的切换动画与路由分发
@@ -358,15 +360,18 @@ fun MelodiaNavHost(
                     )
                 }
                 is Screen.MyProfile -> {
-                    if (browsePlatform == com.lin0721.linmusic.core.source.MusicPlatform.KUGOU && isKugouEnabled) {
-                        com.lin0721.linmusic.feature.profile.ui.KugouProfileScreen(
+                    if (browsePlatform != MusicPlatform.NETEASE && browsePlatform != MusicPlatform.LOCAL &&
+                        browsePlatform in enabledPlatforms
+                    ) {
+                        PlatformProfileScreen(
+                            platform = browsePlatform,
                             onBack = onBack,
                             onPlaylistEntityClick = { entityId -> onNavigateToPlaylistEntity(entityId, false) }
                         )
                     } else {
                         val profile = userProfile
                         if (profile != null) {
-                            com.lin0721.linmusic.feature.profile.ui.ProfileScreen(
+                            ProfileScreen(
                                 uid = profile.uid,
                                 onBack = onBack,
                                 onNavigateToFollowList = onNavigateToFollowList,
@@ -381,8 +386,17 @@ fun MelodiaNavHost(
                         }
                     }
                 }
+                is Screen.PlatformProfile -> {
+                    val targetPlatform = MusicPlatform.fromKey(screen.platformKey) ?: MusicPlatform.KUGOU
+                    PlatformProfileScreen(
+                        platform = targetPlatform,
+                        onBack = onBack,
+                        onPlaylistEntityClick = { entityId -> onNavigateToPlaylistEntity(entityId, false) }
+                    )
+                }
                 is Screen.KugouProfile -> {
-                    com.lin0721.linmusic.feature.profile.ui.KugouProfileScreen(
+                    PlatformProfileScreen(
+                        platform = MusicPlatform.KUGOU,
                         onBack = onBack,
                         onPlaylistEntityClick = { entityId -> onNavigateToPlaylistEntity(entityId, false) }
                     )

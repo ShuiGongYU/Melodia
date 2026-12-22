@@ -83,6 +83,7 @@ internal val EnHomeStrings: HomeStrings = object : HomeStrings {
     override val toastHeartModeFailed = "Failed to load Heart Mode picks"
     override val toastPlaySongFirst = "Play a song first"
     override val toastLoginKugouFirst = "Please sign in to Kugou first"
+    override val toastLoginQqFirst = "Please sign in to QQ Music first"
     override val toastLoginAccountFirst = "Please sign in first"
     override val toastPersonalFmEmpty = "No Personal FM tracks available"
 

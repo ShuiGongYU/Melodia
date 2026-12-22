@@ -700,4 +700,39 @@ class PlatformRoutersTest {
         assertEquals("保留简介", payload["intro"]!!.jsonPrimitive.content)
         assertEquals("流行,怀旧", payload["tags"]!!.jsonPrimitive.content)
     }
+
+    @Test
+    fun `PlatformCommentRouter 在 QQ 关闭时放行读但拦截写，酷狗关闭时读仍拦截`() = runTest {
+        val dummyRepo = object : PlatformCommentRepository {
+            override fun getComments(target: CommentTarget, pageNo: Int, pageSize: Int, cursor: String, sortType: CommentSortType) =
+                flowOf(Result.success(UnifiedCommentsPage(emptyList())))
+            override fun getFloorComments(target: CommentTarget, parentCommentId: String, cursorOrTime: Long, pageNo: Int, limit: Int, kugouSpecialId: String?) =
+                flowOf(Result.success(UnifiedFloorCommentsPage(emptyList())))
+            override fun addComment(target: CommentTarget, content: String) =
+                flowOf(Result.success<UnifiedComment?>(null))
+            override fun replyComment(target: CommentTarget, commentId: String, content: String, pid: String, replyUserName: String?, replyContent: String?, kugouSpecialId: String?) =
+                flowOf(Result.success<UnifiedComment?>(null))
+            override fun deleteComment(target: CommentTarget, commentId: String, tid: String?, kugouSpecialId: String?) =
+                flowOf(Result.success(Unit))
+            override fun likeComment(target: CommentTarget, commentId: String, like: Boolean) =
+                flowOf(Result.success(Unit))
+        }
+        val router = PlatformCommentRouter(
+            repositories = mapOf(
+                MusicPlatform.QQ to dummyRepo,
+                MusicPlatform.KUGOU to dummyRepo
+            ),
+            enablement = PlatformEnablement { false }
+        )
+
+        val qqTarget = CommentTarget.TrackTarget(TrackId.qq("0039MnYb0qxYhV"), qqSongId = 97773L)
+        assertTrue(router.getComments(qqTarget).first().isSuccess)
+        assertTrue(router.addComment(qqTarget, "hi").first().isFailure)
+        assertTrue(router.replyComment(qqTarget, "c1", "reply").first().isFailure)
+        assertTrue(router.deleteComment(qqTarget, "c1").first().isFailure)
+        assertTrue(router.likeComment(qqTarget, "c1", true).first().isFailure)
+
+        val kugouTarget = CommentTarget.TrackTarget(TrackId.kugou("ABC"), kugouMixSongId = 1L)
+        assertTrue(router.getComments(kugouTarget).first().isFailure)
+    }
 }

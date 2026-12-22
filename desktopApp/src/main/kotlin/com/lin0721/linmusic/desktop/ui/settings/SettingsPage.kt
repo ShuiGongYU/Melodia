@@ -88,7 +88,7 @@ fun SettingsPage(
     userPreferences: UserPreferences? = null,
     accountSwitcher: AccountSwitcher? = null,
     onOpenNeteaseLogin: (addAccount: Boolean) -> Unit = {},
-    onOpenKugouLogin: (addAccount: Boolean) -> Unit = {},
+    onOpenPlatformLogin: (platform: MusicPlatform, addAccount: Boolean) -> Unit = { _, _ -> },
     // SettingsCategory.name，从外部入口打开时定位到该分区
     focusCategory: String? = null,
     onFocusConsumed: () -> Unit = {}
@@ -117,7 +117,7 @@ fun SettingsPage(
         userPreferences = userPreferences,
         accountSwitcher = accountSwitcher,
         onOpenNeteaseLogin = onOpenNeteaseLogin,
-        onOpenKugouLogin = onOpenKugouLogin
+        onOpenPlatformLogin = onOpenPlatformLogin
     )
     val entries = SettingsPlatformFilter.apply(allEntries, localMode = currentPlatform == MusicPlatform.LOCAL)
     var query by remember { mutableStateOf("") }
