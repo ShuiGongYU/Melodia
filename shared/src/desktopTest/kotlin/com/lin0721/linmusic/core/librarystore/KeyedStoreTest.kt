@@ -381,9 +381,11 @@ class KeyedStoreTest {
         )
         val coordinator = testLibraryStoreCoordinator(prefs, storeScope)
         val gate = CompletableDeferred<Unit>()
+        val slowStarted = CompletableDeferred<Unit>()
         var cancelled = false
         val store = createStore(coordinator = coordinator) { key ->
             if (key == "slow") {
+                slowStarted.complete(Unit)
                 try {
                     gate.await()
                 } catch (e: kotlinx.coroutines.CancellationException) {
@@ -397,7 +399,8 @@ class KeyedStoreTest {
         val fastFlow = store.observe("fast")
         waitUntil { fastFlow.value.data }
         val slowFlow = store.observe("slow")
-        waitUntil { if (slowFlow.value.isRefreshing) true else null }
+        // isRefreshing 先于请求执行发布，须等请求真正开始
+        withTimeout(3_000L) { slowStarted.await() }
 
         // 切换到另一个账号触发清空
         prefs.upsertPlatformAccount(
