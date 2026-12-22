@@ -33,6 +33,7 @@ import com.lin0721.linmusic.core.player.usesOfficialPlaybackRoute
 import com.lin0721.linmusic.core.player.data.PlaybackRepository
 import com.lin0721.linmusic.core.plugin.PluginTrackQuery
 import com.lin0721.linmusic.core.preferences.SettingsPreferences
+import com.lin0721.linmusic.core.qq.QqConfig
 import com.lin0721.linmusic.core.source.MusicPlatform
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -229,11 +230,7 @@ class SongDownloadWorker(
             }
             if (source.notBetterThan(existingRecord)) return fail(PLUGIN_NOT_BETTER)
             if (source.fromPlugin) AppLogger.i(TAG, "官方下载链接不可用，改用插件下载源 trackId=${trackId.canonical}")
-            val extension = when (source.encodeType.lowercase()) {
-                "mflac" -> "flac"
-                "mgg" -> "ogg"
-                else -> source.encodeType
-            }
+            val extension = source.encodeType
             val displayName = "${sanitizeFileName("$artistName - $songName")}.$extension"
             val mimeType = mimeTypeFor(extension)
 
@@ -249,7 +246,13 @@ class SongDownloadWorker(
                 val partialFile = partialFile(applicationContext, songId, level, audioLength)
                 partial = partialFile
                 session.use {
-                    downloadToFile(partialFile, source.url, audioLength, source.headers, decryptSession = it)
+                    downloadToFile(
+                        partialFile,
+                        source.url,
+                        audioLength,
+                        QqConfig.encryptedStreamHeaders(source.headers),
+                        decryptSession = it
+                    )
                 }
             } else {
                 val partialFile = partialFile(applicationContext, songId, level, source.size)

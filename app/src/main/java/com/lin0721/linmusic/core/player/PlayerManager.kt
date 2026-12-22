@@ -1565,7 +1565,8 @@ class PlayerManager(
                 val officialResult = platformPlaybackRouter.resolvePlayback(
                     item.effectiveTrackId,
                     preferredQuality,
-                    buildPlaybackTrackMeta(item)
+                    // 投屏设备拿不到本地解密地址，只取明文
+                    buildPlaybackTrackMeta(item, allowEncrypted = activeDlnaSession() == null)
                 )
                 when (
                     val decision = decideOfficialRouteOutcome(
@@ -2302,7 +2303,11 @@ class PlayerManager(
         queueItemFor(songId)?.effectiveTrackId
             ?: if (songId >= 0L) TrackId.netease(songId) else TrackId(MusicPlatform.NETEASE, songId.toString())
 
-    private fun buildPlaybackTrackMeta(item: QueueItem, source: PlaySource? = playbackQueue.playSource.value): PlaybackTrackMeta {
+    private fun buildPlaybackTrackMeta(
+        item: QueueItem,
+        source: PlaySource? = playbackQueue.playSource.value,
+        allowEncrypted: Boolean = true
+    ): PlaybackTrackMeta {
         val ext = item.external
         val effectiveKugouMeta = item.kugouMeta ?: if (item.effectivePlatform == MusicPlatform.KUGOU) {
             val hash = ext?.hash?.trim()?.takeIf { it.isNotEmpty() } ?: item.effectiveTrackId.rawId
@@ -2317,7 +2322,8 @@ class PlayerManager(
             albumName = ext?.albumName.orEmpty(),
             durationMs = ext?.durationMs ?: 0L,
             kugouMeta = effectiveKugouMeta,
-            playSource = source
+            playSource = source,
+            allowEncrypted = allowEncrypted
         )
     }
 

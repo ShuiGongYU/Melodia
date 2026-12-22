@@ -492,7 +492,7 @@ class DesktopSongDownloader(
         }
         if (source.notBetterThan(existing)) throw NonRetryableException(PLUGIN_NOT_BETTER)
         if (source.fromPlugin) AppLogger.i(TAG, "官方下载链接不可用，改用插件下载源 trackId=${effectiveTrackId.canonical}")
-        val extension = normalizeDownloadExtension(source.encodeType, source.encrypted)
+        val extension = source.encodeType
         val expectedSize = if (source.encrypted) source.audioLength ?: 0L else source.size
         val session = if (source.encrypted) {
             val ekey = source.ekey
@@ -504,15 +504,7 @@ class DesktopSongDownloader(
         } else {
             null
         }
-        val headers = if (source.encrypted) {
-            buildMap {
-                putAll(source.headers)
-                if (keys.none { it.equals("Referer", ignoreCase = true) }) put("Referer", QqConfig.DEFAULT_REFERER)
-                if (keys.none { it.equals("User-Agent", ignoreCase = true) }) put("User-Agent", QqConfig.DEFAULT_USER_AGENT)
-            }
-        } else {
-            source.headers
-        }
+        val headers = if (source.encrypted) QqConfig.encryptedStreamHeaders(source.headers) else source.headers
 
         val directory = resolveDirectory(batchLabel, track)
         tempDir.mkdirs()
@@ -587,16 +579,6 @@ class DesktopSongDownloader(
         val stamp = System.currentTimeMillis()
         val unique = if (dot > 0) "${displayName.substring(0, dot)}_$stamp${displayName.substring(dot)}" else "${displayName}_$stamp"
         return File(directory, unique)
-    }
-
-    private fun normalizeDownloadExtension(encodeType: String, encrypted: Boolean): String {
-        val ext = encodeType.lowercase()
-        if (!encrypted) return ext
-        return when (ext) {
-            "mflac" -> "flac"
-            "mgg" -> "ogg"
-            else -> ext
-        }
     }
 
     // 有断点且服务端支持 Range 时续传，写满预期大小才算完成；加密流按绝对偏移原地解密并按 audioLength 截断

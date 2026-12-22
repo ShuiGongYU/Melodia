@@ -2201,6 +2201,12 @@ private fun encryptedAudioDecoderEntry(
     }
     val state by manager.state.collectAsState()
     val catalog by manager.catalogInfo.collectAsState()
+    // 未安装时也要先拿到目录，才能显示组件大小与目录错误
+    LaunchedEffect(manager) {
+        if (manager.isPlatformSupported && catalog.remoteVersion == null && !catalog.checking) {
+            manager.refreshCatalog()
+        }
+    }
     val hasUpdate = manager.hasUpdate(state, catalog)
     val subtitle = when (val current = state) {
         EncryptedAudioComponentState.NotInstalled -> when {

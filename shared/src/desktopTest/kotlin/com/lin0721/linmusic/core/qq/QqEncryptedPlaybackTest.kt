@@ -462,6 +462,17 @@ class QqEncryptedPlaybackTest {
         assertTrue(methods().none { it.contains("CgiGetEVkey") })
     }
 
+    @Test
+    fun encryptedStreamHeaders_fillsDefaultsAndKeepsCallerValues() {
+        val filled = QqConfig.encryptedStreamHeaders(mapOf("Cookie" to "a=1"))
+        assertEquals("a=1", filled["Cookie"])
+        assertEquals(QqConfig.DEFAULT_REFERER, filled["Referer"])
+        assertEquals(QqConfig.DEFAULT_USER_AGENT, filled["User-Agent"])
+
+        val kept = QqConfig.encryptedStreamHeaders(mapOf("referer" to "https://x/", "user-agent" to "ua"))
+        assertEquals(mapOf("referer" to "https://x/", "user-agent" to "ua"), kept)
+    }
+
     private companion object {
         const val XOR_KEY = 0x5A
         const val TRAILER_BYTES = 32

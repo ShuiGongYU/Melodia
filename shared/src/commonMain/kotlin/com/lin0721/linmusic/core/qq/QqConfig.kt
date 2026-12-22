@@ -17,6 +17,13 @@ class QqConfig(
             "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 " +
                 "(KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
 
+        // 加密流 CDN 请求头，调用方已带同名头时保留原值
+        fun encryptedStreamHeaders(base: Map<String, String> = emptyMap()): Map<String, String> = buildMap {
+            putAll(base)
+            if (keys.none { it.equals("Referer", ignoreCase = true) }) put("Referer", DEFAULT_REFERER)
+            if (keys.none { it.equals("User-Agent", ignoreCase = true) }) put("User-Agent", DEFAULT_USER_AGENT)
+        }
+
         // Web 端 comm 版本参数
         const val WEB_CT = 24
         const val WEB_CV = 4747474

@@ -1296,7 +1296,7 @@ class MpvPlaybackController(
                 castItemToSession(dlna, item, startMs, playWhenReady, knownUrl, knownDeclaredLevel)
                 return@launch
             }
-            val playback = knownUrl?.let { Playback(it, null, knownDeclaredLevel) } ?: resolvePlayback(item).getOrElse { error ->
+            val playback = knownLocalPlayback(knownUrl, knownDeclaredLevel) ?: resolvePlayback(item).getOrElse { error ->
                 AppLogger.w(TAG, "取播放地址失败 songId=${item.songId}", error)
                 val failMsg = if (item.external != null || item.effectivePlatform == MusicPlatform.KUGOU) {
                     error.message?.takeIf { it.isNotBlank() } ?: AppI18n.current.desktop.playbackTrackNoSource(item.title)
@@ -1306,8 +1306,22 @@ class MpvPlaybackController(
                 handleFailure(failMsg)
                 return@launch
             }
-            loadToLocalEngine(item, playback, startMs, fadeInMs, paused = !playWhenReady)
+            try {
+                loadToLocalEngine(item, playback, startMs, fadeInMs, paused = !playWhenReady)
+            } catch (e: Throwable) {
+                // 令牌尚未交给当前播放就中断时自行注销，避免解密会话泄漏
+                if (playback.proxyToken != currentProxyToken) localDecryptProxy?.unregister(playback.proxyToken)
+                throw e
+            }
         }
+    }
+
+    // 中转地址只能沿用当前令牌重载，令牌已失效时返回 null 改为重新取链
+    private fun knownLocalPlayback(knownUrl: String?, declaredLevel: String?): Playback? {
+        knownUrl ?: return null
+        if (localDecryptProxy?.isProxyUrl(knownUrl) != true) return Playback(knownUrl, null, declaredLevel)
+        val token = currentProxyToken ?: return null
+        return Playback(knownUrl, null, declaredLevel, proxyToken = token)
     }
 
     private suspend fun loadToLocalEngine(
@@ -1800,40 +1814,43 @@ class MpvPlaybackController(
         val currentUrl = loadedUrl
         crossfadePrepareJob = scope.launch {
             val playback = resolvePlayback(next).getOrNull() ?: return@launch
-            // 智能过渡分析当前歌尾部与下一首开头，按有效结尾触发、从有效开头起播；音量平衡同时测下一首增益
-            val smart = smartCrossfadeEnabled
-            val (endMs, startMs, nextGainDb) = coroutineScope {
-                val endDeferred = async { if (smart) currentUrl?.let { edgeAnalyzer.effectiveEndMs(songId, it, duration) } else null }
-                val startDeferred = async { if (smart) edgeAnalyzer.effectiveStartMs(next.songId, playback.url) else null }
-                val gainDeferred = async { resolveGainDb(next.effectiveTrackId, next.songId, playback.url, waitFully = true) }
-                Triple(endDeferred.await(), startDeferred.await() ?: 0L, gainDeferred.await())
+            var tokenHandedOver = false
+            try {
+                // 智能过渡分析当前歌尾部与下一首开头，按有效结尾触发、从有效开头起播；音量平衡同时测下一首增益
+                val smart = smartCrossfadeEnabled
+                val (endMs, startMs, nextGainDb) = coroutineScope {
+                    val endDeferred = async { if (smart) currentUrl?.let { edgeAnalyzer.effectiveEndMs(songId, it, duration) } else null }
+                    val startDeferred = async { if (smart) edgeAnalyzer.effectiveStartMs(next.songId, playback.url) else null }
+                    val gainDeferred = async { resolveGainDb(next.effectiveTrackId, next.songId, playback.url, waitFully = true) }
+                    Triple(endDeferred.await(), startDeferred.await() ?: 0L, gainDeferred.await())
+                }
+                if (loadedSongId != songId) return@launch
+                val effectiveEndMs = endMs?.coerceAtMost(duration) ?: duration
+                val plannedFadeMs = CrossfadePolicy.autoFadeMs(crossfadeSettingMs, effectiveEndMs)
+                if (plannedFadeMs <= 0L) return@launch
+                if (!engine.prepareSpare(playback.url, playback.record.takeIf { startMs == 0L }, startMs, nextGainDb)) return@launch
+                val oldSpare = spareProxyToken
+                spareProxyToken = playback.proxyToken
+                tokenHandedOver = true
+                if (oldSpare != null && oldSpare != spareProxyToken) {
+                    localDecryptProxy?.unregister(oldSpare)
+                }
+                val ready = withTimeoutOrNull(CROSSFADE_PREPARE_TIMEOUT_MS) {
+                    while (!engine.spareReady) delay(CROSSFADE_PREPARE_POLL_MS)
+                    true
+                }
+                // 预载期间已切歌或被取消时，备用引擎里的内容作废
+                if (ready != true || loadedSongId != songId) {
+                    engine.discardSpare()
+                    releaseSpareProxyToken()
+                    return@launch
+                }
+                if (smart) AppLogger.i(TAG, "智能过渡 songId=$songId end=$effectiveEndMs/$duration nextStart=$startMs")
+                crossfadePlan = CrossfadePlan(nextIdx, next.songId, plannedFadeMs, playback.url, playback.declaredLevel, playback.proxyToken)
+                crossfadeTriggerMs = CrossfadePolicy.triggerPositionMs(effectiveEndMs, plannedFadeMs)
+            } finally {
+                if (!tokenHandedOver) localDecryptProxy?.unregister(playback.proxyToken)
             }
-            if (loadedSongId != songId) return@launch
-            val effectiveEndMs = endMs?.coerceAtMost(duration) ?: duration
-            val plannedFadeMs = CrossfadePolicy.autoFadeMs(crossfadeSettingMs, effectiveEndMs)
-            if (plannedFadeMs <= 0L) return@launch
-            if (!engine.prepareSpare(playback.url, playback.record.takeIf { startMs == 0L }, startMs, nextGainDb)) {
-                localDecryptProxy?.unregister(playback.proxyToken)
-                return@launch
-            }
-            val oldSpare = spareProxyToken
-            spareProxyToken = playback.proxyToken
-            if (oldSpare != null && oldSpare != spareProxyToken) {
-                localDecryptProxy?.unregister(oldSpare)
-            }
-            val ready = withTimeoutOrNull(CROSSFADE_PREPARE_TIMEOUT_MS) {
-                while (!engine.spareReady) delay(CROSSFADE_PREPARE_POLL_MS)
-                true
-            }
-            // 预载期间已切歌或被取消时，备用引擎里的内容作废
-            if (ready != true || loadedSongId != songId) {
-                engine.discardSpare()
-                releaseSpareProxyToken()
-                return@launch
-            }
-            if (smart) AppLogger.i(TAG, "智能过渡 songId=$songId end=$effectiveEndMs/$duration nextStart=$startMs")
-            crossfadePlan = CrossfadePlan(nextIdx, next.songId, plannedFadeMs, playback.url, playback.declaredLevel, playback.proxyToken)
-            crossfadeTriggerMs = CrossfadePolicy.triggerPositionMs(effectiveEndMs, plannedFadeMs)
         }
     }
 

@@ -9,6 +9,7 @@ import androidx.media3.datasource.TransferListener
 import com.lin0721.linmusic.core.decrypt.DecryptException
 import com.lin0721.linmusic.core.decrypt.DecryptSession
 import com.lin0721.linmusic.core.decrypt.EncryptedAudioDecryptor
+import com.lin0721.linmusic.core.qq.QqConfig
 import java.io.IOException
 
 internal interface EncryptedUpstream {
@@ -144,6 +145,7 @@ class DecryptingDataSource(
                 } else {
                     base.buildUpon()
                         .setUri(Uri.parse(url))
+                        .setHttpRequestHeaders(QqConfig.encryptedStreamHeaders(base.httpRequestHeaders))
                         .setPosition(position)
                         .setLength(length)
                         .build()
