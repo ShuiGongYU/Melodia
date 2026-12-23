@@ -1,7 +1,7 @@
 name: Release
 
 # 推送 v1.2.3 或 v1.2.3-beta.1/-rc.1 形式的 tag 时触发：Android 与桌面端并行构建，
-# 两端都成功后才创建 GitHub Release，避免发出缺一端安装包的版本。
+# 两端都成功后才创建 GitHub Release，避免发出缺一端安装包的版本；macOS 构建机排队超时时允许缺席。
 # 预发布与正式版 tag 都必须打在 main 上，否则直接失败。
 # 手动运行为演练：按输入的版本号打两端安装包、作为 artifact 留存，不创建 Release
 on:
@@ -400,9 +400,17 @@ jobs:
           path: dist/*
           retention-days: 7
 
+  # macOS 构建机常排队超时，任一架构缺席也照常发布，其余端必须全部成功
   publish:
     needs: [version, android, desktop, linux, macos, aur-pkgbuild]
-    if: github.event_name == 'push'
+    if: >-
+      !cancelled() &&
+      github.event_name == 'push' &&
+      needs.version.result == 'success' &&
+      needs.android.result == 'success' &&
+      needs.desktop.result == 'success' &&
+      needs.linux.result == 'success' &&
+      needs.aur-pkgbuild.result == 'success'
     runs-on: ubuntu-latest
 
     steps:
@@ -509,6 +517,11 @@ jobs:
             echo "  - Arch Linux 可使用附件中的 \`PKGBUILD\` 安装（\`melodia-bin\`）"
             echo "- **macOS**（12 及以上）：Apple Silicon 下载 \`macos-arm64.dmg\`，Intel 下载 \`macos-x64.dmg\`，拖入「应用程序」即可"
             echo "  - 安装包未经 Apple 公证，首次打开被拦截时到「系统设置 → 隐私与安全性」点击「仍要打开」，或执行 \`xattr -dr com.apple.quarantine /Applications/Melodia.app\`"
+            for arch in arm64 x64; do
+              if [ ! -f "dist/Melodia-v${{ needs.version.outputs.name }}-macos-${arch}.dmg" ]; then
+                echo "  - ⚠️ 本版本暂缺 \`macos-${arch}.dmg\`（构建未完成）"
+              fi
+            done
             echo ""
             if [ -n "$CONTRIBUTORS" ]; then
               echo "## 👥 贡献者"
