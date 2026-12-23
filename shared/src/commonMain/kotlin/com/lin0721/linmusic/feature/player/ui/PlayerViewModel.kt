@@ -136,7 +136,9 @@ data class PlayerSongDetailState(
     // 酷狗曲目的专辑与歌手规范 id，供歌名、歌手跳转
     val kugouLinks: KugouTrackLinks? = null,
     // QQ 歌手卡片 id 到规范 id 的映射，QQ 歌手 MID 无法还原自数字 id
-    val artistEntityIds: Map<Long, String> = emptyMap()
+    val artistEntityIds: Map<Long, String> = emptyMap(),
+    // QQ 曲目所属专辑的规范 id
+    val albumEntityId: String? = null
 ) {
     val resolvedAlbumName: String
         get() = songDetail?.al?.name?.takeIf { it.isNotBlank() }
@@ -831,7 +833,7 @@ class PlayerViewModel(
                             if (platformEnabled) {
                                 when (routedPlatform) {
                                     MusicPlatform.KUGOU -> launch { loadKugouTrackSidebar(currentItem!!) }
-                                    MusicPlatform.QQ -> launch { loadQqArtistCards(currentItem!!) }
+                                    MusicPlatform.QQ -> launch { loadQqTrackSidebar(currentItem!!) }
                                     else -> Unit
                                 }
                             }
@@ -1162,12 +1164,18 @@ class PlayerViewModel(
         }
     }
 
-    // 队列项不带 QQ 歌手 MID，从歌曲详情取
-    private suspend fun loadQqArtistCards(item: QueueItem) {
+    // 队列项不带 QQ 歌手与专辑 MID，从歌曲详情取
+    private suspend fun loadQqTrackSidebar(item: QueueItem) {
         val service = qqPlaybackService ?: return
+        val detail = service.getSongDetail(item.effectiveTrackId.rawId).getOrNull() ?: return
+        _songDetailState.update { state ->
+            state.copy(
+                albumEntityId = detail.albumId?.canonical,
+                albumName = state.albumName.ifBlank { detail.albumName }
+            )
+        }
         val router = platformArtistRouter ?: return
-        val targets = service.getSongDetail(item.effectiveTrackId.rawId).getOrNull()?.artists.orEmpty()
-            .mapNotNull { artist -> artist.id?.let { it to artist.name } }
+        val targets = detail.artists.mapNotNull { artist -> artist.id?.let { it to artist.name } }
         if (targets.isEmpty()) return
         _songDetailState.update { state ->
             state.copy(

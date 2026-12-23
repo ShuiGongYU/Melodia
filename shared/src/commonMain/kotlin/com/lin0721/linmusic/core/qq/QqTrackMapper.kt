@@ -85,6 +85,7 @@ object QqTrackMapper {
             title = title,
             singers = singers,
             artists = artists,
+            albumId = extractAlbumId(trackInfo),
             albumName = albumName,
             durationMs = durationMs,
             fileSizes = fileSizes,
@@ -107,12 +108,7 @@ object QqTrackMapper {
 
         val artists = extractSingers(raw)
         val albumObj = raw["album"] as? JsonObject
-        val albumMid = albumObj?.let {
-            it.qqSafeString("mid")
-                .ifBlank { it.qqSafeString("albumMid") }
-                .ifBlank { it.qqSafeString("albumMID") }
-                .ifBlank { it.qqSafeString("albummid") }
-        }.orEmpty().ifBlank { raw.qqSafeString("albummid") }
+        val albumMid = extractAlbumMid(raw)
         val albumName = albumObj?.let {
             it.qqSafeString("name")
                 .ifBlank { it.qqSafeString("title") }
@@ -123,10 +119,8 @@ object QqTrackMapper {
         val coverUrl = albumCover.ifBlank { singerCoverUrl(firstSingerMid) }
 
         val album = if (albumMid.isNotBlank() || albumName.isNotBlank()) {
-            val albumIdRaw = albumMid.takeIf { it.isNotBlank() && it != "0" }
-                ?: albumObj?.qqSafeLong("id")?.takeIf { it > 0L }?.toString()
             UnifiedAlbum(
-                id = albumIdRaw?.let { AlbumId.of(MusicPlatform.QQ, it) },
+                id = extractAlbumId(raw),
                 name = albumName,
                 coverUrl = albumCover,
                 publishTimeMs = parsePublishDateMs(
@@ -304,6 +298,20 @@ object QqTrackMapper {
             }
             format.parse(text.take(10))?.time ?: 0L
         }.getOrDefault(0L)
+    }
+
+    private fun extractAlbumMid(raw: JsonObject): String =
+        (raw["album"] as? JsonObject)?.let {
+            it.qqSafeString("mid")
+                .ifBlank { it.qqSafeString("albumMid") }
+                .ifBlank { it.qqSafeString("albumMID") }
+                .ifBlank { it.qqSafeString("albummid") }
+        }.orEmpty().ifBlank { raw.qqSafeString("albummid") }
+
+    private fun extractAlbumId(raw: JsonObject): AlbumId? {
+        val rawId = extractAlbumMid(raw).takeIf { it.isNotBlank() && it != "0" }
+            ?: (raw["album"] as? JsonObject)?.qqSafeLong("id")?.takeIf { it > 0L }?.toString()
+        return rawId?.let { AlbumId.of(MusicPlatform.QQ, it) }
     }
 
     private fun extractSingers(raw: JsonObject): List<UnifiedArtist> {

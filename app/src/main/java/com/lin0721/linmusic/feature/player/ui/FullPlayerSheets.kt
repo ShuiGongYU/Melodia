@@ -133,7 +133,7 @@ fun FullPlayerSheets(
     )
 
     if (showMoreOptionsSheet) {
-        val albumName = songState.songDetail?.al?.name ?: songState.songWiki?.album ?: S.player.core.unknownAlbum
+        val albumName = songState.resolvedAlbumName.ifBlank { S.player.core.unknownAlbum }
         val currentSongId = songState.songDetail?.id
         SongMoreOptionsSheet(
             title = title,

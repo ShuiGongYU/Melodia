@@ -1,5 +1,6 @@
 package com.lin0721.linmusic.core.qq
 
+import com.lin0721.linmusic.core.platform.AlbumId
 import com.lin0721.linmusic.core.platform.UnifiedArtist
 import com.lin0721.linmusic.core.platform.UnifiedAudioQuality
 
@@ -60,6 +61,7 @@ data class QqSongDetailDto(
     val title: String = "",
     val singers: List<String> = emptyList(),
     val artists: List<UnifiedArtist> = emptyList(),
+    val albumId: AlbumId? = null,
     val albumName: String = "",
     val durationMs: Long = 0L,
     val fileSizes: Map<UnifiedAudioQuality, Long> = emptyMap(),

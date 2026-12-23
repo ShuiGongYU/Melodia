@@ -5,6 +5,7 @@ import com.lin0721.linmusic.core.player.PlaybackTrackMeta
 import com.lin0721.linmusic.core.player.PlaybackPreferences
 import com.lin0721.linmusic.core.player.PlaySource
 import com.lin0721.linmusic.core.platform.PlatformEnablement
+import com.lin0721.linmusic.core.platform.AlbumId
 import com.lin0721.linmusic.core.platform.ArtistId
 import com.lin0721.linmusic.core.auth.StoredAccount
 import com.lin0721.linmusic.core.auth.UserPreferences
@@ -438,11 +439,12 @@ class QqPlaybackServiceTest {
     }
 
     @Test
-    fun `歌曲详情带出歌手 MID`() {
+    fun `歌曲详情带出歌手与专辑 MID`() {
         val detail = QqPlaybackService.parseSongDetail(
             "SONG_MID",
-            json.parseToJsonElement("""{"mid":"SONG_MID","singer":[{"mid":"SINGER_MID","name":"歌手"}]}""").jsonObject
+            json.parseToJsonElement("""{"mid":"SONG_MID","singer":[{"mid":"SINGER_MID","name":"歌手"}],"album":{"id":1,"mid":"ALBUM_MID","name":"专辑"}}""").jsonObject
         )
+        assertEquals(AlbumId.of(MusicPlatform.QQ, "ALBUM_MID"), detail.albumId)
         assertEquals(listOf(ArtistId.of(MusicPlatform.QQ, "SINGER_MID")), detail.artists.map { it.id })
         assertEquals(listOf("歌手"), detail.singers)
     }

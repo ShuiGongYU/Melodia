@@ -452,6 +452,22 @@ private fun FullPlayerScreenContent(
             }
             return@openSongArtist
         }
+        // QQ 歌手同样只能用规范 id 跳转
+        val entityArtists = songDetailState.artists.mapNotNull { card ->
+            songDetailState.artistEntityIds[card.artistId]?.let { entityId ->
+                ArtistPickerEntry(
+                    id = 0L,
+                    name = card.artistName,
+                    avatarUrl = card.artistDetail?.avatar?.takeIf { it.isNotBlank() },
+                    entityId = entityId
+                )
+            }
+        }
+        if (entityArtists.isNotEmpty()) {
+            entityArtists.singleOrNull()?.entityId?.let(onKugouArtistClick)
+                ?: run { artistPickerEntries = entityArtists }
+            return@openSongArtist
+        }
         val avatars = songDetailState.artists.associate { it.artistId to it.artistDetail?.avatar }
         val artists = songDetail?.ar.orEmpty()
             .filter { it.id > 0L }
@@ -474,6 +490,10 @@ private fun FullPlayerScreenContent(
         // 酷狗曲目没有专辑 id 时不响应也不提示
         songDetailState.kugouLinks?.let { links ->
             links.albumEntityId?.let(onKugouAlbumClick)
+            return@openSongAlbum
+        }
+        songDetailState.albumEntityId?.let { entityId ->
+            onKugouAlbumClick(entityId)
             return@openSongAlbum
         }
         val albumId = songDetail?.al?.id ?: 0L
