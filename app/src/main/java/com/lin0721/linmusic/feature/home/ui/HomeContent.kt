@@ -27,6 +27,7 @@ import androidx.compose.ui.layout.LookaheadScope
 import androidx.compose.ui.unit.dp
 import com.lin0721.linmusic.LocalBottomOverlayInset
 import com.lin0721.linmusic.core.i18n.S
+import com.lin0721.linmusic.core.model.Album
 import com.lin0721.linmusic.core.player.PersonalFmMode
 import com.lin0721.linmusic.core.source.MusicPlatform
 import com.lin0721.linmusic.feature.home.data.DailySong
@@ -139,7 +140,8 @@ fun HomeContent(
                                                     section.items.mapIndexed { index, card ->
                                                         DailySong(
                                                             id = card.entityId.toLongOrNull() ?: index.toLong(),
-                                                            name = card.title
+                                                            name = card.title,
+                                                            al = Album(picUrl = card.coverUrl)
                                                         )
                                                     }
                                                 }
