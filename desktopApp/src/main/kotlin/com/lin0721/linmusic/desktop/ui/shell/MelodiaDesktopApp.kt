@@ -185,7 +185,6 @@ fun WindowScope.MelodiaDesktopApp(
         }
     }
     val browsePlatform by deps.homeViewModel.browsePlatform.collectAsState()
-    val downloadLevel by deps.settingsPreferences.wifiQuality.collectAsState(initial = "standard")
     val defaultPlaylistPrivate by deps.settingsPreferences.defaultPlaylistPrivate.collectAsState(initial = false)
     val hasNowPlaying by remember(controller) {
         controller.nowPlaying.map { it != null }.distinctUntilChanged()
@@ -291,7 +290,6 @@ fun WindowScope.MelodiaDesktopApp(
         state = state,
         deps = deps,
         isLoggedIn = userProfile != null,
-        downloadLevel = downloadLevel,
         defaultPlaylistPrivate = defaultPlaylistPrivate,
         isKugouLoggedIn = kugouAccount != null,
         isKugouEnabled = isKugouEnabled,

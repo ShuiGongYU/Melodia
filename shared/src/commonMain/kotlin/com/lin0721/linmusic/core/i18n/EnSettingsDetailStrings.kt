@@ -44,6 +44,7 @@ internal val EnSettingsDetailStrings: SettingsDetailStrings = object : SettingsD
         override val qualityHiRes = "Hi-Res"
         override val qualitySurround = "Surround"
         override val qualityImmersive = "Immersive"
+        override val qualityImmersiveDolby = "Immersive / Dolby"
         override val qualityDolby = "Dolby Atmos"
         override val qualityMaster = "Master"
 
@@ -121,6 +122,8 @@ internal val EnSettingsDetailStrings: SettingsDetailStrings = object : SettingsD
             "jymaster" -> qualityMaster
             else -> quality
         }
+
+        override fun currentPlatformLabel(platformName: String) = "Platform: $platformName"
 
         override fun qualityBadgeLabel(badge: QualityBadge) = when (badge) {
             QualityBadge.Standard -> badgeStandard

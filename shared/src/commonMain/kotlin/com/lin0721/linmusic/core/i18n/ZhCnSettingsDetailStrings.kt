@@ -44,6 +44,7 @@ internal val ZhCnSettingsDetailStrings: SettingsDetailStrings = object : Setting
         override val qualityHiRes = "Hi-Res"
         override val qualitySurround = "高清环绕声"
         override val qualityImmersive = "沉浸环绕声"
+        override val qualityImmersiveDolby = "沉浸/杜比"
         override val qualityDolby = "杜比全景声"
         override val qualityMaster = "超清母带"
 
@@ -121,6 +122,8 @@ internal val ZhCnSettingsDetailStrings: SettingsDetailStrings = object : Setting
             "jymaster" -> qualityMaster
             else -> quality
         }
+
+        override fun currentPlatformLabel(platformName: String) = "当前平台：$platformName"
 
         override fun qualityBadgeLabel(badge: QualityBadge) = when (badge) {
             QualityBadge.Standard -> badgeStandard

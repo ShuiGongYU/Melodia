@@ -63,9 +63,9 @@ class PlaybackRepositoryImpl(
     ): Flow<Result<SongPlaybackInfo>> = apiFlow(
         request = {
             val quality = qualityOverride?.takeIf { it.isNotBlank() } ?: if (networkStateProvider.isWifiConnected()) {
-                settingsPreferences.wifiQuality.first()
+                settingsPreferences.wifiQuality(MusicPlatform.NETEASE).first()
             } else {
-                settingsPreferences.mobileQuality.first()
+                settingsPreferences.mobileQuality(MusicPlatform.NETEASE).first()
             }
             apiService.getSongUrl(body = SongUrlRequest(ids = "[$songId]", level = quality))
         },

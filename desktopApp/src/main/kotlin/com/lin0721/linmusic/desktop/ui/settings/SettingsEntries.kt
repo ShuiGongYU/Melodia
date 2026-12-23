@@ -1,5 +1,6 @@
 package com.lin0721.linmusic.desktop.ui.settings
 
+import com.lin0721.linmusic.core.model.PlatformQualityOptions
 import kotlinx.coroutines.flow.flowOf
 import com.lin0721.linmusic.core.aiguide.AiGuideClient
 import com.lin0721.linmusic.core.aiguide.AiGuideConfigStore
@@ -59,8 +60,6 @@ import androidx.compose.ui.unit.sp
 import com.lin0721.linmusic.core.i18n.AppLanguage
 import com.lin0721.linmusic.core.i18n.S
 import com.lin0721.linmusic.core.log.AppLogger
-import com.lin0721.linmusic.core.model.DOWNLOAD_QUALITY_LEVELS
-import com.lin0721.linmusic.core.model.getQualityDisplayName
 import com.lin0721.linmusic.core.player.CrossfadePolicy
 import com.lin0721.linmusic.core.player.PlaybackController
 import com.lin0721.linmusic.core.player.floatinglyric.FloatingLyricAlign
@@ -459,7 +458,14 @@ internal fun settingsEntries(
     val activeQq by (userPreferences?.activeAccountOf(MusicPlatform.QQ) ?: flowOf(null))
         .collectAsState(initial = null)
 
+    val qualityPlatform by common.qualityPlatform.collectAsState()
     val quality by common.wifiQuality.collectAsState()
+    val qualityPlatformLabel = S.settingsDetail.qualitySources.currentPlatformLabel(
+        PlatformQualityOptions.platformDisplayName(qualityPlatform)
+    )
+    val qualityOptions = remember(qualityPlatform) {
+        PlatformQualityOptions.optionsFor(qualityPlatform)
+    }
     val downloadFallbackHighestQuality by common.downloadFallbackHighestQuality.collectAsState()
     val autoPlayNext by common.autoPlayNext.collectAsState()
     val autoPlayOnStartup by common.autoPlayOnStartup.collectAsState()
@@ -732,12 +738,13 @@ internal fun settingsEntries(
         add(
             rowEntry(
                 "quality", SettingsCategory.Playback, S.desktop.onlinePlaybackQuality,
+                subtitle = qualityPlatformLabel,
                 keywords = listOf(S.settingsDetail.playbackDownload.playerButtonQuality, S.player.audio.labelBitrate, S.settingsDetail.qualitySources.badgeLossless, "flac", "hi-res", S.desktop.kwMasteringLabel)
             ) {
                 SettingsDropdown(
-                    options = DOWNLOAD_QUALITY_LEVELS,
+                    options = qualityOptions,
                     current = quality,
-                    label = ::getQualityDisplayName,
+                    label = { PlatformQualityOptions.displayName(qualityPlatform, it) },
                     onSelect = common::updateWifiQuality
                 )
             }

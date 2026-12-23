@@ -1656,7 +1656,7 @@ class MpvPlaybackController(
         findOfflineNeteaseMatch(
             item = item,
             localAudioOf = localAudioOf,
-            wifiQuality = { settingsPreferences.wifiQuality.first() },
+            wifiQuality = { settingsPreferences.wifiQuality(item.effectivePlatform).first() },
             cachedFileOf = { songId, level -> audioCache?.completeFile(songId, level) }
         )
 
@@ -1729,7 +1729,7 @@ class MpvPlaybackController(
             if (maxQualityLevel == null) {
                 localAudioOf(item)?.let { return Result.success(Playback(it, null)) }
             }
-            val rawQuality = maxQualityLevel ?: settingsPreferences.wifiQuality.first()
+            val rawQuality = maxQualityLevel ?: settingsPreferences.wifiQuality(item.effectivePlatform).first()
             val preferredQuality = UnifiedAudioQuality.fromNeteaseCode(rawQuality)
                 ?: UnifiedAudioQuality.EXHIGH
             val meta = buildPlaybackTrackMeta(item, allowEncrypted = !forDlna)
@@ -1826,7 +1826,7 @@ class MpvPlaybackController(
         } else {
             OfflineNeteaseMatch(null, maxQualityLevel)
         }
-        val level = offline.preferredLevel ?: settingsPreferences.wifiQuality.first()
+        val level = offline.preferredLevel ?: settingsPreferences.wifiQuality(MusicPlatform.NETEASE).first()
         return repository.getSongPlaybackInfo(
             songId = item.playbackUrlSongId,
             qualityOverride = maxQualityLevel,

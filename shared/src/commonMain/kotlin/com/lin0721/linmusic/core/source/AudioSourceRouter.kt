@@ -156,9 +156,9 @@ class AudioSourceRouter(
         if (providers.isEmpty()) return null
         val track = delegate.getSongDetail(songId).first().getOrNull() ?: return null
         val quality = if (networkStateProvider.isWifiConnected()) {
-            settingsPreferences.wifiQuality.first()
+            settingsPreferences.wifiQuality(MusicPlatform.NETEASE).first()
         } else {
-            settingsPreferences.mobileQuality.first()
+            settingsPreferences.mobileQuality(MusicPlatform.NETEASE).first()
         }
         for (p in providers) {
             try {

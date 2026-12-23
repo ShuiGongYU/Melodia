@@ -336,6 +336,7 @@ private fun FullPlayerScreenContent(
     val sleepTimerRemaining by viewModel.sleepTimerRemaining.collectAsStateWithLifecycle()
     val commentsState by viewModel.commentsState.collectAsStateWithLifecycle()
     val activeQuality by viewModel.activeQuality.collectAsStateWithLifecycle()
+    val qualityPlatform by viewModel.currentQualityPlatform.collectAsStateWithLifecycle()
     val playbackSpeed by viewModel.playerManager.playbackSpeed.collectAsStateWithLifecycle()
     val exclusiveOutput by settingsPreferences.exclusiveOutput.collectAsStateWithLifecycle(false)
     val defaultDownloadQuality by viewModel.defaultDownloadQuality.collectAsStateWithLifecycle()
@@ -1757,6 +1758,7 @@ private fun FullPlayerScreenContent(
             coverUrl = coverUrl,
             sleepTimerRemaining = sleepTimerRemaining,
             activeQuality = activeQuality,
+            qualityPlatform = qualityPlatform,
             defaultDownloadQuality = defaultDownloadQuality,
             askDownloadQuality = askDownloadQuality,
             showMiniLyric = showMiniLyric,

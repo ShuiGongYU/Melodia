@@ -41,9 +41,9 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.window.Dialog
-import com.lin0721.linmusic.core.model.DOWNLOAD_QUALITY_LEVELS
+import com.lin0721.linmusic.core.model.PlatformQualityOptions
+import com.lin0721.linmusic.core.source.MusicPlatform
 import com.lin0721.linmusic.core.i18n.S
-import com.lin0721.linmusic.core.model.getQualityDisplayName
 import com.lin0721.linmusic.core.model.qualityRank
 import com.lin0721.linmusic.core.plugin.LocalPluginCommands
 import com.lin0721.linmusic.core.plugin.PluginMenuLocation
@@ -79,6 +79,7 @@ fun SongMoreOptionsSheet(
     isLiked: Boolean,
     sleepTimerRemaining: Long,
     currentQuality: String,
+    qualityPlatform: MusicPlatform = MusicPlatform.NETEASE,
     // 本地歌曲未匹配到云端：没有网易 songId，依赖云端数据的操作全部隐藏
     isLocalOnly: Boolean,
     isExternal: Boolean = false,
@@ -364,7 +365,7 @@ fun SongMoreOptionsSheet(
                 OptionRow(
                     icon = MelodiaIcons.Download,
                     text = if (isPodcast) coreStrings.downloadEpisode else commonStrings.download,
-                    subtitle = if (directDownload) coreStrings.defaultQualitySubtitle(getQualityDisplayName(defaultDownloadQuality)) else null,
+                    subtitle = if (directDownload) coreStrings.defaultQualitySubtitle(PlatformQualityOptions.displayName(qualityPlatform, defaultDownloadQuality)) else null,
                     onClick = {
                         scope.launch {
                             sheetState.hide()
@@ -426,7 +427,7 @@ fun SongMoreOptionsSheet(
                         )
                         Spacer(modifier = Modifier.width(16.dp))
                         Text(
-                            text = audioStrings.currentQualityLabel(getQualityDisplayName(currentQuality)),
+                            text = audioStrings.currentQualityLabel(PlatformQualityOptions.displayName(qualityPlatform, currentQuality)),
                             color = MelodiaColors.TextPrimary,
                             fontSize = 15.sp,
                             modifier = Modifier.weight(1f)
@@ -450,7 +451,8 @@ fun SongMoreOptionsSheet(
 
                     if (showQualityDialog) {
                         val qualitySheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-                        val qualities = DOWNLOAD_QUALITY_LEVELS.map { it to getQualityDisplayName(it) }
+                        val qualities = PlatformQualityOptions.optionsFor(qualityPlatform)
+                            .map { it to PlatformQualityOptions.displayName(qualityPlatform, it) }
                         ModalBottomSheet(
                             onDismissRequest = { showQualityDialog = false },
                             sheetState = qualitySheetState,

@@ -711,7 +711,7 @@ val desktopViewModelModule = module {
     factoryOf(::PrivateChatViewModel)
     factoryOf(::ShareToFriendViewModel)
     factoryOf(::ArtistViewModel)
-    single { CommonSettingsViewModel(get(), get(), get(), getOrNull()) }
+    single { CommonSettingsViewModel(get(), get(), get(), getOrNull(), getOrNull()) }
     singleOf(::EqualizerViewModel)
     singleOf(::LxPluginSettingsViewModel)
     single { DesktopSettingsViewModel(get(), get(), get(), get(), get(), get()) }

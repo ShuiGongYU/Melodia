@@ -1601,11 +1601,7 @@ class PlayerManager(
                 if (playWhenReady && !autoTransition && _currentTrack.value?.mediaId?.toLongOrNull() != item.songId) {
                     pauseOutgoingWhilePending()
                 }
-                val qualityCode = if (isWifiConnected()) {
-                    settingsPreferences.wifiQuality.first()
-                } else {
-                    settingsPreferences.mobileQuality.first()
-                }
+                val qualityCode = preferredQualityCodeFor(item.effectivePlatform)
                 val configuredQuality = UnifiedAudioQuality.fromNeteaseCode(qualityCode) ?: UnifiedAudioQuality.EXHIGH
                 val preferredQuality = DlnaPlaybackPolicy.applyQualityCap(configuredQuality, maxQualityCap)
                 val officialResult = platformPlaybackRouter.resolvePlayback(
@@ -1757,11 +1753,7 @@ class PlayerManager(
             }
 
             val qualityOverride = if (maxQualityCap != null) {
-                val configuredCode = if (isWifiConnected()) {
-                    settingsPreferences.wifiQuality.first()
-                } else {
-                    settingsPreferences.mobileQuality.first()
-                }
+                val configuredCode = preferredQualityCodeFor(item.effectivePlatform)
                 val configured = UnifiedAudioQuality.fromNeteaseCode(configuredCode) ?: UnifiedAudioQuality.EXHIGH
                 DlnaPlaybackPolicy.applyQualityCap(configured, maxQualityCap).neteaseCode
             } else {
@@ -2027,6 +2019,13 @@ class PlayerManager(
         return true
     }
 
+    private suspend fun preferredQualityCodeFor(platform: MusicPlatform): String =
+        if (isWifiConnected()) {
+            settingsPreferences.wifiQuality(platform).first()
+        } else {
+            settingsPreferences.mobileQuality(platform).first()
+        }
+
     private fun isWifiConnected(): Boolean = runCatching {
         val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
         val network = cm?.activeNetwork ?: return false
@@ -2055,11 +2054,7 @@ class PlayerManager(
             val isDownloaded = downloadPreferences.findVerifiedRecord(item.songId) != null
             if (isDownloaded) return@launch
 
-            val quality = if (isWifiConnected()) {
-                settingsPreferences.wifiQuality.first()
-            } else {
-                settingsPreferences.mobileQuality.first()
-            }
+            val quality = preferredQualityCodeFor(item.effectivePlatform)
 
             // 队列项不含专辑信息，入队前补查详情；失败则按无专辑保存
             val detail = repository.getSongDetail(item.songId).first().getOrNull()
@@ -2089,11 +2084,7 @@ class PlayerManager(
         prefetchJob = scope.launch {
             if (platformPlaybackRouter != null && platformEnablement.routesToRepository(nextItem.effectivePlatform)) {
                 if (localRecordOf(nextItem) != null) return@launch
-                val qualityCode = if (isWifiConnected()) {
-                    settingsPreferences.wifiQuality.first()
-                } else {
-                    settingsPreferences.mobileQuality.first()
-                }
+                val qualityCode = preferredQualityCodeFor(nextItem.effectivePlatform)
                 val preferredQuality = UnifiedAudioQuality.fromNeteaseCode(qualityCode) ?: UnifiedAudioQuality.EXHIGH
                 val officialInfo = platformPlaybackRouter.resolvePlayback(
                     nextItem.effectiveTrackId,
