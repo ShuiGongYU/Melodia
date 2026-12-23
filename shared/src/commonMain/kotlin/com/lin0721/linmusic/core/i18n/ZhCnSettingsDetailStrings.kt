@@ -790,6 +790,7 @@ internal val ZhCnSettingsDetailStrings: SettingsDetailStrings = object : Setting
         override val baseUrlLabel = "接口地址"
         override val baseUrlPlaceholder = "https://api.openai.com/v1"
         override val apiKeyLabel = "API Key"
+        override val apiKeyOptionalLabel = "API Key（选填）"
         override val apiKeyPlaceholder = "sk-..."
         override val modelLabel = "模型名称"
         override val modelPlaceholder = "获取后选择，或手动输入"

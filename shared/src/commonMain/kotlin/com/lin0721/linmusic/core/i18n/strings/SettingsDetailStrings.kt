@@ -716,6 +716,7 @@ interface SettingsAiGuideStrings {
     val baseUrlLabel: String
     val baseUrlPlaceholder: String
     val apiKeyLabel: String
+    val apiKeyOptionalLabel: String
     val apiKeyPlaceholder: String
     val modelLabel: String
     val modelPlaceholder: String

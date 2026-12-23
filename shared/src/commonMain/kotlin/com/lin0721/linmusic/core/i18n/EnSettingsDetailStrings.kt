@@ -816,6 +816,7 @@ internal val EnSettingsDetailStrings: SettingsDetailStrings = object : SettingsD
         override val baseUrlLabel = "API Base URL"
         override val baseUrlPlaceholder = "https://api.openai.com/v1"
         override val apiKeyLabel = "API Key"
+        override val apiKeyOptionalLabel = "API Key (optional)"
         override val apiKeyPlaceholder = "sk-..."
         override val modelLabel = "Model"
         override val modelPlaceholder = "Fetch and select, or type a name"
