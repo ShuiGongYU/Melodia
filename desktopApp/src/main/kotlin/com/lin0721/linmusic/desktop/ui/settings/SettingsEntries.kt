@@ -2199,6 +2199,9 @@ private fun encryptedAudioDecoderEntry(
     val manager = remember {
         runCatching { org.koin.mp.KoinPlatform.getKoin().getOrNull<DesktopEncryptedAudioComponentManager>() }.getOrNull()
     }
+    val settingsPreferences = remember {
+        runCatching { org.koin.mp.KoinPlatform.getKoin().getOrNull<com.lin0721.linmusic.core.preferences.SettingsPreferences>() }.getOrNull()
+    }
     if (manager == null) {
         return rowEntry(
             key = "encryptedAudioDecoder",
@@ -2288,6 +2291,7 @@ private fun encryptedAudioDecoderEntry(
                     SettingsActionButton(S.desktop.encryptedAudioDeleteButton, onClick = {
                         scope.launch {
                             manager.deleteComponent()
+                            settingsPreferences?.setDecryptComponentPromptSuppressed(true)
                             val msg = if (manager.state.value == EncryptedAudioComponentState.PendingDelete) {
                                 AppI18n.current.desktop.encryptedAudioPendingDeleteToast
                             } else {

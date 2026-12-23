@@ -110,6 +110,17 @@ class SettingsPreferencesTest {
     }
 
     @Test
+    fun decryptComponentPromptSuppressedDefaultsToFalseAndPersists() = runBlocking {
+        assertFalse(settings.decryptComponentPromptSuppressed.first())
+
+        settings.setDecryptComponentPromptSuppressed(true)
+        assertEquals(true, settings.decryptComponentPromptSuppressed.first())
+
+        settings.setDecryptComponentPromptSuppressed(false)
+        assertFalse(settings.decryptComponentPromptSuppressed.first())
+    }
+
+    @Test
     fun lanLinkPlaybackModeDefaultsToSingleDeviceAndSupportsMonotonicLwwSync() = runBlocking {
         var now = 5_000L
         val clockedSettings = SettingsPreferences(

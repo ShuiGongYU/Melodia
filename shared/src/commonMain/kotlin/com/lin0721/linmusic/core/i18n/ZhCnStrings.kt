@@ -95,6 +95,8 @@ object ZhCnStrings : MelodiaStrings {
 
         override val ffmpegDialogTitle = "需要下载解码组件"
         override val ffmpegConnecting = "正在连接下载服务器…"
+        override val decryptDialogTitle = "正在下载 QQ 音乐解码组件"
+        override val decryptRestartRequiredError = "组件已更新，请重启应用后再试"
 
         override val accountExpiredRelogin = "登录已过期，请重新登录"
         override val kugouExpiredRelogin = "酷狗账号登录已过期，请重新登录"
@@ -148,6 +150,11 @@ object ZhCnStrings : MelodiaStrings {
 
         override fun ffmpegDownloadingProgress(percent: Int, downloaded: String, total: String) =
             "正在下载… ${percent}%（$downloaded / $total）"
+
+        override fun decryptDialogMessage(sizeText: String?): String {
+            val sizeSuffix = sizeText?.let { "（约 $it）" }.orEmpty()
+            return "正在下载 QQ 音乐加密音频解码组件${sizeSuffix}，完成后将自动继续播放。取消后将不再自动提示，并仅播放明文音质"
+        }
 
         override fun accountExpiredSwitched(nickname: String) =
             "当前账户登录已过期，已切换至 $nickname"

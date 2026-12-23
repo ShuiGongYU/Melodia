@@ -50,6 +50,8 @@ interface CommonStrings {
 
     val ffmpegDialogTitle: String
     val ffmpegConnecting: String
+    val decryptDialogTitle: String
+    val decryptRestartRequiredError: String
 
     val accountExpiredRelogin: String
     val kugouExpiredRelogin: String
@@ -94,6 +96,7 @@ interface CommonStrings {
     fun clipboardLoadingTitle(typeLabel: String): String
     fun ffmpegDialogMessage(codecLabel: String, sizeText: String?): String
     fun ffmpegDownloadingProgress(percent: Int, downloaded: String, total: String): String
+    fun decryptDialogMessage(sizeText: String?): String
     fun accountExpiredSwitched(nickname: String): String
     fun kugouExpiredSwitched(name: String): String
     fun qqExpiredSwitched(name: String): String

@@ -316,6 +316,8 @@ class SettingsPreferences(
         private val KEY_KUGOU_CLIENT_MODE = stringPreferencesKey("kugou_client_mode")
         // QQ 音乐平台启用开关（默认关闭）
         private val KEY_QQ_PLATFORM_ENABLED = booleanPreferencesKey("qq_platform_enabled")
+        // 是否不再弹窗提示下载加密音频解码组件，默认 false
+        private val KEY_DECRYPT_COMPONENT_PROMPT_SUPPRESSED = booleanPreferencesKey("decrypt_component_prompt_suppressed")
         // 分享图片时是否附带歌曲链接，默认 false
         private val KEY_SHARE_IMAGE_WITH_LINK = booleanPreferencesKey("share_image_with_link")
         // 应用语言偏好，默认跟随系统
@@ -1641,6 +1643,17 @@ class SettingsPreferences(
         }
         if (!enabled) {
             SongCollectDelegate.clearPlatformCache(MusicPlatform.QQ)
+        }
+    }
+
+    // 是否不再弹窗提示下载加密音频解码组件，默认 false
+    val decryptComponentPromptSuppressed: Flow<Boolean> = dataStore.data.map { prefs ->
+        prefs[KEY_DECRYPT_COMPONENT_PROMPT_SUPPRESSED] ?: false
+    }.distinctUntilChanged()
+
+    suspend fun setDecryptComponentPromptSuppressed(suppressed: Boolean) {
+        dataStore.edit { prefs ->
+            prefs[KEY_DECRYPT_COMPONENT_PROMPT_SUPPRESSED] = suppressed
         }
     }
 

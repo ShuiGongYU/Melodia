@@ -2,6 +2,8 @@ package com.lin0721.linmusic.desktop.player
 
 import com.lin0721.linmusic.core.i18n.AppI18n
 import com.lin0721.linmusic.core.auth.UserPreferences
+import com.lin0721.linmusic.core.decrypt.EncryptedAudioDecryptor
+import com.lin0721.linmusic.core.decrypt.UnavailableAudioDecryptor
 import com.lin0721.linmusic.core.dlna.DlnaCastEvent
 import com.lin0721.linmusic.core.dlna.DlnaCastManager
 import com.lin0721.linmusic.core.dlna.DlnaCastSession
@@ -153,7 +155,8 @@ class MpvPlaybackController(
     private val podcastProgressPreferences: PodcastProgressPreferences? = null,
     private val equalizerRepository: EqualizerRepository? = null,
     private val localDecryptProxy: LocalDecryptProxy? = null,
-    private val platformEnablement: PlatformEnablement = PlatformEnablement(settingsPreferences)
+    private val platformEnablement: PlatformEnablement = PlatformEnablement(settingsPreferences),
+    private val encryptedAudioDecryptor: EncryptedAudioDecryptor = UnavailableAudioDecryptor
 ) : DesktopPlaybackController, MpvEngine.Listener {
 
     private val playbackQueue = PlaybackQueue()
@@ -234,6 +237,9 @@ class MpvPlaybackController(
     // 桌面端专用提示（取地址失败等），由界面层弹出
     private val _messages = MutableSharedFlow<String>(extraBufferCapacity = 8)
     override val messages: SharedFlow<String> = _messages.asSharedFlow()
+
+    private val decryptPromptCoordinator = DesktopDecryptInstallPromptCoordinator()
+    override val decryptInstallPrompt: StateFlow<DesktopDecryptInstallPrompt?> = decryptPromptCoordinator.prompt
 
     override val unavailableReason: String? = null
 
@@ -756,6 +762,7 @@ class MpvPlaybackController(
     // 与 Android 一致：只保留当前曲目并回到开头暂停
     override fun clearQueue() {
         val kept = playbackQueue.keepOnlyCurrent()
+        decryptPromptCoordinator.clear()
         abortCrossfadePlan()
         restoreQualityJob?.cancel()
         playJob?.cancel()
@@ -781,6 +788,7 @@ class MpvPlaybackController(
 
     // 切换或退出账户时彻底停止播放并清空队列与持久化状态
     override fun stopAndClearQueue() {
+        decryptPromptCoordinator.clear()
         abortCrossfadePlan()
         restoreQualityJob?.cancel()
         playJob?.cancel()
@@ -996,8 +1004,32 @@ class MpvPlaybackController(
         }
     }
 
+    override fun replayAfterDecryptInstall() {
+        decryptPromptCoordinator.replay(
+            currentIndex = playbackQueue.currentIndex.value,
+            queueSize = playbackQueue.size
+        ) { targetIndex, startPositionMs ->
+            consecutiveFailures = 0
+            playIndex(targetIndex, startMs = startPositionMs, playWhenReady = true)
+        }
+    }
+
+    override fun dismissDecryptInstallPrompt() {
+        decryptPromptCoordinator.dismiss(
+            currentIndex = playbackQueue.currentIndex.value,
+            queueSize = playbackQueue.size
+        ) { targetIndex, startPositionMs ->
+            scope.launch {
+                settingsPreferences.setDecryptComponentPromptSuppressed(true)
+                // 等待偏好落盘后再重走正常播放，避免再次弹出下载窗口
+                playIndex(targetIndex, startMs = startPositionMs, playWhenReady = true)
+            }
+        }
+    }
+
     // 退出时同步落盘，异步写入来不及在进程结束前完成
     override fun release() {
+        decryptPromptCoordinator.clear()
         restoreQualityJob?.cancel()
         playJob?.cancel()
         dlnaSessionJobs?.cancel()
@@ -1267,6 +1299,7 @@ class MpvPlaybackController(
     ) {
         val item = playbackQueue.itemAt(index) ?: return
         startupAutoPlayGate.markHandled()
+        decryptPromptCoordinator.clear()
         abortCrossfadePlan()
         crossfadeAttemptedSongId = null
         restoreQualityJob?.cancel()
@@ -1295,7 +1328,21 @@ class MpvPlaybackController(
                 castItemToSession(dlna, item, startMs, playWhenReady, knownUrl, knownDeclaredLevel)
                 return@launch
             }
-            val playback = knownLocalPlayback(knownUrl, knownDeclaredLevel) ?: resolvePlayback(item).getOrElse { error ->
+            val known = knownLocalPlayback(knownUrl, knownDeclaredLevel)
+            if (known == null &&
+                item.localUri.isNullOrBlank() &&
+                localAudioOf(item) == null &&
+                shouldPromptDecryptComponentDownload(
+                    platform = item.effectivePlatform,
+                    isDecryptorAvailable = encryptedAudioDecryptor.isAvailable,
+                    isDlnaCasting = false,
+                    isPromptSuppressed = settingsPreferences.decryptComponentPromptSuppressed.first()
+                )
+            ) {
+                showDecryptInstallPrompt(index, item, startMs)
+                return@launch
+            }
+            val playback = known ?: resolvePlayback(item).getOrElse { error ->
                 AppLogger.w(TAG, "取播放地址失败 songId=${item.songId}", error)
                 val failMsg = if (item.external != null || item.effectivePlatform.usesPlatformRepository) {
                     error.message?.takeIf { it.isNotBlank() } ?: AppI18n.current.desktop.playbackTrackNoSource(item.title)
@@ -1366,6 +1413,7 @@ class MpvPlaybackController(
         activeDlnaSession = newSession
 
         if (newSession != null) {
+            decryptPromptCoordinator.clear()
             dlnaDisconnectedHandled = false
             dlnaFirewallHintShown = false
             abortCrossfadePlan()
@@ -1648,6 +1696,26 @@ class MpvPlaybackController(
         )
     }
 
+    private fun showDecryptInstallPrompt(
+        index: Int,
+        item: QueueItem,
+        startMs: Long
+    ) {
+        decryptPromptCoordinator.show(
+            DesktopDecryptInstallPrompt(
+                index = index,
+                startPositionMs = startMs,
+                mediaId = item.songId.toString()
+            )
+        ) {
+            _playWhenReady.value = false
+            _isPlaying.value = false
+            pauseClock()
+            engine.setPaused(true)
+            releaseAllProxyTokens()
+        }
+    }
+
     // 队列项自带直链时直接使用；平台曲目优先官方路由并支持换源/试听回退；其余外部平台经换源解析；否则按网易云歌曲 id 解析
     private suspend fun resolvePlayback(
         item: QueueItem,
@@ -1709,8 +1777,12 @@ class MpvPlaybackController(
             return Result.failure(cause)
         }
         val external = item.external ?: return resolveNeteasePlayback(item, maxQualityLevel)
-        val resolver = externalResolver ?: return Result.failure(IllegalStateException(AppI18n.current.desktop.playbackNoPluginForPlatform))
-        val url = resolver.resolve(external) ?: return Result.failure(IllegalStateException(resolver.explainFailure(external)))
+        val resolver = externalResolver ?: return Result.failure(
+            IllegalStateException(AppI18n.current.desktop.playbackNoPluginForPlatform)
+        )
+        val url = resolver.resolve(external) ?: return Result.failure(
+            IllegalStateException(resolver.explainFailure(external))
+        )
         return Result.success(Playback(url, null))
     }
 
@@ -2036,6 +2108,61 @@ class MpvPlaybackController(
     private fun currentPlayedSeconds(): Long {
         val ongoingMs = playingSince?.let { System.currentTimeMillis() - it } ?: 0L
         return (playedMs + ongoingMs).coerceAtLeast(0L) / 1000L
+    }
+}
+
+internal fun shouldPromptDecryptComponentDownload(
+    platform: MusicPlatform,
+    isDecryptorAvailable: Boolean,
+    isDlnaCasting: Boolean,
+    isPromptSuppressed: Boolean
+): Boolean =
+    platform == MusicPlatform.QQ &&
+        !isDecryptorAvailable &&
+        !isDlnaCasting &&
+        !isPromptSuppressed
+
+// 管理桌面端解密组件自动下载弹窗状态流转，便于在不加载 libmpv 时独立验证
+internal class DesktopDecryptInstallPromptCoordinator {
+    private val _prompt = MutableStateFlow<DesktopDecryptInstallPrompt?>(null)
+    val prompt: StateFlow<DesktopDecryptInstallPrompt?> = _prompt.asStateFlow()
+
+    fun show(
+        prompt: DesktopDecryptInstallPrompt,
+        pauseAndReleaseTokens: () -> Unit
+    ) {
+        pauseAndReleaseTokens()
+        _prompt.value = prompt
+    }
+
+    fun clear() {
+        _prompt.value = null
+    }
+
+    fun replay(
+        currentIndex: Int,
+        queueSize: Int,
+        onReplay: (targetIndex: Int, startPositionMs: Long) -> Unit
+    ) {
+        val prompt = _prompt.value ?: return
+        _prompt.value = null
+        val targetIndex = prompt.index.takeIf { it in 0 until queueSize } ?: currentIndex
+        if (targetIndex in 0 until queueSize) {
+            onReplay(targetIndex, prompt.startPositionMs)
+        }
+    }
+
+    fun dismiss(
+        currentIndex: Int,
+        queueSize: Int,
+        onContinue: (targetIndex: Int, startPositionMs: Long) -> Unit
+    ) {
+        val prompt = _prompt.value ?: return
+        _prompt.value = null
+        val targetIndex = prompt.index.takeIf { it in 0 until queueSize } ?: currentIndex
+        if (targetIndex in 0 until queueSize) {
+            onContinue(targetIndex, prompt.startPositionMs)
+        }
     }
 }
 

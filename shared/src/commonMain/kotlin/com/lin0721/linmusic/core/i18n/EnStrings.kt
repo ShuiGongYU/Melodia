@@ -95,6 +95,8 @@ object EnStrings : MelodiaStrings {
 
         override val ffmpegDialogTitle = "Decoder Required"
         override val ffmpegConnecting = "Connecting to download server…"
+        override val decryptDialogTitle = "Downloading QQ Music Decryptor"
+        override val decryptRestartRequiredError = "Component updated. Restart the app to apply."
 
         override val accountExpiredRelogin = "Session expired. Please sign in again"
         override val kugouExpiredRelogin = "Kugou session expired. Please sign in again"
@@ -148,6 +150,11 @@ object EnStrings : MelodiaStrings {
 
         override fun ffmpegDownloadingProgress(percent: Int, downloaded: String, total: String) =
             "Downloading… $percent% ($downloaded / $total)"
+
+        override fun decryptDialogMessage(sizeText: String?): String {
+            val sizeSuffix = sizeText?.let { " (~$it)" }.orEmpty()
+            return "Downloading the QQ Music audio decryptor$sizeSuffix. Playback will resume automatically once ready. Cancel to stop asking and play standard audio only."
+        }
 
         override fun accountExpiredSwitched(nickname: String) =
             "Session expired. Switched to $nickname"

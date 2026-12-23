@@ -89,7 +89,9 @@ class QqPlaybackService(
             null
         }
 
-        encrypted ?: plain ?: run {
+        if (encrypted != null) return@runCatchingCancellable encrypted
+
+        plain ?: run {
             AppLogger.w(TAG, "QQ 音乐暂无可用直链 songMid=$cleanMid candidates=${chain.size}")
             throw AppError.BizError(-1, "QQ 音乐暂无可用播放直链")
         }

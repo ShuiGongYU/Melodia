@@ -988,6 +988,7 @@ class SettingsViewModel(
         decryptInstallJob = null
         viewModelScope.launch {
             decryptComponentManager.deleteComponent()
+            settingsPreferences.setDecryptComponentPromptSuppressed(true)
             _toastEvent.emit(AppI18n.current.settingsDetail.playbackDownload.decryptDeletedToast)
         }
     }
