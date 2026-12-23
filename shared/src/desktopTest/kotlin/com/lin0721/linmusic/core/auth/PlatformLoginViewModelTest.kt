@@ -6,6 +6,8 @@ import com.lin0721.linmusic.core.kugou.KugouRiskException
 import com.lin0721.linmusic.core.network.AppError
 import com.lin0721.linmusic.core.platform.AccountId
 import com.lin0721.linmusic.core.platform.PlatformMessages
+import com.lin0721.linmusic.core.qq.QqPhoneAuthException
+import com.lin0721.linmusic.core.qq.QqPhoneAuthFailure
 import com.lin0721.linmusic.core.source.MusicPlatform
 import java.util.Base64
 import com.lin0721.linmusic.feature.podcast.ui.InMemoryPreferencesStore
@@ -310,8 +312,10 @@ class PlatformLoginViewModelTest {
 
     @Test
     fun platformLoginTabsMatchCapabilitiesAndQqSupportsImageQr() = runTest(testDispatcher) {
-        assertEquals(listOf(PlatformLoginTab.QQ_QR, PlatformLoginTab.WECHAT_QR), platformLoginTabs(MusicPlatform.QQ))
+        assertEquals(listOf(PlatformLoginTab.QR, PlatformLoginTab.PHONE), platformLoginTabs(MusicPlatform.QQ))
+        assertEquals(listOf(PlatformLoginTab.QQ_QR, PlatformLoginTab.WECHAT_QR), platformQrSubTabs(MusicPlatform.QQ))
         assertEquals(listOf(PlatformLoginTab.QR, PlatformLoginTab.PHONE), platformLoginTabs(MusicPlatform.KUGOU))
+        assertEquals(emptyList<PlatformLoginTab>(), platformQrSubTabs(MusicPlatform.KUGOU))
         assertEquals(listOf(PlatformLoginTab.QR), platformLoginTabs(MusicPlatform.KUWO))
 
         val sampleBytes = byteArrayOf(1, 2, 3, 4)
@@ -356,6 +360,52 @@ class PlatformLoginViewModelTest {
         val linkWaiting = vm.qrState.value as PlatformQrState.WaitingScan
         assertNotNull(linkWaiting.qrMatrix)
         assertNull(linkWaiting.qrImageBytes)
+        vm.reset()
+    }
+
+    @Test
+    fun qqPhoneValidationAndErrorMappingWorkAsExpected() = runTest(testDispatcher) {
+        assertTrue(isValidPhoneForPlatform(MusicPlatform.QQ, "13800138000"))
+        assertFalse(isValidPhoneForPlatform(MusicPlatform.QQ, "23800138000"))
+        assertFalse(isValidPhoneForPlatform(MusicPlatform.QQ, "1380013800"))
+        assertTrue(isValidPhoneForPlatform(MusicPlatform.KUGOU, "123456"))
+
+        val provider = FakeQqAuthProvider()
+        val prefs = UserPreferences(InMemoryPreferencesStore())
+        val switcher = AccountSwitcher(
+            userPreferences = prefs,
+            authRepository = FakeAuthRepository(prefs),
+            platformSessionRegistry = PlatformSessionRegistry(listOf(provider))
+        )
+        val vm = PlatformLoginViewModel(
+            authProvider = provider,
+            userPreferences = prefs,
+            accountSwitcher = switcher,
+            pollIntervalMs = 1_000L,
+            qrDispatcher = testDispatcher
+        )
+
+        provider.sendCaptchaResult = Result.failure(
+            QqPhoneAuthException(
+                QqPhoneAuthFailure.VERIFICATION_CANCELLED
+            )
+        )
+        vm.sendPhoneCaptcha("13800138000")
+        runCurrent()
+        val cancelErr = vm.phoneState.value as PlatformPhoneLoginState.Error
+        assertFalse(cancelErr.suggestQrFallback)
+        assertEquals(ZhCnStrings.auth.qqVerifyCancelled, cancelErr.message)
+
+        provider.sendCaptchaResult = Result.failure(
+            QqPhoneAuthException(
+                QqPhoneAuthFailure.BROWSER_UNAVAILABLE
+            )
+        )
+        vm.sendPhoneCaptcha("13800138000")
+        runCurrent()
+        val browserErr = vm.phoneState.value as PlatformPhoneLoginState.Error
+        assertTrue(browserErr.suggestQrFallback)
+        assertEquals(ZhCnStrings.auth.qqVerifyBrowserNotFound, browserErr.message)
         vm.reset()
     }
 
@@ -444,8 +494,9 @@ private class FakeQqAuthProvider : PlatformAuthProvider {
         return if (pollResults.isEmpty()) Result.success(PlatformQrPollResult.Waiting) else pollResults.removeFirst()
     }
 
-    override suspend fun sendPhoneCaptcha(mobile: String): Result<Unit> =
-        Result.failure(UnsupportedOperationException())
+    var sendCaptchaResult: Result<Unit> = Result.success(Unit)
+
+    override suspend fun sendPhoneCaptcha(mobile: String): Result<Unit> = sendCaptchaResult
 
     override suspend fun loginByPhone(mobile: String, code: String, userid: String?): Result<PlatformAuthResult> =
         Result.failure(UnsupportedOperationException())

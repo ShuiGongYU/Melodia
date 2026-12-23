@@ -35,7 +35,7 @@ val qqModule = module {
 
     single { QqConfig() }
     single { QqCgiClient(get(), get()) }
-    single { QqAuthService(get()) }
+    single { QqAuthService(cgiClient = get(), captchaBroker = getOrNull()) }
     single { QqAuthProvider(get(), get()) }
     // 平台模块须排在 qqModule 之后才能覆盖
     single<EncryptedAudioDecryptor> { UnavailableAudioDecryptor }

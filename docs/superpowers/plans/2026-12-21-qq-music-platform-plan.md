@@ -4,7 +4,7 @@
 
 - QQ 音乐按酷狗同等深度接入：登录、会员状态、个人歌单/收藏、日推与首页发现、官方播放链接、红心与歌单编辑、评论。
 - 双端对齐酷狗：Android 与桌面端都接入，提供「启用 QQ 音乐平台」开关。
-- 第一期登录方式：QQ 扫码、微信扫码（Web 协议）。第二期：QQ 音乐 App 扫码、手机号验证码（Android 协议）。
+- 第一期登录方式：QQ 扫码、微信扫码（Web 协议）。第二期：手机号验证码（Android 协议）；QQ 音乐 App 扫码不做。
 - 播放：登录态下走 `music.vkey.GetVkey.UrlGetVkey` 官方链接，取不到时回退插件源（`tx`）。
 
 已确认的决策：
@@ -189,12 +189,30 @@ Python 标准库脚本实测结论（2026-12-21）：
 - QQ 无云盘与关注歌手新作品，隐藏对应入口。
 - `OpenSourceCredits` 增加 QQMusicApi 致谢；`qqPlatformEnabled` 改为默认开启。
 
-### 阶段 6（第二期）：Android 协议与其余登录方式
+### 阶段 6（第二期）：手机验证码登录
 
-- `QqDeviceStore`（设备指纹持久化）、`QqQimeiManager`（RSA + AES，JDK 自带）、Android 会话 uid/sid 按东八区日轮换；`QqCgiClient` 增加 Android `comm`。
-- 手机验证码：`LoginServer.SendPhoneAuthCode` / `Login loginMode=1`；返回 `securityURL` 时走 `PlatformRiskChallenge` + WebView 验证。
-- QQ 音乐 App 扫码：`LoginServer.CreateQRCode` + OkHttp WebSocket `wss://mu.y.qq.com/ws/handshake` 上手写 MQTT 5（CONNECT/SUBSCRIBE/PUBLISH/PING），订阅 `management.qrcode_login/{id}`，收到 cookies 后 `Login tmeLoginType=6`。
-- 不引入新依赖。
+QQ 音乐 App 扫码不做。不引入新依赖，不模拟设备指纹。
+
+**实测结论（2026-12-23，真实手机号）**
+
+- 身份只需 `ct=11`、`cv=v=20090008`、`chid=10003505`、`tmeAppID=qqmusic`、`OpenUDID=udid=<随机 ID>`、`os_ver=14`、`phonetype=Android`，UA 为 `QQMusic 20090008(android 14)`；不带网页端 `comm` 字段、Cookie、QIMEI 与会话。发送与登录须用同一随机 ID。
+- 发送：`music.login.LoginServer/SendPhoneAuthCode`，参数 `tmeAppid=qqmusic`、`areaCode=86`、`phoneNo`，`comm` 加 `tmeLoginMethod=3`。首次返回 `20276` 与 `securityURL`。
+- 人机验证：打开 `securityURL`，页面调用 `Music.client.open('ui','setSecureVerificationStatus',{status})`，`0` 通过，`1` 用户关闭；不返回票据，通过后原样重发即可。
+- 登录：`Login`，参数 `code`、`loginMode=1`、`phoneNo`，`comm` 再加 `tmeLoginType=0`；返回 `loginType=2`，安卓端身份与应用内的网页端身份续期均已实测成功。
+- 业务码：`20274` 手机号未绑定 QQ 音乐账号；`20271` 验证码错误；`20279` 设备数超限；`100001`、`104604` 过于频繁；`104400` 手机号无效（不能当作登录失效处理）。
+
+**人机验证组件（扩展酷狗现有实现）**
+
+- `KugouCaptchaBroker` 改为平台通用的验证桥，请求分两类：腾讯滑块（酷狗，返回票据）与网页验证（QQ，只返回是否通过）。双端各保留一套弹窗/窗口，按请求类型加载内容。
+- 酷狗的并发合并、取消冷却、超时行为不变；QQ 由用户主动触发，不受冷却影响也不产生冷却。两个平台同时请求时排队，不互相顶掉。
+- 登录界面关闭或协程取消时，验证窗口随之关闭。
+- 验证链接含手机号：不写日志；只接受 `https` 且域名为 `qq.com` 及其子域，主框架跳转同样限制。
+
+**登录流程与界面**
+
+- `20276` → 弹出验证 → 通过后重发一次；仍为 `20276` 时提示改用扫码。取消、超时、无可用浏览器分别提示。
+- QQ 登录先分“扫码 / 手机号”，扫码内再选 QQ 或微信；酷狗、网易云界面不变。
+- 手机号、验证码、凭据不写日志。
 
 ## 风险
 

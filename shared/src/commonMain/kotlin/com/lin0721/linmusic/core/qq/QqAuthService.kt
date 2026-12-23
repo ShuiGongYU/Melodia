@@ -1,6 +1,9 @@
 package com.lin0721.linmusic.core.qq
 
 import com.lin0721.linmusic.core.auth.QrLoginMethod
+import com.lin0721.linmusic.core.captcha.CAPTCHA_ERROR_NO_BROWSER
+import com.lin0721.linmusic.core.captcha.PlatformCaptchaBroker
+import com.lin0721.linmusic.core.captcha.PlatformCaptchaOutcome
 import com.lin0721.linmusic.core.kugou.runCatchingCancellable
 import com.lin0721.linmusic.core.network.AppError
 import kotlinx.serialization.json.JsonObject
@@ -13,11 +16,141 @@ import java.util.Base64
 import java.util.UUID
 import kotlin.random.Random
 
-// QQ 音乐 Web 协议鉴权服务：QQ 扫码、微信扫码、续期、校验、退出与会员资料
+enum class QqPhoneAuthFailure {
+    INVALID_PHONE,
+    ACCOUNT_NOT_BOUND,
+    INVALID_SMS_CODE,
+    TOO_FREQUENT,
+    DEVICE_LIMIT,
+    RISK_CONTROL,
+    VERIFICATION_CANCELLED,
+    VERIFICATION_TIMEOUT,
+    VERIFICATION_UNSUPPORTED,
+    BROWSER_UNAVAILABLE,
+    VERIFICATION_FAILED
+}
+
+class QqPhoneAuthException(val reason: QqPhoneAuthFailure) : Exception(reason.name)
+
+// QQ 音乐鉴权服务：QQ/微信扫码（Web 协议）与手机验证码（Android 协议）
 class QqAuthService(
     private val cgiClient: QqCgiClient,
-    private val nowMs: () -> Long = { System.currentTimeMillis() }
+    private val nowMs: () -> Long = { System.currentTimeMillis() },
+    private val captchaBroker: PlatformCaptchaBroker? = null
 ) {
+    // 同一实例内发送与登录须复用同一随机设备 ID
+    private val androidDeviceId: String = UUID.randomUUID().toString().replace("-", "")
+
+    suspend fun sendPhoneCaptcha(phoneNo: String): Result<Unit> = runCatchingCancellable {
+        val cleanPhone = phoneNo.trim()
+        if (!QQ_PHONE_REGEX.matches(cleanPhone)) {
+            throw QqPhoneAuthException(QqPhoneAuthFailure.INVALID_PHONE)
+        }
+        val firstResp = requestSendPhoneCode(cleanPhone)
+        when (firstResp.code) {
+            0 -> return@runCatchingCancellable
+            QQ_CODE_NEED_VERIFY -> {
+                val securityUrl = firstResp.data.qqString("securityURL")
+                if (!isAllowedQqVerificationUrl(securityUrl)) {
+                    throw QqPhoneAuthException(QqPhoneAuthFailure.VERIFICATION_FAILED)
+                }
+                val broker = captchaBroker
+                    ?: throw QqPhoneAuthException(QqPhoneAuthFailure.VERIFICATION_UNSUPPORTED)
+                when (val outcome = broker.requestWebVerification(securityUrl)) {
+                    PlatformCaptchaOutcome.WebPassed -> {
+                        val retryResp = requestSendPhoneCode(cleanPhone)
+                        when (retryResp.code) {
+                            0 -> return@runCatchingCancellable
+                            QQ_CODE_NEED_VERIFY -> throw QqPhoneAuthException(QqPhoneAuthFailure.RISK_CONTROL)
+                            else -> throw mapPhoneAuthError(retryResp.code)
+                        }
+                    }
+                    PlatformCaptchaOutcome.Cancelled ->
+                        throw QqPhoneAuthException(QqPhoneAuthFailure.VERIFICATION_CANCELLED)
+                    PlatformCaptchaOutcome.Timeout ->
+                        throw QqPhoneAuthException(QqPhoneAuthFailure.VERIFICATION_TIMEOUT)
+                    PlatformCaptchaOutcome.Unsupported ->
+                        throw QqPhoneAuthException(QqPhoneAuthFailure.VERIFICATION_UNSUPPORTED)
+                    is PlatformCaptchaOutcome.Failed -> {
+                        val failure = if (outcome.message == CAPTCHA_ERROR_NO_BROWSER) {
+                            QqPhoneAuthFailure.BROWSER_UNAVAILABLE
+                        } else {
+                            QqPhoneAuthFailure.VERIFICATION_FAILED
+                        }
+                        throw QqPhoneAuthException(failure)
+                    }
+                    is PlatformCaptchaOutcome.Verified ->
+                        throw QqPhoneAuthException(QqPhoneAuthFailure.VERIFICATION_FAILED)
+                }
+            }
+            else -> throw mapPhoneAuthError(firstResp.code)
+        }
+    }
+
+    suspend fun loginByPhone(phoneNo: String, code: String): Result<QqCredential> = runCatchingCancellable {
+        val cleanPhone = phoneNo.trim()
+        val cleanCode = code.trim()
+        if (!QQ_PHONE_REGEX.matches(cleanPhone)) {
+            throw QqPhoneAuthException(QqPhoneAuthFailure.INVALID_PHONE)
+        }
+        if (cleanCode.isEmpty()) {
+            throw QqPhoneAuthException(QqPhoneAuthFailure.INVALID_SMS_CODE)
+        }
+        val resp = cgiClient.executeCgi(
+            module = "music.login.LoginServer",
+            method = "Login",
+            param = buildJsonObject {
+                put("code", cleanCode)
+                put("loginMode", 1)
+                put("phoneNo", cleanPhone)
+            },
+            commReplacement = buildAndroidPhoneComm(includeLoginType = true),
+            userAgentOverride = QqConfig.ANDROID_USER_AGENT,
+            includeReferer = false,
+            skipActiveAccountCookies = true,
+            allowErrorCodes = PHONE_LOGIN_HANDLED_CODES,
+            notifyUnauthorized = false
+        )
+        when (resp.code) {
+            0 -> QqCredential.fromJson(resp.data).takeIf { it.isValid } ?: throw AppError.ParseError
+            QQ_CODE_NEED_VERIFY -> throw QqPhoneAuthException(QqPhoneAuthFailure.RISK_CONTROL)
+            else -> throw mapPhoneAuthError(resp.code)
+        }
+    }
+
+    private suspend fun requestSendPhoneCode(cleanPhone: String): QqCgiResponse =
+        cgiClient.executeCgi(
+            module = "music.login.LoginServer",
+            method = "SendPhoneAuthCode",
+            param = buildJsonObject {
+                put("tmeAppid", QqConfig.ANDROID_TME_APP_ID)
+                put("areaCode", QqConfig.DEFAULT_PHONE_AREA_CODE)
+                put("phoneNo", cleanPhone)
+            },
+            commReplacement = buildAndroidPhoneComm(includeLoginType = false),
+            userAgentOverride = QqConfig.ANDROID_USER_AGENT,
+            includeReferer = false,
+            skipActiveAccountCookies = true,
+            allowErrorCodes = PHONE_LOGIN_HANDLED_CODES,
+            notifyUnauthorized = false
+        )
+
+    private fun buildAndroidPhoneComm(includeLoginType: Boolean): JsonObject = buildJsonObject {
+        put("ct", QqConfig.ANDROID_CT)
+        put("cv", QqConfig.ANDROID_CV)
+        put("v", QqConfig.ANDROID_CV)
+        put("chid", QqConfig.ANDROID_CHID)
+        put("tmeAppID", QqConfig.ANDROID_TME_APP_ID)
+        put("OpenUDID", androidDeviceId)
+        put("udid", androidDeviceId)
+        put("os_ver", QqConfig.ANDROID_OS_VER)
+        put("phonetype", QqConfig.ANDROID_PHONE_TYPE)
+        put("tmeLoginMethod", QqConfig.ANDROID_LOGIN_METHOD_PHONE)
+        if (includeLoginType) {
+            put("tmeLoginType", QqConfig.ANDROID_LOGIN_TYPE_PHONE)
+        }
+    }
+
     suspend fun createQrLogin(method: QrLoginMethod = QrLoginMethod.DEFAULT): Result<QqQrCreateResult> =
         runCatchingCancellable {
             when (method) {
@@ -338,6 +471,25 @@ class QqAuthService(
     companion object {
         internal const val QQ_KEY_PREFIX = "qq:"
         internal const val WX_KEY_PREFIX = "wx:"
+        internal const val QQ_CODE_NEED_VERIFY = 20276
+        internal const val QQ_CODE_INVALID_PHONE = 104400
+        internal const val QQ_CODE_ACCOUNT_NOT_BOUND = 20274
+        internal const val QQ_CODE_INVALID_SMS_CODE = 20271
+        internal const val QQ_CODE_DEVICE_LIMIT = 20279
+        internal const val QQ_CODE_TOO_FREQUENT_ALT = 100001
+        internal const val QQ_CODE_TOO_FREQUENT = 104604
+
+        private val PHONE_LOGIN_HANDLED_CODES = setOf(
+            QQ_CODE_NEED_VERIFY,
+            QQ_CODE_INVALID_PHONE,
+            QQ_CODE_ACCOUNT_NOT_BOUND,
+            QQ_CODE_INVALID_SMS_CODE,
+            QQ_CODE_DEVICE_LIMIT,
+            QQ_CODE_TOO_FREQUENT_ALT,
+            QQ_CODE_TOO_FREQUENT
+        )
+
+        internal val QQ_PHONE_REGEX = Regex("^1\\d{10}$")
 
         private val QQ_STATUS_REGEX = Regex("""ptuiCB\((.*?)\)""")
         private val QQ_ARGS_REGEX = Regex("""'((?:\\.|[^'])*)'""")
@@ -346,6 +498,16 @@ class QqAuthService(
         private val OAUTH_CODE_REGEX = Regex("""(?<=code=)(.+?)(?=&)""")
         private val WX_UUID_REGEX = Regex("""uuid=(.+?)"""")
         private val WX_STATUS_REGEX = Regex("""window\.wx_errcode=(\d+);window\.wx_code='([^']*)'""")
+
+        internal fun mapPhoneAuthError(code: Int): Throwable = when (code) {
+            QQ_CODE_INVALID_PHONE -> QqPhoneAuthException(QqPhoneAuthFailure.INVALID_PHONE)
+            QQ_CODE_ACCOUNT_NOT_BOUND -> QqPhoneAuthException(QqPhoneAuthFailure.ACCOUNT_NOT_BOUND)
+            QQ_CODE_INVALID_SMS_CODE -> QqPhoneAuthException(QqPhoneAuthFailure.INVALID_SMS_CODE)
+            QQ_CODE_DEVICE_LIMIT -> QqPhoneAuthException(QqPhoneAuthFailure.DEVICE_LIMIT)
+            QQ_CODE_TOO_FREQUENT_ALT, QQ_CODE_TOO_FREQUENT -> QqPhoneAuthException(QqPhoneAuthFailure.TOO_FREQUENT)
+            QQ_CODE_NEED_VERIFY -> QqPhoneAuthException(QqPhoneAuthFailure.RISK_CONTROL)
+            else -> QqCgiClient.mapQqBizError(code, notifyUnauthorized = false)
+        }
 
         internal fun parsePtuiCb(body: String): List<String>? {
             val match = QQ_STATUS_REGEX.find(body) ?: return null

@@ -35,18 +35,21 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import com.lin0721.linmusic.core.captcha.PlatformCaptchaBroker
+import com.lin0721.linmusic.core.captcha.PlatformCaptchaRequest
 import com.lin0721.linmusic.core.i18n.S
 import com.lin0721.linmusic.core.kugou.KUGOU_CAPTCHA_BASE_URL
 import com.lin0721.linmusic.core.kugou.KUGOU_CAPTCHA_BRIDGE_NAME
-import com.lin0721.linmusic.core.kugou.KugouCaptchaBroker
-import com.lin0721.linmusic.core.kugou.KugouCaptchaRequest
 import com.lin0721.linmusic.core.kugou.buildKugouCaptchaHtml
+import com.lin0721.linmusic.core.qq.buildQqWebVerificationScript
+import com.lin0721.linmusic.core.qq.isAllowedQqVerificationUrl
 import com.lin0721.linmusic.core.ui.icons.Close
 import com.lin0721.linmusic.core.ui.icons.MelodiaIcons
 import com.lin0721.linmusic.core.ui.theme.MelodiaColors
@@ -57,12 +60,24 @@ private const val CAPTCHA_USER_AGENT =
     "Mozilla/5.0 (Linux; Android 13; Pixel 7 Pro) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/112.0.0.0 Mobile Safari/537.36"
 
 @Composable
-fun KugouCaptchaHost(broker: KugouCaptchaBroker) {
-    var activeRequest by remember { mutableStateOf<KugouCaptchaRequest?>(null) }
+fun PlatformCaptchaHost(broker: PlatformCaptchaBroker) {
+    var activeRequest by remember { mutableStateOf<PlatformCaptchaRequest?>(null) }
 
     LaunchedEffect(broker) {
         broker.requests.collect { request ->
+            if (request is PlatformCaptchaRequest.WebVerification && !isAllowedQqVerificationUrl(request.url)) {
+                broker.fail(request.id, "验证链接不合法")
+                return@collect
+            }
             activeRequest = request
+        }
+    }
+
+    LaunchedEffect(broker) {
+        broker.dismissEvents.collect { dismissedId ->
+            if (activeRequest?.id == dismissedId) {
+                activeRequest = null
+            }
         }
     }
 
@@ -76,13 +91,19 @@ fun KugouCaptchaHost(broker: KugouCaptchaBroker) {
     }
     // 按请求重建弹窗，避免连续请求复用已销毁的 WebView
     key(request.id) {
-        KugouCaptchaDialog(
+        PlatformCaptchaDialog(
             request = request,
-            onVerified = { ticket, randstr ->
+            onSliderVerified = { ticket, randstr ->
                 if (activeRequest?.id == request.id) {
                     activeRequest = null
                 }
                 broker.submitVerified(request.id, ticket, randstr)
+            },
+            onWebPassed = {
+                if (activeRequest?.id == request.id) {
+                    activeRequest = null
+                }
+                broker.submitWebPassed(request.id)
             },
             onCancel = {
                 if (activeRequest?.id == request.id) {
@@ -102,9 +123,10 @@ fun KugouCaptchaHost(broker: KugouCaptchaBroker) {
 
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
-private fun KugouCaptchaDialog(
-    request: KugouCaptchaRequest,
-    onVerified: (ticket: String, randstr: String) -> Unit,
+private fun PlatformCaptchaDialog(
+    request: PlatformCaptchaRequest,
+    onSliderVerified: (ticket: String, randstr: String) -> Unit,
+    onWebPassed: () -> Unit,
     onCancel: () -> Unit,
     onError: (String) -> Unit
 ) {
@@ -130,7 +152,18 @@ private fun KugouCaptchaDialog(
         }
     }
 
+    val isWebVerify = request is PlatformCaptchaRequest.WebVerification
+    val screenHeightDp = LocalConfiguration.current.screenHeightDp
+    val contentHeight = if (isWebVerify) {
+        (screenHeightDp * 0.78f).toInt().coerceIn(480, 620).dp
+    } else {
+        380.dp
+    }
     val captchaTitle = S.auth.kugouCaptchaTitle
+    val webVerifyScript = remember(isWebVerify) {
+        if (isWebVerify) buildQqWebVerificationScript(KUGOU_CAPTCHA_BRIDGE_NAME) else ""
+    }
+
     Dialog(
         onDismissRequest = { finishOnce(onCancel) },
         properties = DialogProperties(
@@ -154,7 +187,7 @@ private fun KugouCaptchaDialog(
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     Text(
-                        text = S.auth.kugouCaptchaTitle,
+                        text = captchaTitle,
                         fontSize = 16.sp,
                         fontWeight = FontWeight.SemiBold,
                         color = MelodiaColors.TextPrimary
@@ -171,7 +204,7 @@ private fun KugouCaptchaDialog(
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(380.dp)
+                        .height(contentHeight)
                         .padding(start = 8.dp, end = 8.dp, bottom = 12.dp)
                         .clip(RoundedCornerShape(12.dp))
                         .background(Color.White)
@@ -188,18 +221,40 @@ private fun KugouCaptchaDialog(
                                     domStorageEnabled = true
                                     loadWithOverviewMode = true
                                     useWideViewPort = true
-                                    mixedContentMode = WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
+                                    mixedContentMode = if (isWebVerify) {
+                                        WebSettings.MIXED_CONTENT_NEVER_ALLOW
+                                    } else {
+                                        WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
+                                    }
                                     userAgentString = CAPTCHA_USER_AGENT
                                 }
                                 webViewClient = object : WebViewClient() {
+                                    override fun onPageStarted(
+                                        view: WebView?,
+                                        url: String?,
+                                        favicon: android.graphics.Bitmap?
+                                    ) {
+                                        if (isWebVerify) {
+                                            view?.evaluateJavascript(webVerifyScript, null)
+                                        }
+                                    }
+
                                     override fun onPageFinished(view: WebView?, url: String?) {
+                                        if (isWebVerify) {
+                                            view?.evaluateJavascript(webVerifyScript, null)
+                                        }
                                         isLoading = false
                                     }
 
                                     override fun shouldOverrideUrlLoading(
                                         view: WebView?,
-                                        request: WebResourceRequest?
-                                    ): Boolean = false
+                                        resourceRequest: WebResourceRequest?
+                                    ): Boolean {
+                                        if (!isWebVerify) return false
+                                        if (resourceRequest?.isForMainFrame != true) return false
+                                        val targetUrl = resourceRequest.url?.toString().orEmpty()
+                                        return !isAllowedQqVerificationUrl(targetUrl)
+                                    }
                                 }
                                 addJavascriptInterface(
                                     object {
@@ -208,10 +263,15 @@ private fun KugouCaptchaDialog(
                                             val cleanTicket = ticket.orEmpty()
                                             val cleanRandstr = randstr.orEmpty()
                                             if (cleanTicket.isNotBlank() && cleanRandstr.isNotBlank()) {
-                                                finishOnce { onVerified(cleanTicket, cleanRandstr) }
+                                                finishOnce { onSliderVerified(cleanTicket, cleanRandstr) }
                                             } else {
                                                 finishOnce { onError("验证码票据为空") }
                                             }
+                                        }
+
+                                        @JavascriptInterface
+                                        fun onPassed() {
+                                            finishOnce(onWebPassed)
                                         }
 
                                         @JavascriptInterface
@@ -226,13 +286,16 @@ private fun KugouCaptchaDialog(
                                     },
                                     KUGOU_CAPTCHA_BRIDGE_NAME
                                 )
-                                loadDataWithBaseURL(
-                                    KUGOU_CAPTCHA_BASE_URL,
-                                    buildKugouCaptchaHtml(request.txAppId, captchaTitle),
-                                    "text/html",
-                                    "UTF-8",
-                                    null
-                                )
+                                when (request) {
+                                    is PlatformCaptchaRequest.TencentSlider -> loadDataWithBaseURL(
+                                        KUGOU_CAPTCHA_BASE_URL,
+                                        buildKugouCaptchaHtml(request.txAppId, captchaTitle),
+                                        "text/html",
+                                        "UTF-8",
+                                        null
+                                    )
+                                    is PlatformCaptchaRequest.WebVerification -> loadUrl(request.url)
+                                }
                             }
                         }
                     )

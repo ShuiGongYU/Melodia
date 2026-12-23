@@ -92,11 +92,11 @@ import com.lin0721.linmusic.desktop.di.desktopPlatformModule
 import com.lin0721.linmusic.desktop.di.desktopViewModelModule
 import com.lin0721.linmusic.di.listenTogetherModule
 import com.lin0721.linmusic.desktop.di.platformModuleFor
-import com.lin0721.linmusic.core.kugou.KugouCaptchaBroker
+import com.lin0721.linmusic.core.captcha.PlatformCaptchaBroker
 import com.lin0721.linmusic.core.platform.PlatformEnablement
 import com.lin0721.linmusic.desktop.platform.BrowserLocator
-import com.lin0721.linmusic.desktop.platform.DesktopKugouCaptchaHost
-import com.lin0721.linmusic.desktop.platform.DesktopKugouCaptchaManager
+import com.lin0721.linmusic.desktop.platform.DesktopPlatformCaptchaHost
+import com.lin0721.linmusic.desktop.platform.DesktopPlatformCaptchaManager
 import com.lin0721.linmusic.desktop.platform.DisplayScaleService
 import com.lin0721.linmusic.desktop.platform.GlobalHotkeyService
 import com.lin0721.linmusic.desktop.platform.HotkeyAction
@@ -261,7 +261,7 @@ fun main(args: Array<String>) {
     val windowEffects = koin.get<WindowEffects>()
     val displayScaleService = koin.get<DisplayScaleService>()
     val taskbarThumbnail = koin.get<TaskbarThumbnailService>()
-    val kugouCaptchaBroker = koin.get<KugouCaptchaBroker>()
+    val platformCaptchaBroker = koin.get<PlatformCaptchaBroker>()
     val browserLocator = koin.get<BrowserLocator>()
     val searchFocusRequests = Channel<Unit>(Channel.CONFLATED)
     val settingsRequests = Channel<String>(Channel.CONFLATED)
@@ -490,15 +490,16 @@ fun main(args: Array<String>) {
             hotkeys.start()
             onDispose { hotkeys.stop() }
         }
-        DisposableEffect(kugouCaptchaBroker, browserLocator) {
-            val host = DesktopKugouCaptchaHost(
-                broker = kugouCaptchaBroker,
-                sessionFactory = { request, onVerified, onCancel, onError ->
-                    DesktopKugouCaptchaManager(
+        DisposableEffect(platformCaptchaBroker, browserLocator) {
+            val host = DesktopPlatformCaptchaHost(
+                broker = platformCaptchaBroker,
+                sessionFactory = { request, onSliderVerified, onWebPassed, onCancel, onError ->
+                    DesktopPlatformCaptchaManager(
                         browserLocator = browserLocator,
-                        txAppId = request.txAppId,
+                        request = request,
                         title = AppI18n.current.auth.kugouCaptchaTitle,
-                        onVerified = onVerified,
+                        onSliderVerified = onSliderVerified,
+                        onWebPassed = onWebPassed,
                         onCancel = onCancel,
                         onError = onError
                     )

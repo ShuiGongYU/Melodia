@@ -46,6 +46,7 @@ import com.lin0721.linmusic.core.auth.PlatformPhoneLoginState
 import com.lin0721.linmusic.core.auth.PlatformQrState
 import com.lin0721.linmusic.core.auth.StoredAccount
 import com.lin0721.linmusic.core.auth.platformLoginTabs
+import com.lin0721.linmusic.core.auth.platformQrSubTabs
 import com.lin0721.linmusic.core.i18n.S
 import com.lin0721.linmusic.core.i18n.strings.AuthUiStrings
 import com.lin0721.linmusic.core.i18n.strings.DesktopStrings
@@ -60,14 +61,14 @@ import com.lin0721.linmusic.desktop.ui.theme.DesktopColors
 import org.jetbrains.skia.Image as SkiaImage
 import java.awt.image.BufferedImage
 
-private fun PlatformLoginTab.localizedLabel(auth: AuthUiStrings): String = when (this) {
-    PlatformLoginTab.QR -> auth.kugouTabQr
-    PlatformLoginTab.PHONE -> auth.kugouTabPhone
+private fun PlatformLoginTab.localizedLabel(platform: MusicPlatform, auth: AuthUiStrings): String = when (this) {
+    PlatformLoginTab.QR -> if (platform == MusicPlatform.QQ) auth.qqTabQr else auth.kugouTabQr
+    PlatformLoginTab.PHONE -> if (platform == MusicPlatform.QQ) auth.qqTabPhone else auth.kugouTabPhone
     PlatformLoginTab.QQ_QR -> auth.qqTabQrQq
     PlatformLoginTab.WECHAT_QR -> auth.qqTabQrWechat
 }
 
-// 桌面端通用平台登录弹窗：酷狗支持扫码与手机验证码，QQ 支持 QQ 与微信扫码，关闭或切走自动停止轮询
+// 桌面端通用平台登录弹窗：支持扫码与手机验证码，QQ 扫码内可切换 QQ/微信
 @Composable
 fun PlatformLoginDialog(
     platform: MusicPlatform,
@@ -79,12 +80,15 @@ fun PlatformLoginDialog(
     val auth = S.auth
     val common = S.common
     val availableTabs = remember(platform) { platformLoginTabs(platform) }
+    val qrSubTabs = remember(platform) { platformQrSubTabs(platform) }
     var tab by remember(platform) { mutableStateOf(availableTabs.first()) }
+    var lastQrSubTab by remember(platform) { mutableStateOf(qrSubTabs.firstOrNull() ?: PlatformLoginTab.QR) }
+    val effectiveQrTab = if (qrSubTabs.isNotEmpty()) lastQrSubTab else tab
 
     // 停留在扫码标签时启动二维码轮询，切走立即停止，防止后台空转
-    LaunchedEffect(platform, tab) {
+    LaunchedEffect(platform, tab, effectiveQrTab) {
         if (tab.isQrTab) {
-            viewModel.startQrLogin(method = tab.qrLoginMethod, onLoginSuccess = onLoginSuccess)
+            viewModel.startQrLogin(method = effectiveQrTab.qrLoginMethod, onLoginSuccess = onLoginSuccess)
         } else {
             viewModel.stopQrPolling()
         }
@@ -124,18 +128,29 @@ fun PlatformLoginDialog(
                     TabBar(
                         tabs = availableTabs,
                         selected = tab,
-                        label = { it.localizedLabel(auth) },
+                        label = { it.localizedLabel(platform, auth) },
                         onSelect = { tab = it },
-                        modifier = Modifier.padding(top = 14.dp, bottom = 18.dp),
+                        modifier = Modifier.padding(top = 14.dp, bottom = if (tab.isQrTab && qrSubTabs.size > 1) 12.dp else 18.dp),
                         small = true
                     )
                 } else {
                     Spacer(Modifier.height(14.dp))
                 }
                 if (tab.isQrTab) {
-                    PlatformScanLogin(viewModel, platform, tab, onLoginSuccess)
+                    if (qrSubTabs.size > 1) {
+                        TabBar(
+                            tabs = qrSubTabs,
+                            selected = lastQrSubTab,
+                            label = { it.localizedLabel(platform, auth) },
+                            onSelect = { lastQrSubTab = it },
+                            modifier = Modifier.padding(bottom = 18.dp),
+                            small = true
+                        )
+                    }
+                    PlatformScanLogin(viewModel, platform, effectiveQrTab, onLoginSuccess)
                 } else {
-                    KugouPhoneLogin(
+                    PlatformPhoneLogin(
+                        platform = platform,
                         viewModel = viewModel,
                         onLoginSuccess = onLoginSuccess,
                         onSwitchToQr = { tab = PlatformLoginTab.QR }
@@ -189,7 +204,8 @@ private fun PlatformScanLogin(
 }
 
 @Composable
-private fun KugouPhoneLogin(
+private fun PlatformPhoneLogin(
+    platform: MusicPlatform,
     viewModel: PlatformLoginViewModel,
     onLoginSuccess: (StoredAccount) -> Unit,
     onSwitchToQr: () -> Unit
@@ -203,14 +219,19 @@ private fun KugouPhoneLogin(
     var code by remember { mutableStateOf("") }
 
     val isBusy = phoneState is PlatformPhoneLoginState.SendingCaptcha || phoneState is PlatformPhoneLoginState.Submitting
+    val isQq = platform == MusicPlatform.QQ
+    val minMobileLength = if (isQq) 11 else 1
+    val maxMobileLength = if (isQq) 11 else 15
+    val phonePlaceholder = if (isQq) auth.qqPhonePlaceholder else auth.kugouPhonePlaceholder
+    val loginButtonText = if (isQq) auth.qqLoginButton else auth.loginTitle
 
     DialogTextField(
         value = mobile,
         onValueChange = { input ->
-            mobile = input.filter { it.isDigit() }
+            mobile = input.filter { it.isDigit() }.take(maxMobileLength)
             if (phoneState is PlatformPhoneLoginState.Error) viewModel.resetPhoneState()
         },
-        placeholder = auth.kugouPhonePlaceholder
+        placeholder = phonePlaceholder
     )
     Spacer(Modifier.height(12.dp))
     Row(
@@ -221,7 +242,7 @@ private fun KugouPhoneLogin(
         DialogTextField(
             value = code,
             onValueChange = { input ->
-                code = input.filter { it.isDigit() }
+                code = input.filter { it.isDigit() }.take(8)
                 if (phoneState is PlatformPhoneLoginState.Error) viewModel.resetPhoneState()
             },
             placeholder = auth.kugouSmsCodePlaceholder,
@@ -230,7 +251,7 @@ private fun KugouPhoneLogin(
         DialogButton(
             text = if (countdownSec > 0) "${countdownSec}s" else auth.kugouGetCaptcha,
             onClick = { viewModel.sendPhoneCaptcha(mobile) },
-            enabled = !isBusy && countdownSec == 0 && mobile.isNotBlank(),
+            enabled = !isBusy && countdownSec == 0 && mobile.length >= minMobileLength,
             loading = phoneState is PlatformPhoneLoginState.SendingCaptcha
         )
     }
@@ -259,10 +280,10 @@ private fun KugouPhoneLogin(
 
     Spacer(Modifier.height(14.dp))
     DialogButton(
-        text = auth.loginTitle,
+        text = loginButtonText,
         onClick = { viewModel.loginByPhone(mobile, code, onLoginSuccess) },
         primary = true,
-        enabled = !isBusy && mobile.isNotBlank() && code.isNotBlank(),
+        enabled = !isBusy && mobile.length >= minMobileLength && code.isNotBlank(),
         loading = phoneState is PlatformPhoneLoginState.Submitting
     )
 }

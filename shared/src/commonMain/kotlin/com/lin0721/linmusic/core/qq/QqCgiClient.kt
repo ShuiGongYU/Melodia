@@ -108,6 +108,9 @@ class QqCgiClient(
         method: String,
         param: JsonObject = buildJsonObject {},
         commOverrides: Map<String, JsonElement> = emptyMap(),
+        commReplacement: JsonObject? = null,
+        userAgentOverride: String? = null,
+        includeReferer: Boolean = true,
         credentialOverride: QqCredential? = null,
         skipActiveAccountCookies: Boolean = false,
         allowErrorCodes: Set<Int> = emptySet(),
@@ -129,7 +132,7 @@ class QqCgiClient(
             QqConfig.DEFAULT_G_TK
         }
         val uin = credential?.musicid ?: 0L
-        val comm = buildJsonObject {
+        val comm = commReplacement ?: buildJsonObject {
             put("ct", QqConfig.WEB_CT)
             put("cv", QqConfig.WEB_CV)
             put("platform", QqConfig.WEB_PLATFORM)
@@ -163,8 +166,10 @@ class QqCgiClient(
         val requestBuilder = Request.Builder()
             .url(url)
             .post(body.toRequestBody("application/json; charset=utf-8".toMediaType()))
-            .header("Referer", QqConfig.DEFAULT_REFERER)
-            .header("User-Agent", QqConfig.DEFAULT_USER_AGENT)
+            .header("User-Agent", userAgentOverride ?: QqConfig.DEFAULT_USER_AGENT)
+        if (includeReferer) {
+            requestBuilder.header("Referer", QqConfig.DEFAULT_REFERER)
+        }
 
         if (!skipActiveAccountCookies && credential != null && credential.isValid) {
             val uidStr = credential.effectiveMusicId

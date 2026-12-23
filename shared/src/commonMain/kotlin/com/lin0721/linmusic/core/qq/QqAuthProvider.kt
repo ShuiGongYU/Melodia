@@ -32,6 +32,14 @@ class QqAuthProvider(
             )
         }
 
+    override suspend fun sendPhoneCaptcha(mobile: String): Result<Unit> =
+        authService.sendPhoneCaptcha(mobile)
+
+    override suspend fun loginByPhone(mobile: String, code: String, userid: String?): Result<PlatformAuthResult> =
+        authService.loginByPhone(mobile, code).map { credential ->
+            persistQqAccount(credential, activate = true)
+        }
+
     override suspend fun pollQrLogin(key: String): Result<PlatformQrPollResult> =
         authService.pollQrLogin(key).map { poll ->
             when (poll.state) {

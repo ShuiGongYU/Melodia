@@ -935,7 +935,7 @@ class QqDiscoverAndCommentTest {
         assertTrue(caps.supportsPlayback)
         assertTrue(caps.supportsLogin)
         assertTrue(caps.supportsQrLogin)
-        assertFalse(caps.supportsPhoneLogin)
+        assertTrue(caps.supportsPhoneLogin)
         assertTrue(caps.supportsPersonalFm)
         assertTrue(caps.supportsDailyRecommend)
         assertFalse(caps.supportsCloudDisk)

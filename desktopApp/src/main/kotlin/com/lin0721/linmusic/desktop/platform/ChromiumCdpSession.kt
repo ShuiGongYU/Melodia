@@ -53,7 +53,7 @@ internal data class ChromiumCdpCallbacks(
     val onFailure: (Throwable) -> Unit
 )
 
-// 桌面端 Chromium 独立窗口与 CDP 连接基础设施，供网页登录与酷狗滑块验证共用
+// 桌面端 Chromium 独立窗口与 CDP 连接基础设施，供网页登录与安全验证共用
 internal class ChromiumCdpSession(
     private val logTag: String,
     private val browserLocator: BrowserLocator,

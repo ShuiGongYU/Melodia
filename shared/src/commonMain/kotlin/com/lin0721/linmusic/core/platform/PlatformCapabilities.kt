@@ -84,7 +84,7 @@ data class PlatformCapabilities(
             supportsPlayback = true,
             supportsLogin = true,
             supportsQrLogin = true,
-            supportsPhoneLogin = false,
+            supportsPhoneLogin = true,
             supportsPersonalFm = true,
             supportsDailyRecommend = true,
             supportsCloudDisk = false,

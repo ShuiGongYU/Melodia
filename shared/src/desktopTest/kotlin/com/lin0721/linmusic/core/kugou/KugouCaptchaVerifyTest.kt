@@ -2,6 +2,9 @@ package com.lin0721.linmusic.core.kugou
 
 import com.lin0721.linmusic.core.auth.StoredAccount
 import com.lin0721.linmusic.core.auth.UserPreferences
+import com.lin0721.linmusic.core.captcha.PlatformCaptchaBroker
+import com.lin0721.linmusic.core.captcha.PlatformCaptchaOutcome
+import com.lin0721.linmusic.core.captcha.PlatformCaptchaRequest
 import com.lin0721.linmusic.core.source.MusicPlatform
 import com.lin0721.linmusic.feature.podcast.ui.InMemoryPreferencesStore
 import kotlinx.coroutines.async
@@ -86,7 +89,7 @@ class KugouCaptchaVerifyTest {
 
     @Test
     fun `并发触发验证时只弹出一次并共享结果`() = runTest {
-        val broker = KugouCaptchaBroker(timeoutMs = 5_000L)
+        val broker = PlatformCaptchaBroker(timeoutMs = 5_000L)
         val popupCount = AtomicInteger(0)
         val subscriber = launch {
             broker.requests.collect { req ->
@@ -103,7 +106,7 @@ class KugouCaptchaVerifyTest {
                 broker.runExclusive {
                     verifyRuns.incrementAndGet()
                     val outcome = broker.requestVerification("evt_1", "tx_app_1")
-                    outcome is KugouCaptchaOutcome.Verified
+                    outcome is PlatformCaptchaOutcome.Verified
                 }
             }
         }.awaitAll()
@@ -116,14 +119,14 @@ class KugouCaptchaVerifyTest {
 
     @Test
     fun `过期请求的迟到取消不触发冷却`() = runTest {
-        val broker = KugouCaptchaBroker(timeoutMs = 1_000L, cancelCooldownMs = 60_000L, nowMs = { 0L })
+        val broker = PlatformCaptchaBroker(timeoutMs = 1_000L, cancelCooldownMs = 60_000L, nowMs = { 0L })
         var staleId = -1L
         val subscriber = launch {
             broker.requests.collect { req -> staleId = req.id }
         }
         testScheduler.runCurrent()
 
-        assertEquals(KugouCaptchaOutcome.Timeout, broker.requestVerification("evt_1", "tx_app_1"))
+        assertEquals(PlatformCaptchaOutcome.Timeout, broker.requestVerification("evt_1", "tx_app_1"))
         broker.cancel(staleId)
         subscriber.cancel()
 
@@ -133,7 +136,7 @@ class KugouCaptchaVerifyTest {
     @Test
     fun `用户关闭弹窗后冷却期内不再弹出`() = runTest {
         var now = 0L
-        val broker = KugouCaptchaBroker(timeoutMs = 5_000L, cancelCooldownMs = 60_000L, nowMs = { now })
+        val broker = PlatformCaptchaBroker(timeoutMs = 5_000L, cancelCooldownMs = 60_000L, nowMs = { now })
         val popupCount = AtomicInteger(0)
         val subscriber = launch {
             broker.requests.collect { req ->
@@ -143,10 +146,10 @@ class KugouCaptchaVerifyTest {
         }
         testScheduler.runCurrent()
 
-        assertEquals(KugouCaptchaOutcome.Cancelled, broker.requestVerification("evt_1", "tx_app_1"))
+        assertEquals(PlatformCaptchaOutcome.Cancelled, broker.requestVerification("evt_1", "tx_app_1"))
         now = 30_000L
         assertTrue(broker.isInCancelCooldown)
-        assertEquals(KugouCaptchaOutcome.Cancelled, broker.requestVerification("evt_2", "tx_app_1"))
+        assertEquals(PlatformCaptchaOutcome.Cancelled, broker.requestVerification("evt_2", "tx_app_1"))
         assertEquals(1, popupCount.get())
 
         now = 61_000L
@@ -158,7 +161,7 @@ class KugouCaptchaVerifyTest {
 
     @Test
     fun `验证成功后仅重放原请求一次`() = runTest {
-        val broker = KugouCaptchaBroker(timeoutMs = 5_000L)
+        val broker = PlatformCaptchaBroker(timeoutMs = 5_000L)
         val followCalls = AtomicInteger(0)
         val popupCount = AtomicInteger(0)
         var capturedVerifyBody: String? = null
@@ -203,8 +206,9 @@ class KugouCaptchaVerifyTest {
         val subscriber = launch {
             broker.requests.collect { req ->
                 popupCount.incrementAndGet()
-                assertEquals("evt_20028", req.eventId)
-                assertEquals("190001", req.txAppId)
+                val slider = req as PlatformCaptchaRequest.TencentSlider
+                assertEquals("evt_20028", slider.eventId)
+                assertEquals("190001", slider.txAppId)
                 broker.submitVerified(req.id, "ticket_abc", "rand_xyz")
             }
         }
@@ -241,7 +245,7 @@ class KugouCaptchaVerifyTest {
 
     @Test
     fun `重放后仍返回 ssa-code 时不再弹窗并抛 KugouRiskException`() = runTest {
-        val broker = KugouCaptchaBroker(timeoutMs = 5_000L)
+        val broker = PlatformCaptchaBroker(timeoutMs = 5_000L)
         val followCalls = AtomicInteger(0)
         val popupCount = AtomicInteger(0)
 
@@ -292,7 +296,7 @@ class KugouCaptchaVerifyTest {
 
     @Test
     fun `无订阅者时直接降级抛 KugouRiskException`() = runTest {
-        val broker = KugouCaptchaBroker(timeoutMs = 5_000L)
+        val broker = PlatformCaptchaBroker(timeoutMs = 5_000L)
         val verifyInfoCalled = AtomicBoolean(false)
 
         lateinit var authService: KugouAuthService

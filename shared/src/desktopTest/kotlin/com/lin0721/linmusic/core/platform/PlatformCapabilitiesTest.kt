@@ -65,7 +65,7 @@ class PlatformCapabilitiesTest {
         assertTrue(qq.supportsPlayback)
         assertTrue(qq.supportsLogin)
         assertTrue(qq.supportsQrLogin)
-        assertFalse(qq.supportsPhoneLogin)
+        assertTrue(qq.supportsPhoneLogin)
         assertTrue(qq.supportsPersonalFm)
         assertTrue(qq.supportsDailyRecommend)
         assertFalse(qq.supportsCloudDisk)

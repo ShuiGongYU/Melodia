@@ -1,10 +1,13 @@
 package com.lin0721.linmusic.desktop.platform
 
+import com.lin0721.linmusic.core.captcha.CAPTCHA_ERROR_NO_BROWSER
+import com.lin0721.linmusic.core.captcha.PlatformCaptchaBroker
+import com.lin0721.linmusic.core.captcha.PlatformCaptchaRequest
 import com.lin0721.linmusic.core.kugou.KUGOU_CAPTCHA_BRIDGE_NAME
-import com.lin0721.linmusic.core.kugou.KugouCaptchaBroker
-import com.lin0721.linmusic.core.kugou.KugouCaptchaRequest
 import com.lin0721.linmusic.core.kugou.buildKugouCaptchaHtml
 import com.lin0721.linmusic.core.log.AppLogger
+import com.lin0721.linmusic.core.qq.buildQqWebVerificationScript
+import com.lin0721.linmusic.core.qq.isAllowedQqVerificationUrl
 import com.sun.net.httpserver.HttpServer
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -23,14 +26,15 @@ import kotlinx.serialization.json.put
 import java.net.InetSocketAddress
 import java.util.concurrent.atomic.AtomicBoolean
 
-private const val TAG = "DesktopKugouCaptchaManager"
+private const val TAG = "DesktopPlatformCaptchaManager"
 private const val CAPTCHA_BINDING_NAME = "melodiaCaptchaCallback"
 private const val CAPTCHA_PATH = "/captcha"
 
-internal sealed interface KugouCaptchaBridgeEvent {
-    data class Verified(val ticket: String, val randstr: String) : KugouCaptchaBridgeEvent
-    data object Cancelled : KugouCaptchaBridgeEvent
-    data class Error(val message: String) : KugouCaptchaBridgeEvent
+internal sealed interface PlatformCaptchaBridgeEvent {
+    data class SliderVerified(val ticket: String, val randstr: String) : PlatformCaptchaBridgeEvent
+    data object WebPassed : PlatformCaptchaBridgeEvent
+    data object Cancelled : PlatformCaptchaBridgeEvent
+    data class Error(val message: String) : PlatformCaptchaBridgeEvent
 }
 
 internal interface DesktopCaptchaSession {
@@ -38,12 +42,13 @@ internal interface DesktopCaptchaSession {
     fun cancel()
 }
 
-// 桌面端酷狗滑块管理器：本地回环 HTTP 提供共享 HTML，CDP Runtime.addBinding 回传校验结果
-class DesktopKugouCaptchaManager(
+// 桌面端通用安全验证管理器：支持腾讯滑块（本地回环 HTML）与网页验证（直连受限 URL）
+class DesktopPlatformCaptchaManager(
     private val browserLocator: BrowserLocator,
-    private val txAppId: String,
+    private val request: PlatformCaptchaRequest,
     private val title: String = "",
-    private val onVerified: (ticket: String, randstr: String) -> Unit,
+    private val onSliderVerified: (ticket: String, randstr: String) -> Unit = { _, _ -> },
+    private val onWebPassed: () -> Unit = {},
     private val onCancel: () -> Unit = {},
     private val onError: (String) -> Unit = {}
 ) : DesktopCaptchaSession {
@@ -57,8 +62,13 @@ class DesktopKugouCaptchaManager(
         isFinished = { isFinished.get() }
     )
 
-    override fun start(): Boolean {
-        val htmlBytes = buildKugouCaptchaHtml(txAppId, title).toByteArray(Charsets.UTF_8)
+    override fun start(): Boolean = when (request) {
+        is PlatformCaptchaRequest.TencentSlider -> startTencentSlider(request)
+        is PlatformCaptchaRequest.WebVerification -> startWebVerification(request)
+    }
+
+    private fun startTencentSlider(slider: PlatformCaptchaRequest.TencentSlider): Boolean {
+        val htmlBytes = buildKugouCaptchaHtml(slider.txAppId, title).toByteArray(Charsets.UTF_8)
         val server = try {
             startLocalHtmlServer(htmlBytes)
         } catch (e: Exception) {
@@ -77,75 +87,141 @@ class DesktopKugouCaptchaManager(
                 tempDirPrefix = "melodia_kugou_captcha_",
                 target = ChromiumCdpTarget.FIRST_PAGE
             ),
-            callbacks = ChromiumCdpCallbacks(
-                onOpen = { session ->
-                    session.sendCommand("Page.enable")
-                    session.sendCommand("Runtime.enable")
-                    session.sendCommand(
-                        "Runtime.addBinding",
-                        buildJsonObject { put("name", CAPTCHA_BINDING_NAME) }
-                    )
-                    session.sendCommand(
-                        "Page.addScriptToEvaluateOnNewDocument",
-                        buildJsonObject { put("source", buildCdpBridgeScript()) }
-                    )
-                    session.sendCommand(
-                        "Page.navigate",
-                        buildJsonObject { put("url", captchaUrl) }
-                    )
-                },
-                onMessage = { session, text -> handleCdpMessage(session, text) },
-                onTimeout = {
-                    AppLogger.e(TAG, "未能连接至验证窗口通信通道")
-                    finishWithError("验证窗口通信超时")
-                },
-                onClosed = { finishWithCancel() },
-                onFailure = { t ->
-                    AppLogger.w(TAG, "CDP 通信中断: ${t::class.simpleName} ${t.message}")
-                    finishWithCancel()
-                }
+            callbacks = createCdpCallbacks(
+                targetUrl = captchaUrl,
+                bridgeScript = buildCdpBridgeScript(),
+                restrictMainFrameToQq = false
             )
         )
         if (failure == null) {
-            AppLogger.i(TAG, "已启动酷狗安全验证窗口，端口: ${cdpSession.debugPort}")
+            AppLogger.i(TAG, "已启动滑块安全验证窗口，端口: ${cdpSession.debugPort}")
             return true
         }
         stopLocalServer()
-        // 失败原因仅记录日志，用户侧统一由上层提示需在官方 App 完成验证
-        val message = when (failure) {
+        handleLaunchFailure(failure, isWebVerify = false)
+        return false
+    }
+
+    private fun startWebVerification(webVerify: PlatformCaptchaRequest.WebVerification): Boolean {
+        if (!isAllowedQqVerificationUrl(webVerify.url)) {
+            onError("验证链接不合法")
+            return false
+        }
+        val script = buildCdpBridgeScript() + "\n" + buildQqWebVerificationScript(KUGOU_CAPTCHA_BRIDGE_NAME)
+        val failure = cdpSession.start(
+            config = ChromiumCdpConfig(
+                appUrl = "about:blank",
+                windowSize = "480,720",
+                tempDirPrefix = "melodia_qq_verify_",
+                target = ChromiumCdpTarget.FIRST_PAGE
+            ),
+            callbacks = createCdpCallbacks(
+                targetUrl = webVerify.url,
+                bridgeScript = script,
+                restrictMainFrameToQq = true
+            )
+        )
+        if (failure == null) {
+            AppLogger.i(TAG, "已启动网页安全验证窗口，端口: ${cdpSession.debugPort}")
+            return true
+        }
+        handleLaunchFailure(failure, isWebVerify = true)
+        return false
+    }
+
+    private fun createCdpCallbacks(
+        targetUrl: String,
+        bridgeScript: String,
+        restrictMainFrameToQq: Boolean
+    ): ChromiumCdpCallbacks = ChromiumCdpCallbacks(
+        onOpen = { session ->
+            session.sendCommand("Page.enable")
+            session.sendCommand("Runtime.enable")
+            session.sendCommand(
+                "Runtime.addBinding",
+                buildJsonObject { put("name", CAPTCHA_BINDING_NAME) }
+            )
+            session.sendCommand(
+                "Page.addScriptToEvaluateOnNewDocument",
+                buildJsonObject { put("source", bridgeScript) }
+            )
+            session.sendCommand(
+                "Page.navigate",
+                buildJsonObject { put("url", targetUrl) }
+            )
+        },
+        onMessage = { session, text ->
+            handleCdpMessage(session, text, restrictMainFrameToQq = restrictMainFrameToQq)
+        },
+        onTimeout = {
+            AppLogger.e(TAG, "未能连接至验证窗口通信通道")
+            finishWithError("验证窗口通信超时")
+        },
+        onClosed = { finishWithCancel() },
+        onFailure = { t ->
+            AppLogger.w(TAG, "CDP 通信中断: ${t::class.simpleName} ${t.message}")
+            finishWithCancel()
+        }
+    )
+
+    private fun handleLaunchFailure(failure: ChromiumLaunchFailure, isWebVerify: Boolean) {
+        val logMessage = when (failure) {
             ChromiumLaunchFailure.BrowserNotFound -> "未找到 Chromium 内核浏览器"
             is ChromiumLaunchFailure.PortAllocFailed -> "分配调试端口失败: ${failure.cause.message}"
             is ChromiumLaunchFailure.TempDirFailed -> "创建临时目录失败: ${failure.cause.message}"
             is ChromiumLaunchFailure.ProcessStartFailed -> "启动浏览器失败: ${failure.cause.message}"
         }
-        AppLogger.e(TAG, message)
-        onError(message)
-        return false
+        AppLogger.e(TAG, logMessage)
+        val callbackMessage = if (isWebVerify && failure is ChromiumLaunchFailure.BrowserNotFound) {
+            CAPTCHA_ERROR_NO_BROWSER
+        } else {
+            logMessage
+        }
+        onError(callbackMessage)
     }
 
     override fun cancel() {
         finishWithCancel()
     }
 
-    private fun handleCdpMessage(session: ChromiumCdpSession, text: String) {
+    private fun handleCdpMessage(
+        session: ChromiumCdpSession,
+        text: String,
+        restrictMainFrameToQq: Boolean
+    ) {
         if (isFinished.get()) return
-        val event = parseKugouCaptchaCdpMessage(text) ?: return
+        if (restrictMainFrameToQq && isDisallowedMainFrameNavigation(text)) {
+            if (isFinished.compareAndSet(false, true)) {
+                session.sendBrowserClose()
+                cleanUp()
+                onError("验证页面跳转异常")
+            }
+            return
+        }
+        val event = parsePlatformCaptchaCdpMessage(text) ?: return
         when (event) {
-            is KugouCaptchaBridgeEvent.Verified -> {
+            is PlatformCaptchaBridgeEvent.SliderVerified -> {
                 if (isFinished.compareAndSet(false, true)) {
                     session.sendBrowserClose()
                     cleanUp()
-                    onVerified(event.ticket, event.randstr)
+                    onSliderVerified(event.ticket, event.randstr)
                 }
             }
-            KugouCaptchaBridgeEvent.Cancelled -> {
+            PlatformCaptchaBridgeEvent.WebPassed -> {
+                if (isFinished.compareAndSet(false, true)) {
+                    session.sendBrowserClose()
+                    cleanUp()
+                    onWebPassed()
+                }
+            }
+            PlatformCaptchaBridgeEvent.Cancelled -> {
                 if (isFinished.compareAndSet(false, true)) {
                     session.sendBrowserClose()
                     cleanUp()
                     onCancel()
                 }
             }
-            is KugouCaptchaBridgeEvent.Error -> {
+            is PlatformCaptchaBridgeEvent.Error -> {
                 if (isFinished.compareAndSet(false, true)) {
                     session.sendBrowserClose()
                     cleanUp()
@@ -197,13 +273,14 @@ class DesktopKugouCaptchaManager(
     }
 }
 
-// 桌面端验证请求宿主：保证同一时刻只开一个窗口，并在 broker 超时后自动关窗清理
-internal class DesktopKugouCaptchaHost(
-    private val broker: KugouCaptchaBroker,
-    private val timeoutMs: Long = KugouCaptchaBroker.DEFAULT_TIMEOUT_MS,
+// 桌面端验证请求宿主：保证同一时刻只开一个窗口，超时或等待方取消后自动关窗清理
+internal class DesktopPlatformCaptchaHost(
+    private val broker: PlatformCaptchaBroker,
+    private val timeoutMs: Long = PlatformCaptchaBroker.DEFAULT_TIMEOUT_MS,
     private val sessionFactory: (
-        request: KugouCaptchaRequest,
-        onVerified: (ticket: String, randstr: String) -> Unit,
+        request: PlatformCaptchaRequest,
+        onSliderVerified: (ticket: String, randstr: String) -> Unit,
+        onWebPassed: () -> Unit,
         onCancel: () -> Unit,
         onError: (String) -> Unit
     ) -> DesktopCaptchaSession
@@ -211,6 +288,7 @@ internal class DesktopKugouCaptchaHost(
     private val scope = CoroutineScope(Dispatchers.IO + SupervisorJob())
     private val lock = Any()
     private var collectJob: Job? = null
+    private var dismissJob: Job? = null
     private var activeRequestId: Long? = null
     private var activeSession: DesktopCaptchaSession? = null
     private var timeoutJob: Job? = null
@@ -223,6 +301,11 @@ internal class DesktopKugouCaptchaHost(
                     handleRequest(request)
                 }
             }
+            dismissJob = scope.launch {
+                broker.dismissEvents.collect { dismissedId ->
+                    dismissIfActive(dismissedId)
+                }
+            }
         }
     }
 
@@ -231,6 +314,8 @@ internal class DesktopKugouCaptchaHost(
         synchronized(lock) {
             collectJob?.cancel()
             collectJob = null
+            dismissJob?.cancel()
+            dismissJob = null
             timeoutJob?.cancel()
             timeoutJob = null
             sessionToClose = activeSession
@@ -241,7 +326,7 @@ internal class DesktopKugouCaptchaHost(
         scope.cancel()
     }
 
-    private fun handleRequest(request: KugouCaptchaRequest) {
+    private fun handleRequest(request: PlatformCaptchaRequest) {
         val previous = synchronized(lock) {
             val old = activeSession
             timeoutJob?.cancel()
@@ -261,6 +346,11 @@ internal class DesktopKugouCaptchaHost(
             },
             {
                 if (clearIfActive(request.id)) {
+                    broker.submitWebPassed(request.id)
+                }
+            },
+            {
+                if (clearIfActive(request.id)) {
                     broker.cancel(request.id)
                 }
             },
@@ -276,23 +366,12 @@ internal class DesktopKugouCaptchaHost(
             activeSession = session
             timeoutJob = scope.launch {
                 delay(timeoutMs)
-                val expired = synchronized(lock) {
-                    if (activeRequestId == request.id) {
-                        val target = activeSession
-                        activeSession = null
-                        activeRequestId = null
-                        timeoutJob = null
-                        target
-                    } else {
-                        null
-                    }
-                }
-                expired?.cancel()
+                dismissIfActive(request.id)
             }
         }
 
         val started = runCatching { session.start() }.getOrElse { error ->
-            AppLogger.e(TAG, "启动滑块会话异常", error)
+            AppLogger.e(TAG, "启动验证会话异常", error)
             if (clearIfActive(request.id)) {
                 broker.fail(request.id, error.message.orEmpty())
             }
@@ -301,6 +380,22 @@ internal class DesktopKugouCaptchaHost(
         if (!started) {
             clearIfActive(request.id)
         }
+    }
+
+    private fun dismissIfActive(requestId: Long) {
+        val target = synchronized(lock) {
+            if (activeRequestId == requestId) {
+                val session = activeSession
+                activeSession = null
+                activeRequestId = null
+                timeoutJob?.cancel()
+                timeoutJob = null
+                session
+            } else {
+                null
+            }
+        }
+        target?.cancel()
     }
 
     private fun clearIfActive(requestId: Long): Boolean = synchronized(lock) {
@@ -324,6 +419,9 @@ internal fun buildCdpBridgeScript(): String = """
           randstr: String(randstr || '')
         }));
       },
+      onPassed: function() {
+        window.$CAPTCHA_BINDING_NAME(JSON.stringify({ type: 'web_passed' }));
+      },
       onCancel: function() {
         window.$CAPTCHA_BINDING_NAME(JSON.stringify({ type: 'cancel' }));
       },
@@ -336,7 +434,21 @@ internal fun buildCdpBridgeScript(): String = """
     };
 """.trimIndent()
 
-internal fun parseKugouCaptchaCdpMessage(rawMessage: String): KugouCaptchaBridgeEvent? {
+internal fun isDisallowedMainFrameNavigation(rawMessage: String): Boolean {
+    val root = runCatching { captchaCdpJson.parseToJsonElement(rawMessage).jsonObject }.getOrNull()
+        ?: return false
+    if (root["method"]?.jsonPrimitive?.contentOrNull != "Page.frameNavigated") {
+        return false
+    }
+    val frame = root["params"]?.jsonObject?.get("frame") as? JsonObject ?: return false
+    val parentId = frame["parentId"]?.jsonPrimitive?.contentOrNull
+    if (!parentId.isNullOrBlank()) return false
+    val url = frame["url"]?.jsonPrimitive?.contentOrNull.orEmpty()
+    if (url.isBlank() || url == "about:blank") return false
+    return !isAllowedQqVerificationUrl(url)
+}
+
+internal fun parsePlatformCaptchaCdpMessage(rawMessage: String): PlatformCaptchaBridgeEvent? {
     val root = runCatching { captchaCdpJson.parseToJsonElement(rawMessage).jsonObject }.getOrNull()
         ?: return null
     if (root["method"]?.jsonPrimitive?.contentOrNull != "Runtime.bindingCalled") {
@@ -347,10 +459,10 @@ internal fun parseKugouCaptchaCdpMessage(rawMessage: String): KugouCaptchaBridge
         return null
     }
     val payload = params["payload"]?.jsonPrimitive?.contentOrNull ?: return null
-    return parseKugouCaptchaBindingPayload(payload)
+    return parsePlatformCaptchaBindingPayload(payload)
 }
 
-internal fun parseKugouCaptchaBindingPayload(payload: String): KugouCaptchaBridgeEvent? {
+internal fun parsePlatformCaptchaBindingPayload(payload: String): PlatformCaptchaBridgeEvent? {
     val obj = runCatching { captchaCdpJson.parseToJsonElement(payload).jsonObject }.getOrNull()
         ?: return null
     return when (obj["type"]?.jsonPrimitive?.contentOrNull) {
@@ -358,13 +470,14 @@ internal fun parseKugouCaptchaBindingPayload(payload: String): KugouCaptchaBridg
             val ticket = obj["ticket"]?.jsonPrimitive?.contentOrNull.orEmpty()
             val randstr = obj["randstr"]?.jsonPrimitive?.contentOrNull.orEmpty()
             if (ticket.isNotBlank() && randstr.isNotBlank()) {
-                KugouCaptchaBridgeEvent.Verified(ticket, randstr)
+                PlatformCaptchaBridgeEvent.SliderVerified(ticket, randstr)
             } else {
-                KugouCaptchaBridgeEvent.Error("验证码票据为空")
+                PlatformCaptchaBridgeEvent.Error("验证码票据为空")
             }
         }
-        "cancel" -> KugouCaptchaBridgeEvent.Cancelled
-        "error" -> KugouCaptchaBridgeEvent.Error(
+        "web_passed" -> PlatformCaptchaBridgeEvent.WebPassed
+        "cancel" -> PlatformCaptchaBridgeEvent.Cancelled
+        "error" -> PlatformCaptchaBridgeEvent.Error(
             obj["message"]?.jsonPrimitive?.contentOrNull.orEmpty().ifBlank { "验证码加载失败" }
         )
         else -> null

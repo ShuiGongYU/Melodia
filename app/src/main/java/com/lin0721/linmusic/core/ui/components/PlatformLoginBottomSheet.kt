@@ -33,6 +33,7 @@ import com.lin0721.linmusic.core.auth.PlatformPhoneLoginState
 import com.lin0721.linmusic.core.auth.PlatformQrState
 import com.lin0721.linmusic.core.auth.StoredAccount
 import com.lin0721.linmusic.core.auth.platformLoginTabs
+import com.lin0721.linmusic.core.auth.platformQrSubTabs
 import com.lin0721.linmusic.core.i18n.S
 import com.lin0721.linmusic.core.i18n.strings.AuthUiStrings
 import com.lin0721.linmusic.core.source.MusicPlatform
@@ -45,14 +46,14 @@ import com.lin0721.linmusic.core.ui.theme.MelodiaSpacing
 import org.koin.androidx.compose.koinViewModel
 import org.koin.core.parameter.parametersOf
 
-private fun PlatformLoginTab.label(auth: AuthUiStrings): String = when (this) {
-    PlatformLoginTab.QR -> auth.kugouTabQr
-    PlatformLoginTab.PHONE -> auth.kugouTabPhone
+private fun PlatformLoginTab.label(platform: MusicPlatform, auth: AuthUiStrings): String = when (this) {
+    PlatformLoginTab.QR -> if (platform == MusicPlatform.QQ) auth.qqTabQr else auth.kugouTabQr
+    PlatformLoginTab.PHONE -> if (platform == MusicPlatform.QQ) auth.qqTabPhone else auth.kugouTabPhone
     PlatformLoginTab.QQ_QR -> auth.qqTabQrQq
     PlatformLoginTab.WECHAT_QR -> auth.qqTabQrWechat
 }
 
-// 通用平台登录底部弹窗：酷狗支持扫码与短信验证码，QQ 支持 QQ 与微信扫码
+// 通用平台登录底部弹窗：支持扫码与手机号验证码，QQ 扫码内可切换 QQ/微信
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun PlatformLoginBottomSheet(
@@ -66,7 +67,9 @@ fun PlatformLoginBottomSheet(
         parameters = { parametersOf(platform) }
     )
     val availableTabs = remember(platform) { platformLoginTabs(platform) }
+    val qrSubTabs = remember(platform) { platformQrSubTabs(platform) }
     var activeTab by remember(platform) { mutableStateOf(availableTabs.first()) }
+    var lastQrSubTab by remember(platform) { mutableStateOf(qrSubTabs.firstOrNull() ?: PlatformLoginTab.QR) }
     val currentOnLoginSuccess by rememberUpdatedState(onLoginSuccess)
     val stableOnLoginSuccess = remember {
         { account: StoredAccount -> currentOnLoginSuccess(account) }
@@ -80,10 +83,11 @@ fun PlatformLoginBottomSheet(
         viewModel.reset()
     }
 
-    LaunchedEffect(platform, activeTab) {
+    val effectiveQrTab = if (qrSubTabs.isNotEmpty()) lastQrSubTab else activeTab
+    LaunchedEffect(platform, activeTab, effectiveQrTab) {
         if (activeTab.isQrTab) {
             viewModel.startQrLogin(
-                method = activeTab.qrLoginMethod,
+                method = effectiveQrTab.qrLoginMethod,
                 onLoginSuccess = stableOnLoginSuccess
             )
         } else {
@@ -167,7 +171,7 @@ fun PlatformLoginBottomSheet(
                             )
                             Spacer(modifier = Modifier.width(6.dp))
                             Text(
-                                text = tab.label(auth),
+                                text = tab.label(platform, auth),
                                 fontSize = 13.sp,
                                 fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
                                 color = if (selected) MelodiaColors.TextPrimary else MelodiaColors.HintText
@@ -188,14 +192,25 @@ fun PlatformLoginBottomSheet(
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
                     if (tab.isQrTab) {
+                        if (qrSubTabs.size > 1) {
+                            FilterChipsRow(
+                                items = qrSubTabs.map { it.label(platform, auth) },
+                                selectedIndex = qrSubTabs.indexOf(lastQrSubTab).coerceAtLeast(0),
+                                onSelected = { idx ->
+                                    qrSubTabs.getOrNull(idx)?.let { lastQrSubTab = it }
+                                }
+                            )
+                            Spacer(modifier = Modifier.height(MelodiaSpacing.md))
+                        }
                         PlatformQrLoginContent(
                             viewModel = viewModel,
                             platform = platform,
-                            activeTab = tab,
+                            activeTab = effectiveQrTab,
                             onLoginSuccess = stableOnLoginSuccess
                         )
                     } else {
-                        KugouPhoneLoginContent(
+                        PlatformPhoneLoginContent(
+                            platform = platform,
                             viewModel = viewModel,
                             onLoginSuccess = stableOnLoginSuccess,
                             onSwitchToQr = { activeTab = PlatformLoginTab.QR }
@@ -305,7 +320,8 @@ private fun PlatformQrLoginContent(
 }
 
 @Composable
-private fun KugouPhoneLoginContent(
+private fun PlatformPhoneLoginContent(
+    platform: MusicPlatform,
     viewModel: PlatformLoginViewModel,
     onLoginSuccess: (StoredAccount) -> Unit,
     onSwitchToQr: () -> Unit
@@ -318,14 +334,19 @@ private fun KugouPhoneLoginContent(
     var code by remember { mutableStateOf("") }
 
     val isBusy = phoneState is PlatformPhoneLoginState.SendingCaptcha || phoneState is PlatformPhoneLoginState.Submitting
+    val isQq = platform == MusicPlatform.QQ
+    val minMobileLength = if (isQq) 11 else 6
+    val maxMobileLength = if (isQq) 11 else 15
+    val phonePlaceholder = if (isQq) auth.qqPhonePlaceholder else auth.kugouPhonePlaceholder
+    val loginButtonText = if (isQq) auth.qqLoginButton else auth.kugouLoginButton
 
     PlaceholderTextField(
         value = mobile,
         onValueChange = {
-            mobile = it.filter(Char::isDigit).take(15)
+            mobile = it.filter(Char::isDigit).take(maxMobileLength)
             if (phoneState is PlatformPhoneLoginState.Error) viewModel.resetPhoneState()
         },
-        placeholder = auth.kugouPhonePlaceholder,
+        placeholder = phonePlaceholder,
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone)
     )
 
@@ -348,7 +369,7 @@ private fun KugouPhoneLoginContent(
         )
         MelodiaOutlinedButton(
             onClick = { viewModel.sendPhoneCaptcha(mobile) },
-            enabled = !isBusy && countdownSec == 0 && mobile.length >= 6,
+            enabled = !isBusy && countdownSec == 0 && mobile.length >= minMobileLength,
             shape = RoundedCornerShape(12.dp),
             border = BorderStroke(1.dp, MelodiaColors.SurfaceLight),
             modifier = Modifier.height(44.dp)
@@ -399,7 +420,7 @@ private fun KugouPhoneLoginContent(
 
     MelodiaButton(
         onClick = { viewModel.loginByPhone(mobile, code, onLoginSuccess) },
-        enabled = !isBusy && mobile.length >= 6 && code.isNotBlank(),
+        enabled = !isBusy && mobile.length >= minMobileLength && code.isNotBlank(),
         modifier = Modifier
             .fillMaxWidth()
             .height(50.dp),
@@ -414,7 +435,7 @@ private fun KugouPhoneLoginContent(
             )
         } else {
             Text(
-                text = auth.kugouLoginButton,
+                text = loginButtonText,
                 fontSize = 15.sp,
                 fontWeight = FontWeight.Bold,
                 color = MelodiaColors.OnAccent

@@ -11,6 +11,9 @@ import com.lin0721.linmusic.core.kugou.KugouRiskException
 import com.lin0721.linmusic.core.log.AppLogger
 import com.lin0721.linmusic.core.network.AppError
 import com.lin0721.linmusic.core.platform.PlatformCapabilities
+import com.lin0721.linmusic.core.qq.QqAuthService
+import com.lin0721.linmusic.core.qq.QqPhoneAuthException
+import com.lin0721.linmusic.core.qq.QqPhoneAuthFailure
 import com.lin0721.linmusic.core.source.MusicPlatform
 import java.util.Base64
 import kotlinx.coroutines.CancellationException
@@ -49,12 +52,25 @@ enum class PlatformLoginTab {
         get() = this != PHONE
 }
 
-fun platformLoginTabs(platform: MusicPlatform): List<PlatformLoginTab> = when (platform) {
-    MusicPlatform.QQ -> listOf(PlatformLoginTab.QQ_QR, PlatformLoginTab.WECHAT_QR)
-    else -> if (PlatformCapabilities.of(platform).supportsPhoneLogin) {
+fun platformLoginTabs(platform: MusicPlatform): List<PlatformLoginTab> =
+    if (PlatformCapabilities.of(platform).supportsPhoneLogin) {
         listOf(PlatformLoginTab.QR, PlatformLoginTab.PHONE)
     } else {
         listOf(PlatformLoginTab.QR)
+    }
+
+fun platformQrSubTabs(platform: MusicPlatform): List<PlatformLoginTab> = when (platform) {
+    MusicPlatform.QQ -> listOf(PlatformLoginTab.QQ_QR, PlatformLoginTab.WECHAT_QR)
+    else -> emptyList()
+}
+
+private val DEFAULT_PHONE_REGEX = Regex("^\\d{6,15}$")
+
+fun isValidPhoneForPlatform(platform: MusicPlatform, mobile: String): Boolean {
+    val clean = mobile.trim()
+    return when (platform) {
+        MusicPlatform.QQ -> QqAuthService.QQ_PHONE_REGEX.matches(clean)
+        else -> DEFAULT_PHONE_REGEX.matches(clean)
     }
 }
 
@@ -267,8 +283,8 @@ class PlatformLoginViewModel(
     // 发送短信验证码
     fun sendPhoneCaptcha(mobile: String) {
         val cleanMobile = mobile.trim()
-        if (!cleanMobile.matches(Regex("^\\d{6,15}$"))) {
-            setPhoneError { it.kugouInvalidMobileError }
+        if (!isValidPhoneForPlatform(platform, cleanMobile)) {
+            setPhoneError { invalidMobileMessage(it) }
             return
         }
         if (_captchaCountdownSec.value > 0) return
@@ -281,11 +297,7 @@ class PlatformLoginViewModel(
             val err = result.exceptionOrNull()
             if (err != null) {
                 AppLogger.w(TAG, "发送${platform.shortName}短信验证码失败", err)
-                if (isRiskError(err)) {
-                    setPhoneError(suggestQrFallback = true) { riskUseQrMessage(it) }
-                } else {
-                    setPhoneError { formatFriendlyError(err, sendCaptchaFailedRetryMessage(it), it) }
-                }
+                applyPhoneError(err) { sendCaptchaFailedRetryMessage(it) }
                 return@launch
             }
             _phoneState.value = PlatformPhoneLoginState.CaptchaSent
@@ -301,8 +313,8 @@ class PlatformLoginViewModel(
     ) {
         val cleanMobile = mobile.trim()
         val cleanCode = code.trim()
-        if (!cleanMobile.matches(Regex("^\\d{6,15}$")) || cleanCode.isBlank()) {
-            setPhoneError { it.kugouInvalidMobileOrCodeError }
+        if (!isValidPhoneForPlatform(platform, cleanMobile) || cleanCode.isBlank()) {
+            setPhoneError { invalidMobileOrCodeMessage(it) }
             return
         }
 
@@ -315,11 +327,7 @@ class PlatformLoginViewModel(
             val err = result.exceptionOrNull()
             if (err != null) {
                 AppLogger.w(TAG, "${platform.shortName}手机验证码登录失败", err)
-                if (isRiskError(err)) {
-                    setPhoneError(suggestQrFallback = true) { riskUseQrMessage(it) }
-                } else {
-                    setPhoneError { formatFriendlyError(err, phoneLoginFailedRetryMessage(it), it) }
-                }
+                applyPhoneError(err) { phoneLoginFailedRetryMessage(it) }
                 return@launch
             }
             val authResult = result.getOrThrow()
@@ -408,6 +416,38 @@ class PlatformLoginViewModel(
     private fun sendCaptchaFailedRetryMessage(auth: AuthUiStrings): String = when (platform) {
         MusicPlatform.QQ -> auth.qqSendCaptchaFailedRetry
         else -> auth.kugouSendCaptchaFailedRetry
+    }
+
+    private fun applyPhoneError(err: Throwable, fallback: (AuthUiStrings) -> String) {
+        when {
+            err is QqPhoneAuthException -> when (err.reason) {
+                QqPhoneAuthFailure.INVALID_PHONE -> setPhoneError { it.qqInvalidMobileError }
+                QqPhoneAuthFailure.ACCOUNT_NOT_BOUND -> setPhoneError { it.qqAccountNotBoundError }
+                QqPhoneAuthFailure.INVALID_SMS_CODE -> setPhoneError { it.qqInvalidSmsCodeError }
+                QqPhoneAuthFailure.TOO_FREQUENT -> setPhoneError { it.qqTooFrequentError }
+                QqPhoneAuthFailure.DEVICE_LIMIT -> setPhoneError { it.qqDeviceLimitError }
+                QqPhoneAuthFailure.RISK_CONTROL -> setPhoneError(suggestQrFallback = true) { it.qqRiskUseQr }
+                QqPhoneAuthFailure.VERIFICATION_CANCELLED -> setPhoneError { it.qqVerifyCancelled }
+                QqPhoneAuthFailure.VERIFICATION_TIMEOUT -> setPhoneError { it.qqVerifyTimeout }
+                QqPhoneAuthFailure.VERIFICATION_UNSUPPORTED ->
+                    setPhoneError(suggestQrFallback = true) { it.qqVerifyUnsupported }
+                QqPhoneAuthFailure.BROWSER_UNAVAILABLE ->
+                    setPhoneError(suggestQrFallback = true) { it.qqVerifyBrowserNotFound }
+                QqPhoneAuthFailure.VERIFICATION_FAILED -> setPhoneError { it.qqVerifyFailed }
+            }
+            isRiskError(err) -> setPhoneError(suggestQrFallback = true) { riskUseQrMessage(it) }
+            else -> setPhoneError { formatFriendlyError(err, fallback(it), it) }
+        }
+    }
+
+    private fun invalidMobileMessage(auth: AuthUiStrings): String = when (platform) {
+        MusicPlatform.QQ -> auth.qqInvalidMobileError
+        else -> auth.kugouInvalidMobileError
+    }
+
+    private fun invalidMobileOrCodeMessage(auth: AuthUiStrings): String = when (platform) {
+        MusicPlatform.QQ -> auth.qqInvalidMobileOrCodeError
+        else -> auth.kugouInvalidMobileOrCodeError
     }
 
     private fun phoneLoginFailedRetryMessage(auth: AuthUiStrings): String = when (platform) {

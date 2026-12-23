@@ -64,5 +64,17 @@ class QqConfig(
 
         const val LOGIN_TYPE_WECHAT = 1
         const val LOGIN_TYPE_QQ = 2
+
+        // 安卓端手机验证码登录常量
+        const val ANDROID_CT = 11
+        const val ANDROID_CV = 20090008
+        const val ANDROID_CHID = "10003505"
+        const val ANDROID_TME_APP_ID = "qqmusic"
+        const val ANDROID_OS_VER = "14"
+        const val ANDROID_PHONE_TYPE = "Android"
+        const val ANDROID_USER_AGENT = "QQMusic 20090008(android 14)"
+        const val ANDROID_LOGIN_METHOD_PHONE = 3
+        const val ANDROID_LOGIN_TYPE_PHONE = 0
+        const val DEFAULT_PHONE_AREA_CODE = "86"
     }
 }
