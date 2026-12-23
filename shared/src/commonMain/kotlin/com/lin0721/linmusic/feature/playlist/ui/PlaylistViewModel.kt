@@ -149,7 +149,7 @@ private fun decodeHexUtf8(hex: String): String {
 }
 
 fun platformRankEntityId(rank: UnifiedRank): String {
-    val prefix = PlatformSpecialIds.rankEntityPrefix(rank.platform) ?: PlatformSpecialIds.KUGOU_RANK_ENTITY_PREFIX
+    val prefix = PlatformSpecialIds.rankEntityPrefix(rank.platform) ?: "${rank.platform.key}_rank:"
     return "$prefix${rank.rawRankId}:${rank.rankCid}:${encodeHexUtf8(rank.name)}"
 }
 

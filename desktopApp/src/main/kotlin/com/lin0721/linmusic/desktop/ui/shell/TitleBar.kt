@@ -1107,14 +1107,16 @@ private fun AvatarMenu(
                     },
                     leading = { PlatformBrandDot(MusicPlatform.NETEASE, 10.dp) }
                 )
-                SimpleMenuItem(
-                    text = nav.onboardingLoginKugou,
-                    onClick = {
-                        expanded = false
-                        onAddAccount(MusicPlatform.KUGOU)
-                    },
-                    leading = { PlatformBrandDot(MusicPlatform.KUGOU, 10.dp) }
-                )
+                if (MusicPlatform.KUGOU in enabledPlatforms) {
+                    SimpleMenuItem(
+                        text = nav.onboardingLoginKugou,
+                        onClick = {
+                            expanded = false
+                            onAddAccount(MusicPlatform.KUGOU)
+                        },
+                        leading = { PlatformBrandDot(MusicPlatform.KUGOU, 10.dp) }
+                    )
+                }
                 if (MusicPlatform.QQ in enabledPlatforms) {
                     SimpleMenuItem(
                         text = nav.onboardingLoginQq,

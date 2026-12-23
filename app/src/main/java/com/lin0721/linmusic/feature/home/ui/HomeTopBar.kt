@@ -85,7 +85,7 @@ fun HomeSharedHeader(
     kugouAvatarUrl: String? = null,
     isKugouEnabled: Boolean = true,
     qqAvatarUrl: String? = null,
-    isQqEnabled: Boolean = false
+    isQqEnabled: Boolean = true
 ) {
     val capabilities = PlatformCapabilities.of(browsePlatform)
     val h = S.home

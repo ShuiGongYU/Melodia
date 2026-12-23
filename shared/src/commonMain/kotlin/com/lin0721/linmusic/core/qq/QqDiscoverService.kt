@@ -219,7 +219,8 @@ class QqDiscoverService(
                 ranks += parseRankInfo(rankObj, topId, title, topSongs)
             }
         }
-        ranks
+        // 同一榜单可能出现在多个分组
+        ranks.distinctBy { it.rawRankId }
     }
 
     suspend fun getRankTracks(
@@ -393,7 +394,7 @@ class QqDiscoverService(
         }
         QqHomeFeedDto(
             shelves = shelves,
-            playlists = playlists
+            playlists = playlists.distinctBy { it.id }
         )
     }
 

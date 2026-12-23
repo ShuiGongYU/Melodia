@@ -307,6 +307,11 @@ class QqDiscoverAndCommentTest {
                                   "cnt": 65432
                                 },
                                 {
+                                  "type": 500,
+                                  "id": "90012345",
+                                  "title": "重复歌单应去重"
+                                },
+                                {
                                   "type": 300,
                                   "jumptype": 10012,
                                   "id": "video_1",
@@ -383,6 +388,11 @@ class QqDiscoverAndCommentTest {
                               "frontPicUrl": "http://y.gtimg.cn/mv.jpg"
                             }
                           ]
+                        },
+                        {
+                          "groupId": 1,
+                          "groupName": "重复分组",
+                          "toplist": [{"topId": 26, "title": "热歌榜"}]
                         }
                       ]
                     }
