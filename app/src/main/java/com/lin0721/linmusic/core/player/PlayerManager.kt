@@ -3022,19 +3022,20 @@ class PlayerManager(
 
     // 解密组件安装完成后重新取链播放，以启用加密档位
     fun replayAfterDecryptInstall() {
-        val prompt = _decryptInstallPrompt.value
+        // 下载期间已切歌时弹窗已关闭，不再重播
+        val prompt = _decryptInstallPrompt.value ?: return
         _decryptInstallPrompt.value = null
         decryptComponentManager?.restoreLocalStateIfIdle()
         consecutiveErrors = 0
-        val targetIndex = prompt?.index
-            ?.takeIf { it in 0 until playbackQueue.size }
+        val targetIndex = prompt.index
+            .takeIf { it in 0 until playbackQueue.size }
             ?: playbackQueue.currentIndex.value
         if (targetIndex in 0 until playbackQueue.size) {
             fetchUrlAndPlay(
                 index = targetIndex,
-                startPosition = prompt?.startPosition ?: 0L,
+                startPosition = prompt.startPosition,
                 playWhenReady = true,
-                maxQualityCap = prompt?.maxQualityCap
+                maxQualityCap = prompt.maxQualityCap
             )
         }
     }

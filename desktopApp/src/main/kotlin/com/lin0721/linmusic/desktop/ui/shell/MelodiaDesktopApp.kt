@@ -859,6 +859,7 @@ private fun DesktopDecryptInstallDialogHost(deps: DesktopAppDependencies, appSco
             deps.playbackController.dismissDecryptInstallPrompt()
         }
     }
+    if (!manager.isPlatformSupported) return
 
     DesktopDialog(
         title = S.common.decryptDialogTitle,
