@@ -1,9 +1,8 @@
 ﻿package com.lin0721.linmusic.core.kugou
 
-import com.lin0721.linmusic.core.AppEnvironment
 import com.lin0721.linmusic.core.auth.UserPreferences
-import com.lin0721.linmusic.core.log.AppLogger
 import com.lin0721.linmusic.core.network.AppError
+import com.lin0721.linmusic.core.network.platformHttpLoggingInterceptor
 import com.lin0721.linmusic.core.source.MusicPlatform
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.suspendCancellableCoroutine
@@ -26,7 +25,6 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.Response
-import okhttp3.logging.HttpLoggingInterceptor
 import java.io.IOException
 import java.net.Proxy
 import java.net.URLEncoder
@@ -111,17 +109,7 @@ class KugouGatewayClient(
 
     private val client: OkHttpClient = okHttpClient ?: OkHttpClient.Builder()
         .proxy(Proxy.NO_PROXY)
-        .addInterceptor(
-            HttpLoggingInterceptor { message -> AppLogger.d("KugouHttp", message) }.apply {
-                level = if (AppEnvironment.isDebug) {
-                    HttpLoggingInterceptor.Level.BASIC
-                } else {
-                    HttpLoggingInterceptor.Level.NONE
-                }
-                redactHeader("Cookie")
-                redactHeader("Set-Cookie")
-            }
-        )
+        .addInterceptor(platformHttpLoggingInterceptor("KugouHttp"))
         .connectTimeout(30, TimeUnit.SECONDS)
         .readTimeout(30, TimeUnit.SECONDS)
         .writeTimeout(30, TimeUnit.SECONDS)
