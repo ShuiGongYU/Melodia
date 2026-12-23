@@ -69,7 +69,8 @@ class QqPlaybackService(
             ?: cleanMid
 
         val chain = QqFileType.fallbackChainFor(quality)
-        val plain = requestPlainUrl(cleanMid, resolvedMediaMid, chain.filterNot { it.encrypted }, credential)
+        val plainCandidates = chain.filter { !it.encrypted && (detail?.mayHaveFile(it) ?: true) }
+        val plain = requestPlainUrl(cleanMid, resolvedMediaMid, plainCandidates, credential)
 
         val preferredEncrypted = chain
             .takeWhile { it != plain?.fileType }
@@ -100,6 +101,7 @@ class QqPlaybackService(
         candidates: List<QqFileType>,
         credential: QqCredential
     ): QqSongUrlResult? {
+        if (candidates.isEmpty()) return null
         val filenames = candidates.map { it.filename(mediaMid) }
 
         val response = executeVkeyCgi(

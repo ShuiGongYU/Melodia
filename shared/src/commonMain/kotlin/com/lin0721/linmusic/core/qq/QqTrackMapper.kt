@@ -90,8 +90,19 @@ object QqTrackMapper {
             fileSizes = fileSizes,
             highestQuality = highestQuality(fileSizes),
             vs = (trackInfo["vs"] as? JsonArray).orEmpty()
-                .map { (it as? JsonPrimitive)?.contentOrNull?.trim().orEmpty() }
+                .map { (it as? JsonPrimitive)?.contentOrNull?.trim().orEmpty() },
+            rawFileSizes = parseRawFileSizes(fileObj)
         )
+    }
+
+    private fun parseRawFileSizes(fileObj: JsonObject?): Map<String, Long> {
+        if (fileObj == null) return emptyMap()
+        return fileObj.entries.mapNotNull { (key, value) ->
+            if (!key.startsWith("size_")) return@mapNotNull null
+            val primitive = value as? JsonPrimitive ?: return@mapNotNull null
+            val size = primitive.longOrNull ?: primitive.contentOrNull?.trim()?.toLongOrNull() ?: return@mapNotNull null
+            key to size
+        }.toMap()
     }
 
     fun toUnifiedTrack(raw: JsonObject, fallbackMid: String = ""): UnifiedTrack? {

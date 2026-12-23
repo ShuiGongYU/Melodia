@@ -182,6 +182,82 @@ class QqPlaybackServiceTest {
     }
 
     @Test
+    fun `会员账号对缺失文件也下发链接时按详情尺寸跳过不存在的档位`() = runTest {
+        loginQqAccount()
+        var requestedFilenames = emptyList<String>()
+
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse {
+                val body = request.body.readUtf8()
+                val req0 = json.parseToJsonElement(body).jsonObject["req_0"]!!.jsonObject
+                return when (req0["method"]!!.jsonPrimitive.content) {
+                    "get_song_detail_yqq" -> MockResponse().setBody(
+                        """
+                        {
+                          "code": 0,
+                          "req_0": {
+                            "code": 0,
+                            "data": {
+                              "track_info": {
+                                "mid": "SONG_NO_HIRES",
+                                "file": {
+                                  "media_mid": "MEDIA_NO_HIRES",
+                                  "size_hires": 0,
+                                  "size_flac": 0,
+                                  "size_320mp3": "10792943",
+                                  "size_128mp3": 4317292,
+                                  "size_96aac": 3283546,
+                                  "size_new": [1, 2]
+                                }
+                              }
+                            }
+                          }
+                        }
+                        """.trimIndent()
+                    )
+                    "UrlGetVkey" -> {
+                        requestedFilenames = req0["param"]!!.jsonObject["filename"]!!.jsonArray
+                            .map { it.jsonPrimitive.content }
+                        MockResponse().setBody(
+                            """
+                            {
+                              "code": 0,
+                              "req_0": {
+                                "code": 0,
+                                "data": {
+                                  "sip": ["https://isure.stream.qqmusic.qq.com/"],
+                                  "midurlinfo": [
+                                    {"filename": "RS01MEDIA_NO_HIRES.flac", "purl": "RS01MEDIA_NO_HIRES.flac?vkey=R", "result": 0},
+                                    {"filename": "F000MEDIA_NO_HIRES.flac", "purl": "F000MEDIA_NO_HIRES.flac?vkey=F", "result": 0},
+                                    {"filename": "M800MEDIA_NO_HIRES.mp3", "purl": "M800MEDIA_NO_HIRES.mp3?vkey=M", "result": 0}
+                                  ]
+                                }
+                              }
+                            }
+                            """.trimIndent()
+                        )
+                    }
+                    else -> MockResponse().setResponseCode(404)
+                }
+            }
+        }
+
+        val result = playbackService.getSongUrl("SONG_NO_HIRES", UnifiedAudioQuality.HIRES).getOrThrow()
+
+        assertEquals(QqFileType.MP3_320, result.fileType)
+        assertEquals("https://isure.stream.qqmusic.qq.com/M800MEDIA_NO_HIRES.mp3?vkey=M", result.url)
+        assertEquals(
+            listOf(
+                "M800MEDIA_NO_HIRES.mp3",
+                "O800MEDIA_NO_HIRES.ogg",
+                "M500MEDIA_NO_HIRES.mp3",
+                "C400MEDIA_NO_HIRES.m4a"
+            ),
+            requestedFilenames
+        )
+    }
+
+    @Test
     fun `极高音质 M800 无权限时降级至 O800 且 sip 为空使用缺省域名`() = runTest {
         loginQqAccount()
         server.enqueue(
