@@ -47,6 +47,8 @@ import com.lin0721.linmusic.core.ui.icons.MelodiaIcons
 import com.lin0721.linmusic.core.ui.icons.Play
 import com.lin0721.linmusic.core.ui.interaction.pressable
 import com.lin0721.linmusic.core.ui.theme.MelodiaPress
+import com.lin0721.linmusic.core.platform.PlatformMessages
+import com.lin0721.linmusic.core.source.MusicPlatform
 import com.lin0721.linmusic.core.ui.theme.MelodiaSpacing
 import com.lin0721.linmusic.core.ui.theme.uiTween
 import com.lin0721.linmusic.feature.home.ui.ErrorContent
@@ -61,9 +63,10 @@ private const val ENTRANCE_DURATION_MS = 220
 private const val ENTRANCE_STAGGER_MS = 24L
 private const val ENTRANCE_MAX_STAGGER_INDEX = 8
 
-// 酷狗首页「音乐」标签页：一级分类胶囊 + 二级分类拼贴卡片
+// 平台首页「音乐」标签页：一级分类胶囊 + 二级分类拼贴卡片
 @Composable
-fun KugouMusicContent(
+fun PlatformMusicContent(
+    platform: MusicPlatform,
     uiState: PlatformMusicUiState,
     onSelectCategory: (Int) -> Unit,
     onSubCategoryClick: (
@@ -85,7 +88,7 @@ fun KugouMusicContent(
         transitionSpec = {
             (fadeIn(stateFade) + slideInVertically(stateSlide) { 16 }) togetherWith fadeOut(stateFade)
         },
-        label = "kugou_music_state_fade",
+        label = "platform_music_state_fade",
         modifier = modifier.fillMaxSize()
     ) { state ->
         when (state) {
@@ -94,7 +97,7 @@ fun KugouMusicContent(
             }
 
             PlatformMusicUiState.Disabled -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                EmptyState(icon = MelodiaIcons.Library, title = S.search.kugouDisabledError)
+                EmptyState(icon = MelodiaIcons.Library, title = PlatformMessages.searchDisabledError(platform))
             }
 
             PlatformMusicUiState.Empty -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -127,7 +130,7 @@ fun KugouMusicContent(
                         transitionSpec = {
                             (fadeIn(fadeSpec) + slideInVertically(slideSpec) { 12 }) togetherWith fadeOut(fadeSpec)
                         },
-                        label = "kugou_category_fade",
+                        label = "platform_category_fade",
                         modifier = Modifier.weight(1f).fillMaxWidth()
                     ) { categoryId ->
                         val parentCategory = remember(state.categories, categoryId) {
@@ -214,9 +217,9 @@ internal fun rememberFirstAppearModifier(
     }
 }
 
-// 酷狗「音乐」页的封面卡片
+// 平台「音乐」页的封面卡片
 @Composable
-internal fun KugouCoverCard(
+internal fun PlatformCoverCard(
     coverUrl: String,
     title: String,
     onClick: () -> Unit,

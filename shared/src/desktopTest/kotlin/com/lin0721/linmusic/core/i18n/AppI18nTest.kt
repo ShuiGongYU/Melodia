@@ -39,7 +39,7 @@ import com.lin0721.linmusic.feature.podcast.ui.PodcastToplistTab
 import com.lin0721.linmusic.feature.profile.ui.FollowListMode
 import com.lin0721.linmusic.feature.recent.ui.RecentTab
 import com.lin0721.linmusic.feature.search.domain.SearchType
-import com.lin0721.linmusic.feature.search.ui.KugouSearchType
+import com.lin0721.linmusic.feature.search.ui.PlatformSearchType
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -348,8 +348,8 @@ class AppI18nTest {
             SearchType.entries.forEach { type ->
                 assertTrue(s.search.searchTypeLabel(type).isNotBlank())
             }
-            KugouSearchType.entries.forEach { type ->
-                assertTrue(s.search.kugouSearchTypeLabel(type).isNotBlank())
+            PlatformSearchType.entries.forEach { type ->
+                assertTrue(s.search.platformSearchTypeLabel(type).isNotBlank())
             }
             MusicPlatform.entries.forEach { platform ->
                 assertTrue(s.search.platformDisplayName(platform).isNotBlank())
@@ -675,7 +675,7 @@ class AppI18nTest {
             add(EnStrings.home.dailyCalendarMonthTitle(2026, 12))
             add(EnStrings.library.deletePlaylistConfirmMessage("Mix"))
             SearchType.entries.forEach { add(EnStrings.search.searchTypeLabel(it)) }
-            KugouSearchType.entries.forEach { add(EnStrings.search.kugouSearchTypeLabel(it)) }
+            PlatformSearchType.entries.forEach { add(EnStrings.search.platformSearchTypeLabel(it)) }
             MusicPlatform.entries.forEach {
                 add(EnStrings.search.platformDisplayName(it))
                 add(EnStrings.search.platformShortName(it))

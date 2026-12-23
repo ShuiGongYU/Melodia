@@ -61,6 +61,7 @@ import androidx.compose.ui.window.WindowScope
 import androidx.compose.ui.window.WindowState
 import com.lin0721.linmusic.core.auth.AccountEvents
 import com.lin0721.linmusic.core.auth.AccountSwitchReason
+import com.lin0721.linmusic.core.platform.BrowsablePlatforms
 import com.lin0721.linmusic.core.platform.ExternalBrowsablePlatforms
 import com.lin0721.linmusic.core.platform.PlatformEnablement
 import com.lin0721.linmusic.core.platform.observeActiveAccounts
@@ -160,7 +161,7 @@ fun WindowScope.MelodiaDesktopApp(
     val platformEnablement = remember(deps.settingsPreferences) { PlatformEnablement(deps.settingsPreferences) }
     val enabledPlatforms by remember(platformEnablement) {
         platformEnablement.observeEnabledPlatforms()
-    }.collectAsState(initial = setOf(MusicPlatform.NETEASE, MusicPlatform.KUGOU))
+    }.collectAsState(initial = BrowsablePlatforms.toSet())
     val externalAccounts by remember(deps.userPreferences) {
         deps.userPreferences.observeActiveAccounts(ExternalBrowsablePlatforms)
     }.collectAsState(initial = emptyMap())

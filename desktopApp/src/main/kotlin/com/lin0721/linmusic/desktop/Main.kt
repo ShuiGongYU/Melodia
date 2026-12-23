@@ -1,5 +1,8 @@
 package com.lin0721.linmusic.desktop
 
+import com.lin0721.linmusic.core.platform.BrowsablePlatforms
+import com.lin0721.linmusic.core.platform.ExternalBrowsablePlatforms
+import com.lin0721.linmusic.core.platform.observeActiveAccounts
 import com.lin0721.linmusic.desktop.di.DesktopLaunchOptions
 import com.lin0721.linmusic.desktop.ui.theme.PluginBackdropAnimator
 import com.lin0721.linmusic.desktop.ui.theme.withPluginBackdrop
@@ -402,16 +405,17 @@ fun main(args: Array<String>) {
         val isPlaying by controller.playWhenReady.collectAsState()
         val nowPlaying by controller.nowPlaying.collectAsState()
         val userProfile by appDependencies.homeViewModel.userProfile.collectAsState()
-        val kugouAccount by appDependencies.userPreferences
-            .activeAccountOf(MusicPlatform.KUGOU)
-            .collectAsState(initial = null)
+        val externalAccounts by remember(appDependencies.userPreferences) {
+            appDependencies.userPreferences.observeActiveAccounts(ExternalBrowsablePlatforms)
+        }.collectAsState(initial = emptyMap())
         val platformEnablement = remember(settingsPreferences) {
             PlatformEnablement(settingsPreferences)
         }
-        val kugouPlatformEnabled by remember(platformEnablement) {
-            platformEnablement.observe(MusicPlatform.KUGOU)
-        }.collectAsState(initial = true)
-        val hasCloudAccount = userProfile != null || (kugouPlatformEnabled && kugouAccount != null)
+        val enabledPlatforms by remember(platformEnablement) {
+            platformEnablement.observeEnabledPlatforms()
+        }.collectAsState(initial = BrowsablePlatforms.toSet())
+        val hasCloudAccount = userProfile != null ||
+            externalAccounts.any { (platform, account) -> account != null && platform in enabledPlatforms }
 
         val setDesktopLyric: (Boolean) -> Unit = { enabled ->
             scope.launch { settingsPreferences.saveShowDesktopLrc(enabled) }

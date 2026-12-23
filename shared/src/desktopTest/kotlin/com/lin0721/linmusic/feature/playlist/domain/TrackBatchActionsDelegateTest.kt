@@ -222,6 +222,7 @@ class TrackBatchActionsDelegateTest {
     @Test
     fun qqDisabledAddToPlaylistKeepsLegacyExternalStorePath() = runBlocking {
         val settings = SettingsPreferences(InMemoryPreferencesStore())
+        settings.saveQqPlatformEnabled(false)
         val extStore = PlaylistExternalTrackStore(InMemoryPreferencesStore())
         var routerAddCalls = 0
         val stubRepo = object : PlatformPlaylistRepository {

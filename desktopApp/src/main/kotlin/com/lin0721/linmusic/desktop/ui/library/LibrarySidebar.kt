@@ -719,7 +719,7 @@ internal fun rememberLibraryItemHandlers(
 
     editingItem?.let { item ->
         val entityId = item.entityId.ifBlank { item.id }
-        if (entityId != PlatformSpecialIds.KUGOU_RECENT_PLAYLIST_ID && (entityId.toLongOrNull() != null || entityId.contains(':'))) {
+        if (PlatformSpecialIds.recentPlaylistPlatformOf(entityId) == null && (entityId.toLongOrNull() != null || entityId.contains(':'))) {
             EditPlaylistDialog(
                 initialName = item.title,
                 initialDescription = "",
@@ -739,7 +739,7 @@ internal fun rememberLibraryItemHandlers(
 
     deletingItem?.let { item ->
         val entityId = item.entityId.ifBlank { item.id }
-        if (entityId != PlatformSpecialIds.KUGOU_RECENT_PLAYLIST_ID) {
+        if (PlatformSpecialIds.recentPlaylistPlatformOf(entityId) == null) {
             DesktopDialog(
                 title = S.library.deletePlaylistTitle,
                 onDismiss = { deletingItem = null },

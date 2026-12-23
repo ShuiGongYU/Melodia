@@ -128,7 +128,7 @@ class SearchViewModelSimplifyTest {
 
         assertEquals(MusicPlatform.KUGOU, vm.selectedPlatform.value)
         assertTrue(MusicPlatform.NETEASE in vm.searchPlatforms.value)
-        assertEquals(listOf(MusicPlatform.KUGOU, MusicPlatform.NETEASE), vm.searchPlatforms.value)
+        assertEquals(listOf(MusicPlatform.KUGOU, MusicPlatform.NETEASE, MusicPlatform.QQ), vm.searchPlatforms.value)
     }
 
     @Test
@@ -244,6 +244,7 @@ class SearchViewModelSimplifyTest {
 
     @Test
     fun `QQ 关闭时聚合搜索仍显示 QQ 标签并走 QQSearchProvider，开启后走平台路由`() = runTest(scheduler) {
+        settings.saveQqPlatformEnabled(false)
         val sourcePrefs = SourcePreferences(InMemoryPreferencesStore()).apply {
             saveSearchAggregationEnabled(true)
         }

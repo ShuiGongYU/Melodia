@@ -22,15 +22,19 @@ class PlatformEnablementTest {
     }
 
     @Test
-    fun `QQ 默认关闭且酷狗默认开启，开关互不影响`() = runTest {
+    fun `QQ 与酷狗默认开启，开关互不影响`() = runTest {
         val settings = SettingsPreferences(InMemoryPreferencesStore())
         val enablement = PlatformEnablement(settings)
 
         assertTrue(enablement.isEnabled(MusicPlatform.NETEASE))
         assertTrue(enablement.isEnabled(MusicPlatform.KUGOU))
-        assertFalse(enablement.isEnabled(MusicPlatform.QQ))
-        assertEquals(setOf(MusicPlatform.NETEASE, MusicPlatform.KUGOU), enablement.observeEnabledPlatforms().first())
+        assertTrue(enablement.isEnabled(MusicPlatform.QQ))
+        assertEquals(
+            setOf(MusicPlatform.NETEASE, MusicPlatform.KUGOU, MusicPlatform.QQ),
+            enablement.observeEnabledPlatforms().first()
+        )
 
+        settings.saveQqPlatformEnabled(false)
         settings.saveKugouPlatformEnabled(false)
 
         assertTrue(enablement.isEnabled(MusicPlatform.NETEASE))
@@ -57,6 +61,7 @@ class PlatformEnablementTest {
         val settings = SettingsPreferences(InMemoryPreferencesStore())
         val enablement = PlatformEnablement(settings)
         val platformFlow = MutableStateFlow(MusicPlatform.QQ)
+        settings.saveQqPlatformEnabled(false)
 
         assertEquals(MusicPlatform.NETEASE, enablement.resolveEffectivePlatform(MusicPlatform.QQ))
         assertEquals(MusicPlatform.LOCAL, enablement.resolveEffectivePlatform(MusicPlatform.LOCAL))
@@ -96,6 +101,7 @@ class PlatformEnablementTest {
         val settings = SettingsPreferences(InMemoryPreferencesStore())
         val enablement = PlatformEnablement(settings)
         settings.saveKugouPlatformEnabled(false)
+        settings.saveQqPlatformEnabled(false)
 
         assertFalse(enablement.routesToRepository(MusicPlatform.QQ))
         assertTrue(enablement.routesToRepository(MusicPlatform.KUGOU))

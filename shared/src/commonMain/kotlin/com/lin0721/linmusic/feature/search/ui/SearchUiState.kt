@@ -12,8 +12,8 @@ import com.lin0721.linmusic.feature.search.domain.PlaylistTag
 import com.lin0721.linmusic.feature.search.domain.SearchResultItem
 import com.lin0721.linmusic.feature.search.domain.SearchSuggestion
 
-// 酷狗搜索结果分类
-enum class KugouSearchType(val unifiedType: UnifiedSearchType, val label: String) {
+// 平台搜索结果分类
+enum class PlatformSearchType(val unifiedType: UnifiedSearchType, val label: String) {
     COMPLEX(UnifiedSearchType.COMPLEX, "综合"),
     SONG(UnifiedSearchType.SONG, "单曲"),
     PLAYLIST(UnifiedSearchType.PLAYLIST, "歌单"),

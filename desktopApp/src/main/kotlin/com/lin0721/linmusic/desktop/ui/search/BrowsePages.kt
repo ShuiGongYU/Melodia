@@ -41,6 +41,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
 import com.lin0721.linmusic.core.i18n.S
+import com.lin0721.linmusic.core.platform.BrowsablePlatforms
 import com.lin0721.linmusic.core.source.MusicPlatform
 import com.lin0721.linmusic.desktop.ui.components.HoverScrollbarBox
 import com.lin0721.linmusic.desktop.ui.components.sizedCoverUrl
@@ -72,27 +73,34 @@ fun BrowsePage(
     modifier: Modifier = Modifier
 ) {
     val enabledPlatforms by viewModel.enabledPlatforms.collectAsState()
-    val isKugouEnabled = MusicPlatform.KUGOU in enabledPlatforms
     val searchPlatforms by viewModel.searchPlatforms.collectAsState()
     val selectedPlatform by viewModel.selectedPlatform.collectAsState()
-    val showKugouSwitch = isKugouEnabled && MusicPlatform.KUGOU in searchPlatforms
-    val activePlatform = if (showKugouSwitch && selectedPlatform == MusicPlatform.KUGOU) {
-        MusicPlatform.KUGOU
+    val switchablePlatforms = remember(enabledPlatforms, searchPlatforms) {
+        BrowsablePlatforms.filter {
+            it == MusicPlatform.NETEASE || (it in enabledPlatforms && it in searchPlatforms)
+        }
+    }
+    val showPlatformSwitch = switchablePlatforms.size > 1
+    val activePlatform = if (selectedPlatform in switchablePlatforms) {
+        selectedPlatform
     } else {
         MusicPlatform.NETEASE
     }
     val neteaseState by viewModel.discoveryState.collectAsState()
-    val kugouState by viewModel.kugouDiscoveryState.collectAsState()
-    val state = if (activePlatform == MusicPlatform.KUGOU) kugouState else neteaseState
+    val state = if (activePlatform == MusicPlatform.NETEASE) {
+        neteaseState
+    } else {
+        viewModel.discoveryStateOf(activePlatform).collectAsState().value
+    }
     val discoveryGridState = rememberLazyGridState()
 
     Column(modifier.fillMaxSize()) {
-        if (showKugouSwitch) {
+        if (showPlatformSwitch) {
             Row(
                 Modifier.padding(start = 24.dp, end = 24.dp, top = 16.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                listOf(MusicPlatform.NETEASE, MusicPlatform.KUGOU).forEach { platform ->
+                switchablePlatforms.forEach { platform ->
                     FilterChip(
                         selected = activePlatform == platform,
                         onClick = { viewModel.selectPlatform(platform) },

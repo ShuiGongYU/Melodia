@@ -540,6 +540,7 @@ interface SettingsAccountAboutStrings {
     val creditNeteaseCloudMusicApi: String
     val creditApiEnhanced: String
     val creditKuGouMusicApi: String
+    val creditQqMusicApiPython: String
     val creditQqMusicApi: String
     val creditMei: String
     val creditAmllDb: String

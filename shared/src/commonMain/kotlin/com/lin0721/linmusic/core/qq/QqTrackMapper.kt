@@ -364,3 +364,12 @@ internal fun JsonObject.qqSafeLong(key: String, defaultValue: Long = 0L): Long =
     (this[key] as? JsonPrimitive)?.let { p ->
         p.longOrNull ?: p.contentOrNull?.trim()?.toLongOrNull()
     } ?: defaultValue
+
+internal fun String.toHttpsUrl(): String {
+    val trimmed = trim()
+    return if (trimmed.startsWith("http://", ignoreCase = true)) {
+        "https://" + trimmed.substring(7)
+    } else {
+        trimmed
+    }
+}

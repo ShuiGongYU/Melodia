@@ -106,25 +106,74 @@ class PlatformParameterizationTest {
     @Test
     fun platformSpecialIdsKeepBackwardCompatibleFormats() {
         assertEquals("kugou_daily", PlatformSpecialIds.dailyRecommendId(MusicPlatform.KUGOU))
-        assertNull(PlatformSpecialIds.dailyRecommendId(MusicPlatform.QQ))
+        assertEquals("qq_daily", PlatformSpecialIds.dailyRecommendId(MusicPlatform.QQ))
         assertEquals(MusicPlatform.KUGOU, PlatformSpecialIds.dailyRecommendPlatformOf("kugou_daily"))
-        assertNull(PlatformSpecialIds.dailyRecommendPlatformOf("qq_daily"))
+        assertEquals(MusicPlatform.QQ, PlatformSpecialIds.dailyRecommendPlatformOf("qq_daily"))
 
         assertEquals("kugou_rank:", PlatformSpecialIds.rankEntityPrefix(MusicPlatform.KUGOU))
+        assertEquals("qq_rank:", PlatformSpecialIds.rankEntityPrefix(MusicPlatform.QQ))
         assertEquals("kugou_rank:8888:0:TOP500", PlatformSpecialIds.rankEntityId(MusicPlatform.KUGOU, "8888:0:TOP500"))
-        assertNull(PlatformSpecialIds.rankEntityId(MusicPlatform.QQ, "4"))
+        assertEquals("qq_rank:26:0:热歌榜", PlatformSpecialIds.rankEntityId(MusicPlatform.QQ, "26:0:热歌榜"))
 
         assertEquals(
             MusicPlatform.KUGOU to "8888:0:TOP500",
             PlatformSpecialIds.parseRankEntityId("kugou_rank:8888:0:TOP500")
         )
+        assertEquals(
+            MusicPlatform.QQ to "26:0:热歌榜",
+            PlatformSpecialIds.parseRankEntityId("qq_rank:26:0:热歌榜")
+        )
         assertNull(PlatformSpecialIds.parseRankEntityId("kugou_rank:"))
+        assertNull(PlatformSpecialIds.parseRankEntityId("qq_rank:"))
         assertNull(PlatformSpecialIds.parseRankEntityId("other:123"))
 
         assertEquals("kugou_recent", PlatformSpecialIds.recentPlaylistId(MusicPlatform.KUGOU))
         assertNull(PlatformSpecialIds.recentPlaylistId(MusicPlatform.QQ))
         assertEquals(MusicPlatform.KUGOU, PlatformSpecialIds.recentPlaylistPlatformOf("kugou_recent"))
         assertNull(PlatformSpecialIds.recentPlaylistPlatformOf("qq_recent"))
+
+        assertEquals("QQ 音乐排行榜", PlatformMessages.toplistsShelfTitle(MusicPlatform.QQ))
+        assertEquals("酷狗排行榜", PlatformMessages.toplistsShelfTitle(MusicPlatform.KUGOU))
+        assertEquals("QQ 音乐发现", PlatformMessages.discoverSourceName(MusicPlatform.QQ))
+        assertEquals("酷狗发现", PlatformMessages.discoverSourceName(MusicPlatform.KUGOU))
+        assertEquals("QQ 音乐每日精选推荐", PlatformMessages.dailyDescription(MusicPlatform.QQ))
+        assertEquals("酷狗每日精选推荐", PlatformMessages.dailyDescription(MusicPlatform.KUGOU))
+        assertEquals("QQ 音乐排行榜", PlatformMessages.rankDefaultName(MusicPlatform.QQ))
+        assertEquals("酷狗排行榜", PlatformMessages.rankDefaultName(MusicPlatform.KUGOU))
+    }
+
+    @Test
+    fun rankEntityIdHelpersSupportBothKugouAndQq() {
+        val kugouRank = com.lin0721.linmusic.core.platform.repository.UnifiedRank(
+            platform = MusicPlatform.KUGOU,
+            id = "8888",
+            rawRankId = 8888L,
+            rankCid = 10L,
+            name = "TOP500",
+            coverUrl = ""
+        )
+        val qqRank = com.lin0721.linmusic.core.platform.repository.UnifiedRank(
+            platform = MusicPlatform.QQ,
+            id = "26",
+            rawRankId = 26L,
+            rankCid = 0L,
+            name = "热歌榜",
+            coverUrl = ""
+        )
+        val kugouEntityId = com.lin0721.linmusic.feature.playlist.ui.platformRankEntityId(kugouRank)
+        val qqEntityId = com.lin0721.linmusic.feature.playlist.ui.platformRankEntityId(qqRank)
+        assertTrue(kugouEntityId.startsWith("kugou_rank:"))
+        assertTrue(qqEntityId.startsWith("qq_rank:"))
+        assertEquals("TOP500", com.lin0721.linmusic.feature.playlist.ui.parsePlatformRankEntityId(kugouEntityId)?.name)
+        assertEquals("热歌榜", com.lin0721.linmusic.feature.playlist.ui.parsePlatformRankEntityId(qqEntityId)?.name)
+        assertEquals(
+            "QQ 音乐排行榜",
+            com.lin0721.linmusic.feature.playlist.ui.parsePlatformRankEntityId("qq_rank:26:0:")?.name
+        )
+        assertEquals(
+            "酷狗排行榜",
+            com.lin0721.linmusic.feature.playlist.ui.parsePlatformRankEntityId("kugou_rank:8888:0:")?.name
+        )
     }
 
     @Test
@@ -186,7 +235,7 @@ class PlatformParameterizationTest {
         assertEquals(MusicPlatform.NETEASE, enablement.resolveEffectivePlatform(MusicPlatform.NETEASE))
         assertEquals(MusicPlatform.LOCAL, enablement.resolveEffectivePlatform(MusicPlatform.LOCAL))
         assertEquals(MusicPlatform.KUGOU, enablement.resolveEffectivePlatform(MusicPlatform.KUGOU))
-        // QQ 默认关闭时回退网易云，开启后保留 QQ
+        // QQ 关闭时回退网易云，开启后保留 QQ
         assertEquals(MusicPlatform.NETEASE, enablement.resolveEffectivePlatform(MusicPlatform.QQ))
         qqEnabled = true
         assertEquals(MusicPlatform.QQ, enablement.resolveEffectivePlatform(MusicPlatform.QQ))

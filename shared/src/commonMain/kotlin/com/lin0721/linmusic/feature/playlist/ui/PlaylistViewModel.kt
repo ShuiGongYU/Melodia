@@ -148,23 +148,25 @@ private fun decodeHexUtf8(hex: String): String {
     return out.decodeToString()
 }
 
-fun kugouRankEntityId(rank: UnifiedRank): String =
-    "${PlatformSpecialIds.KUGOU_RANK_ENTITY_PREFIX}${rank.rawRankId}:${rank.rankCid}:${encodeHexUtf8(rank.name)}"
+fun platformRankEntityId(rank: UnifiedRank): String {
+    val prefix = PlatformSpecialIds.rankEntityPrefix(rank.platform) ?: PlatformSpecialIds.KUGOU_RANK_ENTITY_PREFIX
+    return "$prefix${rank.rawRankId}:${rank.rankCid}:${encodeHexUtf8(rank.name)}"
+}
 
-internal data class ParsedKugouRankEntity(
+internal data class ParsedPlatformRankEntity(
     val rawRankId: Long,
     val rankCid: Long,
     val name: String
 )
 
-internal fun parseKugouRankEntityId(entityId: String): ParsedKugouRankEntity? {
-    if (!entityId.startsWith(PlatformSpecialIds.KUGOU_RANK_ENTITY_PREFIX)) return null
-    val parts = entityId.removePrefix(PlatformSpecialIds.KUGOU_RANK_ENTITY_PREFIX).split(':', limit = 3)
+internal fun parsePlatformRankEntityId(entityId: String): ParsedPlatformRankEntity? {
+    val (platform, payload) = PlatformSpecialIds.parseRankEntityId(entityId) ?: return null
+    val parts = payload.split(':', limit = 3)
     if (parts.size < 2) return null
     val rawRankId = parts[0].toLongOrNull() ?: return null
     val rankCid = parts[1].toLongOrNull() ?: 0L
-    val name = parts.getOrNull(2)?.let(::decodeHexUtf8).orEmpty().ifBlank { AppI18n.current.playlist.kugouRankDefaultName }
-    return ParsedKugouRankEntity(rawRankId = rawRankId, rankCid = rankCid, name = name)
+    val name = parts.getOrNull(2)?.let(::decodeHexUtf8).orEmpty().ifBlank { PlatformMessages.rankDefaultName(platform) }
+    return ParsedPlatformRankEntity(rawRankId = rawRankId, rankCid = rankCid, name = name)
 }
 
 class PlaylistViewModel(
@@ -259,6 +261,7 @@ class PlaylistViewModel(
     private fun localizeSyntheticPlaylist(state: PlaylistUiState, strings: MelodiaStrings): PlaylistUiState {
         if (state !is PlaylistUiState.Success) return state
         val p = strings.playlist
+        val dailyPlatform = PlatformSpecialIds.dailyRecommendPlatformOf(state.entityId)
         return when {
             state.playlist.id == -1L -> state.copy(
                 playlist = state.playlist.copy(
@@ -266,10 +269,10 @@ class PlaylistViewModel(
                     description = p.neteaseDailyDescription
                 )
             )
-            state.entityId == PlatformSpecialIds.KUGOU_DAILY_RECOMMEND_ID -> state.copy(
+            dailyPlatform != null -> state.copy(
                 playlist = state.playlist.copy(
                     name = p.dailyRecommendTitle,
-                    description = p.kugouDailyDescription
+                    description = PlatformMessages.dailyDescription(dailyPlatform, strings)
                 )
             )
             state.playlist.id == -2L -> state.copy(
@@ -590,7 +593,7 @@ class PlaylistViewModel(
             return
         }
 
-        parseKugouRankEntityId(entityId)?.let { parsedRank ->
+        parsePlatformRankEntityId(entityId)?.let { parsedRank ->
             val rankPlatform = PlatformSpecialIds.parseRankEntityId(entityId)?.first ?: return@let
             activeStoreKey = null
             setUiLoading()
@@ -665,7 +668,7 @@ class PlaylistViewModel(
                         id = legacyId,
                         name = s.dailyRecommendTitle,
                         coverImgUrl = displayTracks.firstOrNull()?.al?.picUrl ?: "",
-                        description = s.kugouDailyDescription,
+                        description = PlatformMessages.dailyDescription(platform),
                         playCount = 0L,
                         tracks = displayTracks,
                         trackCount = displayTracks.size
@@ -692,7 +695,7 @@ class PlaylistViewModel(
     private suspend fun loadPlatformRankTracks(
         platform: MusicPlatform,
         entityId: String,
-        parsed: ParsedKugouRankEntity
+        parsed: ParsedPlatformRankEntity
     ) {
         val enabled = platformEnablement.isEnabled(platform)
         if (!enabled) {
@@ -1457,7 +1460,7 @@ class PlaylistViewModel(
             kugouRank != null &&
             kugouRankHasMore &&
             platformDiscoverRouter != null &&
-            parseKugouRankEntityId(initial.entityId) != null
+            parsePlatformRankEntityId(initial.entityId) != null
 
         if (!initial.hasMoreTracks && !needsKugouPlaylistAll && !needsKugouRankAll) {
             action(withExternal(initial.playlist.tracks))
@@ -1678,8 +1681,8 @@ class PlaylistViewModel(
                 playlist.coverImgUrl
             )
         }
-        if (state.entityId == PlatformSpecialIds.KUGOU_DAILY_RECOMMEND_ID) return null
-        val isRank = state.entityId.startsWith(PlatformSpecialIds.KUGOU_RANK_ENTITY_PREFIX)
+        if (PlatformSpecialIds.dailyRecommendPlatformOf(state.entityId) != null) return null
+        val isRank = PlatformSpecialIds.parseRankEntityId(state.entityId) != null
         val kind = when {
             isAlbumMode -> PlaySource.Kind.ALBUM
             isRank -> PlaySource.Kind.RANK
@@ -1710,7 +1713,7 @@ class PlaylistViewModel(
             ?: (_uiState.value as? PlaylistUiState.Success)
         val playlist = successState?.playlist
         val playContext = when {
-            playlist?.id == -1L || successState?.entityId == PlatformSpecialIds.KUGOU_DAILY_RECOMMEND_ID -> "每日推荐"
+            playlist?.id == -1L || (successState != null && PlatformSpecialIds.dailyRecommendPlatformOf(successState.entityId) != null) -> "每日推荐"
             playlist?.id == -2L -> "听歌排行"
             else -> playlist?.name
         }

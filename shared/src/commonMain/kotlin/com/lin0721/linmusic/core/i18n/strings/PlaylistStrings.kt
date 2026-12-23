@@ -50,10 +50,12 @@ interface PlaylistStrings {
     val recordAllTime: String
     val dailyRecommendTitle: String
     val kugouDailyDescription: String
+    val qqDailyDescription: String
     val neteaseDailyDescription: String
     val listenRankTitle: String
     val listenRankDescription: String
     val kugouRankDefaultName: String
+    val qqRankDefaultName: String
 
     // 推荐歌曲与添加音乐弹窗
     val recommendedSongsTitle: String

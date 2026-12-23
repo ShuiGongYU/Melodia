@@ -283,8 +283,6 @@ fun MelodiaApp() {
     val browsePlatform by viewModel.browsePlatform.collectAsStateWithLifecycle()
     val enabledPlatforms by viewModel.enabledPlatforms.collectAsStateWithLifecycle()
     val platformAccounts by viewModel.platformAccounts.collectAsStateWithLifecycle()
-    val isKugouEnabled = MusicPlatform.KUGOU in enabledPlatforms
-    val kugouAccount = platformAccounts[MusicPlatform.KUGOU]
     val platformCapabilities = PlatformCapabilities.of(browsePlatform)
     // 播放队列和状态走 RoutingPlaybackController，系统播放器特有属性（ffmpeg 提示、首选输出设备）保留 PlayerManager
     val playerManager: PlayerManager = koinInject()
@@ -1194,8 +1192,8 @@ fun MelodiaApp() {
                                     onNavigateToArtistEntity = { entityId -> navigation.openArtistEntity(entityId) },
                                     onNavigateToRadio = { id -> navigation.openRadio(id) },
                                     onNavigateToPlaylistCategory = { category -> navigation.openPlaylistCategory(category) },
-                                    onNavigateToKugouCategory = { id, name, parentId, parentName, colorIndex ->
-                                        navigation.openKugouCategory(id, name, parentId, parentName, colorIndex)
+                                    onNavigateToPlatformCategory = { platform, id, name, parentId, parentName, colorIndex ->
+                                        navigation.openPlatformCategory(platform, id, name, parentId, parentName, colorIndex)
                                     },
                                     onNavigateToProfile = { uid -> navigation.openProfile(uid) },
                                     onNavigateToFollowList = { uid, mode -> navigation.openFollowList(uid, mode) },

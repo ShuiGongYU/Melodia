@@ -592,6 +592,7 @@ internal val ZhCnSettingsDetailStrings: SettingsDetailStrings = object : Setting
         override val creditNeteaseCloudMusicApi = "网易云音乐 API 分析与实现参考"
         override val creditApiEnhanced = "增强接口与加密逻辑参考"
         override val creditKuGouMusicApi = "酷狗音乐接口、签名与加密参考"
+        override val creditQqMusicApiPython = "QQ 音乐接口、签名与登录参考"
         override val creditQqMusicApi = "QQ 音乐接口参考"
         override val creditMei = "QQ 音乐歌词解析参考"
         override val creditAmllDb = "TTML 逐字歌词、对唱与背景和声歌词来源"
@@ -625,6 +626,7 @@ internal val ZhCnSettingsDetailStrings: SettingsDetailStrings = object : Setting
             "NeteaseCloudMusicApi" -> creditNeteaseCloudMusicApi
             "api-enhanced" -> creditApiEnhanced
             "KuGouMusicApi" -> creditKuGouMusicApi
+            "QQMusicApi" -> creditQqMusicApiPython
             "qq-music-api" -> creditQqMusicApi
             "Mei" -> creditMei
             "AMLL 歌词库" -> creditAmllDb

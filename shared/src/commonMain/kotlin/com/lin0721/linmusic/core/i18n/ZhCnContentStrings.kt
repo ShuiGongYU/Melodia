@@ -57,10 +57,12 @@ internal val ZhCnPlaylistStrings: PlaylistStrings = object : PlaylistStrings {
     override val recordAllTime = "所有时间"
     override val dailyRecommendTitle = "每日推荐"
     override val kugouDailyDescription = "酷狗每日精选推荐"
+    override val qqDailyDescription = "QQ 音乐每日精选推荐"
     override val neteaseDailyDescription = "为您量身定制的每日歌曲"
     override val listenRankTitle = "听歌排行的歌单"
     override val listenRankDescription = "根据您的听歌记录统计"
     override val kugouRankDefaultName = "酷狗排行榜"
+    override val qqRankDefaultName = "QQ 音乐排行榜"
 
     override val recommendedSongsTitle = "推荐歌曲"
     override val addSongToPlaylistDesc = "添加歌曲到歌单"

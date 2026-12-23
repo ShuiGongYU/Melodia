@@ -58,7 +58,11 @@ class QqPlatformDiscoverRepository(
             return@flow
         }
         emit(
-            discoverService.getRecommendedPlaylists(page = page, size = pageSize).map { res ->
+            discoverService.getRecommendedPlaylists(
+                page = page,
+                size = pageSize,
+                categoryId = categoryId
+            ).map { res ->
                 UnifiedDiscoverPlaylistPage(
                     playlists = res.playlists,
                     page = page.coerceAtLeast(1),
@@ -68,12 +72,20 @@ class QqPlatformDiscoverRepository(
         )
     }
 
+    override fun getPlaylistTags(platform: MusicPlatform): Flow<Result<List<UnifiedPlaylistTag>>> = flow {
+        if (!isEnabled()) {
+            emit(Result.failure(IllegalStateException("QQ 音乐平台已关闭")))
+            return@flow
+        }
+        emit(discoverService.getPlaylistTags())
+    }
+
     override fun getRankList(platform: MusicPlatform): Flow<Result<List<UnifiedRank>>> = flow {
         if (!isEnabled()) {
             emit(Result.failure(IllegalStateException("QQ 音乐平台已关闭")))
             return@flow
         }
-        emit(Result.success(emptyList()))
+        emit(discoverService.getRankList())
     }
 
     override fun getRankTracks(
@@ -85,7 +97,7 @@ class QqPlatformDiscoverRepository(
             emit(Result.failure(IllegalStateException("QQ 音乐平台已关闭")))
             return@flow
         }
-        emit(Result.failure(UnsupportedOperationException("QQ 音乐暂不支持榜单详情")))
+        emit(discoverService.getRankTracks(rank = rank, page = page, pageSize = pageSize))
     }
 
     override fun getDiscoverFeed(
@@ -100,23 +112,27 @@ class QqPlatformDiscoverRepository(
             coroutineScope {
                 val dailyDeferred = async { discoverService.getDailyRecommendSongs() }
                 val playlistDeferred = async { discoverService.getRecommendedPlaylists(page = 1, size = 25) }
+                val rankDeferred = async { discoverService.getRankList() }
                 val newSongsDeferred = async { discoverService.getNewSongs() }
                 val newAlbumsDeferred = async { discoverService.getNewAlbums(page = 1, num = 20) }
                 val homeFeedDeferred = async { discoverService.getHomeFeed() }
 
                 val dailyRes = dailyDeferred.await()
                 val playlistRes = playlistDeferred.await()
+                val rankRes = rankDeferred.await()
                 val newSongsRes = newSongsDeferred.await()
                 val newAlbumsRes = newAlbumsDeferred.await()
                 val homeFeedRes = homeFeedDeferred.await()
 
                 val allFailed = dailyRes.isFailure &&
                     playlistRes.isFailure &&
+                    rankRes.isFailure &&
                     newSongsRes.isFailure &&
                     newAlbumsRes.isFailure &&
                     homeFeedRes.isFailure
                 if (allFailed) {
                     throw (playlistRes.exceptionOrNull()
+                        ?: rankRes.exceptionOrNull()
                         ?: newSongsRes.exceptionOrNull()
                         ?: newAlbumsRes.exceptionOrNull()
                         ?: homeFeedRes.exceptionOrNull()
@@ -124,16 +140,14 @@ class QqPlatformDiscoverRepository(
                         ?: IllegalStateException("获取 QQ 音乐发现页数据失败"))
                 }
 
-                val homeFeed = homeFeedRes.getOrNull()
                 UnifiedDiscoverFeed(
                     platform = MusicPlatform.QQ,
                     dailySongs = dailyRes.getOrNull().orEmpty().map { UnifiedDailySong(track = it) },
                     recommendPlaylists = playlistRes.getOrNull()?.playlists.orEmpty()
-                        .ifEmpty { homeFeed?.playlists.orEmpty() },
-                    discoverTracks = homeFeed?.tracks.orEmpty(),
+                        .ifEmpty { homeFeedRes.getOrNull()?.playlists.orEmpty() },
+                    toplists = rankRes.getOrNull().orEmpty(),
                     newSongs = newSongsRes.getOrNull().orEmpty(),
-                    newAlbums = newAlbumsRes.getOrNull()?.albums.orEmpty()
-                        .ifEmpty { homeFeed?.albums.orEmpty() },
+                    newAlbums = newAlbumsRes.getOrNull()?.albums.orEmpty(),
                     recommendPlaylistsHasMore = playlistRes.getOrNull()?.hasMore ?: false
                 )
             }

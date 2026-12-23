@@ -199,7 +199,7 @@ class DesktopAppState(
 
     fun openLibraryItem(item: LibraryItem) {
         val rawEntity = item.entityId.ifBlank { item.id }
-        if (rawEntity == PlatformSpecialIds.KUGOU_RECENT_PLAYLIST_ID) {
+        if (PlatformSpecialIds.recentPlaylistPlatformOf(rawEntity) != null) {
             navigate(DesktopRoute.RecentPlay)
             return
         }
@@ -214,7 +214,7 @@ class DesktopAppState(
     }
 
     fun openPlaylistEntity(entityId: String, title: String, isAlbum: Boolean = false) {
-        if (entityId == PlatformSpecialIds.KUGOU_RECENT_PLAYLIST_ID) {
+        if (PlatformSpecialIds.recentPlaylistPlatformOf(entityId) != null) {
             navigate(DesktopRoute.RecentPlay)
             return
         }
@@ -227,8 +227,8 @@ class DesktopAppState(
 
     private fun playlistRouteForEntity(entityId: String, title: String, isAlbum: Boolean): DesktopRoute.Playlist? {
         if (!isAlbum && (
-                entityId == PlatformSpecialIds.KUGOU_DAILY_RECOMMEND_ID ||
-                    entityId.startsWith(PlatformSpecialIds.KUGOU_RANK_ENTITY_PREFIX)
+                PlatformSpecialIds.dailyRecommendPlatformOf(entityId) != null ||
+                    PlatformSpecialIds.parseRankEntityId(entityId) != null
                 )
         ) {
             return DesktopRoute.Playlist(

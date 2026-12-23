@@ -592,6 +592,7 @@ internal val EnSettingsDetailStrings: SettingsDetailStrings = object : SettingsD
         override val creditNeteaseCloudMusicApi = "NetEase Cloud Music API reference"
         override val creditApiEnhanced = "Enhanced endpoints and crypto reference"
         override val creditKuGouMusicApi = "Kugou API, signing, and crypto reference"
+        override val creditQqMusicApiPython = "QQ Music API, signing, and login reference"
         override val creditQqMusicApi = "QQ Music API reference"
         override val creditMei = "QQ Music lyric parsing reference"
         override val creditAmllDb = "TTML word-by-word, duet, and backing lyric source"
@@ -625,6 +626,7 @@ internal val EnSettingsDetailStrings: SettingsDetailStrings = object : SettingsD
             "NeteaseCloudMusicApi" -> creditNeteaseCloudMusicApi
             "api-enhanced" -> creditApiEnhanced
             "KuGouMusicApi" -> creditKuGouMusicApi
+            "QQMusicApi" -> creditQqMusicApiPython
             "qq-music-api" -> creditQqMusicApi
             "Mei" -> creditMei
             "AMLL 歌词库" -> creditAmllDb

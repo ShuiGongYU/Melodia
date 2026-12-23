@@ -99,4 +99,37 @@ object PlatformMessages {
         MusicPlatform.QQ -> strings.social.profile.qqNoAccountTitle
         else -> strings.social.profile.kugouNoAccountTitle
     }
+
+    fun discoverSourceName(
+        platform: MusicPlatform,
+        strings: MelodiaStrings = AppI18n.current
+    ): String = when (platform) {
+        MusicPlatform.QQ -> strings.home.sourceQqDiscover
+        else -> strings.home.sourceKugouDiscover
+    }
+
+    fun toplistsShelfTitle(
+        platform: MusicPlatform,
+        strings: MelodiaStrings = AppI18n.current
+    ): String = when (platform) {
+        MusicPlatform.QQ -> strings.home.shelfQqToplists
+        else -> strings.home.shelfKugouToplists
+    }
+
+    fun dailyDescription(
+        platform: MusicPlatform,
+        strings: MelodiaStrings = AppI18n.current
+    ): String = when (platform) {
+        MusicPlatform.QQ -> strings.playlist.qqDailyDescription
+        MusicPlatform.KUGOU -> strings.playlist.kugouDailyDescription
+        else -> strings.playlist.neteaseDailyDescription
+    }
+
+    fun rankDefaultName(
+        platform: MusicPlatform,
+        strings: MelodiaStrings = AppI18n.current
+    ): String = when (platform) {
+        MusicPlatform.QQ -> strings.playlist.qqRankDefaultName
+        else -> strings.playlist.kugouRankDefaultName
+    }
 }

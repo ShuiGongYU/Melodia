@@ -39,16 +39,20 @@ fun UserPreferences.observeActiveAccounts(
 // 特殊歌单实体标识映射（保持历史持久化前缀与导航参数兼容）
 object PlatformSpecialIds {
     const val KUGOU_DAILY_RECOMMEND_ID: String = "kugou_daily"
+    const val QQ_DAILY_RECOMMEND_ID: String = "qq_daily"
     const val KUGOU_RECENT_PLAYLIST_ID: String = "kugou_recent"
     const val KUGOU_RANK_ENTITY_PREFIX: String = "kugou_rank:"
+    const val QQ_RANK_ENTITY_PREFIX: String = "qq_rank:"
 
     fun dailyRecommendId(platform: MusicPlatform): String? = when (platform) {
         MusicPlatform.KUGOU -> KUGOU_DAILY_RECOMMEND_ID
+        MusicPlatform.QQ -> QQ_DAILY_RECOMMEND_ID
         else -> null
     }
 
     fun dailyRecommendPlatformOf(entityId: String): MusicPlatform? = when (entityId) {
         KUGOU_DAILY_RECOMMEND_ID -> MusicPlatform.KUGOU
+        QQ_DAILY_RECOMMEND_ID -> MusicPlatform.QQ
         else -> null
     }
 
@@ -64,6 +68,7 @@ object PlatformSpecialIds {
 
     fun rankEntityPrefix(platform: MusicPlatform): String? = when (platform) {
         MusicPlatform.KUGOU -> KUGOU_RANK_ENTITY_PREFIX
+        MusicPlatform.QQ -> QQ_RANK_ENTITY_PREFIX
         else -> null
     }
 
@@ -74,6 +79,10 @@ object PlatformSpecialIds {
         entityId.startsWith(KUGOU_RANK_ENTITY_PREFIX) -> {
             val rankId = entityId.removePrefix(KUGOU_RANK_ENTITY_PREFIX)
             if (rankId.isBlank()) null else MusicPlatform.KUGOU to rankId
+        }
+        entityId.startsWith(QQ_RANK_ENTITY_PREFIX) -> {
+            val rankId = entityId.removePrefix(QQ_RANK_ENTITY_PREFIX)
+            if (rankId.isBlank()) null else MusicPlatform.QQ to rankId
         }
         else -> null
     }

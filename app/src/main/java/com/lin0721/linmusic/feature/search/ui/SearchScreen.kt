@@ -59,6 +59,9 @@ import org.koin.androidx.compose.koinViewModel
 import com.lin0721.linmusic.core.deeplink.openEntity
 import com.lin0721.linmusic.core.ui.icons.MelodiaIcons
 import com.lin0721.linmusic.core.auth.resolveCurrentPlatformAvatarUrl
+import com.lin0721.linmusic.core.platform.ExternalBrowsablePlatforms
+import com.lin0721.linmusic.core.platform.PlatformMessages
+import com.lin0721.linmusic.core.platform.usesPlatformRepository
 
 private const val ANIM_DURATION = 250
 private const val ANIM_EXIT_DURATION = 150
@@ -83,18 +86,24 @@ fun SearchScreen(
 ) {
     val motion = LocalUiMotion.current
     val discoveryState by viewModel.discoveryState.collectAsStateWithLifecycle()
-    val kugouDiscoveryState by viewModel.kugouDiscoveryState.collectAsStateWithLifecycle()
     val enabledPlatforms by viewModel.enabledPlatforms.collectAsStateWithLifecycle()
     val platformAccounts by viewModel.platformAccounts.collectAsStateWithLifecycle()
     val isKugouEnabled = MusicPlatform.KUGOU in enabledPlatforms
+    val isQqEnabled = MusicPlatform.QQ in enabledPlatforms
     val kugouAccount = platformAccounts[MusicPlatform.KUGOU]
+    val qqAccount = platformAccounts[MusicPlatform.QQ]
     val featuredTrack by viewModel.featuredTrack.collectAsStateWithLifecycle()
     val inputState by viewModel.inputState.collectAsStateWithLifecycle()
     val mode by viewModel.mode.collectAsStateWithLifecycle()
     val searchPlatforms by viewModel.searchPlatforms.collectAsStateWithLifecycle()
     val selectedPlatform by viewModel.selectedPlatform.collectAsStateWithLifecycle()
     val selectedType by viewModel.selectedType.collectAsStateWithLifecycle()
-    val kugouSelectedType by viewModel.kugouSelectedType.collectAsStateWithLifecycle()
+    val platformSelectedTypes = ExternalBrowsablePlatforms.associateWith { platform ->
+        viewModel.selectedTypeOf(platform).collectAsStateWithLifecycle().value
+    }
+    val platformResultsByType = remember(viewModel) {
+        ExternalBrowsablePlatforms.associateWith { viewModel.resultsByTypeOf(it) }
+    }
     val unifiedTracks by viewModel.unifiedTracks.collectAsStateWithLifecycle()
     val history by viewModel.history.collectAsStateWithLifecycle()
     val currentTrack by viewModel.playerManager.nowPlaying.collectAsStateWithLifecycle()
@@ -117,12 +126,13 @@ fun SearchScreen(
         null
     }
 
-    val activeKugou = kugouAccount?.takeIf { isKugouEnabled }
-    val hasCloudAccount = userProfile != null || activeKugou != null
+    val hasCloudAccount = userProfile != null || ExternalBrowsablePlatforms.any { it in enabledPlatforms && platformAccounts[it] != null }
 
     // 每个 Tab 各自持有滚动位置，切换 Tab 时不丢失浏览进度
     val resultListStates = remember { SearchType.entries.associateWith { LazyListState() } }
-    val kugouResultListStates = remember { KugouSearchType.entries.associateWith { LazyListState() } }
+    val platformResultListStates = remember {
+        ExternalBrowsablePlatforms.associateWith { PlatformSearchType.entries.associateWith { LazyListState() } }
+    }
     val externalResultListStates = remember { MusicPlatform.entries.associateWith { LazyListState() } }
 
     var optionsTrack by remember { mutableStateOf<Track?>(null) }
@@ -153,7 +163,7 @@ fun SearchScreen(
     LaunchedEffect(searchSessionId) {
         if (searchSessionId > 0L) {
             resultListStates.values.forEach { it.resetScrolledToTop() }
-            kugouResultListStates.values.forEach { it.resetScrolledToTop() }
+            platformResultListStates.values.forEach { byType -> byType.values.forEach { it.resetScrolledToTop() } }
             externalResultListStates.values.forEach { it.resetScrolledToTop() }
         }
     }
@@ -187,14 +197,14 @@ fun SearchScreen(
     }
 
     // 发现页只展示当前登录平台，不再提供平台切换胶囊
-    val activeDiscoveryPlatform = if (selectedPlatform == MusicPlatform.KUGOU && isKugouEnabled) {
-        MusicPlatform.KUGOU
+    val activeDiscoveryPlatform = if (selectedPlatform.usesPlatformRepository && selectedPlatform in enabledPlatforms) {
+        selectedPlatform
     } else {
         MusicPlatform.NETEASE
     }
     val discoveryPlatforms = listOf(activeDiscoveryPlatform)
-    val activeDiscoveryState = if (activeDiscoveryPlatform == MusicPlatform.KUGOU) {
-        kugouDiscoveryState
+    val activeDiscoveryState = if (activeDiscoveryPlatform.usesPlatformRepository) {
+        viewModel.discoveryStateOf(activeDiscoveryPlatform).collectAsStateWithLifecycle().value
     } else {
         discoveryState
     }
@@ -222,7 +232,9 @@ fun SearchScreen(
                 neteaseAvatarUrl = userProfile?.avatarUrl,
                 kugouAvatarUrl = kugouAccount?.avatarUrl,
                 isKugouEnabled = isKugouEnabled,
-                neteaseSizeParam = "200y200"
+                neteaseSizeParam = "200y200",
+                qqAvatarUrl = qqAccount?.avatarUrl,
+                isQqEnabled = isQqEnabled
             ),
             focusRequester = focusRequester,
             onQueryChange = { query ->
@@ -290,7 +302,7 @@ fun SearchScreen(
                     when (targetMode) {
                         SearchMode.Discovery -> SearchDiscoveryContent(
                             state = activeDiscoveryState,
-                            featuredTrack = if (activeDiscoveryPlatform == MusicPlatform.KUGOU) null else featuredTrack,
+                            featuredTrack = if (activeDiscoveryPlatform.usesPlatformRepository) null else featuredTrack,
                             onHotSearchClick = viewModel::searchWithKeyword,
                             onPlayFeatured = viewModel::playFeaturedTrack,
                             onPlaylistTagClick = onPlaylistCategoryClick,
@@ -392,13 +404,13 @@ fun SearchScreen(
                             onQuickLike = viewModel::quickLike,
                             showLikedBadge = showLikedBadge,
                             onOpenMoreOptions = { track -> optionsTrack = track },
-                            isKugouEnabled = isKugouEnabled,
-                            kugouSelectedType = kugouSelectedType,
-                            kugouResultsByType = viewModel.kugouResultsByType,
-                            kugouListStates = kugouResultListStates,
+                            enabledPlatforms = enabledPlatforms,
+                            platformSelectedTypes = platformSelectedTypes,
+                            platformResultsByType = platformResultsByType,
+                            platformListStates = platformResultListStates,
                             externalListStates = externalResultListStates,
-                            onSelectKugouType = viewModel::selectKugouType,
-                            onLoadMoreKugou = viewModel::loadMoreKugou,
+                            onSelectPlatformType = viewModel::selectPlatformType,
+                            onLoadMorePlatform = viewModel::loadMorePlatform,
                             onPlaylistEntityClick = onPlaylistEntityClick,
                             onArtistEntityClick = onArtistEntityClick,
                             onSongSwipeToQueue = viewModel::addTrackToPlayNext,
@@ -423,7 +435,7 @@ fun SearchScreen(
 
         optionsTrack?.let { track ->
             val unified = unifiedTracks[track.id]
-            val isKugouTrack = unified?.platform == MusicPlatform.KUGOU
+            val trackPlatform = unified?.platform ?: MusicPlatform.NETEASE
             val artistEntityIds = remember(unified) {
                 unified?.artists?.mapNotNull { artist ->
                     artist.id?.let { aid -> aid.toDeterministicLegacyId() to aid.canonical }
@@ -448,7 +460,11 @@ fun SearchScreen(
                 onArtistClick = onArtistClick,
                 onAlbumClick = { id -> onPlaylistClick(id, true) },
                 onRequireLogin = {
-                    if (isKugouTrack) ToastManager.showToast(AppI18n.current.search.loginKugouFirstToast) else showLoginSheet = true
+                    if (trackPlatform.usesPlatformRepository) {
+                        ToastManager.showToast(PlatformMessages.loginPlatformFirstHomeToast(trackPlatform))
+                    } else {
+                        showLoginSheet = true
+                    }
                 },
                 showArtistOption = if (unified != null) artistEntityIds.isNotEmpty() else track.ar.any { it.id > 0L },
                 showAlbumOption = if (unified != null) albumEntityIds.isNotEmpty() else track.al.id > 0L,

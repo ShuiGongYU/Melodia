@@ -9,6 +9,9 @@ import com.lin0721.linmusic.core.platform.UnifiedAlbum
 import com.lin0721.linmusic.core.platform.UnifiedCreator
 import com.lin0721.linmusic.core.platform.UnifiedPlaylist
 import com.lin0721.linmusic.core.platform.UnifiedTrack
+import com.lin0721.linmusic.core.platform.repository.UnifiedPlaylistTag
+import com.lin0721.linmusic.core.platform.repository.UnifiedRank
+import com.lin0721.linmusic.core.platform.repository.UnifiedRankTracksPage
 import com.lin0721.linmusic.core.source.MusicPlatform
 import kotlinx.coroutines.flow.first
 import kotlinx.serialization.json.JsonArray
@@ -41,9 +44,7 @@ data class QqRecommendShelfDto(
 
 data class QqHomeFeedDto(
     val shelves: List<QqRecommendShelfDto> = emptyList(),
-    val tracks: List<UnifiedTrack> = emptyList(),
-    val playlists: List<UnifiedPlaylist> = emptyList(),
-    val albums: List<UnifiedAlbum> = emptyList()
+    val playlists: List<UnifiedPlaylist> = emptyList()
 )
 
 // QQ 音乐发现页服务（参数对照 L-1124/QQMusicApi recommend.py/album.py 与 QQMusicApi-rs recommend.rs）
@@ -101,10 +102,14 @@ class QqDiscoverService(
 
     suspend fun getRecommendedPlaylists(
         page: Int = 1,
-        size: Int = 25
+        size: Int = 25,
+        categoryId: Int = 0
     ): Result<QqRecommendedPlaylistsPageDto> = runCatchingCancellable {
         val safePage = page.coerceAtLeast(1)
         val safeSize = size.coerceIn(1, 60)
+        if (categoryId > 0) {
+            return@runCatchingCancellable getCategoryPlaylists(categoryId, safePage, safeSize)
+        }
         val response = cgiClient.executeCgi(
             module = "music.playlist.PlaylistSquare",
             method = "GetRecommendFeed",
@@ -126,6 +131,169 @@ class QqDiscoverService(
             playlists = playlists,
             fromLimit = fromLimit,
             hasMore = hasMore
+        )
+    }
+
+    private suspend fun getCategoryPlaylists(
+        categoryId: Int,
+        safePage: Int,
+        safeSize: Int
+    ): QqRecommendedPlaylistsPageDto {
+        val response = cgiClient.executeCgi(
+            module = "playlist.PlayListCategoryServer",
+            method = "get_category_content",
+            param = buildJsonObject {
+                put("caller", "0")
+                put("category_id", categoryId)
+                put("size", safeSize)
+                // 分类歌单接口页码从 0 开始
+                put("page", safePage - 1)
+                put("use_page", 1)
+            }
+        )
+        val content = (response.data["content"] as? JsonObject) ?: return QqRecommendedPlaylistsPageDto(emptyList())
+        val totalCnt = content.qqSafeInt("total_cnt")
+        val rawItems = (content["v_item"] as? JsonArray).orEmpty()
+        val playlists = rawItems.mapNotNull { elem ->
+            val item = elem as? JsonObject ?: return@mapNotNull null
+            val basic = (item["basic"] as? JsonObject) ?: return@mapNotNull null
+            parseRecommendPlaylist(basic)
+        }
+        val consumed = (safePage - 1) * safeSize + rawItems.size
+        return QqRecommendedPlaylistsPageDto(
+            playlists = playlists,
+            fromLimit = consumed,
+            hasMore = rawItems.isNotEmpty() && consumed < totalCnt
+        )
+    }
+
+    suspend fun getPlaylistTags(): Result<List<UnifiedPlaylistTag>> = runCatchingCancellable {
+        val response = cgiClient.executeCgi(
+            module = "music.playlist.PlaylistSquare",
+            method = "GetAllTag",
+            param = buildJsonObject {}
+        )
+        val groups = (response.data["v_group"] as? JsonArray).orEmpty()
+        groups.mapNotNull { groupElem ->
+            val groupObj = groupElem as? JsonObject ?: return@mapNotNull null
+            val groupId = groupObj.qqSafeInt("group_id")
+            val groupName = groupObj.qqSafeString("group_name")
+            if (groupName.isBlank()) return@mapNotNull null
+            val children = (groupObj["v_item"] as? JsonArray).orEmpty().mapNotNull { itemElem ->
+                val itemObj = itemElem as? JsonObject ?: return@mapNotNull null
+                val itemId = itemObj.qqSafeInt("id")
+                val itemName = itemObj.qqSafeString("name")
+                if (itemId <= 0 || itemName.isBlank()) return@mapNotNull null
+                UnifiedPlaylistTag(id = itemId, name = itemName)
+            }
+            if (children.isEmpty()) return@mapNotNull null
+            UnifiedPlaylistTag(id = groupId, name = groupName, children = children)
+        }
+    }
+
+    suspend fun getRankList(): Result<List<UnifiedRank>> = runCatchingCancellable {
+        val response = cgiClient.executeCgi(
+            module = "musicToplist.ToplistInfoServer",
+            method = "GetAll",
+            param = buildJsonObject {}
+        )
+        val groups = (response.data["group"] as? JsonArray).orEmpty()
+        val ranks = mutableListOf<UnifiedRank>()
+        for (groupElem in groups) {
+            val groupObj = groupElem as? JsonObject ?: continue
+            val toplists = (groupObj["toplist"] as? JsonArray).orEmpty()
+            for (rankElem in toplists) {
+                val rankObj = rankElem as? JsonObject ?: continue
+                val topId = rankObj.qqSafeLong("topId")
+                // MV 榜（topId=201）无音频 songInfoList，需过滤
+                if (topId <= 0L || topId == MV_TOPLIST_ID) continue
+                val title = rankObj.qqSafeString("title")
+                if (title.isBlank()) continue
+                val topSongs = (rankObj["song"] as? JsonArray).orEmpty().mapNotNull { songElem ->
+                    val sObj = songElem as? JsonObject ?: return@mapNotNull null
+                    val songTitle = sObj.qqSafeString("title")
+                    if (songTitle.isBlank()) return@mapNotNull null
+                    val singer = sObj.qqSafeString("singerName")
+                    if (singer.isNotBlank()) "$songTitle - $singer" else songTitle
+                }
+                ranks += parseRankInfo(rankObj, topId, title, topSongs)
+            }
+        }
+        ranks
+    }
+
+    suspend fun getRankTracks(
+        rank: UnifiedRank,
+        page: Int = 1,
+        pageSize: Int = 30
+    ): Result<UnifiedRankTracksPage> = runCatchingCancellable {
+        val topId = rank.rawRankId.takeIf { it > 0L } ?: rank.id.toLongOrNull()
+            ?: throw IllegalArgumentException("无效 QQ 排行榜 ID: ${rank.id}")
+        val safePage = page.coerceAtLeast(1)
+        val safeSize = pageSize.coerceIn(1, 100)
+        val offset = (safePage - 1) * safeSize
+        val response = cgiClient.executeCgi(
+            module = "musicToplist.ToplistInfoServer",
+            method = "GetDetail",
+            param = buildJsonObject {
+                put("topId", topId)
+                put("offset", offset)
+                put("num", safeSize)
+                put("period", "")
+            }
+        )
+        val infoObj = response.data["data"] as? JsonObject
+        val totalNum = infoObj?.qqSafeInt("totalNum") ?: 0
+        val rawSongList = (response.data["songInfoList"] as? JsonArray).orEmpty()
+        val tracks = rawSongList.mapNotNull { elem ->
+            (elem as? JsonObject)?.let(QqTrackMapper::toUnifiedTrack)
+        }
+        val resolvedRank = if (infoObj != null) {
+            val infoTitle = infoObj.qqSafeString("title").ifBlank { rank.name }
+            parseRankInfo(infoObj, topId, infoTitle, rank.topSongs).let { parsed ->
+                parsed.copy(
+                    coverUrl = parsed.coverUrl.ifBlank { rank.coverUrl },
+                    updateFrequency = parsed.updateFrequency.ifBlank { rank.updateFrequency },
+                    intro = parsed.intro.ifBlank { rank.intro }
+                )
+            }
+        } else {
+            rank
+        }
+        UnifiedRankTracksPage(
+            rank = resolvedRank,
+            tracks = tracks,
+            totalCount = totalNum.takeIf { it > 0 } ?: (offset + rawSongList.size),
+            page = safePage,
+            hasMore = rawSongList.isNotEmpty() && offset + rawSongList.size < totalNum
+        )
+    }
+
+    private fun parseRankInfo(
+        obj: JsonObject,
+        topId: Long,
+        title: String,
+        topSongs: List<String>
+    ): UnifiedRank {
+        val cover = obj.qqSafeString("frontPicUrl")
+            .ifBlank { obj.qqSafeString("headPicUrl") }
+            .ifBlank { obj.qqSafeString("musichallPicUrl") }
+            .toHttpsUrl()
+        val intro = obj.qqSafeString("intro")
+            .replace(HTML_BR_REGEX, "\n")
+            .trim()
+        val updateFrequency = obj.qqSafeString("updateTips")
+            .ifBlank { obj.qqSafeString("updateTime") }
+        return UnifiedRank(
+            platform = MusicPlatform.QQ,
+            id = topId.toString(),
+            rawRankId = topId,
+            rankCid = 0L,
+            name = title,
+            coverUrl = cover,
+            updateFrequency = updateFrequency,
+            topSongs = topSongs,
+            intro = intro
         )
     }
 
@@ -189,9 +357,7 @@ class QqDiscoverService(
         )
         val shelvesJson = (response.data["v_shelf"] as? JsonArray).orEmpty()
         val shelves = mutableListOf<QqRecommendShelfDto>()
-        val tracks = mutableListOf<UnifiedTrack>()
         val playlists = mutableListOf<UnifiedPlaylist>()
-        val albums = mutableListOf<UnifiedAlbum>()
 
         for (shelfElem in shelvesJson) {
             val shelfObj = shelfElem as? JsonObject ?: continue
@@ -203,20 +369,19 @@ class QqDiscoverService(
                 cardCount += cards.size
                 for (cardElem in cards) {
                     val cardObj = cardElem as? JsonObject ?: continue
-                    val songCandidate = (cardObj["songInfo"] as? JsonObject) ?: (cardObj["song"] as? JsonObject)
-                    if (songCandidate != null) {
-                        QqTrackMapper.toUnifiedTrack(songCandidate)?.let { tracks += it }
-                        continue
-                    }
-                    val playlistCandidate = (cardObj["playlist"] as? JsonObject)
-                    if (playlistCandidate != null) {
-                        parseRecommendPlaylist(playlistCandidate)?.let { playlists += it }
-                        continue
-                    }
-                    val albumCandidate = (cardObj["album"] as? JsonObject)
-                    if (albumCandidate != null) {
-                        QqTrackMapper.toUnifiedAlbum(albumCandidate)?.let { albums += it }
-                    }
+                    // 视频、网页等卡片无法播放，只取歌单
+                    if (cardObj.qqSafeInt("type", Int.MIN_VALUE) != FEED_CARD_TYPE_PLAYLIST) continue
+                    val rawId = cardObj.qqSafeString("id")
+                    if (rawId.isBlank() || rawId == "0") continue
+                    val title = cardObj.qqSafeString("title")
+                    if (title.isBlank()) continue
+                    playlists += UnifiedPlaylist(
+                        id = PlaylistId.of(MusicPlatform.QQ, rawId),
+                        name = title,
+                        coverUrl = cardObj.qqSafeString("cover").toHttpsUrl(),
+                        description = cardObj.qqSafeString("subtitle").takeIf { it.isNotBlank() },
+                        playCount = cardObj.qqSafeLong("cnt")
+                    )
                 }
             }
             shelves += QqRecommendShelfDto(
@@ -228,9 +393,7 @@ class QqDiscoverService(
         }
         QqHomeFeedDto(
             shelves = shelves,
-            tracks = tracks,
-            playlists = playlists,
-            albums = albums
+            playlists = playlists
         )
     }
 
@@ -263,23 +426,28 @@ class QqDiscoverService(
             PlaylistId.of(MusicPlatform.QQ, rawId.toString())
         }
         val coverFromNested = (basic["cover"] as? JsonObject)?.let { cover ->
-            cover.qqSafeString("default_url")
+            cover.qqSafeString("big_url")
                 .ifBlank { cover.qqSafeString("medium_url") }
+                .ifBlank { cover.qqSafeString("default_url") }
                 .ifBlank { cover.qqSafeString("small_url") }
         }.orEmpty()
         val creatorObj = basic["creator"] as? JsonObject
         val creatorNick = creatorObj?.qqSafeString("nick").orEmpty()
             .ifBlank { creatorObj?.qqSafeString("name").orEmpty() }
+        val creatorAvatar = creatorObj?.qqSafeString("avatarUrl").orEmpty()
+            .ifBlank { creatorObj?.qqSafeString("avatar").orEmpty() }
+            .toHttpsUrl()
         val creator = when {
-            base?.creator != null && base.creator.nickname.isNotBlank() -> base.creator
+            base?.creator != null && base.creator.nickname.isNotBlank() -> base.creator.copy(
+                avatarUrl = base.creator.avatarUrl.toHttpsUrl().ifBlank { creatorAvatar }
+            )
             creatorNick.isNotBlank() -> {
                 val uid = creatorObj?.qqSafeString("encrypt_uin").orEmpty()
                     .ifBlank { creatorObj?.qqSafeLong("uin")?.takeIf { u -> u > 0L }?.toString().orEmpty() }
                 UnifiedCreator(
                     id = base?.creator?.id ?: uid.takeIf { it.isNotBlank() }?.let { AccountId.qq(it) },
                     nickname = creatorNick,
-                    avatarUrl = base?.creator?.avatarUrl.orEmpty()
-                        .ifBlank { creatorObj?.qqSafeString("avatarUrl").orEmpty() }
+                    avatarUrl = base?.creator?.avatarUrl.orEmpty().toHttpsUrl().ifBlank { creatorAvatar }
                 )
             }
             else -> base?.creator
@@ -287,7 +455,7 @@ class QqDiscoverService(
         return UnifiedPlaylist(
             id = id,
             name = base?.name.orEmpty().ifBlank { basic.qqSafeString("title") },
-            coverUrl = base?.coverUrl.orEmpty().ifBlank { coverFromNested },
+            coverUrl = base?.coverUrl.orEmpty().ifBlank { coverFromNested }.toHttpsUrl(),
             description = base?.description,
             playCount = base?.playCount ?: basic.qqSafeLong("play_cnt"),
             creator = creator,
@@ -300,6 +468,9 @@ class QqDiscoverService(
         const val DEFAULT_RADIO_ID = 99
         const val DEFAULT_NEW_SONG_TYPE = 5
         const val DEFAULT_NEW_ALBUM_AREA = 1
+        const val MV_TOPLIST_ID = 201L
+        const val FEED_CARD_TYPE_PLAYLIST = 500
+        private val HTML_BR_REGEX = Regex("<br\\s*/?>", RegexOption.IGNORE_CASE)
     }
 }
 

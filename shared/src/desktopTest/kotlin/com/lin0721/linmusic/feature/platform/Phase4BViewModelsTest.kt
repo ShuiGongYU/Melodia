@@ -117,8 +117,8 @@ import com.lin0721.linmusic.feature.playlist.domain.TrackBatchActionsDelegate
 import com.lin0721.linmusic.feature.playlist.domain.UpdatePlaylistCoverUseCase
 import com.lin0721.linmusic.feature.playlist.ui.PlaylistUiState
 import com.lin0721.linmusic.feature.playlist.ui.PlaylistViewModel
-import com.lin0721.linmusic.feature.playlist.ui.kugouRankEntityId
-import com.lin0721.linmusic.feature.playlist.ui.parseKugouRankEntityId
+import com.lin0721.linmusic.feature.playlist.ui.platformRankEntityId
+import com.lin0721.linmusic.feature.playlist.ui.parsePlatformRankEntityId
 import com.lin0721.linmusic.feature.podcast.ui.FakePlaybackController
 import com.lin0721.linmusic.feature.podcast.ui.InMemoryPreferencesStore
 import com.lin0721.linmusic.feature.podcast.ui.testResourceProvider
@@ -135,7 +135,7 @@ import com.lin0721.linmusic.feature.search.domain.SearchPageResult
 import com.lin0721.linmusic.feature.search.domain.SearchSuggestion
 import com.lin0721.linmusic.feature.search.domain.SearchType
 import com.lin0721.linmusic.feature.search.ui.DiscoveryUiState
-import com.lin0721.linmusic.feature.search.ui.KugouSearchType
+import com.lin0721.linmusic.feature.search.ui.PlatformSearchType
 import com.lin0721.linmusic.feature.search.ui.SearchResultsUiState
 import com.lin0721.linmusic.feature.search.ui.SearchViewModel
 import java.io.File
@@ -362,8 +362,8 @@ class Phase4BViewModelsTest {
             name = "酷狗飙升榜:TOP500",
             coverUrl = ""
         )
-        val encodedRank = kugouRankEntityId(sampleRank)
-        val decodedRank = parseKugouRankEntityId(encodedRank)
+        val encodedRank = platformRankEntityId(sampleRank)
+        val decodedRank = parsePlatformRankEntityId(encodedRank)
         assertEquals(6666L, decodedRank?.rawRankId)
         assertEquals(88L, decodedRank?.rankCid)
         assertEquals("酷狗飙升榜:TOP500", decodedRank?.name)
@@ -392,9 +392,10 @@ class Phase4BViewModelsTest {
     }
 
     @Test
-    fun `LibraryViewModel 支持QQ歌单收藏专辑关注歌手且默认关闭时不出现`() = runTest(scheduler) {
+    fun `LibraryViewModel 支持QQ歌单收藏专辑关注歌手且关闭时不出现`() = runTest(scheduler) {
         val prefs = UserPreferences(InMemoryPreferencesStore())
         val settings = SettingsPreferences(InMemoryPreferencesStore())
+        settings.saveQqPlatformEnabled(false)
         val externalStore = PlaylistExternalTrackStore(InMemoryPreferencesStore())
         val qqAcc = StoredAccount(
             uid = 2002L,
@@ -473,7 +474,7 @@ class Phase4BViewModelsTest {
         }
         advanceUntilIdle()
 
-        // 默认 QQ 开关关闭：不加载 QQ 音乐库，建单提示 QQ 未启用
+        // QQ 开关关闭：不加载 QQ 音乐库，建单提示 QQ 未启用
         assertTrue(vm.uiState.value is LibraryUiState.Loading)
         val disabledToasts = mutableListOf<String>()
         val toastJob = launch { vm.toastEvent.collect { disabledToasts += it } }
@@ -617,7 +618,7 @@ class Phase4BViewModelsTest {
 
         vm.selectPlatform(MusicPlatform.KUGOU)
         advanceUntilIdle()
-        val discovery = vm.kugouDiscoveryState.value as DiscoveryUiState.Success
+        val discovery = vm.discoveryStateOf(MusicPlatform.KUGOU).value as DiscoveryUiState.Success
         assertEquals(listOf("酷狗热歌"), discovery.hotSearches.map { it.keyword })
 
         vm.activateSearch()
@@ -627,7 +628,7 @@ class Phase4BViewModelsTest {
 
         vm.searchWithKeyword("稻香")
         advanceUntilIdle()
-        val songResults = vm.kugouResultsByType.getValue(KugouSearchType.SONG).value as SearchResultsUiState.Success
+        val songResults = vm.resultsByTypeOf(MusicPlatform.KUGOU).getValue(PlatformSearchType.SONG).value as SearchResultsUiState.Success
         val track = (songResults.items.single() as com.lin0721.linmusic.feature.search.domain.SearchResultItem.SongItem).track
         vm.playSong(track)
         val enqueued = player.queueCalls.last().items.single()
@@ -637,7 +638,7 @@ class Phase4BViewModelsTest {
         settings.saveKugouPlatformEnabled(false)
         advanceUntilIdle()
         assertEquals(MusicPlatform.NETEASE, vm.selectedPlatform.value)
-        assertTrue(vm.kugouResultsByType.getValue(KugouSearchType.SONG).value is SearchResultsUiState.Idle)
+        assertTrue(vm.resultsByTypeOf(MusicPlatform.KUGOU).getValue(PlatformSearchType.SONG).value is SearchResultsUiState.Idle)
         val callsBefore = kugouSearchRepo.searchCalls
         vm.selectPlatform(MusicPlatform.KUGOU)
         advanceUntilIdle()
@@ -1575,9 +1576,11 @@ class PlaylistPlatformRegressionTest {
     }
 
     @Test
-    fun `QQ 开关默认关闭时加载 QQ 歌单返回禁用提示`() = runTest(scheduler) {
+    fun `关闭 QQ 开关时加载 QQ 歌单返回禁用提示`() = runTest(scheduler) {
         val store = InMemoryPreferencesStore()
-        val vm = buildVm(UserPreferences(store), SettingsPreferences(store), PlaylistExternalTrackStore(store))
+        val settings = SettingsPreferences(store)
+        settings.saveQqPlatformEnabled(false)
+        val vm = buildVm(UserPreferences(store), settings, PlaylistExternalTrackStore(store))
         vm.loadEntity("qq:123456", isAlbum = false)
         advanceUntilIdle()
         val error = vm.uiState.value as PlaylistUiState.Error

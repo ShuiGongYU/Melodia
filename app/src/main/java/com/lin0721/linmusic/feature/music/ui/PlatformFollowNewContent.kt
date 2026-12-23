@@ -47,6 +47,7 @@ import com.lin0721.linmusic.core.ui.theme.rememberMelodiaGridColumns
 import com.lin0721.linmusic.core.ui.theme.uiTween
 import com.lin0721.linmusic.feature.home.ui.ErrorContent
 import com.lin0721.linmusic.feature.home.ui.LoadingIndicator
+import com.lin0721.linmusic.core.platform.PlatformMessages
 import com.lin0721.linmusic.feature.newworks.domain.formatPublishDateRelative
 import com.lin0721.linmusic.feature.newworks.domain.summaryText
 import com.lin0721.linmusic.feature.newworks.ui.ReleaseFeedCard
@@ -57,9 +58,10 @@ import com.lin0721.linmusic.feature.playlist.ui.PlaylistImportTargetSheet
 private const val LOAD_MORE_THRESHOLD = 2
 private const val STATE_FADE_MS = 200
 
-// 酷狗首页「音乐 -> 关注新发」：复用网易云发布卡片与更多菜单
+// 平台首页「音乐 -> 关注新发」：复用网易云发布卡片与更多菜单
 @Composable
-fun KugouFollowNewContent(
+fun PlatformFollowNewContent(
+    platform: MusicPlatform,
     uiState: PlatformFollowNewUiState,
     status: PlatformFollowNewStatus,
     importState: PlaylistImportState,
@@ -78,7 +80,7 @@ fun KugouFollowNewContent(
         targetState = uiState,
         contentKey = { it::class },
         transitionSpec = { fadeIn(fadeSpec) togetherWith fadeOut(fadeSpec) },
-        label = "kugou_follow_new_state_fade",
+        label = "platform_follow_new_state_fade",
         modifier = modifier.fillMaxSize()
     ) { state ->
         when (state) {
@@ -87,11 +89,11 @@ fun KugouFollowNewContent(
             }
 
             PlatformFollowNewUiState.NotLoggedIn -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                EmptyState(icon = MelodiaIcons.Person, title = S.home.toastLoginKugouFirst)
+                EmptyState(icon = MelodiaIcons.Person, title = PlatformMessages.loginPlatformFirstHomeToast(platform))
             }
 
             PlatformFollowNewUiState.Disabled -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                EmptyState(icon = MelodiaIcons.Album, title = S.search.kugouDisabledError)
+                EmptyState(icon = MelodiaIcons.Album, title = PlatformMessages.searchDisabledError(platform))
             }
 
             PlatformFollowNewUiState.Empty -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -102,7 +104,8 @@ fun KugouFollowNewContent(
                 ErrorContent(message = state.message, onRetry = onRetry)
             }
 
-            is PlatformFollowNewUiState.Success -> KugouFollowNewList(
+            is PlatformFollowNewUiState.Success -> PlatformFollowNewList(
+                platform = platform,
                 state = state,
                 status = status,
                 importState = importState,
@@ -119,7 +122,8 @@ fun KugouFollowNewContent(
 }
 
 @Composable
-private fun KugouFollowNewList(
+private fun PlatformFollowNewList(
+    platform: MusicPlatform,
     state: PlatformFollowNewUiState.Success,
     status: PlatformFollowNewStatus,
     importState: PlaylistImportState,
@@ -262,7 +266,7 @@ private fun KugouFollowNewList(
                 onAddToPlaylist(album, playlistId)
                 importAlbum = null
             },
-            availablePlatforms = listOf(MusicPlatform.KUGOU),
+            availablePlatforms = listOf(platform),
             onCreateForPlatformAndImport = { name, _ ->
                 onCreatePlaylistAndAdd(album, name)
                 importAlbum = null

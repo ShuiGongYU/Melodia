@@ -15,6 +15,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.stateIn
 import org.koin.core.Koin
 import org.koin.core.parameter.parametersOf
+import org.koin.core.qualifier.named
 import java.io.File
 import kotlin.reflect.KClass
 
@@ -24,8 +25,9 @@ fun Koin.desktopAppDependencies(): DesktopAppDependencies {
     return DesktopAppDependencies(
         homeViewModel = get(),
         musicViewModelLazy = lazy { get() },
-        kugouMusicViewModelLazy = lazy { get() },
-        kugouFollowNewViewModelLazy = lazy { get() },
+        platformMusicViewModelFactory = { platform -> koin.get(qualifier = named(platform.name)) },
+        platformFollowNewViewModelFactory = { platform -> koin.get(qualifier = named(platform.name)) },
+        platformCategoryPlaylistsViewModelFactory = { platform -> koin.get(qualifier = named(platform.name)) },
         podcastViewModelLazy = lazy { get() },
         newWorksViewModelLazy = lazy { get() },
         libraryViewModel = get(),

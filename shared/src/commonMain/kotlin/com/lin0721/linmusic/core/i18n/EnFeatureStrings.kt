@@ -6,7 +6,7 @@ import com.lin0721.linmusic.core.i18n.strings.SearchStrings
 import com.lin0721.linmusic.core.player.PersonalFmMode
 import com.lin0721.linmusic.core.source.MusicPlatform
 import com.lin0721.linmusic.feature.search.domain.SearchType
-import com.lin0721.linmusic.feature.search.ui.KugouSearchType
+import com.lin0721.linmusic.feature.search.ui.PlatformSearchType
 import java.util.Locale
 
 private val EnMonthsShort = listOf(
@@ -71,6 +71,8 @@ internal val EnHomeStrings: HomeStrings = object : HomeStrings {
     override val shelfNewAlbums = "New Albums"
     override val shelfKugouToplists = "Kugou Charts"
     override val sourceKugouDiscover = "Kugou Discover"
+    override val shelfQqToplists = "QQ Music Charts"
+    override val sourceQqDiscover = "QQ Music Discover"
     override val toastDailyNoSongs = "No daily recommended tracks available"
     override val toastDiscoverNoSongs = "No playable discover tracks available"
     override val toastAddedToPlayNext = "Added to play next"
@@ -292,7 +294,6 @@ internal val EnSearchStrings: SearchStrings = object : SearchStrings {
     override val suggestionAlbum = "Album"
     override val suggestionSong = "Song"
     override val searchInNetease = "Search on NetEase"
-    override val loginKugouFirstToast = "Please sign in to Kugou first"
 
     override val hotSearchHeader = "Trending"
     override val hotTagsHeader = "Curated Playlists"
@@ -313,7 +314,6 @@ internal val EnSearchStrings: SearchStrings = object : SearchStrings {
 
     override val searchSourceLabel = "Search"
     override val toastLoginSyncing = "Signed in. Syncing data..."
-    override val kugouHotLoadFailed = "Failed to load Kugou trending searches"
     override val externalServiceNotFound = "Search service unavailable for this platform"
     override val searchFailed = "Search failed"
     override val noAudioSourcePlugin = "No source plugin available for this platform"
@@ -370,14 +370,16 @@ internal val EnSearchStrings: SearchStrings = object : SearchStrings {
         SearchType.LYRIC -> typeLyric
     }
 
-    override fun kugouSearchTypeLabel(type: KugouSearchType) = when (type) {
-        KugouSearchType.COMPLEX -> typeComplex
-        KugouSearchType.SONG -> typeSong
-        KugouSearchType.PLAYLIST -> typePlaylist
-        KugouSearchType.ALBUM -> typeAlbum
-        KugouSearchType.ARTIST -> typeArtist
-        KugouSearchType.LYRIC -> typeLyric
+    override fun platformSearchTypeLabel(type: PlatformSearchType) = when (type) {
+        PlatformSearchType.COMPLEX -> typeComplex
+        PlatformSearchType.SONG -> typeSong
+        PlatformSearchType.PLAYLIST -> typePlaylist
+        PlatformSearchType.ALBUM -> typeAlbum
+        PlatformSearchType.ARTIST -> typeArtist
+        PlatformSearchType.LYRIC -> typeLyric
     }
+
+    override fun platformHotLoadFailed(platformName: String) = "Failed to load $platformName trending searches"
 
     override fun platformDisplayName(platform: MusicPlatform) = when (platform) {
         MusicPlatform.NETEASE -> platformNameNetease

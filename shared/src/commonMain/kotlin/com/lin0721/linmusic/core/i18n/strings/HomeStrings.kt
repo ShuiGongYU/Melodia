@@ -66,6 +66,8 @@ interface HomeStrings {
     val shelfNewAlbums: String
     val shelfKugouToplists: String
     val sourceKugouDiscover: String
+    val shelfQqToplists: String
+    val sourceQqDiscover: String
     val toastDailyNoSongs: String
     val toastDiscoverNoSongs: String
     val toastAddedToPlayNext: String

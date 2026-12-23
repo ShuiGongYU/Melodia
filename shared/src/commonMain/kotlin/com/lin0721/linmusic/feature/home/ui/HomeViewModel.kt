@@ -93,8 +93,8 @@ import com.lin0721.linmusic.feature.home.domain.HomeCardKind
 import com.lin0721.linmusic.feature.home.domain.HomeCardTarget
 import com.lin0721.linmusic.feature.home.domain.HomeSection
 import com.lin0721.linmusic.feature.home.domain.HomeSectionCard
-import com.lin0721.linmusic.feature.playlist.ui.kugouRankEntityId
-import com.lin0721.linmusic.feature.playlist.ui.parseKugouRankEntityId
+import com.lin0721.linmusic.feature.playlist.ui.platformRankEntityId
+import com.lin0721.linmusic.feature.playlist.ui.parsePlatformRankEntityId
 import com.lin0721.linmusic.core.kugou.runCatchingCancellable
 import com.lin0721.linmusic.core.librarystore.LibraryListStore
 import com.lin0721.linmusic.core.platform.AccountId
@@ -728,7 +728,7 @@ class HomeViewModel(
         val tracks = (state as? HomeUiState.Success)?.data?.platformState(platform)?.discoverTracks.orEmpty()
         if (tracks.isNotEmpty()) {
             val queueItems = tracks.map(QueueItem::fromUnified)
-            playerManager.playQueue(queueItems, index.coerceIn(0, queueItems.size - 1), AppI18n.current.home.sourceKugouDiscover)
+            playerManager.playQueue(queueItems, index.coerceIn(0, queueItems.size - 1), PlatformMessages.discoverSourceName(platform))
         } else {
             viewModelScope.launch { _toastEvent.emit(AppI18n.current.home.toastDiscoverNoSongs) }
         }
@@ -739,7 +739,7 @@ class HomeViewModel(
         viewModelScope.launch { _toastEvent.emit(AppI18n.current.home.toastAddedToPlayNext) }
     }
 
-    fun playKugouRank(rank: UnifiedRank, startIndex: Int = 0) {
+    fun playPlatformRank(rank: UnifiedRank, startIndex: Int = 0) {
         val router = platformDiscoverRouter ?: return
         viewModelScope.launch {
             router.getRankTracks(rank, page = 1, pageSize = 50).first().fold(
@@ -754,7 +754,7 @@ class HomeViewModel(
                             name = rank.name,
                             coverUrl = rank.coverUrl,
                             platform = rank.platform,
-                            rawId = kugouRankEntityId(rank)
+                            rawId = platformRankEntityId(rank)
                         )
                         playerManager.playQueue(queueItems, startIndex.coerceIn(0, queueItems.size - 1), rank.name, source)
                     }
@@ -764,7 +764,7 @@ class HomeViewModel(
         }
     }
 
-    fun addKugouRankToPlayNext(rank: UnifiedRank) {
+    fun addPlatformRankToPlayNext(rank: UnifiedRank) {
         val router = platformDiscoverRouter ?: return
         viewModelScope.launch {
             router.getRankTracks(rank, page = 1, pageSize = 50).first().fold(
@@ -1146,7 +1146,7 @@ class HomeViewModel(
             HomeCardKind.RANK -> {
                 if (card.platform.usesPlatformRepository) {
                     val rank = resolvePlatformRank(card)
-                    if (rank != null) playKugouRank(rank)
+                    if (rank != null) playPlatformRank(rank)
                 }
             }
             HomeCardKind.SONG -> {
@@ -1159,7 +1159,7 @@ class HomeViewModel(
                         playerManager.playQueue(
                             queueItems,
                             index,
-                            shelfTitle.ifBlank { AppI18n.current.home.sourceKugouDiscover }
+                            shelfTitle.ifBlank { PlatformMessages.discoverSourceName(card.platform) }
                         )
                     }
                 } else {
@@ -1238,7 +1238,7 @@ class HomeViewModel(
             HomeCardKind.RANK -> {
                 if (card.platform.usesPlatformRepository) {
                     val rank = resolvePlatformRank(card)
-                    if (rank != null) addKugouRankToPlayNext(rank)
+                    if (rank != null) addPlatformRankToPlayNext(rank)
                 }
             }
         }
@@ -1247,9 +1247,9 @@ class HomeViewModel(
     private fun resolvePlatformRank(card: HomeSectionCard): UnifiedRank? {
         val fromFeed = (_uiState.value as? HomeUiState.Success)
             ?.data?.platformState(card.platform)?.toplists
-            ?.firstOrNull { kugouRankEntityId(it) == card.entityId }
+            ?.firstOrNull { platformRankEntityId(it) == card.entityId }
         if (fromFeed != null) return fromFeed
-        val parsed = parseKugouRankEntityId(card.entityId) ?: return null
+        val parsed = parsePlatformRankEntityId(card.entityId) ?: return null
         return UnifiedRank(
             platform = card.platform,
             id = "${card.platform.key}:rank:${parsed.rawRankId}",
@@ -1565,12 +1565,12 @@ class HomeViewModel(
         if (state.toplists.isNotEmpty()) {
             result += HomeSection.Shelf(
                 blockCode = "${platform.key}_toplists",
-                title = homeStrings.shelfKugouToplists,
+                title = PlatformMessages.toplistsShelfTitle(platform),
                 showRank = true,
                 cards = state.toplists.map { rank ->
                     HomeSectionCard(
                         platform = platform,
-                        entityId = kugouRankEntityId(rank),
+                        entityId = platformRankEntityId(rank),
                         kind = HomeCardKind.RANK,
                         title = rank.name,
                         coverUrl = rank.coverUrl,

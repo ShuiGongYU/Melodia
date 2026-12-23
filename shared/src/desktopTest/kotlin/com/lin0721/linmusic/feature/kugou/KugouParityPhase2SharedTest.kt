@@ -151,7 +151,7 @@ import com.lin0721.linmusic.feature.playlist.domain.TrackBatchActionsDelegate
 import com.lin0721.linmusic.feature.playlist.domain.UpdatePlaylistCoverUseCase
 import com.lin0721.linmusic.feature.playlist.ui.PlaylistUiState
 import com.lin0721.linmusic.feature.playlist.ui.PlaylistViewModel
-import com.lin0721.linmusic.feature.playlist.ui.kugouRankEntityId
+import com.lin0721.linmusic.feature.playlist.ui.platformRankEntityId
 import com.lin0721.linmusic.feature.podcast.ui.FakePlaybackController
 import com.lin0721.linmusic.feature.podcast.ui.FakePodcastRepository
 import com.lin0721.linmusic.feature.podcast.ui.InMemoryPreferencesStore
@@ -170,7 +170,7 @@ import com.lin0721.linmusic.feature.search.domain.SearchPageResult
 import com.lin0721.linmusic.feature.search.domain.SearchResultItem
 import com.lin0721.linmusic.feature.search.domain.SearchSuggestion
 import com.lin0721.linmusic.feature.search.domain.SearchType
-import com.lin0721.linmusic.feature.search.ui.KugouSearchType
+import com.lin0721.linmusic.feature.search.ui.PlatformSearchType
 import com.lin0721.linmusic.feature.search.ui.SearchResultsUiState
 import com.lin0721.linmusic.feature.search.ui.SearchViewModel
 import kotlinx.coroutines.CoroutineScope
@@ -1023,7 +1023,7 @@ class KugouParityPhase2SharedTest {
         assertEquals(listOf(TrackId.kugou("HASH_PG_2")), selBatch.tracks.map { it.trackId })
 
         // 3. 酷狗排行榜整单下载应翻页补全全部曲目
-        val rankEntityId = kugouRankEntityId(rank)
+        val rankEntityId = platformRankEntityId(rank)
         vm.loadEntity(rankEntityId, isAlbum = false)
         advanceUntilIdle()
         val rkState = vm.uiState.value as PlaylistUiState.Success
@@ -1291,11 +1291,11 @@ class KugouParityPhase2SharedTest {
             )
         }
         advanceUntilIdle()
-        vm.selectKugouType(KugouSearchType.LYRIC)
+        vm.selectPlatformType(MusicPlatform.KUGOU, PlatformSearchType.LYRIC)
         vm.searchWithKeyword("小黄花")
-        awaitState { vm.kugouResultsByType.getValue(KugouSearchType.LYRIC).value is SearchResultsUiState.Success }
+        awaitState { vm.resultsByTypeOf(MusicPlatform.KUGOU).getValue(PlatformSearchType.LYRIC).value is SearchResultsUiState.Success }
 
-        val lyricState = vm.kugouResultsByType.getValue(KugouSearchType.LYRIC).value as SearchResultsUiState.Success
+        val lyricState = vm.resultsByTypeOf(MusicPlatform.KUGOU).getValue(PlatformSearchType.LYRIC).value as SearchResultsUiState.Success
         val uiItem = lyricState.items.single() as SearchResultItem.LyricItem
         assertEquals("晴天", uiItem.track.name)
         assertTrue(uiItem.matchedLyric.contains("小黄花"))

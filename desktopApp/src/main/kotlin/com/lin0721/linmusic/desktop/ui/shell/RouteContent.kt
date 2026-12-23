@@ -8,7 +8,7 @@ import com.lin0721.linmusic.desktop.ui.artist.ArtistPage
 import com.lin0721.linmusic.desktop.ui.cloud.CloudPage
 import com.lin0721.linmusic.desktop.ui.home.DailyRecommendPage
 import com.lin0721.linmusic.desktop.ui.home.HomePage
-import com.lin0721.linmusic.desktop.ui.home.KugouCategoryPage
+import com.lin0721.linmusic.desktop.ui.home.PlatformCategoryPage
 import com.lin0721.linmusic.desktop.ui.home.StyleDetailPage
 import com.lin0721.linmusic.desktop.ui.local.LocalPlaylistPage
 import com.lin0721.linmusic.desktop.ui.navigation.DesktopEntry
@@ -31,6 +31,7 @@ import com.lin0721.linmusic.desktop.ui.listentogether.ListenTogetherPage
 import com.lin0721.linmusic.desktop.ui.message.MessagesPage
 import com.lin0721.linmusic.core.ui.components.CollectPromptEvent
 import com.lin0721.linmusic.desktop.ui.settings.SettingsPage
+import com.lin0721.linmusic.feature.music.ui.PlatformCategoryPlaylistsViewModel
 import com.lin0721.linmusic.feature.profile.ui.PlatformProfileViewModel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
@@ -63,8 +64,8 @@ internal fun RouteContent(
             HomePage(
                 viewModel = deps.homeViewModel,
                 musicViewModel = deps.musicViewModel,
-                kugouMusicViewModel = deps.kugouMusicViewModel,
-                kugouFollowNewViewModel = deps.kugouFollowNewViewModel,
+                platformMusicViewModelFor = deps::platformMusicViewModel,
+                platformFollowNewViewModelFor = deps::platformFollowNewViewModel,
                 podcastViewModel = deps.podcastViewModel,
                 newWorksViewModel = deps.newWorksViewModel,
                 selectedTab = state.homeTab,
@@ -73,8 +74,8 @@ internal fun RouteContent(
                 onNewWorksSelectedChange = state::selectNewWorks,
                 onPlaylistClick = { id, title -> state.navigate(DesktopRoute.Playlist(id, title)) },
                 onStyleClick = { id, name -> state.navigate(DesktopRoute.Style(id, name)) },
-                onKugouCategoryClick = { id, name, parentId, parentName, colorIndex ->
-                    state.navigate(DesktopRoute.KugouCategory(id, name, parentId, parentName, colorIndex))
+                onPlatformCategoryClick = { platform, id, name, parentId, parentName, colorIndex ->
+                    state.navigate(DesktopRoute.PlatformCategory(id, name, parentId, parentName, colorIndex, platform))
                 }
             )
         }
@@ -121,14 +122,19 @@ internal fun RouteContent(
             viewModel = frameHost.pageViewModel(entry, factory, toasts = { it.toastEvent }),
             onPlaylistClick = { id, title -> state.navigate(DesktopRoute.Playlist(id, title)) }
         )
-        is DesktopRoute.KugouCategory -> KugouCategoryPage(
+        is DesktopRoute.PlatformCategory -> PlatformCategoryPage(
+            platform = route.platform,
             parentCategoryId = route.parentCategoryId,
             parentCategoryName = route.parentCategoryName,
             initialCategoryId = route.categoryId,
             initialCategoryName = route.name,
             initialColorIndex = route.colorIndex,
-            musicViewModel = deps.kugouMusicViewModel,
-            viewModel = frameHost.pageViewModel(entry, factory),
+            musicViewModel = deps.platformMusicViewModel(route.platform),
+            viewModel = frameHost.viewModelFor(
+                entry.id,
+                PlatformCategoryPlaylistsViewModel::class,
+                { emptyFlow() }
+            ) { deps.platformCategoryPlaylistsViewModel(route.platform) },
             onPlaylistClick = { playlist -> state.openPlaylistEntity(playlist.id.canonical, playlist.name, false) }
         )
         is DesktopRoute.Artist -> ArtistPage(

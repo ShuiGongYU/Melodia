@@ -90,7 +90,7 @@ class OnboardingViewModel(
     val qqPlatformEnabled: StateFlow<Boolean> = settingsPreferences.qqPlatformEnabled.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5000),
-        initialValue = false
+        initialValue = true
     )
 
     // 酷狗/QQ 登录弹层内部已完成写库与平台切换

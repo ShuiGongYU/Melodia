@@ -401,7 +401,7 @@ class PlatformDiscoverAndCloudRouterTest {
 
         vm.addUnifiedTrackToPlayNext(kugouTrack("DISC_NEXT", "下一首酷狗"))
 
-        vm.playKugouRank(kgSuccess.data.platformState(MusicPlatform.KUGOU)!!.toplists.single(), 0)
+        vm.playPlatformRank(kgSuccess.data.platformState(MusicPlatform.KUGOU)!!.toplists.single(), 0)
         advanceUntilIdle()
         assertEquals(TrackId.kugou("RANK_1"), player.queueCalls.last().items.single().trackId)
 

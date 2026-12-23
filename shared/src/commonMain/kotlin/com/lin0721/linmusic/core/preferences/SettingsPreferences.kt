@@ -1630,9 +1630,9 @@ class SettingsPreferences(
         }
     }
 
-    // QQ 音乐平台总开关，默认关闭
+    // QQ 音乐平台总开关
     val qqPlatformEnabled: Flow<Boolean> = dataStore.data.map { prefs ->
-        prefs[KEY_QQ_PLATFORM_ENABLED] ?: false
+        prefs[KEY_QQ_PLATFORM_ENABLED] ?: true
     }.distinctUntilChanged()
 
     suspend fun saveQqPlatformEnabled(enabled: Boolean) {

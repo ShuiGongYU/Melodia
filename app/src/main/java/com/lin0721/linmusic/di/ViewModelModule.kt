@@ -6,6 +6,7 @@ import com.lin0721.linmusic.core.auth.LoginViewModel
 import com.lin0721.linmusic.core.kugou.KugouAuthProvider
 import com.lin0721.linmusic.feature.settings.ui.AiGuideSettingsViewModel
 import com.lin0721.linmusic.core.qq.QqAuthProvider
+import com.lin0721.linmusic.core.platform.ExternalBrowsablePlatforms
 import com.lin0721.linmusic.core.platform.repository.PlatformLibraryRouter
 import com.lin0721.linmusic.feature.settings.ui.EqualizerViewModel
 import com.lin0721.linmusic.feature.settings.ui.SettingsViewModel
@@ -51,6 +52,7 @@ import com.lin0721.linmusic.feature.search.ui.SearchViewModel
 import com.lin0721.linmusic.feature.search.ui.PlaylistCategoryViewModel
 import org.koin.core.module.dsl.viewModel
 import org.koin.core.module.dsl.viewModelOf
+import org.koin.core.qualifier.named
 import org.koin.dsl.module
 
 /**
@@ -92,9 +94,17 @@ val viewModelModule = module {
         )
     }
     viewModelOf(::MusicViewModel)
-    viewModel { PlatformMusicViewModel(get(), get(), get(), platform = MusicPlatform.KUGOU, settingsPreferences = getOrNull(), enablement = getOrNull()) }
-    viewModel { PlatformFollowNewViewModel(get(), get(), get(), get(), get(), get(), get(), platform = MusicPlatform.KUGOU, settingsPreferences = getOrNull(), enablement = getOrNull()) }
-    viewModel { PlatformCategoryPlaylistsViewModel(get(), get(), get(), platform = MusicPlatform.KUGOU, settingsPreferences = getOrNull(), enablement = getOrNull()) }
+    ExternalBrowsablePlatforms.forEach { platform ->
+        viewModel(qualifier = named(platform.name)) {
+            PlatformMusicViewModel(get(), get(), get(), platform = platform, settingsPreferences = getOrNull(), enablement = getOrNull())
+        }
+        viewModel(qualifier = named(platform.name)) {
+            PlatformFollowNewViewModel(get(), get(), get(), get(), get(), get(), get(), platform = platform, settingsPreferences = getOrNull(), enablement = getOrNull())
+        }
+        viewModel(qualifier = named(platform.name)) {
+            PlatformCategoryPlaylistsViewModel(get(), get(), get(), platform = platform, settingsPreferences = getOrNull(), enablement = getOrNull())
+        }
+    }
     viewModel { DailyRecommendViewModel(get(), get(), get(), get(), get(), getOrNull(), artistAvatarResolver = getOrNull()) }
     viewModelOf(::StyleDetailViewModel)
     viewModelOf(::PodcastHomeViewModel)

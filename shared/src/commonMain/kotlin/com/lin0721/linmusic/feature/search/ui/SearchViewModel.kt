@@ -227,7 +227,6 @@ class SearchViewModel(
     )
 
     val discoveryState: StateFlow<DiscoveryUiState> = discoveryStore.discoveryState
-    val kugouDiscoveryState: StateFlow<DiscoveryUiState> = discoveryStore.kugouDiscoveryState
     val featuredTrack: StateFlow<Track?> = discoveryStore.featuredTrack
 
     val inputState: StateFlow<SearchInputState> = inputStore.inputState
@@ -243,8 +242,15 @@ class SearchViewModel(
     val externalResults: Map<MusicPlatform, StateFlow<ExternalSearchUiState>> = resultsStore.externalResults
     val selectedType: StateFlow<SearchType> = resultsStore.selectedType
     val resultsByType: Map<SearchType, StateFlow<SearchResultsUiState>> = resultsStore.resultsByType
-    val kugouSelectedType: StateFlow<KugouSearchType> = resultsStore.kugouSelectedType
-    val kugouResultsByType: Map<KugouSearchType, StateFlow<SearchResultsUiState>> = resultsStore.kugouResultsByType
+
+    fun discoveryStateOf(platform: MusicPlatform): StateFlow<DiscoveryUiState> =
+        discoveryStore.discoveryStateOf(platform)
+
+    fun selectedTypeOf(platform: MusicPlatform): StateFlow<PlatformSearchType> =
+        resultsStore.selectedTypeOf(platform)
+
+    fun resultsByTypeOf(platform: MusicPlatform): Map<PlatformSearchType, StateFlow<SearchResultsUiState>> =
+        resultsStore.resultsByTypeOf(platform)
 
     val localSearchState: StateFlow<LocalSearchUiState> = localSearchStore.state
     val resolvingTrackKey: StateFlow<String?> = actionDelegate.resolvingTrackKey
@@ -350,9 +356,10 @@ class SearchViewModel(
     fun retrySearch() = resultsStore.retrySearch(_selectedPlatform.value)
     fun retryExternal(platform: MusicPlatform) = resultsStore.retryExternal(platform)
     fun selectType(type: SearchType) = resultsStore.selectType(type)
-    fun selectKugouType(type: KugouSearchType) = resultsStore.selectKugouType(type)
+    fun selectPlatformType(platform: MusicPlatform, type: PlatformSearchType) =
+        resultsStore.selectPlatformType(platform, type)
     fun loadMore() = resultsStore.loadMore(_selectedPlatform.value)
-    fun loadMoreKugou() = resultsStore.loadMoreKugou()
+    fun loadMorePlatform(platform: MusicPlatform) = resultsStore.loadMorePlatform(platform)
     fun searchExternal(keyword: String, platform: MusicPlatform, isLoadMore: Boolean) =
         resultsStore.searchExternal(keyword, platform, isLoadMore)
     fun loadMoreExternal(platform: MusicPlatform) = resultsStore.loadMoreExternal(platform)

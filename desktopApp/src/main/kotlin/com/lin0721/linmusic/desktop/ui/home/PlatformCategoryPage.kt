@@ -52,6 +52,8 @@ import com.lin0721.linmusic.desktop.ui.components.Cover
 import com.lin0721.linmusic.desktop.ui.components.DialogButton
 import com.lin0721.linmusic.desktop.ui.components.HoverScrollbarBox
 import com.lin0721.linmusic.desktop.ui.components.uiSpring
+import com.lin0721.linmusic.core.platform.PlatformMessages
+import com.lin0721.linmusic.core.source.MusicPlatform
 import com.lin0721.linmusic.desktop.ui.components.uiTween
 import com.lin0721.linmusic.desktop.ui.search.TagColors
 import com.lin0721.linmusic.desktop.ui.theme.DesktopColors
@@ -63,9 +65,10 @@ import com.lin0721.linmusic.feature.music.ui.PlatformMusicViewModel
 private const val CATEGORY_LOAD_MORE_THRESHOLD = 6
 private const val STATE_FADE_MS = 200
 
-// 酷狗歌单二级分类详情页：纯色块头部 + 同级分类胶囊 + CardTile 网格
+// 平台歌单二级分类详情页：纯色块头部 + 同级分类胶囊 + CardTile 网格
 @Composable
-fun KugouCategoryPage(
+fun PlatformCategoryPage(
+    platform: MusicPlatform,
     parentCategoryId: Int,
     parentCategoryName: String,
     initialCategoryId: Int,
@@ -102,11 +105,11 @@ fun KugouCategoryPage(
     val headerColor by animateColorAsState(
         targetValue = targetHeaderColor,
         animationSpec = uiSpring(),
-        label = "kugou_desktop_category_header_color"
+        label = "platform_desktop_category_header_color"
     )
 
     Column(modifier.fillMaxSize()) {
-        KugouDesktopCategoryHeader(
+        PlatformDesktopCategoryHeader(
             title = activeCategoryName,
             subtitle = parentCategoryName,
             backgroundColor = headerColor,
@@ -140,14 +143,14 @@ fun KugouCategoryPage(
             targetState = activeCategoryId to state,
             contentKey = { (catId, s) -> "${catId}_${s::class}" },
             transitionSpec = { fadeIn(fadeSpec) togetherWith fadeOut(fadeSpec) },
-            label = "kugou_desktop_category_content",
+            label = "platform_desktop_category_content",
             modifier = Modifier.weight(1f).fillMaxWidth()
         ) { (catId, s) ->
             when (s) {
                 PlatformCategoryPlaylistsUiState.Loading -> HomeTabLoading()
 
                 PlatformCategoryPlaylistsUiState.Disabled -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    Text(S.search.kugouDisabledError, color = DesktopColors.TextGray)
+                    Text(PlatformMessages.searchDisabledError(platform), color = DesktopColors.TextGray)
                 }
 
                 PlatformCategoryPlaylistsUiState.Empty -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -223,7 +226,7 @@ fun KugouCategoryPage(
 }
 
 @Composable
-private fun KugouDesktopCategoryHeader(
+private fun PlatformDesktopCategoryHeader(
     title: String,
     subtitle: String,
     backgroundColor: Color,

@@ -442,10 +442,10 @@ class SearchActionDelegate(
             val router = platformArtistRouter ?: return
             val optimistic = if (follow) findSearchArtist(artistId, parsed) else null
             scope.launch {
-                val kugouAcc = userPreferences.activeAccountOf(parsed.platform).firstOrNull()
-                val result = if (kugouAcc != null && libraryListStore != null) {
+                val account = userPreferences.activeAccountOf(parsed.platform).firstOrNull()
+                val result = if (account != null && libraryListStore != null) {
                     libraryListStore.setArtistFollowed(
-                        accountId = kugouAcc.accountId,
+                        accountId = account.accountId,
                         artistId = parsed,
                         follow = follow,
                         optimisticItem = optimistic

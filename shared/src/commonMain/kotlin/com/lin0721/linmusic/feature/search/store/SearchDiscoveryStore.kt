@@ -46,8 +46,6 @@ class SearchDiscoveryStore(
     private val _platformDiscoveryStates: Map<MusicPlatform, MutableStateFlow<DiscoveryUiState>> =
         ExternalBrowsablePlatforms.associateWith { MutableStateFlow(DiscoveryUiState.Loading) }
 
-    val kugouDiscoveryState: StateFlow<DiscoveryUiState> = discoveryStateOf(MusicPlatform.KUGOU)
-
     private val _featuredTrack = MutableStateFlow<Track?>(null)
     val featuredTrack: StateFlow<Track?> = _featuredTrack.asStateFlow()
 
@@ -60,7 +58,7 @@ class SearchDiscoveryStore(
     private var playlistTagsEnabled = true
 
     fun discoveryStateOf(platform: MusicPlatform): StateFlow<DiscoveryUiState> =
-        _platformDiscoveryStates[platform]?.asStateFlow() ?: discoveryState
+        _platformDiscoveryStates[platform] ?: discoveryState
 
     fun startObserving() {
         scope.launch {
@@ -227,7 +225,8 @@ class SearchDiscoveryStore(
                 }
             ) ?: run {
                 platformDiscoveryLoadedForHot.remove(platform)
-                stateFlow.value = DiscoveryUiState.Error(AppI18n.current.search.kugouHotLoadFailed)
+                val s = AppI18n.current.search
+                stateFlow.value = DiscoveryUiState.Error(s.platformHotLoadFailed(s.platformDisplayName(platform)))
             }
         }
     }

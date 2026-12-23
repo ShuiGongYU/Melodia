@@ -9,6 +9,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.material3.Text
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.lin0721.linmusic.core.platform.BrowsablePlatforms
+import com.lin0721.linmusic.core.platform.observeActiveAccounts
 import com.lin0721.linmusic.desktop.ui.components.DesktopDialog
 import com.lin0721.linmusic.desktop.ui.components.DialogButton
 import com.lin0721.linmusic.desktop.ui.components.LocalWindowEffects
@@ -25,6 +27,7 @@ import com.lin0721.linmusic.core.i18n.AppI18n
 import com.lin0721.linmusic.core.i18n.S
 import com.lin0721.linmusic.core.platform.PlatformCapabilities
 import com.lin0721.linmusic.core.platform.PlatformEnablement
+import com.lin0721.linmusic.core.platform.usesPlatformRepository
 import com.lin0721.linmusic.core.source.MusicPlatform
 import com.lin0721.linmusic.desktop.data.LibraryShortcut
 import com.lin0721.linmusic.desktop.data.TitleBarButton
@@ -61,7 +64,6 @@ internal fun WindowScope.AppTitleBar(
     val searchInput by searchViewModel.inputState.collectAsState()
     val localSearchState by searchViewModel.localSearchState.collectAsState()
     val discovery by searchViewModel.discoveryState.collectAsState()
-    val kugouDiscovery by searchViewModel.kugouDiscoveryState.collectAsState()
     val selectedSearchPlatform by searchViewModel.selectedPlatform.collectAsState()
     val downloadTasks by deps.downloader.tasks.collectAsState()
     val availableUpdate by deps.updateChecker.availableUpdate.collectAsState()
@@ -70,15 +72,17 @@ internal fun WindowScope.AppTitleBar(
     val currentAccountId by deps.userPreferences.currentAccountId.collectAsState(initial = null)
     val currentPlatform by deps.userPreferences.currentPlatform.collectAsState(initial = MusicPlatform.NETEASE)
     val isLocalMode = currentPlatform == MusicPlatform.LOCAL
-    val activeNeteaseAccount by deps.userPreferences.activeAccountOf(MusicPlatform.NETEASE).collectAsState(initial = null)
-    val activeKugouAccount by deps.userPreferences.activeAccountOf(MusicPlatform.KUGOU).collectAsState(initial = null)
+    val activeAccounts by remember(deps.userPreferences) {
+        deps.userPreferences.observeActiveAccounts()
+    }.collectAsState(initial = emptyMap())
+    val activeNeteaseAccount = activeAccounts[MusicPlatform.NETEASE]
+    val loggedInPlatforms = activeAccounts.filterValues { it != null }.keys
     val platformEnablement = remember(deps.settingsPreferences) {
         PlatformEnablement(deps.settingsPreferences)
     }
     val enabledPlatforms by remember(platformEnablement) {
         platformEnablement.observeEnabledPlatforms()
-    }.collectAsState(initial = setOf(MusicPlatform.NETEASE, MusicPlatform.KUGOU))
-    val kugouPlatformEnabled = MusicPlatform.KUGOU in enabledPlatforms
+    }.collectAsState(initial = BrowsablePlatforms.toSet())
     val activePlatformAccount by remember(deps.userPreferences, currentPlatform) {
         deps.userPreferences.activeAccountOf(currentPlatform)
     }.collectAsState(initial = null)
@@ -127,8 +131,8 @@ internal fun WindowScope.AppTitleBar(
     LaunchedEffect(Unit) {
         deps.cloudMusic.uploadRunner.batchFinished.collect { state.showMessage(uploadBatchMessage(it.succeeded, it.failed)) }
     }
-    val activeDiscovery = if (selectedSearchPlatform == MusicPlatform.KUGOU && kugouPlatformEnabled) {
-        kugouDiscovery
+    val activeDiscovery = if (selectedSearchPlatform.usesPlatformRepository && selectedSearchPlatform in enabledPlatforms) {
+        searchViewModel.discoveryStateOf(selectedSearchPlatform).collectAsState().value
     } else {
         discovery
     }
@@ -206,8 +210,8 @@ internal fun WindowScope.AppTitleBar(
                     deps,
                     userProfile != null,
                     browsePlatform = browsePlatform,
-                    isKugouLoggedIn = activeKugouAccount != null,
-                    kugouPlatformEnabled = kugouPlatformEnabled
+                    enabledPlatforms = enabledPlatforms,
+                    loggedInPlatforms = loggedInPlatforms
                 )
                 TitleBarButton.DAILY_RECOMMEND -> performLibraryShortcutClick(
                     LibraryShortcut.DAILY_RECOMMEND,
@@ -216,8 +220,8 @@ internal fun WindowScope.AppTitleBar(
                     deps,
                     userProfile != null,
                     browsePlatform = browsePlatform,
-                    isKugouLoggedIn = activeKugouAccount != null,
-                    kugouPlatformEnabled = kugouPlatformEnabled
+                    enabledPlatforms = enabledPlatforms,
+                    loggedInPlatforms = loggedInPlatforms
                 )
                 TitleBarButton.SETTINGS -> state.navigate(DesktopRoute.Settings)
                 TitleBarButton.LOCAL_MUSIC -> performLibraryShortcutClick(
@@ -227,8 +231,8 @@ internal fun WindowScope.AppTitleBar(
                     deps,
                     userProfile != null,
                     browsePlatform = browsePlatform,
-                    isKugouLoggedIn = activeKugouAccount != null,
-                    kugouPlatformEnabled = kugouPlatformEnabled
+                    enabledPlatforms = enabledPlatforms,
+                    loggedInPlatforms = loggedInPlatforms
                 )
                 TitleBarButton.RECENT_PLAY -> state.navigate(DesktopRoute.RecentPlay)
             }
@@ -315,6 +319,10 @@ internal fun WindowScope.AppTitleBar(
             (currentPlatform != MusicPlatform.NETEASE && currentPlatform != MusicPlatform.LOCAL &&
                 currentPlatform in enabledPlatforms && activePlatformAccount != null),
         canOpenRecent = !isLocalMode && currentAccountId != null,
+        canOpenCloud = !isLocalMode && currentAccountId != null && loggedInPlatforms.any {
+            it in enabledPlatforms && PlatformCapabilities.of(it).supportsCloudDisk
+        },
+        enabledPlatforms = enabledPlatforms,
         isLocalMode = isLocalMode,
         onEnterLocalMode = { pendingSwitch = null; pendingEnterLocal = true },
         hideMessagesButton = !capabilities.supportsPrivateMessage,
@@ -352,6 +360,7 @@ internal fun WindowScope.AppTitleBar(
         val targetName = when (entry.platform) {
             MusicPlatform.NETEASE -> common.platformNeteaseFull
             MusicPlatform.KUGOU -> common.platformKugouFull
+            MusicPlatform.QQ -> common.platformQqFull
             MusicPlatform.LOCAL -> common.localMode
             else -> entry.platform.displayName
         }

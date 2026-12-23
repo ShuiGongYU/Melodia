@@ -29,6 +29,8 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.dp
 import com.lin0721.linmusic.core.i18n.S
 import com.lin0721.linmusic.desktop.ui.components.HoverScrollbarBox
+import com.lin0721.linmusic.core.platform.PlatformMessages
+import com.lin0721.linmusic.core.source.MusicPlatform
 import com.lin0721.linmusic.desktop.ui.components.uiTween
 import com.lin0721.linmusic.desktop.ui.search.TagColors
 import com.lin0721.linmusic.desktop.ui.search.TagTile
@@ -44,9 +46,10 @@ private const val ENTRANCE_STAGGER_MS = 20L
 private const val ENTRANCE_MAX_STAGGER_INDEX = 10
 private val TagGridMinWidth = 180.dp
 
-// 酷狗首页「音乐」页：一级分类胶囊 + 二级分类色块网格
+// 平台首页「音乐」页：一级分类胶囊 + 二级分类色块网格
 @Composable
-fun KugouMusicTab(
+fun PlatformMusicTab(
+    platform: MusicPlatform,
     uiState: PlatformMusicUiState,
     gridState: LazyGridState,
     onSelectCategory: (Int) -> Unit,
@@ -68,14 +71,14 @@ fun KugouMusicTab(
         transitionSpec = {
             (fadeIn(stateFade) + slideInVertically(stateSlide) { 16 }) togetherWith fadeOut(stateFade)
         },
-        label = "kugou_desktop_music_state",
+        label = "platform_desktop_music_state",
         modifier = modifier.fillMaxSize()
     ) { state ->
         when (state) {
             PlatformMusicUiState.Loading -> HomeTabLoading()
 
             PlatformMusicUiState.Disabled -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                Text(S.search.kugouDisabledError, color = DesktopColors.TextGray)
+                Text(PlatformMessages.searchDisabledError(platform), color = DesktopColors.TextGray)
             }
 
             PlatformMusicUiState.Empty -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -107,7 +110,7 @@ fun KugouMusicTab(
                         transitionSpec = {
                             (fadeIn(fadeSpec) + slideInVertically(slideSpec) { 12 }) togetherWith fadeOut(fadeSpec)
                         },
-                        label = "kugou_desktop_category_fade",
+                        label = "platform_desktop_category_fade",
                         modifier = Modifier.weight(1f).fillMaxWidth()
                     ) { categoryId ->
                         // 淡出中的旧网格保留自己的滚动状态

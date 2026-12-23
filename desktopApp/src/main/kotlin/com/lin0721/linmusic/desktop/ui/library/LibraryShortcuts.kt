@@ -42,6 +42,7 @@ import androidx.compose.ui.unit.dp
 import com.lin0721.linmusic.core.i18n.AppI18n
 import com.lin0721.linmusic.core.i18n.S
 import com.lin0721.linmusic.core.i18n.strings.DesktopStrings
+import com.lin0721.linmusic.core.platform.PlatformCapabilities
 import com.lin0721.linmusic.core.player.NowPlaying
 import com.lin0721.linmusic.core.player.PlaybackController
 import com.lin0721.linmusic.core.player.SimilarRoamingController
@@ -104,7 +105,7 @@ internal fun activeLibraryShortcuts(
     }
     when (currentRoute) {
         DesktopRoute.DailyRecommend -> add(LibraryShortcut.DAILY_RECOMMEND)
-        is DesktopRoute.Playlist -> if (currentRoute.entityId == PlatformSpecialIds.KUGOU_DAILY_RECOMMEND_ID) add(LibraryShortcut.DAILY_RECOMMEND)
+        is DesktopRoute.Playlist -> if (currentRoute.entityId?.let(PlatformSpecialIds::dailyRecommendPlatformOf) != null) add(LibraryShortcut.DAILY_RECOMMEND)
         DesktopRoute.Cloud -> add(LibraryShortcut.CLOUD)
         is DesktopRoute.LocalPlaylist -> if (currentRoute.id == LOCAL_ALL_TRACKS_ID) add(LibraryShortcut.LOCAL_MUSIC)
         else -> Unit
@@ -199,8 +200,6 @@ internal fun rememberLibraryShortcutsState(
                     nowPlaying = nowPlaying,
                     cloudSongId = cloudSongId,
                     browsePlatform = browsePlatform,
-                    isKugouLoggedIn = platformAccounts[MusicPlatform.KUGOU] != null,
-                    kugouPlatformEnabled = MusicPlatform.KUGOU in enabledPlatforms,
                     enabledPlatforms = enabledPlatforms,
                     loggedInPlatforms = platformAccounts.filterValues { it != null }.keys
                 )
@@ -220,17 +219,14 @@ internal fun performLibraryShortcutClick(
     nowPlaying: NowPlaying? = null,
     cloudSongId: Long? = null,
     browsePlatform: MusicPlatform = MusicPlatform.NETEASE,
-    isKugouLoggedIn: Boolean = false,
-    kugouPlatformEnabled: Boolean = false,
-    enabledPlatforms: Set<MusicPlatform> = if (kugouPlatformEnabled) setOf(MusicPlatform.NETEASE, MusicPlatform.KUGOU) else setOf(MusicPlatform.NETEASE),
-    loggedInPlatforms: Set<MusicPlatform> = buildSet {
-        if (isLoggedIn) add(MusicPlatform.NETEASE)
-        if (isKugouLoggedIn) add(MusicPlatform.KUGOU)
-    }
+    enabledPlatforms: Set<MusicPlatform> = setOf(MusicPlatform.NETEASE),
+    loggedInPlatforms: Set<MusicPlatform> = if (isLoggedIn) setOf(MusicPlatform.NETEASE) else emptySet()
 ) {
     val isExternalMode = browsePlatform.usesPlatformRepository && browsePlatform in enabledPlatforms
     val isExternalLoggedIn = browsePlatform in loggedInPlatforms
-    val hasCloudAccount = isLoggedIn || (enabledPlatforms intersect loggedInPlatforms).any { it.usesPlatformRepository }
+    val hasCloudAccount = isLoggedIn || (enabledPlatforms intersect loggedInPlatforms).any {
+        it.usesPlatformRepository && PlatformCapabilities.of(it).supportsCloudDisk
+    }
     when (resolveShortcutClickAction(item, isActive = isActive)) {
         LibraryShortcutClickAction.DISABLE_PERSONAL_FM -> deps.playerViewModel.disablePersonalFm()
         LibraryShortcutClickAction.DISABLE_INTELLIGENCE -> deps.playbackController.disableIntelligence()
@@ -304,7 +300,7 @@ internal fun performLibraryShortcutClick(
         LibraryShortcutClickAction.OPEN_CLOUD -> {
             if (!hasCloudAccount) {
                 appState.showMessage(AppI18n.current.playlist.toastLoginRequired)
-                if (isExternalMode) {
+                if (isExternalMode && PlatformCapabilities.of(browsePlatform).supportsCloudDisk) {
                     appState.platformLoginAddAccount = false
                     appState.platformLoginDialog = browsePlatform
                 } else {

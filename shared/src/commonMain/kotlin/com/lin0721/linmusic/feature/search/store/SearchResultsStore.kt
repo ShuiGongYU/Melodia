@@ -25,7 +25,7 @@ import com.lin0721.linmusic.feature.search.data.SearchRepository
 import com.lin0721.linmusic.feature.search.domain.SearchResultItem
 import com.lin0721.linmusic.feature.search.domain.SearchType
 import com.lin0721.linmusic.feature.search.ui.ExternalSearchUiState
-import com.lin0721.linmusic.feature.search.ui.KugouSearchType
+import com.lin0721.linmusic.feature.search.ui.PlatformSearchType
 import com.lin0721.linmusic.feature.search.ui.SearchResultsUiState
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -112,28 +112,24 @@ class SearchResultsStore(
         SearchType.entries.associateWith { MutableStateFlow(SearchResultsUiState.Idle) }
     val resultsByType: Map<SearchType, StateFlow<SearchResultsUiState>> = _resultsByType
 
-    private val _platformSelectedTypes: Map<MusicPlatform, MutableStateFlow<KugouSearchType>> =
-        ExternalBrowsablePlatforms.associateWith { MutableStateFlow(KugouSearchType.SONG) }
+    private val _platformSelectedTypes: Map<MusicPlatform, MutableStateFlow<PlatformSearchType>> =
+        ExternalBrowsablePlatforms.associateWith { MutableStateFlow(PlatformSearchType.SONG) }
 
-    private val _platformResultsByType: Map<MusicPlatform, Map<KugouSearchType, MutableStateFlow<SearchResultsUiState>>> =
+    private val _platformResultsByType: Map<MusicPlatform, Map<PlatformSearchType, MutableStateFlow<SearchResultsUiState>>> =
         ExternalBrowsablePlatforms.associateWith {
-            KugouSearchType.entries.associateWith { MutableStateFlow(SearchResultsUiState.Idle) }
+            PlatformSearchType.entries.associateWith { MutableStateFlow(SearchResultsUiState.Idle) }
         }
-
-    val kugouSelectedType: StateFlow<KugouSearchType> = selectedTypeOf(MusicPlatform.KUGOU)
-    val kugouResultsByType: Map<KugouSearchType, StateFlow<SearchResultsUiState>> =
-        resultsByTypeOf(MusicPlatform.KUGOU)
 
     private val _externalResults: Map<MusicPlatform, MutableStateFlow<ExternalSearchUiState>> =
         ALL_EXTERNAL_PLATFORMS.associateWith { MutableStateFlow(ExternalSearchUiState.Idle) }
     val externalResults: Map<MusicPlatform, StateFlow<ExternalSearchUiState>> = _externalResults
 
     private val offsetByType = mutableMapOf<SearchType, Int>()
-    private val platformNextPageByType = mutableMapOf<MusicPlatform, MutableMap<KugouSearchType, Int>>()
+    private val platformNextPageByType = mutableMapOf<MusicPlatform, MutableMap<PlatformSearchType, Int>>()
     private val externalOffset = mutableMapOf<MusicPlatform, Int>()
 
     private val neteaseJobs = mutableMapOf<SearchType, Job>()
-    private val platformJobs = mutableMapOf<MusicPlatform, MutableMap<KugouSearchType, Job>>()
+    private val platformJobs = mutableMapOf<MusicPlatform, MutableMap<PlatformSearchType, Job>>()
     private val externalJobs = mutableMapOf<MusicPlatform, Job>()
 
     private val cacheMutex = Mutex()
@@ -142,10 +138,10 @@ class SearchResultsStore(
     private fun isNativeActive(platform: MusicPlatform): Boolean =
         platform.usesPlatformRepository && platform in enabledPlatforms.value && platformSearchRouter != null
 
-    fun selectedTypeOf(platform: MusicPlatform): StateFlow<KugouSearchType> =
-        _platformSelectedTypes.getValue(platform).asStateFlow()
+    fun selectedTypeOf(platform: MusicPlatform): StateFlow<PlatformSearchType> =
+        _platformSelectedTypes.getValue(platform)
 
-    fun resultsByTypeOf(platform: MusicPlatform): Map<KugouSearchType, StateFlow<SearchResultsUiState>> =
+    fun resultsByTypeOf(platform: MusicPlatform): Map<PlatformSearchType, StateFlow<SearchResultsUiState>> =
         _platformResultsByType.getValue(platform)
 
     fun putUnifiedTracks(additions: Map<Long, UnifiedTrack>) {
@@ -228,7 +224,7 @@ class SearchResultsStore(
         }
     }
 
-    fun selectPlatformType(platform: MusicPlatform, type: KugouSearchType) {
+    fun selectPlatformType(platform: MusicPlatform, type: PlatformSearchType) {
         val selectedFlow = _platformSelectedTypes[platform] ?: return
         if (selectedFlow.value == type) return
         selectedFlow.value = type
@@ -239,8 +235,6 @@ class SearchResultsStore(
             launchPlatformSearch(platform, query, type, isLoadMore = false, bypassCache = false)
         }
     }
-
-    fun selectKugouType(type: KugouSearchType) = selectPlatformType(MusicPlatform.KUGOU, type)
 
     fun retrySearch(activePlatform: MusicPlatform) {
         val keyword = _committedQuery.value
@@ -286,8 +280,6 @@ class SearchResultsStore(
         if (current !is SearchResultsUiState.Success || current.isLoadingMore || !current.hasMore) return
         launchPlatformSearch(platform, keyword, type, isLoadMore = true, bypassCache = false)
     }
-
-    fun loadMoreKugou() = loadMorePlatform(MusicPlatform.KUGOU)
 
     fun loadMoreExternal(platform: MusicPlatform) {
         val query = _committedQuery.value
@@ -586,7 +578,7 @@ class SearchResultsStore(
     private fun launchPlatformSearch(
         platform: MusicPlatform,
         keyword: String,
-        type: KugouSearchType,
+        type: PlatformSearchType,
         isLoadMore: Boolean,
         bypassCache: Boolean
     ) {

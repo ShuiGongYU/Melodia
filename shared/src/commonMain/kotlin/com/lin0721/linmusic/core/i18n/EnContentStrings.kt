@@ -69,10 +69,12 @@ internal val EnPlaylistStrings: PlaylistStrings = object : PlaylistStrings {
     override val recordAllTime = "All Time"
     override val dailyRecommendTitle = "Daily Mix"
     override val kugouDailyDescription = "Kugou daily picks for you"
+    override val qqDailyDescription = "QQ Music daily picks for you"
     override val neteaseDailyDescription = "Daily tracks tailored to your taste"
     override val listenRankTitle = "Top Played"
     override val listenRankDescription = "Based on your listening history"
     override val kugouRankDefaultName = "Kugou Chart"
+    override val qqRankDefaultName = "QQ Music Chart"
 
     override val recommendedSongsTitle = "Recommended Songs"
     override val addSongToPlaylistDesc = "Add songs to playlist"

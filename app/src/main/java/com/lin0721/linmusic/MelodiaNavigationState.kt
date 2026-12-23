@@ -55,14 +55,15 @@ sealed class Screen {
     data class PodcastCategory(val id: Long, val name: String) : Screen()
     @Serializable
     data class PlaylistCategory(val category: String) : Screen()
-    // 酷狗歌单二级分类详情
+    // 平台歌单二级分类详情
     @Serializable
-    data class KugouCategory(
+    data class PlatformCategory(
         val categoryId: Int,
         val categoryName: String,
         val parentCategoryId: Int,
         val parentCategoryName: String,
-        val colorIndex: Int
+        val colorIndex: Int,
+        val platform: MusicPlatform = MusicPlatform.KUGOU
     ) : Screen()
     // 「音乐」tab 的曲风详情
     @Serializable
@@ -351,7 +352,7 @@ class MelodiaNavigationState(
     }
 
     fun openPlaylistEntity(entityId: String, isAlbum: Boolean) {
-        if (entityId == PlatformSpecialIds.KUGOU_RECENT_PLAYLIST_ID) {
+        if (PlatformSpecialIds.recentPlaylistPlatformOf(entityId) != null) {
             navigateTo(Screen.RecentPlay)
             return
         }
@@ -425,7 +426,8 @@ class MelodiaNavigationState(
         navigateTo(Screen.PlaylistCategory(category))
     }
 
-    fun openKugouCategory(
+    fun openPlatformCategory(
+        platform: MusicPlatform,
         categoryId: Int,
         categoryName: String,
         parentCategoryId: Int,
@@ -433,12 +435,13 @@ class MelodiaNavigationState(
         colorIndex: Int
     ) {
         navigateTo(
-            Screen.KugouCategory(
+            Screen.PlatformCategory(
                 categoryId = categoryId,
                 categoryName = categoryName,
                 parentCategoryId = parentCategoryId,
                 parentCategoryName = parentCategoryName,
-                colorIndex = colorIndex
+                colorIndex = colorIndex,
+                platform = platform
             )
         )
     }

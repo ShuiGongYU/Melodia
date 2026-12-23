@@ -46,7 +46,7 @@ import com.lin0721.linmusic.feature.search.domain.SearchSuggestion
 import com.lin0721.linmusic.feature.search.domain.SearchType
 import com.lin0721.linmusic.feature.search.ui.DiscoveryUiState
 import com.lin0721.linmusic.feature.search.ui.ExternalSearchUiState
-import com.lin0721.linmusic.feature.search.ui.KugouSearchType
+import com.lin0721.linmusic.feature.search.ui.PlatformSearchType
 import com.lin0721.linmusic.feature.search.ui.SearchResultsUiState
 import com.lin0721.linmusic.feature.search.ui.SearchViewModel
 import kotlinx.coroutines.CancellationException
@@ -620,7 +620,7 @@ class SearchStoresRefactorTest {
         vm.selectPlatform(MusicPlatform.KUGOU)
         vm.searchWithKeyword("晴天")
         advanceUntilIdle()
-        vm.loadMoreKugou()
+        vm.loadMorePlatform(MusicPlatform.KUGOU)
         advanceUntilIdle()
 
         // 第 1 页返回 25 < 30，第 2 页仍应使用 offset = 30，而不是 25

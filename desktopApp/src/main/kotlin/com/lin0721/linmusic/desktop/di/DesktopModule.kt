@@ -1,5 +1,6 @@
 package com.lin0721.linmusic.desktop.di
 
+import com.lin0721.linmusic.core.platform.ExternalBrowsablePlatforms
 import com.lin0721.linmusic.core.source.MusicPlatform
 import com.lin0721.linmusic.core.dlna.DlnaCastManager
 import com.lin0721.linmusic.core.i18n.AppI18n
@@ -528,9 +529,17 @@ val desktopViewModelModule = module {
         )
     }
     singleOf(::MusicViewModel)
-    single { PlatformMusicViewModel(get(), get(), get(), platform = MusicPlatform.KUGOU, settingsPreferences = getOrNull(), enablement = getOrNull()) }
-    single { PlatformFollowNewViewModel(get(), get(), get(), get(), get(), get(), get(), platform = MusicPlatform.KUGOU, settingsPreferences = getOrNull(), enablement = getOrNull()) }
-    factory { PlatformCategoryPlaylistsViewModel(get(), get(), get(), platform = MusicPlatform.KUGOU, settingsPreferences = getOrNull(), enablement = getOrNull()) }
+    ExternalBrowsablePlatforms.forEach { platform ->
+        single(qualifier = named(platform.name)) {
+            PlatformMusicViewModel(get(), get(), get(), platform = platform, settingsPreferences = getOrNull(), enablement = getOrNull())
+        }
+        single(qualifier = named(platform.name)) {
+            PlatformFollowNewViewModel(get(), get(), get(), get(), get(), get(), get(), platform = platform, settingsPreferences = getOrNull(), enablement = getOrNull())
+        }
+        factory(qualifier = named(platform.name)) {
+            PlatformCategoryPlaylistsViewModel(get(), get(), get(), platform = platform, settingsPreferences = getOrNull(), enablement = getOrNull())
+        }
+    }
     factoryOf(::StyleDetailViewModel)
     factory { DailyRecommendViewModel(get(), get(), get(), get(), get(), getOrNull(), artistAvatarResolver = getOrNull()) }
     singleOf(::PodcastHomeViewModel)

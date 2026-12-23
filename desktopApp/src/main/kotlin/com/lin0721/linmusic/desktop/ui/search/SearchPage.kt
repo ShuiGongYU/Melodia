@@ -68,7 +68,9 @@ import com.lin0721.linmusic.desktop.ui.track.rememberTrackActions
 import com.lin0721.linmusic.feature.search.domain.SearchResultItem
 import com.lin0721.linmusic.feature.search.domain.SearchType
 import com.lin0721.linmusic.feature.search.ui.ExternalSearchUiState
-import com.lin0721.linmusic.feature.search.ui.KugouSearchType
+import com.lin0721.linmusic.core.platform.ExternalBrowsablePlatforms
+import com.lin0721.linmusic.core.platform.usesPlatformRepository
+import com.lin0721.linmusic.feature.search.ui.PlatformSearchType
 import com.lin0721.linmusic.feature.search.ui.SearchMode
 import com.lin0721.linmusic.feature.search.ui.SearchResultsUiState
 import com.lin0721.linmusic.feature.search.ui.SearchViewModel
@@ -250,11 +252,14 @@ private fun ResultsContent(
     val selectedPlatform by viewModel.selectedPlatform.collectAsState()
     val searchPlatforms by viewModel.searchPlatforms.collectAsState()
     val enabledPlatforms by viewModel.enabledPlatforms.collectAsState()
-    val isKugouEnabled = MusicPlatform.KUGOU in enabledPlatforms
     val selectedType by viewModel.selectedType.collectAsState()
     val results by viewModel.resultsByType.getValue(selectedType).collectAsState()
-    val kugouSelectedType by viewModel.kugouSelectedType.collectAsState()
-    val kugouResults by viewModel.kugouResultsByType.getValue(kugouSelectedType).collectAsState()
+    val platformSelectedTypes = ExternalBrowsablePlatforms.associateWith { platform ->
+        viewModel.selectedTypeOf(platform).collectAsState().value
+    }
+    val platformResultsByType = remember(viewModel) {
+        ExternalBrowsablePlatforms.associateWith { viewModel.resultsByTypeOf(it) }
+    }
     val unifiedTracks by viewModel.unifiedTracks.collectAsState()
     val nowPlaying by controller.nowPlaying.collectAsState()
     val likedSongIds by viewModel.likedSongIds.collectAsState()
@@ -262,12 +267,14 @@ private fun ResultsContent(
     val searchSessionId by viewModel.searchSessionId.collectAsState()
     // 各分类与外部平台各自持有滚动状态，避免切换 Tab 时串用偏移
     val neteaseListStates = remember { SearchType.entries.associateWith { LazyListState() } }
-    val kugouListStates = remember { KugouSearchType.entries.associateWith { LazyListState() } }
+    val platformListStates = remember {
+        ExternalBrowsablePlatforms.associateWith { PlatformSearchType.entries.associateWith { LazyListState() } }
+    }
     val externalListStates = remember { MusicPlatform.entries.associateWith { LazyListState() } }
     LaunchedEffect(searchSessionId) {
         if (searchSessionId > 0L) {
             neteaseListStates.values.resetScrolledToTop()
-            kugouListStates.values.resetScrolledToTop()
+            platformListStates.values.forEach { it.values.resetScrolledToTop() }
             externalListStates.values.resetScrolledToTop()
         }
     }
@@ -281,6 +288,13 @@ private fun ResultsContent(
         onSaveCollect = viewModel::savePlaylistCollection,
         onCreateAndAdd = viewModel::createPlaylistAndAddSong
     )
+    val activePlatformResults = remember(platformResultsByType, platformSelectedTypes, enabledPlatforms) {
+        platformResultsByType.mapNotNull { (p, byType) ->
+            if (p !in enabledPlatforms) return@mapNotNull null
+            val selType = platformSelectedTypes[p] ?: PlatformSearchType.SONG
+            byType[selType]?.let { p to it }
+        }.toMap()
+    }
 
     Column(Modifier.fillMaxSize()) {
         if (searchPlatforms.size > 1) {
@@ -290,7 +304,7 @@ private fun ResultsContent(
                 externalResults = viewModel.externalResults,
                 onSelect = viewModel::selectPlatform,
                 modifier = Modifier.padding(bottom = 4.dp),
-                kugouResults = viewModel.kugouResultsByType.getValue(kugouSelectedType).takeIf { isKugouEnabled }
+                platformResults = activePlatformResults
             )
         }
 
@@ -319,25 +333,27 @@ private fun ResultsContent(
                     )
                 }
             }
-            selectedPlatform == MusicPlatform.KUGOU && isKugouEnabled -> {
+            selectedPlatform in enabledPlatforms && platformResultsByType[selectedPlatform]?.isNotEmpty() == true -> {
+                val pSelectedType = platformSelectedTypes[selectedPlatform] ?: PlatformSearchType.SONG
+                val pResults by platformResultsByType.getValue(selectedPlatform).getValue(pSelectedType).collectAsState()
                 Row(Modifier.padding(horizontal = 24.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    KugouSearchType.entries.forEach { type ->
+                    PlatformSearchType.entries.forEach { type ->
                         SearchTypeFilterChip(
-                            selected = kugouSelectedType == type,
-                            label = S.search.kugouSearchTypeLabel(type),
-                            onClick = { viewModel.selectKugouType(type) }
+                            selected = pSelectedType == type,
+                            label = S.search.platformSearchTypeLabel(type),
+                            onClick = { viewModel.selectPlatformType(selectedPlatform, type) }
                         )
                     }
                 }
-                key(kugouSelectedType) {
+                key(selectedPlatform, pSelectedType) {
                     UnifiedResultsList(
-                        state = kugouResults,
-                        listState = kugouListStates.getValue(kugouSelectedType),
+                        state = pResults,
+                        listState = platformListStates.getValue(selectedPlatform).getValue(pSelectedType),
                         currentSongId = nowPlaying?.songId,
                         viewModel = viewModel,
                         actions = actions,
                         unifiedTracks = unifiedTracks,
-                        onLoadMore = viewModel::loadMoreKugou,
+                        onLoadMore = { viewModel.loadMorePlatform(selectedPlatform) },
                         onRetry = viewModel::retrySearch,
                         onOpenPlaylist = onOpenPlaylist
                     )
@@ -566,7 +582,7 @@ private fun ResultEntry(
             TrackRow(
                 index = index,
                 track = item.track,
-                sourcePlatform = unified?.platform?.takeIf { it == MusicPlatform.KUGOU },
+                sourcePlatform = unified?.platform?.takeIf { it.usesPlatformRepository },
                 qualitySongId = item.track.id.takeIf { it > 0L },
                 isCurrent = currentSongId == item.track.id,
                 onPlay = { viewModel.playSong(item.track) },
@@ -674,7 +690,7 @@ private fun ResultEntry(
             TrackRow(
                 index = index,
                 track = item.track,
-                sourcePlatform = unified?.platform?.takeIf { it == MusicPlatform.KUGOU },
+                sourcePlatform = unified?.platform?.takeIf { it.usesPlatformRepository },
                 qualitySongId = item.track.id.takeIf { it > 0L },
                 isCurrent = currentSongId == item.track.id,
                 onPlay = { viewModel.playSong(item.track) },

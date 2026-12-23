@@ -290,12 +290,38 @@ class QqDiscoverAndCommentTest {
                       "v_shelf": [
                         {
                           "id": 1,
-                          "title_content": "为你推荐",
+                          "title_content": "",
+                          "title_template": "猜你喜欢",
                           "v_niche": [
                             {
                               "id": 10,
                               "v_card": [
-                                {"songInfo": {"id": 33, "mid": "00FEEDSONG", "name": "推荐歌"}}
+                                {
+                                  "type": 500,
+                                  "jumptype": 10014,
+                                  "id": "90012345",
+                                  "subid": "",
+                                  "title": "精选推荐歌单",
+                                  "subtitle": "副标题",
+                                  "cover": "http://y.gtimg.cn/pl.jpg",
+                                  "cnt": 65432
+                                },
+                                {
+                                  "type": 300,
+                                  "jumptype": 10012,
+                                  "id": "video_1",
+                                  "title": "视频应忽略"
+                                },
+                                {
+                                  "type": -1,
+                                  "id": "https://y.qq.com/web",
+                                  "title": "网页应忽略"
+                                },
+                                {
+                                  "type": 999,
+                                  "id": "unknown_1",
+                                  "title": "未知类型应忽略"
+                                }
                               ]
                             }
                           ]
@@ -309,12 +335,285 @@ class QqDiscoverAndCommentTest {
         )
         val homeFeed = discoverService.getHomeFeed().getOrThrow()
         assertEquals(1, homeFeed.shelves.size)
-        assertEquals("为你推荐", homeFeed.shelves[0].title)
-        assertEquals(1, homeFeed.tracks.size)
-        assertEquals("00FEEDSONG", homeFeed.tracks[0].id.rawId)
+        assertEquals("猜你喜欢", homeFeed.shelves[0].title)
+        assertEquals(1, homeFeed.playlists.size)
+        assertEquals(PlaylistId.of(MusicPlatform.QQ, "90012345"), homeFeed.playlists[0].id)
+        assertEquals("精选推荐歌单", homeFeed.playlists[0].name)
+        assertEquals("https://y.gtimg.cn/pl.jpg", homeFeed.playlists[0].coverUrl)
+        assertEquals(65432L, homeFeed.playlists[0].playCount)
         val feedReq0 = json.parseToJsonElement(server.takeRequest().body.readUtf8()).jsonObject["req_0"]!!.jsonObject
         assertEquals("music.recommend.RecommendFeed", feedReq0["module"]!!.jsonPrimitive.content)
         assertEquals("get_recommend_feed", feedReq0["method"]!!.jsonPrimitive.content)
+    }
+
+    @Test
+    fun `排行榜列表过滤 MV 榜并转换换行与 https 封面`() = runTest {
+        server.enqueue(
+            MockResponse().setBody(
+                """
+                {
+                  "code": 0,
+                  "req_0": {
+                    "code": 0,
+                    "data": {
+                      "group": [
+                        {
+                          "groupId": 0,
+                          "groupName": "巅峰榜",
+                          "toplist": [
+                            {
+                              "topId": 26,
+                              "title": "热歌榜",
+                              "intro": "第一行<br>第二行<BR/>第三行",
+                              "period": "2026_12",
+                              "updateTime": "2026-12-23",
+                              "updateTips": "每日更新",
+                              "totalNum": 300,
+                              "headPicUrl": "http://y.gtimg.cn/head.jpg",
+                              "frontPicUrl": "http://y.gtimg.cn/front.jpg",
+                              "musichallPicUrl": "http://y.gtimg.cn/mh.jpg",
+                              "song": [
+                                {"rank": 1, "title": "晴天", "singerName": "周杰伦", "cover": "http://y.gtimg.cn/s1.jpg"},
+                                {"rank": 2, "title": "无名歌", "singerName": ""}
+                              ]
+                            },
+                            {
+                              "topId": 201,
+                              "title": "MV榜",
+                              "frontPicUrl": "http://y.gtimg.cn/mv.jpg"
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  }
+                }
+                """.trimIndent()
+            )
+        )
+        val repo = QqPlatformDiscoverRepository(discoverService)
+        val ranks = repo.getRankList(MusicPlatform.QQ).first().getOrThrow()
+
+        assertEquals(1, ranks.size)
+        val rank = ranks[0]
+        assertEquals(MusicPlatform.QQ, rank.platform)
+        assertEquals("26", rank.id)
+        assertEquals(26L, rank.rawRankId)
+        assertEquals("热歌榜", rank.name)
+        assertEquals("https://y.gtimg.cn/front.jpg", rank.coverUrl)
+        assertEquals("每日更新", rank.updateFrequency)
+        assertEquals("第一行\n第二行\n第三行", rank.intro)
+        assertEquals(listOf("晴天 - 周杰伦", "无名歌"), rank.topSongs)
+
+        val req0 = json.parseToJsonElement(server.takeRequest().body.readUtf8()).jsonObject["req_0"]!!.jsonObject
+        assertEquals("musicToplist.ToplistInfoServer", req0["module"]!!.jsonPrimitive.content)
+        assertEquals("GetAll", req0["method"]!!.jsonPrimitive.content)
+    }
+
+    @Test
+    fun `榜单详情分页按原始条数计算 hasMore 并兼容 null 歌曲列表`() = runTest {
+        server.enqueue(
+            MockResponse().setBody(
+                """
+                {
+                  "code": 0,
+                  "req_0": {
+                    "code": 0,
+                    "data": {
+                      "data": {
+                        "totalNum": 300,
+                        "title": "热歌榜",
+                        "frontPicUrl": "http://y.gtimg.cn/front.jpg"
+                      },
+                      "songInfoList": [
+                        {"id": 1, "mid": "00M1", "name": "歌1", "interval": 200, "singer": [{"name": "甲"}]},
+                        {"mid": "", "name": "无效曲目应被过滤"}
+                      ]
+                    }
+                  }
+                }
+                """.trimIndent()
+            )
+        )
+        val repo = QqPlatformDiscoverRepository(discoverService)
+        val rank = com.lin0721.linmusic.core.platform.repository.UnifiedRank(
+            platform = MusicPlatform.QQ,
+            id = "26",
+            rawRankId = 26L,
+            name = "热歌榜",
+            coverUrl = ""
+        )
+        // offset=298 + 原始返回 2 条 == totalNum 300，因此 hasMore 为 false
+        val lastPage = repo.getRankTracks(rank, page = 150, pageSize = 2).first().getOrThrow()
+        assertEquals(1, lastPage.tracks.size)
+        assertEquals(300, lastPage.totalCount)
+        assertFalse(lastPage.hasMore)
+        assertEquals("https://y.gtimg.cn/front.jpg", lastPage.rank.coverUrl)
+
+        val reqParam = json.parseToJsonElement(server.takeRequest().body.readUtf8())
+            .jsonObject["req_0"]!!.jsonObject["param"]!!.jsonObject
+        assertEquals(26, reqParam["topId"]!!.jsonPrimitive.int)
+        assertEquals(298, reqParam["offset"]!!.jsonPrimitive.int)
+        assertEquals(2, reqParam["num"]!!.jsonPrimitive.int)
+        assertEquals("", reqParam["period"]!!.jsonPrimitive.content)
+
+        // 中间页：原始 2 条但过滤后 1 条，offset(0)+2 < totalNum(300) 仍为 true
+        server.enqueue(
+            MockResponse().setBody(
+                """
+                {
+                  "code": 0,
+                  "req_0": {
+                    "code": 0,
+                    "data": {
+                      "data": {"totalNum": 300},
+                      "songInfoList": [
+                        {"id": 1, "mid": "00M1", "name": "歌1"},
+                        {"mid": "", "name": "无效"}
+                      ]
+                    }
+                  }
+                }
+                """.trimIndent()
+            )
+        )
+        val page1 = repo.getRankTracks(rank, page = 1, pageSize = 2).first().getOrThrow()
+        assertEquals(1, page1.tracks.size)
+        assertTrue(page1.hasMore)
+        server.takeRequest()
+
+        // songInfoList 为 null
+        server.enqueue(
+            MockResponse().setBody(
+                """{"code":0,"req_0":{"code":0,"data":{"data":{"totalNum":10},"songInfoList":null}}}"""
+            )
+        )
+        val nullPage = repo.getRankTracks(rank, page = 1, pageSize = 30).first().getOrThrow()
+        assertTrue(nullPage.tracks.isEmpty())
+        assertFalse(nullPage.hasMore)
+    }
+
+    @Test
+    fun `歌单分类保持组与子项分层避免 id 串号，分类歌单页码从 0 开始`() = runTest {
+        server.enqueue(
+            MockResponse().setBody(
+                """
+                {
+                  "code": 0,
+                  "req_0": {
+                    "code": 0,
+                    "data": {
+                      "v_group": [
+                        {
+                          "group_id": 1,
+                          "group_name": "热门",
+                          "v_item": [
+                            {"id": 3317, "name": "官方歌单"},
+                            {"id": 1, "name": "国语"}
+                          ]
+                        }
+                      ]
+                    }
+                  }
+                }
+                """.trimIndent()
+            )
+        )
+        val repo = QqPlatformDiscoverRepository(discoverService)
+        val tags = repo.getPlaylistTags(MusicPlatform.QQ).first().getOrThrow()
+        assertEquals(1, tags.size)
+        assertEquals(1, tags[0].id)
+        assertEquals("热门", tags[0].name)
+        assertEquals(listOf(3317, 1), tags[0].children.map { it.id })
+        assertEquals(listOf("官方歌单", "国语"), tags[0].children.map { it.name })
+
+        val tagReq = json.parseToJsonElement(server.takeRequest().body.readUtf8()).jsonObject["req_0"]!!.jsonObject
+        assertEquals("music.playlist.PlaylistSquare", tagReq["module"]!!.jsonPrimitive.content)
+        assertEquals("GetAllTag", tagReq["method"]!!.jsonPrimitive.content)
+
+        server.enqueue(
+            MockResponse().setBody(
+                """
+                {
+                  "code": 0,
+                  "req_0": {
+                    "code": 0,
+                    "data": {
+                      "content": {
+                        "total_cnt": 5,
+                        "v_item": [
+                          {
+                            "basic": {
+                              "tid": 555666,
+                              "title": "分类歌单A",
+                              "desc": "简介",
+                              "play_cnt": 999,
+                              "song_cnt": 20,
+                              "fav_cnt": 10,
+                              "cover": {
+                                "big_url": "http://y.gtimg.cn/big.jpg",
+                                "medium_url": "http://y.gtimg.cn/med.jpg"
+                              },
+                              "creator": {
+                                "nick": "创建者",
+                                "avatar": "http://y.gtimg.cn/av.jpg",
+                                "encrypt_uin": "enc1"
+                              }
+                            }
+                          }
+                        ]
+                      }
+                    }
+                  }
+                }
+                """.trimIndent()
+            )
+        )
+        val catPage = repo.getRecommendedPlaylists(MusicPlatform.QQ, page = 2, pageSize = 1, categoryId = 3317).first().getOrThrow()
+        assertEquals(1, catPage.playlists.size)
+        assertEquals("https://y.gtimg.cn/big.jpg", catPage.playlists[0].coverUrl)
+        assertEquals("https://y.gtimg.cn/av.jpg", catPage.playlists[0].creator?.avatarUrl)
+        assertTrue(catPage.hasMore)
+
+        val catReq = json.parseToJsonElement(server.takeRequest().body.readUtf8()).jsonObject["req_0"]!!.jsonObject
+        assertEquals("playlist.PlayListCategoryServer", catReq["module"]!!.jsonPrimitive.content)
+        assertEquals("get_category_content", catReq["method"]!!.jsonPrimitive.content)
+        val catParam = catReq["param"]!!.jsonObject
+        assertEquals("0", catParam["caller"]!!.jsonPrimitive.content)
+        assertEquals(3317, catParam["category_id"]!!.jsonPrimitive.int)
+        assertEquals(1, catParam["page"]!!.jsonPrimitive.int)
+        assertEquals(1, catParam["size"]!!.jsonPrimitive.int)
+        assertEquals(1, catParam["use_page"]!!.jsonPrimitive.int)
+
+        // 超出末页返回空列表时 hasMore 为 false
+        server.enqueue(
+            MockResponse().setBody("""{"code":0,"req_0":{"code":0,"data":{"content":{"total_cnt":5,"v_item":[]}}}}""")
+        )
+        val emptyPage = repo.getRecommendedPlaylists(MusicPlatform.QQ, page = 10, pageSize = 10, categoryId = 3317).first().getOrThrow()
+        assertTrue(emptyPage.playlists.isEmpty())
+        assertFalse(emptyPage.hasMore)
+    }
+
+    @Test
+    fun `发现页填充榜单且单接口失败不影响其他区块，全部失败才失败`() = runTest {
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse =
+                when (requestMethod(request.body.clone().readUtf8())) {
+                    "GetAll" -> MockResponse().setBody(
+                        """{"code":0,"req_0":{"code":0,"data":{"group":[{"groupId":0,"toplist":[{"topId":26,"title":"热歌榜"}]}]}}}"""
+                    )
+                    else -> MockResponse().setBody("""{"code":0,"req_0":{"code":500,"data":{}}}""")
+                }
+        }
+        val repo = QqPlatformDiscoverRepository(discoverService)
+        val feed = repo.getDiscoverFeed(MusicPlatform.QQ).first().getOrThrow()
+        assertEquals(listOf("热歌榜"), feed.toplists.map { it.name })
+
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse =
+                MockResponse().setBody("""{"code":0,"req_0":{"code":500,"data":{}}}""")
+        }
+        assertTrue(repo.getDiscoverFeed(MusicPlatform.QQ).first().isFailure)
     }
 
     @Test
@@ -390,6 +689,20 @@ class QqDiscoverAndCommentTest {
         assertTrue(discoverRepo.getDailyRecommendSongs(MusicPlatform.QQ).first().isFailure)
         assertTrue(discoverRepo.getPersonalFmSongs(MusicPlatform.QQ).first().isFailure)
         assertTrue(discoverRepo.getRecommendedPlaylists(MusicPlatform.QQ).first().isFailure)
+        assertTrue(discoverRepo.getRecommendedPlaylists(MusicPlatform.QQ, categoryId = 3317).first().isFailure)
+        assertTrue(discoverRepo.getPlaylistTags(MusicPlatform.QQ).first().isFailure)
+        assertTrue(discoverRepo.getRankList(MusicPlatform.QQ).first().isFailure)
+        assertTrue(
+            discoverRepo.getRankTracks(
+                com.lin0721.linmusic.core.platform.repository.UnifiedRank(
+                    platform = MusicPlatform.QQ,
+                    id = "26",
+                    rawRankId = 26L,
+                    name = "热歌榜",
+                    coverUrl = ""
+                )
+            ).first().isFailure
+        )
         assertTrue(discoverRepo.getDiscoverFeed(MusicPlatform.QQ).first().isFailure)
         assertTrue(commentRepo.addComment(target, "hi").first().isFailure)
         assertTrue(commentRepo.replyComment(target, "cm1", "reply").first().isFailure)

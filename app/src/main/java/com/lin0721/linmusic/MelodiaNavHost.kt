@@ -65,7 +65,7 @@ fun MelodiaNavHost(
     onNavigateToArtistEntity: (entityId: String) -> Unit = {},
     onNavigateToRadio: (Long) -> Unit,
     onNavigateToPlaylistCategory: (String) -> Unit,
-    onNavigateToKugouCategory: (Int, String, Int, String, Int) -> Unit = { _, _, _, _, _ -> },
+    onNavigateToPlatformCategory: (MusicPlatform, Int, String, Int, String, Int) -> Unit = { _, _, _, _, _, _ -> },
     onNavigateToProfile: (Long) -> Unit,
     onNavigateToFollowList: (Long, FollowListMode) -> Unit,
     onNavigateToPrivateChat: (Long) -> Unit,
@@ -101,7 +101,6 @@ fun MelodiaNavHost(
     val userProfile by homeViewModel.userProfile.collectAsStateWithLifecycle()
     val browsePlatform by homeViewModel.browsePlatform.collectAsStateWithLifecycle()
     val enabledPlatforms by homeViewModel.enabledPlatforms.collectAsStateWithLifecycle()
-    val isKugouEnabled = MusicPlatform.KUGOU in enabledPlatforms
     val saveableStateHolder = rememberSaveableStateHolder()
     val frameStores = viewModel<NavFrameStores>()
     val scope = rememberCoroutineScope()
@@ -172,7 +171,7 @@ fun MelodiaNavHost(
                             onPodcastToplistClick = { onNavigateToScreen(Screen.PodcastToplist) },
                             onPodcastCategoryClick = { id, name -> onNavigateToScreen(Screen.PodcastCategory(id, name)) },
                             onStyleClick = { id, name -> onNavigateToScreen(Screen.Style(id, name)) },
-                            onKugouCategoryClick = onNavigateToKugouCategory,
+                            onPlatformCategoryClick = onNavigateToPlatformCategory,
                             onDailyRecommendClick = { onNavigateToScreen(Screen.DailyRecommend) },
                             onSearchClick = onNavigateToSearch,
                             onCloudClick = { onNavigateToScreen(Screen.Cloud) },
@@ -414,8 +413,9 @@ fun MelodiaNavHost(
                         onPlaylistClick = { id -> onNavigateToPlaylist(id, false) }
                     )
                 }
-                is Screen.KugouCategory -> {
-                    com.lin0721.linmusic.feature.music.ui.KugouCategoryScreen(
+                is Screen.PlatformCategory -> {
+                    com.lin0721.linmusic.feature.music.ui.PlatformCategoryScreen(
+                        platform = screen.platform,
                         parentCategoryId = screen.parentCategoryId,
                         parentCategoryName = screen.parentCategoryName,
                         initialCategoryId = screen.categoryId,

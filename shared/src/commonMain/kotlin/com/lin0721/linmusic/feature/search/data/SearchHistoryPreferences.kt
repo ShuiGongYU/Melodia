@@ -8,6 +8,7 @@ import androidx.datastore.preferences.core.Preferences
 import com.lin0721.linmusic.core.auth.StoredAccount
 import com.lin0721.linmusic.core.auth.UserPreferences
 import com.lin0721.linmusic.core.log.AppLogger
+import com.lin0721.linmusic.core.platform.ExternalBrowsablePlatforms
 import com.lin0721.linmusic.core.source.MusicPlatform
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
@@ -33,13 +34,19 @@ class SearchHistoryPreferences(
 
     private sealed interface HistoryScope {
         data class Netease(val uid: Long) : HistoryScope
-        data class Kugou(val uid: String) : HistoryScope
+        data class External(val platform: MusicPlatform, val uid: String) : HistoryScope
         data object Anon : HistoryScope
 
         fun toKey(): Preferences.Key<String> = when (this) {
             is Netease -> stringPreferencesKey("search_history_$uid")
-            is Kugou -> stringPreferencesKey("search_history_kugou_$uid")
+            is External -> stringPreferencesKey("search_history_${platform.keyPrefix()}_$uid")
             Anon -> stringPreferencesKey("search_history_anon")
+        }
+
+        private fun MusicPlatform.keyPrefix(): String = when (this) {
+            MusicPlatform.KUGOU -> "kugou"
+            MusicPlatform.QQ -> "qq"
+            else -> name.lowercase()
         }
     }
 
@@ -106,15 +113,23 @@ class SearchHistoryPreferences(
         activeAccounts: Map<MusicPlatform, StoredAccount>
     ): HistoryScope {
         val neteaseUid = activeAccounts[MusicPlatform.NETEASE]?.uid
-        val kugouUid = activeAccounts[MusicPlatform.KUGOU]?.effectivePlatformUid?.trim()?.takeIf { it.isNotEmpty() }
-        return when {
-            kugouUid != null && (platform == MusicPlatform.KUGOU || neteaseUid == null) ->
-                HistoryScope.Kugou(kugouUid)
-            neteaseUid != null ->
-                HistoryScope.Netease(neteaseUid)
-            else ->
-                HistoryScope.Anon
+        val currentExternalUid = if (platform in ExternalBrowsablePlatforms) {
+            activeAccounts[platform]?.effectivePlatformUid?.trim()?.takeIf { it.isNotEmpty() }
+        } else {
+            null
         }
+        if (currentExternalUid != null) {
+            return HistoryScope.External(platform, currentExternalUid)
+        }
+        if (neteaseUid != null) {
+            return HistoryScope.Netease(neteaseUid)
+        }
+        // 网易云未登录时按可浏览平台顺序回退到首个已登录的外部平台账号（保持酷狗优先于 QQ）
+        for (ext in ExternalBrowsablePlatforms) {
+            val uid = activeAccounts[ext]?.effectivePlatformUid?.trim()?.takeIf { it.isNotEmpty() }
+            if (uid != null) return HistoryScope.External(ext, uid)
+        }
+        return HistoryScope.Anon
     }
 
     private suspend fun migrateLegacyIfNeeded(scope: HistoryScope) {

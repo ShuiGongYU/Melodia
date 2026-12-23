@@ -57,6 +57,8 @@ import com.lin0721.linmusic.core.ui.components.CoverPlaceholder
 import com.lin0721.linmusic.core.ui.components.DiscoverySectionSkeleton
 import com.lin0721.linmusic.core.ui.components.EmptyState
 import com.lin0721.linmusic.core.ui.components.ErrorState
+import com.lin0721.linmusic.core.platform.PlatformMessages
+import com.lin0721.linmusic.core.source.MusicPlatform
 import com.lin0721.linmusic.core.ui.components.FilterChipsRow
 import com.lin0721.linmusic.core.ui.icons.MelodiaIcons
 import com.lin0721.linmusic.core.ui.theme.MelodiaColors
@@ -67,21 +69,23 @@ import com.lin0721.linmusic.core.ui.theme.uiTween
 import com.lin0721.linmusic.feature.search.ui.CategoryBackButton
 import com.lin0721.linmusic.feature.search.ui.tagFallbackColors
 import org.koin.androidx.compose.koinViewModel
+import org.koin.core.qualifier.named
 
 private const val LOAD_MORE_THRESHOLD = 3
 private const val HEADER_EXPAND_MS = 240
 private const val STATE_FADE_MS = 200
 
-// 酷狗歌单二级分类详情页：纯色块头部（铺到状态栏下）+ 同级分类胶囊 + 两列歌单网格
+// 平台歌单二级分类详情页：纯色块头部（铺到状态栏下）+ 同级分类胶囊 + 两列歌单网格
 @Composable
-fun KugouCategoryScreen(
+fun PlatformCategoryScreen(
+    platform: MusicPlatform,
     parentCategoryId: Int,
     parentCategoryName: String,
     initialCategoryId: Int,
     initialCategoryName: String,
     initialColorIndex: Int,
-    musicViewModel: PlatformMusicViewModel = koinViewModel(),
-    viewModel: PlatformCategoryPlaylistsViewModel = koinViewModel(),
+    musicViewModel: PlatformMusicViewModel = koinViewModel(key = "music_${platform.name}", qualifier = named(platform.name)),
+    viewModel: PlatformCategoryPlaylistsViewModel = koinViewModel(key = "cat_${platform.name}_$initialCategoryId", qualifier = named(platform.name)),
     onBack: () -> Unit,
     onPlaylistClick: (UnifiedPlaylist) -> Unit
 ) {
@@ -120,7 +124,7 @@ fun KugouCategoryScreen(
     val headerColor by animateColorAsState(
         targetValue = targetHeaderColor,
         animationSpec = uiSpring(),
-        label = "kugou_category_header_color"
+        label = "platform_category_header_color"
     )
 
     Box(modifier = Modifier.fillMaxSize().background(MelodiaColors.PageFill)) {
@@ -132,7 +136,7 @@ fun KugouCategoryScreen(
                     expandFrom = Alignment.Top
                 ) + fadeIn(uiTween(HEADER_EXPAND_MS))
             ) {
-                KugouCategoryColorHeader(
+                PlatformCategoryColorHeader(
                     title = activeCategoryName,
                     subtitle = parentCategoryName,
                     backgroundColor = headerColor,
@@ -161,7 +165,7 @@ fun KugouCategoryScreen(
                 targetState = activeCategoryId to uiState,
                 contentKey = { (catId, state) -> "${catId}_${state::class}" },
                 transitionSpec = { fadeIn(fadeSpec) togetherWith fadeOut(fadeSpec) },
-                label = "kugou_category_content_fade",
+                label = "platform_category_content_fade",
                 modifier = Modifier.weight(1f).fillMaxWidth()
             ) { (catId, state) ->
                 when (state) {
@@ -177,7 +181,7 @@ fun KugouCategoryScreen(
                         modifier = Modifier.fillMaxSize(),
                         contentAlignment = Alignment.Center
                     ) {
-                        EmptyState(icon = MelodiaIcons.Library, title = S.search.kugouDisabledError)
+                        EmptyState(icon = MelodiaIcons.Library, title = PlatformMessages.searchDisabledError(platform))
                     }
 
                     PlatformCategoryPlaylistsUiState.Empty -> Box(
@@ -238,7 +242,7 @@ fun KugouCategoryScreen(
                                     animatedKeys = animatedKeys,
                                     initialBatchLimit = initialBatchLimit
                                 )
-                                KugouCoverCard(
+                                PlatformCoverCard(
                                     coverUrl = playlist.coverUrl,
                                     title = playlist.name,
                                     onClick = { onPlaylistClick(playlist) },
@@ -274,7 +278,7 @@ fun KugouCategoryScreen(
 }
 
 @Composable
-private fun KugouCategoryColorHeader(
+private fun PlatformCategoryColorHeader(
     title: String,
     subtitle: String,
     backgroundColor: Color,

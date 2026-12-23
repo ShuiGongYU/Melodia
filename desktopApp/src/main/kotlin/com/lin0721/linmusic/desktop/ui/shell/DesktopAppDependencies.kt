@@ -29,6 +29,7 @@ import com.lin0721.linmusic.core.songquality.SongQualityCache
 import com.lin0721.linmusic.core.source.MusicPlatform
 import com.lin0721.linmusic.core.ui.theme.CoverColorMemory
 import com.lin0721.linmusic.core.update.UpdateChecker
+import com.lin0721.linmusic.feature.music.ui.PlatformCategoryPlaylistsViewModel
 import com.lin0721.linmusic.feature.profile.ui.PlatformProfileViewModel
 import com.lin0721.linmusic.desktop.data.DesktopPreferences
 import com.lin0721.linmusic.desktop.data.download.DesktopDownloadFolderScanner
@@ -72,8 +73,9 @@ class SongActionSources(
 class DesktopAppDependencies internal constructor(
     val homeViewModel: HomeViewModel,
     musicViewModelLazy: Lazy<MusicViewModel>,
-    kugouMusicViewModelLazy: Lazy<PlatformMusicViewModel>,
-    kugouFollowNewViewModelLazy: Lazy<PlatformFollowNewViewModel>,
+    platformMusicViewModelFactory: (MusicPlatform) -> PlatformMusicViewModel,
+    platformFollowNewViewModelFactory: (MusicPlatform) -> PlatformFollowNewViewModel,
+    platformCategoryPlaylistsViewModelFactory: (MusicPlatform) -> PlatformCategoryPlaylistsViewModel,
     podcastViewModelLazy: Lazy<PodcastHomeViewModel>,
     newWorksViewModelLazy: Lazy<NewWorksViewModel>,
     val libraryViewModel: LibraryViewModel,
@@ -125,8 +127,17 @@ class DesktopAppDependencies internal constructor(
     aiGuideViewModelLazy: Lazy<AiGuideViewModel?> = lazyOf(null)
 ) {
     val musicViewModel: MusicViewModel by musicViewModelLazy
-    val kugouMusicViewModel: PlatformMusicViewModel by kugouMusicViewModelLazy
-    val kugouFollowNewViewModel: PlatformFollowNewViewModel by kugouFollowNewViewModelLazy
+    private val platformMusicViewModelProvider = platformMusicViewModelFactory
+    private val platformFollowNewViewModelProvider = platformFollowNewViewModelFactory
+    private val platformCategoryPlaylistsViewModelProvider = platformCategoryPlaylistsViewModelFactory
+    private val platformMusicViewModels = mutableMapOf<MusicPlatform, PlatformMusicViewModel>()
+    private val platformFollowNewViewModels = mutableMapOf<MusicPlatform, PlatformFollowNewViewModel>()
+    fun platformMusicViewModel(platform: MusicPlatform): PlatformMusicViewModel =
+        platformMusicViewModels.getOrPut(platform) { platformMusicViewModelProvider(platform) }
+    fun platformFollowNewViewModel(platform: MusicPlatform): PlatformFollowNewViewModel =
+        platformFollowNewViewModels.getOrPut(platform) { platformFollowNewViewModelProvider(platform) }
+    fun platformCategoryPlaylistsViewModel(platform: MusicPlatform): PlatformCategoryPlaylistsViewModel =
+        platformCategoryPlaylistsViewModelProvider(platform)
     val podcastViewModel: PodcastHomeViewModel by podcastViewModelLazy
     val newWorksViewModel: NewWorksViewModel by newWorksViewModelLazy
     val loginViewModel: LoginViewModel by loginViewModelLazy
@@ -163,8 +174,9 @@ class DesktopAppDependencies internal constructor(
     constructor(
         homeViewModel: HomeViewModel,
         musicViewModel: MusicViewModel,
-        kugouMusicViewModel: PlatformMusicViewModel,
-        kugouFollowNewViewModel: PlatformFollowNewViewModel,
+        platformMusicViewModelFactory: (MusicPlatform) -> PlatformMusicViewModel,
+        platformFollowNewViewModelFactory: (MusicPlatform) -> PlatformFollowNewViewModel,
+        platformCategoryPlaylistsViewModelFactory: (MusicPlatform) -> PlatformCategoryPlaylistsViewModel,
         podcastViewModel: PodcastHomeViewModel,
         newWorksViewModel: NewWorksViewModel,
         libraryViewModel: LibraryViewModel,
@@ -212,8 +224,9 @@ class DesktopAppDependencies internal constructor(
     ) : this(
         homeViewModel = homeViewModel,
         musicViewModelLazy = lazyOf(musicViewModel),
-        kugouMusicViewModelLazy = lazyOf(kugouMusicViewModel),
-        kugouFollowNewViewModelLazy = lazyOf(kugouFollowNewViewModel),
+        platformMusicViewModelFactory = platformMusicViewModelFactory,
+        platformFollowNewViewModelFactory = platformFollowNewViewModelFactory,
+        platformCategoryPlaylistsViewModelFactory = platformCategoryPlaylistsViewModelFactory,
         podcastViewModelLazy = lazyOf(podcastViewModel),
         newWorksViewModelLazy = lazyOf(newWorksViewModel),
         libraryViewModel = libraryViewModel,
