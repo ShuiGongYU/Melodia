@@ -72,19 +72,13 @@ class LanLinkMediaRouteStateTest {
     }
 
     @Test
-    fun keepaliveGateControlsRemoteSessionAndTaskRemovedBehavior() {
+    fun keepaliveGateControlsRemoteSession() {
         val remoteTarget = PlaybackTarget.Remote(ConnectedPeerInfo("pc-1", "PC"))
 
         assertTrue(shouldUseRemoteSessionPlayer(true, remoteTarget))
         assertFalse(shouldUseRemoteSessionPlayer(false, remoteTarget))
         assertFalse(shouldUseRemoteSessionPlayer(true, PlaybackTarget.Local))
         assertFalse(shouldUseRemoteSessionPlayer(false, PlaybackTarget.Local))
-
-        assertTrue(shouldKeepServiceOnTaskRemoved(true, false, false, false, false))
-        assertTrue(shouldKeepServiceOnTaskRemoved(false, true, true, true, false))
-        assertTrue(shouldKeepServiceOnTaskRemoved(false, true, true, false, true))
-        assertFalse(shouldKeepServiceOnTaskRemoved(false, false, true, true, true))
-        assertFalse(shouldKeepServiceOnTaskRemoved(false, true, false, true, true))
     }
 
     @Test

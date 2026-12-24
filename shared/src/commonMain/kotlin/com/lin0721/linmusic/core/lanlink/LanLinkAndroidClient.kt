@@ -143,12 +143,13 @@ class LanLinkAndroidClient(
 
     private val knownEndpoints = ConcurrentHashMap<String, Pair<String, Int>>()
 
+    @Volatile
     private var started = false
     private var lifecycleJob: Job? = null
     private var i18nJob: Job? = null
     private var reconnectJob: Job? = null
     private val wifiDebouncer = LanLinkWifiReconnectDebouncer(scope) {
-        if (enabled.value && pairedDevices.value.isNotEmpty()) {
+        if (started && enabled.value && pairedDevices.value.isNotEmpty()) {
             triggerReconnectNow()
         }
     }

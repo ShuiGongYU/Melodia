@@ -57,15 +57,3 @@ fun shouldUseRemoteSessionPlayer(
     keepaliveEnabled: Boolean,
     target: PlaybackTarget
 ): Boolean = keepaliveEnabled && target is PlaybackTarget.Remote
-
-fun shouldKeepServiceOnTaskRemoved(
-    mediaPlaybackForegroundActive: Boolean,
-    keepaliveEnabled: Boolean,
-    lanLinkEnabled: Boolean,
-    hasConnectedPeer: Boolean,
-    hasPairedDevices: Boolean
-): Boolean = mediaPlaybackForegroundActive || (
-    keepaliveEnabled &&
-        lanLinkEnabled &&
-        (hasConnectedPeer || hasPairedDevices)
-    )

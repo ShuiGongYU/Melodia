@@ -1256,6 +1256,8 @@ class PlayerManager(
             )
         }
         controllerHolder.disconnect()
+        // 主动断开不触发断线回调，补上状态清理，进程存活时重开才会重新取链
+        onControllerDisconnected()
     }
 
     // 清空播放队列中除当前播放歌曲外的其他歌曲，重置播放状态并同步本地持久化状态
