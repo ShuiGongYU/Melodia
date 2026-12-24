@@ -159,6 +159,9 @@ object EnStrings : MelodiaStrings {
         override fun accountExpiredSwitched(nickname: String) =
             "Session expired. Switched to $nickname"
 
+        override fun accountExpiredRemoved(name: String) =
+            "Session expired for $name. Account removed"
+
         override fun kugouExpiredSwitched(name: String) =
             "Kugou session expired. Switched to $name"
 

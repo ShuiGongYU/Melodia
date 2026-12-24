@@ -7,6 +7,7 @@ import com.lin0721.linmusic.core.model.Artist
 import com.lin0721.linmusic.core.model.EmptyBody
 import com.lin0721.linmusic.core.model.Track
 import com.lin0721.linmusic.core.network.NetworkStateProvider
+import com.lin0721.linmusic.core.platform.AccountId
 import com.lin0721.linmusic.core.player.PersonalFmMode
 import com.lin0721.linmusic.core.player.PlaybackPreferences
 import com.lin0721.linmusic.core.player.data.FmTrashRequest
@@ -173,8 +174,8 @@ class DislikeCacheTest {
         kotlinx.coroutines.yield()
         assertEquals(setOf(20L), cache.songIds)
 
-        prefs.removeAccount(2L)
-        prefs.removeAccount(1L)
+        prefs.removePlatformAccount(AccountId.netease(2L))
+        prefs.removePlatformAccount(AccountId.netease(1L))
         kotlinx.coroutines.yield()
         assertTrue(cache.songIds.isEmpty())
         scope.cancel()

@@ -159,6 +159,9 @@ object ZhCnStrings : MelodiaStrings {
         override fun accountExpiredSwitched(nickname: String) =
             "当前账户登录已过期，已切换至 $nickname"
 
+        override fun accountExpiredRemoved(name: String) =
+            "账户 $name 登录已过期，已移除"
+
         override fun kugouExpiredSwitched(name: String) =
             "酷狗账号登录已过期，已切换至 $name"
 

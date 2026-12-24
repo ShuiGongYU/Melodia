@@ -98,6 +98,7 @@ interface CommonStrings {
     fun ffmpegDownloadingProgress(percent: Int, downloaded: String, total: String): String
     fun decryptDialogMessage(sizeText: String?): String
     fun accountExpiredSwitched(nickname: String): String
+    fun accountExpiredRemoved(name: String): String
     fun kugouExpiredSwitched(name: String): String
     fun qqExpiredSwitched(name: String): String
     fun kugouLoggedInToast(name: String): String

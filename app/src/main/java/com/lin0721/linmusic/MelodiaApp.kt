@@ -448,7 +448,9 @@ fun MelodiaApp() {
     LaunchedEffect(sessionMonitor) {
         sessionMonitor.expiredNotices.collect { notice ->
             val nextProfile = notice.nextProfile
-            if (nextProfile != null) {
+            if (!notice.wasActive) {
+                ToastManager.showToast(AppI18n.current.common.accountExpiredRemoved(notice.expiredProfile.nickname))
+            } else if (nextProfile != null) {
                 ToastManager.showToast(AppI18n.current.common.accountExpiredSwitched(nextProfile.nickname))
             } else {
                 ToastManager.showToast(AppI18n.current.common.accountExpiredRelogin)
@@ -462,7 +464,14 @@ fun MelodiaApp() {
             val platform = notice.platform
             if (platform == MusicPlatform.KUGOU || platform == MusicPlatform.QQ) {
                 val nextAccount = notice.nextAccount
-                if (nextAccount != null) {
+                if (!notice.wasActive) {
+                    val expired = notice.expiredAccount
+                    ToastManager.showToast(
+                        AppI18n.current.common.accountExpiredRemoved(
+                            expired.nickname.ifBlank { expired.effectivePlatformUid }
+                        )
+                    )
+                } else if (nextAccount != null) {
                     ToastManager.showToast(
                         PlatformMessages.sessionExpiredSwitchedToast(
                             platform = platform,

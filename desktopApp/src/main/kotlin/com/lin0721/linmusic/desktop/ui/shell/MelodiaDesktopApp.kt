@@ -223,7 +223,9 @@ fun WindowScope.MelodiaDesktopApp(
         deps.sessionMonitor.expiredNotices.collect { notice ->
             val common = AppI18n.current.common
             val nextProfile = notice.nextProfile
-            if (nextProfile != null) {
+            if (!notice.wasActive) {
+                state.showMessage(common.accountExpiredRemoved(notice.expiredProfile.nickname))
+            } else if (nextProfile != null) {
                 state.showMessage(common.accountExpiredSwitched(nextProfile.nickname))
             } else {
                 state.showMessage(common.accountExpiredRelogin)
@@ -236,7 +238,14 @@ fun WindowScope.MelodiaDesktopApp(
             val platform = notice.platform
             if (platform == MusicPlatform.KUGOU || platform == MusicPlatform.QQ) {
                 val nextAccount = notice.nextAccount
-                if (nextAccount != null) {
+                if (!notice.wasActive) {
+                    val expired = notice.expiredAccount
+                    state.showMessage(
+                        AppI18n.current.common.accountExpiredRemoved(
+                            expired.nickname.ifBlank { expired.effectivePlatformUid }
+                        )
+                    )
+                } else if (nextAccount != null) {
                     val nextName = nextAccount.nickname.ifBlank { nextAccount.effectivePlatformUid }
                     state.showMessage(PlatformMessages.sessionExpiredSwitchedToast(platform, nextName))
                 } else {

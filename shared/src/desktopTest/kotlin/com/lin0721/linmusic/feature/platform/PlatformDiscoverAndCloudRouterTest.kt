@@ -268,9 +268,13 @@ class PlatformDiscoverAndCloudRouterTest {
             }
             val gateway = KugouGatewayClient(config, deviceStore, prefs)
             val authService = KugouAuthService(config, deviceStore, gateway, prefs)
-            val playbackService = KugouPlaybackService(config, deviceStore, gateway, prefs) {
-                authService.verifyPlaybackAuth()
-            }
+            val playbackService = KugouPlaybackService(
+                config = config,
+                deviceStore = deviceStore,
+                gatewayClient = gateway,
+                userPreferences = prefs,
+                verifyPlaybackAuth = { account -> authService.verifyPlaybackAuth(account) }
+            )
             val cloudService = KugouCloudService(config, deviceStore, gateway, prefs)
             val provider = KugouPlaybackProvider(
                 playbackService = playbackService,
