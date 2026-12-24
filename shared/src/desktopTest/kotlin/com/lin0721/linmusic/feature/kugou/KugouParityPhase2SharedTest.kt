@@ -1484,6 +1484,8 @@ class KugouParityPhase2SharedTest {
                 libraryPreferences = object : LibraryPreferences {
                     override fun pinnedIds(uid: Long) = emptySet<String>()
                     override fun setPinnedIds(uid: Long, ids: Set<String>) = Unit
+                    override fun localOnlyPinnedIds(uid: Long) = emptySet<String>()
+                    override fun setLocalOnlyPinnedIds(uid: Long, ids: Set<String>) = Unit
                     override fun customPlaylistOrder(uid: Long) = emptyList<String>()
                     override fun setCustomPlaylistOrder(uid: Long, order: List<String>) = Unit
                     override fun sortOrderName() = null
