@@ -33,6 +33,7 @@ import com.lin0721.linmusic.core.preferences.SettingsPreferences
 import com.lin0721.linmusic.core.source.MusicPlatform
 import com.lin0721.linmusic.core.userplaylist.UserPlaylist
 import com.lin0721.linmusic.core.userplaylist.UserPlaylistRepository
+import com.lin0721.linmusic.feature.cloud.data.CloudApi
 import com.lin0721.linmusic.feature.home.data.CategoryDailySongsResponse
 import com.lin0721.linmusic.feature.home.data.DailyRecommendSongsResponse
 import com.lin0721.linmusic.feature.home.data.DailySongCategoryConfigResponse
@@ -215,6 +216,7 @@ class DislikeCacheTest {
         )
         val repo = PlaybackRepositoryImpl(
             apiService = playbackApi,
+            cloudApi = unusedCloudApi(),
             settingsPreferences = SettingsPreferences(InMemoryPreferencesStore()),
             userPreferences = prefs,
             userPlaylistRepository = StubUserPlaylistRepo(),
@@ -233,3 +235,7 @@ class DislikeCacheTest {
         assertEquals(4, playbackApi.fmCallCount)
     }
 }
+
+private fun unusedCloudApi(): CloudApi = java.lang.reflect.Proxy.newProxyInstance(
+    CloudApi::class.java.classLoader, arrayOf(CloudApi::class.java)
+) { _, method, _ -> error("不应调用 ${method.name}") } as CloudApi

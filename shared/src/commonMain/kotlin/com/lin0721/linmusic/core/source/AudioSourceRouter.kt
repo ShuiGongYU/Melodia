@@ -186,6 +186,11 @@ class AudioSourceRouter(
     override fun getSongUrl(songId: Long): Flow<Result<String>> =
         getSongPlaybackInfo(songId).map { result -> result.map { it.url } }
 
+    // 云盘原文件不参与换源
+    override fun getCloudPlaybackInfo(songId: Long, cloudFileId: Long): Flow<Result<SongPlaybackInfo>> =
+        delegate.getCloudPlaybackInfo(songId, cloudFileId)
+            .map { result -> result.map { it.copy(source = PlaybackSourceKind.OFFICIAL) } }
+
     // 委托其余方法
     override fun getLyrics(songId: Long) = delegate.getLyrics(songId)
     override fun getRawLyrics(songId: Long) = delegate.getRawLyrics(songId)

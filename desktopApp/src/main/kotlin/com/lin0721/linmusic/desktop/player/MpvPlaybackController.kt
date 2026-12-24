@@ -49,6 +49,7 @@ import com.lin0721.linmusic.core.player.StartupAutoPlayPolicy
 import com.lin0721.linmusic.core.player.TrackLoudnessMeter
 import com.lin0721.linmusic.core.player.data.PlaybackRepository
 import com.lin0721.linmusic.core.player.data.SongPlaybackInfo
+import com.lin0721.linmusic.core.player.data.getPlaybackInfo
 import com.lin0721.linmusic.core.player.equalizer.EqualizerRepository
 import com.lin0721.linmusic.core.preferences.SettingsPreferences
 import com.lin0721.linmusic.feature.podcast.data.PodcastProgressPreferences
@@ -1346,6 +1347,8 @@ class MpvPlaybackController(
                 AppLogger.w(TAG, "取播放地址失败 songId=${item.songId}", error)
                 val failMsg = if (item.external != null || item.effectivePlatform.usesPlatformRepository) {
                     error.message?.takeIf { it.isNotBlank() } ?: AppI18n.current.desktop.playbackTrackNoSource(item.title)
+                } else if (item.cloudFileId != null) {
+                    AppI18n.current.player.core.cannotGetSongUrlError
                 } else {
                     AppI18n.current.desktop.playbackTrackCopyrightOrVip(item.title)
                 }
@@ -1530,6 +1533,8 @@ class MpvPlaybackController(
                 AppLogger.w(TAG, "DLNA 取播放地址失败 songId=${item.songId}", error)
                 val failMsg = if (item.external != null || item.effectivePlatform.usesPlatformRepository) {
                     error.message?.takeIf { it.isNotBlank() } ?: AppI18n.current.desktop.playbackTrackNoSource(item.title)
+                } else if (item.cloudFileId != null) {
+                    AppI18n.current.player.core.cannotGetSongUrlError
                 } else {
                     AppI18n.current.desktop.playbackTrackCopyrightOrVip(item.title)
                 }
@@ -1633,9 +1638,7 @@ class MpvPlaybackController(
                 item = item,
                 playContext = playContext,
                 findOffline = ::lookupOfflineNetease,
-                fetchPlaybackInfo = { songId ->
-                    repository.getSongPlaybackInfo(songId, qualityOverride = null, expectedDurationMs = item.durationMs).first()
-                },
+                fetchPlaybackInfo = { repository.getPlaybackInfo(it).first() },
                 canApply = {
                     shouldApplyRestoredLevel(
                         restoredSongId = item.songId,
@@ -1827,11 +1830,7 @@ class MpvPlaybackController(
             OfflineNeteaseMatch(null, maxQualityLevel)
         }
         val level = offline.preferredLevel ?: settingsPreferences.wifiQuality(MusicPlatform.NETEASE).first()
-        return repository.getSongPlaybackInfo(
-            songId = item.playbackUrlSongId,
-            qualityOverride = maxQualityLevel,
-            expectedDurationMs = item.durationMs
-        ).first().fold(
+        return repository.getPlaybackInfo(item, maxQualityLevel).first().fold(
             onSuccess = { info ->
                 // 网易返回的有效响度优先于自测，覆盖已缓存的值
                 if (loudnessEnabled) info.loudness?.let { loudnessMeter.remember(songId, it, LoudnessSource.NETEASE) }
@@ -2210,7 +2209,7 @@ internal suspend fun probeRestoredDeclaredLevel(
     item: QueueItem,
     playContext: String?,
     findOffline: suspend (QueueItem) -> OfflineNeteaseMatch,
-    fetchPlaybackInfo: suspend (Long) -> Result<SongPlaybackInfo>,
+    fetchPlaybackInfo: suspend (QueueItem) -> Result<SongPlaybackInfo>,
     canApply: () -> Boolean,
     onLevelResolved: (String) -> Unit
 ) {
@@ -2218,7 +2217,7 @@ internal suspend fun probeRestoredDeclaredLevel(
     if (findOffline(item).path != null) return
     if (!canApply()) return
     val info = try {
-        fetchPlaybackInfo(item.playbackUrlSongId).getOrNull()
+        fetchPlaybackInfo(item).getOrNull()
     } catch (e: CancellationException) {
         throw e
     } catch (_: Throwable) {

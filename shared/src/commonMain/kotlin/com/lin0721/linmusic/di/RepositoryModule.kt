@@ -359,6 +359,7 @@ val repositoryModule = module {
     single {
         PlaybackRepositoryImpl(
             apiService = get(),
+            cloudApi = get(),
             settingsPreferences = get(),
             userPreferences = get(),
             userPlaylistRepository = get(),

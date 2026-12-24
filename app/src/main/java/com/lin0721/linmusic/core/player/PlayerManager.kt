@@ -64,6 +64,7 @@ import com.lin0721.linmusic.core.network.OnlineStateProvider
 import com.lin0721.linmusic.core.platform.repository.PlatformDiscoverRouter
 import com.lin0721.linmusic.core.player.data.PlaybackRepository
 import com.lin0721.linmusic.core.player.data.SongPlaybackInfo
+import com.lin0721.linmusic.core.player.data.getPlaybackInfo
 import com.lin0721.linmusic.core.player.PodcastSpeedPolicy
 import com.lin0721.linmusic.core.preferences.SettingsPreferences
 import com.lin0721.linmusic.feature.podcast.data.PodcastProgressPreferences
@@ -1762,11 +1763,7 @@ class PlayerManager(
                 null
             }
 
-            repository.getSongPlaybackInfo(
-                songId = item.playbackUrlSongId,
-                qualityOverride = qualityOverride,
-                expectedDurationMs = item.durationMs
-            ).collect { result ->
+            repository.getPlaybackInfo(item, qualityOverride).collect { result ->
                 result.onSuccess { info ->
                     val mediaItem = buildMediaItemForPlayback(item, info)
                     if (mediaItem == null) {
@@ -1802,7 +1799,11 @@ class PlayerManager(
                         val noUrl = throwable is AppError.BizError && throwable.code == 200
                         skipToNextOnError(
                             index,
-                            skipMessage = if (noUrl) AppI18n.current.player.core.trackCopyrightOrVipSkippedToast(item.title) else null
+                            skipMessage = when {
+                                item.cloudFileId != null -> AppI18n.current.player.core.cannotGetSongUrlError
+                                noUrl -> AppI18n.current.player.core.trackCopyrightOrVipSkippedToast(item.title)
+                                else -> null
+                            }
                         )
                     }
                 }
@@ -2127,11 +2128,7 @@ class PlayerManager(
             }
             // 下一首已下载时跳过网络预取
             if (localRecordOf(nextItem) != null) return@launch
-            repository.getSongPlaybackInfo(
-                songId = nextItem.playbackUrlSongId,
-                qualityOverride = null,
-                expectedDurationMs = nextItem.durationMs
-            ).collect { result ->
+            repository.getPlaybackInfo(nextItem).collect { result ->
                 result.onSuccess { info ->
                     // 退回试听的结果不缓存，真正切歌时重新取链并提示
                     if (info.trialFallback || info.encrypted) return@onSuccess
