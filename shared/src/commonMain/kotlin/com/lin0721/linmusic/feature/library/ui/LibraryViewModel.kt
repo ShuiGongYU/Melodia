@@ -1274,6 +1274,14 @@ class LibraryViewModel(
         }
     }
 
+    fun reorderUnpinnedPlaylists(unpinnedOrderedIds: List<String>) {
+        val state = _uiState.value as? LibraryUiState.Success ?: return
+        val pinned = _pinnedIds.value
+        val pinnedPlaylists = state.allItems.filter { it.type == LibraryItemType.PLAYLIST && it.id in pinned }
+        val unpinnedPlaylists = getPlaylistsForReorder().filter { it.id !in pinned }
+        savePlaylistOrder(pinnedPlaylists + applyPartialOrder(unpinnedPlaylists, unpinnedOrderedIds))
+    }
+
     // 拖拽调整排序页的初始顺序：沿用已保存的自定义顺序，未纳入过的条目排在最前面
     fun getPlaylistsForReorder(): List<LibraryItem> {
         val state = _uiState.value as? LibraryUiState.Success ?: return emptyList()
@@ -1980,4 +1988,13 @@ class LibraryViewModel(
             }
         }
     }
+}
+
+// 只在 orderedIds 涉及的位置上换序，被筛选隐藏的条目留在原位
+internal fun applyPartialOrder(items: List<LibraryItem>, orderedIds: List<String>): List<LibraryItem> {
+    val byId = items.associateBy { it.id }
+    val moved = orderedIds.distinct().mapNotNull(byId::get)
+    val movedIds = moved.mapTo(HashSet()) { it.id }
+    val next = moved.iterator()
+    return items.map { if (it.id in movedIds) next.next() else it }
 }

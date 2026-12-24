@@ -82,8 +82,8 @@ class LocalLibraryDesktopViewModel(
     private val _selectedArtist = MutableStateFlow<LocalArtist?>(null)
     val selectedArtist: StateFlow<LocalArtist?> = _selectedArtist.asStateFlow()
 
-    private val _sidebarFilter = MutableStateFlow<LocalLibraryFilter?>(null)
-    val sidebarFilter: StateFlow<LocalLibraryFilter?> = _sidebarFilter.asStateFlow()
+    private val _sidebarFilter = MutableStateFlow(LocalLibraryFilter.PLAYLIST)
+    val sidebarFilter: StateFlow<LocalLibraryFilter> = _sidebarFilter.asStateFlow()
 
     private val _sidebarQuery = MutableStateFlow("")
     val sidebarQuery: StateFlow<String> = _sidebarQuery.asStateFlow()
@@ -139,8 +139,8 @@ class LocalLibraryDesktopViewModel(
         _selectedArtist.value = artist
     }
 
-    fun toggleSidebarFilter(filter: LocalLibraryFilter) {
-        _sidebarFilter.value = if (_sidebarFilter.value == filter) null else filter
+    fun selectSidebarFilter(filter: LocalLibraryFilter) {
+        _sidebarFilter.value = filter
     }
 
     fun updateSidebarQuery(query: String) {
