@@ -327,6 +327,7 @@ private fun LocalTrackList(
                     onPlay = { vm.playTracks(orderedShared, index) },
                     modifier = if (LocalUiMotion.current.enabled) Modifier.animateItem() else Modifier,
                     columns = columnState,
+                    checkAvailability = false,
                     menuContent = { dismiss ->
                         LocalTrackMenuItems(
                             track = row.track,

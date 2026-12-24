@@ -333,7 +333,8 @@ private fun ExternalSearchResultsList(
                             artist = if (track.albumName.isNotBlank()) "${track.artists} · ${track.albumName}" else track.artists,
                             coverUrl = track.coverUrl,
                             durationText = if (track.durationMs > 0) formatTrackDuration(track.durationMs) else null,
-                            copyArtist = track.artists
+                            copyArtist = track.artists,
+                            checkAvailability = false
                         ),
                         isActive = isActive,
                         isPlaying = isPlaying,
@@ -605,7 +606,8 @@ private fun Track.toSearchSongRowData(): SongRowData = SongRowData(
     coverUrl = al.picUrl,
     isVip = fee == 1,
     qualitySongId = id.takeIf { it > 0L },
-    maxBrLevel = privilege?.maxBrLevel
+    maxBrLevel = privilege?.maxBrLevel,
+    privilegeSt = privilege?.st
 )
 
 @Composable

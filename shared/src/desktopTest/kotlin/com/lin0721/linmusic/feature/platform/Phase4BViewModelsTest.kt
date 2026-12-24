@@ -1170,12 +1170,15 @@ private class RecordingSongLikeRepository : SongLikeRepository {
 
 private class InMemoryLibraryPreferences : LibraryPreferences {
     private val pinned = mutableMapOf<Long, Set<String>>()
+    private val localOnlyPinned = mutableMapOf<Long, Set<String>>()
     private val orders = mutableMapOf<Long, List<String>>()
     private var sortOrder: String? = null
     private var gridView = false
 
     override fun pinnedIds(uid: Long): Set<String> = pinned[uid].orEmpty()
     override fun setPinnedIds(uid: Long, ids: Set<String>) { pinned[uid] = ids }
+    override fun localOnlyPinnedIds(uid: Long): Set<String> = localOnlyPinned[uid].orEmpty()
+    override fun setLocalOnlyPinnedIds(uid: Long, ids: Set<String>) { localOnlyPinned[uid] = ids }
     override fun customPlaylistOrder(uid: Long): List<String> = orders[uid].orEmpty()
     override fun setCustomPlaylistOrder(uid: Long, order: List<String>) { orders[uid] = order }
     override fun sortOrderName(): String? = sortOrder

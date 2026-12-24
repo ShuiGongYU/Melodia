@@ -71,7 +71,8 @@ fun LazyListScope.artistMusicTab(
                         coverUrl = track.al.picUrl,
                         isVip = track.fee == 1,
                         qualitySongId = track.id.takeIf { it > 0L },
-                        maxBrLevel = track.privilege?.maxBrLevel
+                        maxBrLevel = track.privilege?.maxBrLevel,
+                        privilegeSt = track.privilege?.st
                     ),
                     isActive = isActive,
                     isPlaying = isPlaying,

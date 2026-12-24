@@ -719,7 +719,8 @@ private fun KugouCloudContent(
                             title = display.name,
                             artist = display.ar.joinToString(" / ") { ar -> ar.name },
                             coverUrl = display.al.picUrl,
-                            platform = MusicPlatform.KUGOU
+                            platform = MusicPlatform.KUGOU,
+                            checkAvailability = false
                         ),
                         isActive = currentTrackId == display.id.toString(),
                         isPlaying = isPlaying,

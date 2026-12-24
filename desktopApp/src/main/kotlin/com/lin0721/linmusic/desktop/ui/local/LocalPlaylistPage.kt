@@ -304,6 +304,7 @@ fun LocalPlaylistPage(
                     modifier = Modifier.padding(horizontal = 16.dp)
                         .then(if (LocalUiMotion.current.enabled) Modifier.animateItem() else Modifier),
                     columns = columnState,
+                    checkAvailability = false,
                     menuContent = { dismiss ->
                         LocalTrackMenuItems(
                             track = row.track,

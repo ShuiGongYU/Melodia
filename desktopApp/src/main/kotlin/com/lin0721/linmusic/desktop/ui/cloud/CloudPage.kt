@@ -469,7 +469,8 @@ private fun KugouCloudSongList(
                     modifier = Modifier.padding(horizontal = 16.dp)
                         .then(if (LocalUiMotion.current.enabled) Modifier.animateItem() else Modifier),
                     actions = trackActions,
-                    columns = columnState
+                    columns = columnState,
+                    checkAvailability = false
                 )
             }
             if (state.isLoadingMore) {
@@ -879,7 +880,8 @@ private fun CloudSongList(
                         .then(if (LocalUiMotion.current.enabled) Modifier.animateItem() else Modifier),
                     actions = trackActions,
                     addedAtText = row.song.addedAtText,
-                    columns = columnState
+                    columns = columnState,
+                    checkAvailability = false
                 )
             }
             if (shown.isEmpty()) {

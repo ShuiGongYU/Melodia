@@ -73,6 +73,8 @@ import coil3.request.ImageRequest
 import com.lin0721.linmusic.core.download.DownloadPreferences
 import com.lin0721.linmusic.core.i18n.S
 import com.lin0721.linmusic.core.download.DownloadRecord
+import com.lin0721.linmusic.core.songavailability.SongAvailabilityCache
+import com.lin0721.linmusic.core.songavailability.rememberSongUnavailable
 import com.lin0721.linmusic.core.songquality.SongQualityCache
 import com.lin0721.linmusic.core.songquality.rememberSongQualityBadge
 import com.lin0721.linmusic.core.source.MusicPlatform
@@ -114,6 +116,10 @@ data class SongRowData(
     val maxBrLevel: String? = null,
     // 本地未匹配歌曲的推断音质等级
     val localQualityLevel: String? = null,
+    // 已知版权状态（privilege.st），非空时直接按 st < 0 判定且不补查
+    val privilegeSt: Int? = null,
+    // 为 false 时不做版权置灰也不发补查（本地、云盘、播客、插件等非网易线上版权音源）
+    val checkAvailability: Boolean = true,
     // 副标题行歌手名后的附加信息（如播客时长与播放进度）
     val subtitleSuffix: String? = null
 )
@@ -121,8 +127,8 @@ data class SongRowData(
 // 歌曲行 VIP 徽标开关，在应用根部统一收集，避免每行首帧按默认值闪现
 val LocalShowSongVipBadge = compositionLocalOf { true }
 
-// 离线不可播放的歌曲行置灰程度
-private const val DISABLED_ROW_ALPHA = 0.38f
+// 离线或无版权不可播放的歌曲行置灰程度
+internal const val DISABLED_ROW_ALPHA = 0.38f
 
 // 模糊匹配的已下载标记色
 private val FuzzyMatchedTint = Color(0xFF3B82F6)
@@ -196,6 +202,10 @@ fun SongRow(
         Modifier.clickable(enabled = enabled, onClick = onClick)
     }
 
+    val downloadPreferences: DownloadPreferences = koinInject()
+    val downloadRecord = rememberVerifiedDownloadRecord(downloadPreferences, data.id)
+    val rowAlpha = if (!enabled || rememberRowUnavailable(data, downloadRecord != null)) DISABLED_ROW_ALPHA else 1f
+
     SwipeToQueueContainer(
         enabled = enabled && selectionChecked == null && onSwipeToQueue != null,
         onSwipeToQueue = { onSwipeToQueue?.invoke() }
@@ -203,7 +213,7 @@ fun SongRow(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .alpha(if (enabled) 1f else DISABLED_ROW_ALPHA)
+                .alpha(rowAlpha)
                 .then(clickModifier)
                 .padding(horizontal = MelodiaSpacing.md, vertical = densityScaled(verticalPadding)),
             verticalAlignment = Alignment.CenterVertically
@@ -244,12 +254,11 @@ fun SongRow(
             )
             Spacer(Modifier.width(coverSpacing))
 
-            val downloadPreferences: DownloadPreferences = koinInject()
             val qualitySongId = data.qualitySongId?.takeIf { it > 0 && data.platform == null }
-            val downloadBadgeRecord = if (showDownloadBadge) rememberVerifiedDownloadRecord(downloadPreferences, data.id) else null
+            val downloadBadgeRecord = downloadRecord.takeIf { showDownloadBadge }
             val qualityDownloadRecord = when {
                 qualitySongId == null -> null
-                showDownloadBadge && qualitySongId == data.id -> downloadBadgeRecord
+                qualitySongId == data.id -> downloadRecord
                 else -> rememberVerifiedDownloadRecord(downloadPreferences, qualitySongId)
             }
 
@@ -351,7 +360,18 @@ fun SongRow(
 }
 
 @Composable
-private fun rememberVerifiedDownloadRecord(
+private fun rememberRowUnavailable(data: SongRowData, downloaded: Boolean): Boolean {
+    if (!data.checkAvailability) return false
+    return rememberSongUnavailable(
+        cache = koinInject<SongAvailabilityCache>(),
+        songId = data.qualitySongId.takeIf { data.platform == null },
+        knownSt = data.privilegeSt,
+        downloaded = downloaded
+    )
+}
+
+@Composable
+internal fun rememberVerifiedDownloadRecord(
     downloadPreferences: DownloadPreferences,
     songId: Long?
 ): DownloadRecord? {
@@ -499,6 +519,14 @@ fun DraggableSongRow(
     val currentOnDrag by rememberUpdatedState(onDrag)
     val currentOnDragEnd by rememberUpdatedState(onDragEnd)
 
+    val downloadPreferences: DownloadPreferences = koinInject()
+    val downloadRecord = rememberVerifiedDownloadRecord(downloadPreferences, data.id)
+    val rowAlpha = when {
+        rememberRowUnavailable(data, downloadRecord != null) -> DISABLED_ROW_ALPHA
+        isPlayed -> 0.5f
+        else -> 1f
+    }
+
     SwipeToQueueContainer(
         enabled = enabled && !isLifted && onSwipeToQueue != null,
         onSwipeToQueue = { onSwipeToQueue?.invoke() }
@@ -516,7 +544,7 @@ fun DraggableSongRow(
                 .background(bgColor)
                 .clickable(onClick = onClick)
                 .padding(start = 20.dp, end = MelodiaSpacing.sm, top = MelodiaSpacing.sm, bottom = MelodiaSpacing.sm)
-                .then(if (isPlayed) Modifier.alpha(0.5f) else Modifier),
+                .then(if (rowAlpha < 1f) Modifier.alpha(rowAlpha) else Modifier),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Box(modifier = Modifier.size(44.dp)) {
@@ -562,9 +590,12 @@ fun DraggableSongRow(
                     }
                 }
                 Spacer(Modifier.height(2.dp))
-                val downloadPreferences: DownloadPreferences = koinInject()
                 val qualitySongId = data.qualitySongId?.takeIf { it > 0 && data.platform == null }
-                val qualityDownloadRecord = rememberVerifiedDownloadRecord(downloadPreferences, qualitySongId)
+                val qualityDownloadRecord = if (qualitySongId == data.id) {
+                    downloadRecord
+                } else {
+                    rememberVerifiedDownloadRecord(downloadPreferences, qualitySongId)
+                }
                 val effectiveLocalLevel = if (data.platform == null) data.localQualityLevel else null
                 val qualityBadge = rememberSongQualityBadge(
                     cache = koinInject<SongQualityCache>(),
