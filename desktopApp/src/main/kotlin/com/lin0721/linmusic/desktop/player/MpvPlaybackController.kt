@@ -308,7 +308,7 @@ class MpvPlaybackController(
     private var podcastProgressMap: Map<Long, PodcastProgressEntry> = emptyMap()
 
     // 必须最后创建：mpv 事件线程一启动就可能回调，此前所有状态字段须已初始化
-    private val engine = MpvEnginePair(this, scope, engineOptions, onRecordingFinished = ::commitRecording)
+    private val engine = MpvEnginePair(this, scope, engineOptions, audioCache?.dir, onRecordingFinished = ::commitRecording)
     // 替换 af 会同步阻塞，放到串行的 IO 线程上，避免拖动均衡器时卡住界面
     private val equalizerApplyDispatcher = Dispatchers.IO.limitedParallelism(1)
     private val equalizerDebouncer = EqualizerApplyDebouncer(scope) { enabled, profile ->

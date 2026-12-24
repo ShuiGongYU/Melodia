@@ -236,7 +236,8 @@ jobs:
             fakeroot binutils dpkg-dev \
             build-essential pkg-config ninja-build python3 python3-pip nasm \
             libssl-dev libass-dev libasound2-dev libpulse-dev libpipewire-0.3-dev \
-            libx11-6 libxext6 libxi6 libxrender1 libxtst6 libfreetype6 libfontconfig1 libasound2
+            libx11-6 libxext6 libxi6 libxrender1 libxtst6 libfreetype6 libfontconfig1 libasound2 \
+            xvfb xauth
           rm -rf /var/lib/apt/lists/*
           # 22.04 自带 meson 0.61 低于 mpv 要求的 0.62
           pip3 install --no-cache-dir meson==1.4.1
@@ -264,9 +265,13 @@ jobs:
         run: bash packaging/linux/build-libmpv.sh .cache/libmpv
 
       - name: 构建 deb 与 release 分发目录
+        env:
+          # jpackage 会改写文件时间，由 dpkg-deb 统一为 AOT 缓存记录的时间
+          SOURCE_DATE_EPOCH: 1577836800
         run: |
-          # 按需配置跳过 :app，容器里没有 Android SDK 与 NDK
-          ./gradlew :desktopApp:packageReleaseDeb :desktopApp:createReleaseDistributable \
+          # 按需配置跳过 :app，容器里没有 Android SDK 与 NDK；生成 AOT 缓存要启动应用，需要图形环境与 libmpv
+          LD_LIBRARY_PATH="$PWD/.cache/libmpv" xvfb-run -a \
+            ./gradlew :desktopApp:packageReleaseDeb :desktopApp:createReleaseDistributable \
             -PreleaseVersionName=${{ needs.version.outputs.name }} \
             --configure-on-demand \
             --no-daemon
@@ -298,6 +303,10 @@ jobs:
             "$OUT/app/Melodia" \
             .cache/libmpv \
             "${{ matrix.appimage_arch }}" \
+            "dist/Melodia-v${VERSION}-linux-${ARCH}.AppImage"
+
+          bash packaging/linux/verify-aot.sh \
+            "dist/Melodia-v${VERSION}-linux-${ARCH}.deb" \
             "dist/Melodia-v${VERSION}-linux-${ARCH}.AppImage"
 
           ls -lh dist
@@ -387,7 +396,9 @@ jobs:
           STAGE="$RUNNER_TEMP/dmg"
           rm -rf "$STAGE"
           mkdir -p "$STAGE" dist
-          cp -R "$APP" "$STAGE/"
+          # 保留文件时间，AOT 缓存按它校验
+          cp -Rp "$APP" "$STAGE/"
+          JAVA_TOOL_OPTIONS="-XX:AOTMode=on" "$STAGE/Melodia.app/Contents/MacOS/Melodia" --aot-probe
           ln -s /Applications "$STAGE/Applications"
           hdiutil create -volname Melodia -srcfolder "$STAGE" -ov -format UDZO \
             "dist/Melodia-v${{ needs.version.outputs.name }}-macos-${{ matrix.arch }}.dmg"
