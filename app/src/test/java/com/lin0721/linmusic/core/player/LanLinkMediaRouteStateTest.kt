@@ -83,7 +83,7 @@ class LanLinkMediaRouteStateTest {
 
     @Test
     fun settingsSearchIndexContainsBackgroundKeepaliveEntry() {
-        val results = SettingsSearchIndex.search("后台保持连接")
+        val results = SettingsSearchIndex.search("后台保持连接").entries
         assertTrue(results.any { it.title == "后台保持连接" })
     }
 }

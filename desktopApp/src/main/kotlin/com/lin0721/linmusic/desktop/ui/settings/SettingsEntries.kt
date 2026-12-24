@@ -175,9 +175,7 @@ internal class SettingsEntry(
     val keywords: List<String> = emptyList(),
     val group: String? = null,
     val content: @Composable () -> Unit
-) {
-    val searchText: List<String> get() = listOfNotNull(title, subtitle, group) + keywords
-}
+)
 
 private fun rowEntry(
     key: String,
@@ -771,7 +769,7 @@ internal fun settingsEntries(
             rowEntry(
                 "songVipBadge", SettingsCategory.Playback, S.settingsDetail.qualitySources.showSongVipBadgeTitle,
                 subtitle = S.settingsDetail.qualitySources.showSongVipBadgeSubtitle,
-                keywords = listOf(S.desktop.kwBadgeLabel, "VIP")
+                keywords = listOf(S.desktop.kwBadgeLabel, "VIP", "badge", "会员", "图标", "标识")
             ) {
                 SettingSwitch(showSongVipBadge, onChange = common::updateShowSongVipBadge)
             }
@@ -1142,7 +1140,7 @@ internal fun settingsEntries(
                 category = SettingsCategory.Interface,
                 title = S.settings.themeTitle,
                 subtitle = S.settings.themeSubtitle,
-                keywords = listOf(S.desktop.kwThemeLabel, S.desktop.kwAppearanceLabel, S.settings.themeModeDark, S.settings.themeModeLight, S.desktop.kwDarkLabel, S.desktop.kwLightLabel, S.desktop.kwNightLabel, S.settings.languageSystem, S.desktop.kwColorLabel, S.settings.accentLabel, S.desktop.kwAccentColor, S.desktop.kwColorScheme)
+                keywords = listOf(S.desktop.kwThemeLabel, S.desktop.kwAppearanceLabel, S.settings.themeModeDark, S.settings.themeModeLight, "深色模式", "浅色模式", "dark mode", "light mode", S.desktop.kwDarkLabel, S.desktop.kwLightLabel, S.desktop.kwNightLabel, S.settings.languageSystem, S.desktop.kwColorLabel, S.settings.accentLabel, S.desktop.kwAccentColor, S.desktop.kwColorScheme)
             ) {
                 ThemeSetting(
                     settings = themeSettings,
@@ -1806,8 +1804,8 @@ private fun UiScaleSetting(percent: Int, onCommit: (Int) -> Unit) {
     Column(Modifier.padding(vertical = 8.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text(S.settings.uiScaleTitle, color = DesktopColors.TextPrimary, fontSize = 14.sp)
-                Text(S.desktop.uiScaleSubtitleDesktop, color = DesktopColors.TextGray, fontSize = 12.sp)
+                SettingsHighlightedText(S.settings.uiScaleTitle, color = DesktopColors.TextPrimary, fontSize = 14.sp)
+                SettingsHighlightedText(S.desktop.uiScaleSubtitleDesktop, color = DesktopColors.TextGray, fontSize = 12.sp)
             }
             Text("$shown%", color = DesktopColors.TextGray, fontSize = 12.sp)
         }
@@ -1845,8 +1843,8 @@ private fun CardLayoutSetting(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Column(Modifier.weight(1f)) {
-                Text(S.desktop.nowPlayingCardsTitle, color = DesktopColors.TextPrimary, fontSize = 14.sp)
-                Text(subtitle, color = DesktopColors.TextGray, fontSize = 12.sp)
+                SettingsHighlightedText(S.desktop.nowPlayingCardsTitle, color = DesktopColors.TextPrimary, fontSize = 14.sp)
+                SettingsHighlightedText(subtitle, color = DesktopColors.TextGray, fontSize = 12.sp)
             }
             Icon(
                 if (expanded) MelodiaIcons.ChevronUp else MelodiaIcons.ChevronDown,
@@ -1890,8 +1888,8 @@ private fun LibraryShortcutSettingRow(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Column(Modifier.weight(1f)) {
-                Text(S.desktop.libraryShortcutsTitle, color = DesktopColors.TextPrimary, fontSize = 14.sp)
-                Text(subtitle, color = DesktopColors.TextGray, fontSize = 12.sp)
+                SettingsHighlightedText(S.desktop.libraryShortcutsTitle, color = DesktopColors.TextPrimary, fontSize = 14.sp)
+                SettingsHighlightedText(subtitle, color = DesktopColors.TextGray, fontSize = 12.sp)
             }
             Icon(
                 if (expanded) MelodiaIcons.ChevronUp else MelodiaIcons.ChevronDown,
@@ -1936,8 +1934,8 @@ private fun TitleBarButtonsSettingRow(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Column(Modifier.weight(1f)) {
-                Text(S.desktop.titleBarButtonsMenuHeader, color = DesktopColors.TextPrimary, fontSize = 14.sp)
-                Text(subtitle, color = DesktopColors.TextGray, fontSize = 12.sp)
+                SettingsHighlightedText(S.desktop.titleBarButtonsMenuHeader, color = DesktopColors.TextPrimary, fontSize = 14.sp)
+                SettingsHighlightedText(subtitle, color = DesktopColors.TextGray, fontSize = 12.sp)
             }
             Icon(
                 if (expanded) MelodiaIcons.ChevronUp else MelodiaIcons.ChevronDown,
@@ -2496,7 +2494,7 @@ private fun LanLinkPairedDevicesSection(
         return
     }
     Column(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
-        Text(S.settingsDetail.networkStorage.pairedDevicesTitle, color = DesktopColors.TextPrimary, fontSize = 14.sp)
+        SettingsHighlightedText(S.settingsDetail.networkStorage.pairedDevicesTitle, color = DesktopColors.TextPrimary, fontSize = 14.sp)
         Spacer(Modifier.height(6.dp))
         devices.forEach { device ->
             val hoverSource = remember { MutableInteractionSource() }
@@ -2538,8 +2536,8 @@ private fun LanLinkPlaybackModeSection(
     onSelect: (LanLinkPlaybackMode) -> Unit
 ) {
     Column(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(S.settingsDetail.networkStorage.lanPlaybackModeTitle, color = DesktopColors.TextPrimary, fontSize = 14.sp)
-        Text(
+        SettingsHighlightedText(S.settingsDetail.networkStorage.lanPlaybackModeTitle, color = DesktopColors.TextPrimary, fontSize = 14.sp)
+        SettingsHighlightedText(
             S.settingsDetail.networkStorage.lanPlaybackModeSubtitle,
             color = DesktopColors.TextGray,
             fontSize = 12.sp
@@ -2619,7 +2617,7 @@ private fun MultiPlatformAccountListSection(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text(title, color = DesktopColors.TextPrimary, fontSize = 14.sp, modifier = Modifier.weight(1f))
+            SettingsHighlightedText(title, color = DesktopColors.TextPrimary, fontSize = 14.sp, modifier = Modifier.weight(1f))
             SettingsActionButton(
                 text = addButtonText,
                 onClick = onAddAccount,
