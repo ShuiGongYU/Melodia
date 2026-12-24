@@ -562,4 +562,19 @@ class LibraryViewModelStoreTest {
         assertTrue(h.libPrefs.pinnedIds(100L).isEmpty())
         job.cancel()
     }
+
+    @Test
+    fun `拖动排序时云端置顶在最前，仅本机置顶的歌单留在原位`() = runBlocking {
+        val h = Harness(dir, storeScope, { nowMs }, vmStores)
+        val vm = h.vmWithTwoPlaylists()
+        val playlists = (1L..4L).map { UserPlaylist(id = it, name = "歌单$it", userId = 100L, top = it == 4L) }
+        h.userPlaylistRepo.handler = { Result.success(playlists) }
+        h.libPrefs.setLocalOnlyPinnedIds(100L, setOf("2"))
+        h.libraryListStore.refreshUserPlaylists(AccountId.netease(100L), force = true)
+        waitUntil { vm.itemOf("4")?.takeIf { it.isPinned } }
+
+        vm.reorderUnpinnedPlaylists(listOf("3", "1"))
+
+        assertEquals(listOf("4", "3", "2", "1"), h.libPrefs.customPlaylistOrder(100L).filter { it.toLong() > 0 })
+    }
 }

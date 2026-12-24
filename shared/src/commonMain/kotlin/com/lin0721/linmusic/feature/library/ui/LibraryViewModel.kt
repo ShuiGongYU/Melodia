@@ -1309,7 +1309,8 @@ class LibraryViewModel(
 
     fun reorderUnpinnedPlaylists(unpinnedOrderedIds: List<String>) {
         val state = _uiState.value as? LibraryUiState.Success ?: return
-        val pinned = _pinnedIds.value
+        // 仅本机置顶的歌单在云端仍是普通歌单，保留其原有位置
+        val pinned = _pinnedIds.value - getLocalOnlyPinnedIdsFromPrefs()
         val pinnedPlaylists = state.allItems.filter { it.type == LibraryItemType.PLAYLIST && it.id in pinned }
         val unpinnedPlaylists = getPlaylistsForReorder().filter { it.id !in pinned }
         savePlaylistOrder(pinnedPlaylists + applyPartialOrder(unpinnedPlaylists, unpinnedOrderedIds))
