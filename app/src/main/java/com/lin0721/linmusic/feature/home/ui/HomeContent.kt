@@ -31,6 +31,7 @@ import com.lin0721.linmusic.core.model.Album
 import com.lin0721.linmusic.core.player.PersonalFmMode
 import com.lin0721.linmusic.core.source.MusicPlatform
 import com.lin0721.linmusic.feature.home.data.DailySong
+import com.lin0721.linmusic.feature.home.data.PersonalizedPlaylist
 import com.lin0721.linmusic.feature.home.domain.HomeCardKind
 import com.lin0721.linmusic.feature.home.domain.HomeSection
 import com.lin0721.linmusic.feature.home.domain.HomeSectionCard
@@ -64,6 +65,7 @@ fun HomeContent(
     isFmPlaying: Boolean,
     roamingCoverUrl: String,
     hotTopCoverUrl: String,
+    radarPlaylist: PersonalizedPlaylist?,
     isRoamingPlaying: Boolean,
     showForYou: Boolean
 ) {
@@ -150,7 +152,7 @@ fun HomeContent(
                                                 modifier = Modifier.animateItem(fadeInSpec = null, fadeOutSpec = null),
                                                 dailySongs = dailySongs,
                                                 toplists = data.toplistItems,
-                                                recommendPlaylists = data.recommendPlaylists,
+                                                radarPlaylist = radarPlaylist,
                                                 personalFmMode = personalFmMode,
                                                 fmCoverUrls = fmCoverUrls,
                                                 isFmPlaying = isFmPlaying,
