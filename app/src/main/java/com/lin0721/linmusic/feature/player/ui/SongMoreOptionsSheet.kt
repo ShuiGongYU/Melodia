@@ -3,7 +3,6 @@ package com.lin0721.linmusic.feature.player.ui
 import android.content.Intent
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.*
@@ -33,6 +32,7 @@ import com.lin0721.linmusic.core.ui.components.CoverPlaceholder
 import com.lin0721.linmusic.core.ui.components.MelodiaDragHandle
 import com.lin0721.linmusic.core.ui.components.MelodiaOutlinedButton
 import com.lin0721.linmusic.core.ui.components.MelodiaSwitch
+import com.lin0721.linmusic.core.ui.components.SongVipBadgeTag
 import com.lin0721.linmusic.core.ui.components.ToastManager
 import com.lin0721.linmusic.core.ui.theme.BottomSheetShape
 import com.lin0721.linmusic.core.ui.theme.MelodiaColors
@@ -432,20 +432,8 @@ fun SongMoreOptionsSheet(
                             fontSize = 15.sp,
                             modifier = Modifier.weight(1f)
                         )
-                        // VIP Tag
                         if (qualityRank(currentQuality) >= qualityRank("lossless")) {
-                            Box(
-                                modifier = Modifier
-                                    .border(1.dp, MelodiaColors.Accent, RoundedCornerShape(4.dp))
-                                    .padding(horizontal = 6.dp, vertical = 1.dp)
-                            ) {
-                                Text(
-                                    text = "VIP",
-                                    color = MelodiaColors.AccentText,
-                                    fontSize = 9.sp,
-                                    fontWeight = FontWeight.Bold
-                                )
-                            }
+                            SongVipBadgeTag()
                         }
                     }
 

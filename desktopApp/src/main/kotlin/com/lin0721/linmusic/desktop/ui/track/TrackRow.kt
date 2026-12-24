@@ -64,6 +64,7 @@ import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextLinkStyles
 import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
@@ -461,11 +462,7 @@ private fun TrackRowLeadingContent(
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f, fill = false)
             )
-            if (sourcePlatform != null) {
-                PlatformBadge(sourcePlatform, Modifier.padding(start = 6.dp))
-            } else if (track.fee == 1 && LocalShowSongVipBadge.current) {
-                SongVipBadgeTag(Modifier.padding(start = 6.dp))
-            }
+            if (sourcePlatform != null) PlatformBadge(sourcePlatform, Modifier.padding(start = 6.dp))
             titleTrailingSlot?.invoke()
         }
         val qualityBadge = rememberSongQualityBadge(
@@ -475,6 +472,9 @@ private fun TrackRowLeadingContent(
             localLevel = localQualityLevel.takeIf { sourcePlatform == null }
         )
         Row(verticalAlignment = Alignment.CenterVertically) {
+            if (sourcePlatform == null && track.fee == 1 && LocalShowSongVipBadge.current) {
+                SongVipBadgeTag(Modifier.padding(end = 6.dp))
+            }
             AnimatedSongQualityBadge(qualityBadge)
             Text(
                 artistLinks(
@@ -706,16 +706,13 @@ private fun AnimatedSongQualityBadge(badge: QualityBadge?, modifier: Modifier = 
     }
 }
 
-// 列表行描边徽标共用样式
+// 歌手名前的最高音质描边标签
 @Composable
-private fun OutlinedBadgeTag(
-    label: String,
-    color: Color,
-    modifier: Modifier = Modifier
-) {
+private fun SongQualityBadgeTag(badge: QualityBadge, modifier: Modifier = Modifier) {
+    val color = badge.colorArgb?.let { Color(it) } ?: DesktopColors.TextGray
     val shape = RoundedCornerShape(3.dp)
     Text(
-        label,
+        badge.label,
         color = color,
         fontSize = 10.sp,
         lineHeight = 12.sp,
@@ -728,17 +725,21 @@ private fun OutlinedBadgeTag(
     )
 }
 
-// 歌手名前的最高音质描边标签
-@Composable
-private fun SongQualityBadgeTag(badge: QualityBadge, modifier: Modifier = Modifier) {
-    val color = badge.colorArgb?.let { Color(it) } ?: DesktopColors.TextGray
-    OutlinedBadgeTag(badge.label, color, modifier)
-}
-
-// 歌名后的 VIP 描边标签
+// 会员标签：不描边，和同为金色的超清母带标签区分开
 @Composable
 private fun SongVipBadgeTag(modifier: Modifier = Modifier) {
-    OutlinedBadgeTag("VIP", DesktopColors.Accent, modifier)
+    Text(
+        "VIP",
+        color = DesktopColors.Vip,
+        fontSize = 10.sp,
+        fontWeight = FontWeight.Bold,
+        lineHeight = 12.sp,
+        maxLines = 1,
+        softWrap = false,
+        modifier = modifier
+            .background(DesktopColors.Vip.copy(alpha = 0.18f), RoundedCornerShape(3.dp))
+            .padding(horizontal = 4.dp, vertical = 1.dp)
+    )
 }
 
 // 当前账号所在平台，同平台内容不显示平台标识
