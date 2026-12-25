@@ -390,6 +390,8 @@ jobs:
             echo "未找到 $APP" >&2
             exit 1
           fi
+          # 运行时的许可证文件是只读的，用户执行 xattr 解除隔离时会报权限错误
+          chmod -R u+w "$APP"
           codesign --force --deep --sign - "$APP"
           codesign --verify --deep --strict --verbose=2 "$APP"
 
