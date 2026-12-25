@@ -285,8 +285,12 @@ private fun ArtistContent(
     ) {
         if (!shouldLoadMore) return@LaunchedEffect
         when (tab) {
-            ArtistTab.ALBUMS -> viewModel.loadMoreAlbums()
-            ArtistTab.SONGS -> if (songSearch.active) viewModel.loadMoreSongSearch() else viewModel.loadMoreAllSongs()
+            ArtistTab.ALBUMS -> if (state.albumsLoadMoreError == null) viewModel.loadMoreAlbums()
+            ArtistTab.SONGS -> if (songSearch.active) {
+                if (songSearch.loadMoreError == null) viewModel.loadMoreSongSearch()
+            } else if (state.allSongsLoadMoreError == null) {
+                viewModel.loadMoreAllSongs()
+            }
             else -> Unit
         }
     }

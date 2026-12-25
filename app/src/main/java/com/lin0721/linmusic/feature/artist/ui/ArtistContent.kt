@@ -173,8 +173,12 @@ fun ArtistContent(
     LaunchedEffect(shouldLoadMore, selectedTab, songs.size, albums.size, songSearch.active, songSearch.results.size) {
         if (!shouldLoadMore) return@LaunchedEffect
         when (selectedTab) {
-            0 -> if (songSearch.active) onLoadMoreSongSearch() else onLoadMoreSongs()
-            1 -> onLoadMoreAlbums()
+            0 -> if (songSearch.active) {
+                if (songSearch.loadMoreError == null) onLoadMoreSongSearch()
+            } else if (songsLoadMoreError == null) {
+                onLoadMoreSongs()
+            }
+            1 -> if (albumsLoadMoreError == null) onLoadMoreAlbums()
         }
     }
 
