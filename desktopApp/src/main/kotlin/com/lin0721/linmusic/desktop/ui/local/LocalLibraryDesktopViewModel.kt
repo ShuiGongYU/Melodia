@@ -77,10 +77,8 @@ class LocalLibraryDesktopViewModel(
     val selectedFolderPath: StateFlow<String> = _selectedFolderPath.asStateFlow()
 
     private val _selectedAlbum = MutableStateFlow<LocalAlbum?>(null)
-    val selectedAlbum: StateFlow<LocalAlbum?> = _selectedAlbum.asStateFlow()
 
     private val _selectedArtist = MutableStateFlow<LocalArtist?>(null)
-    val selectedArtist: StateFlow<LocalArtist?> = _selectedArtist.asStateFlow()
 
     private val _sidebarFilter = MutableStateFlow(LocalLibraryFilter.PLAYLIST)
     val sidebarFilter: StateFlow<LocalLibraryFilter> = _sidebarFilter.asStateFlow()
@@ -94,8 +92,16 @@ class LocalLibraryDesktopViewModel(
     val index: StateFlow<LocalLibraryIndex> = localLibrary.sharedLibrary.observeIndex()
         .stateIn(scope, SharingStarted.Eagerly, LocalLibraryIndex(emptyList(), emptyList(), emptyList(), emptyList()))
 
-    val playlists: StateFlow<List<LocalPlaylist>> = localLibrary.sharedPlaylists.observePlaylists()
-        .stateIn(scope, SharingStarted.Eagerly, emptyList())
+    // 详情页跟随曲库刷新，删除歌曲后不残留
+    val selectedAlbum: StateFlow<LocalAlbum?> = combine(_selectedAlbum, index) { selected, idx ->
+        selected?.let { album -> idx.knownAlbums.firstOrNull { it.name == album.name && it.artist == album.artist } }
+    }.stateIn(scope, SharingStarted.Eagerly, null)
+
+    val selectedArtist: StateFlow<LocalArtist?> = combine(_selectedArtist, index) { selected, idx ->
+        selected?.let { artist -> idx.artists.firstOrNull { it.name == artist.name } }
+    }.stateIn(scope, SharingStarted.Eagerly, null)
+
+    val playlists: StateFlow<List<LocalPlaylist>> = localLibrary.playlists
 
     val likedLocations: StateFlow<Set<String>> = localLibrary.likedLocations
 
@@ -204,12 +210,6 @@ class LocalLibraryDesktopViewModel(
 
     fun deletePlaylist(id: Long) {
         localLibrary.removePlaylist(id)
-    }
-
-    fun addTrackToPlaylist(playlistId: Long, track: LocalTrack) {
-        scope.launch {
-            localLibrary.sharedPlaylists.addTracks(playlistId, listOf(track.location))
-        }
     }
 
     fun isLiked(track: LocalTrack, liked: Set<String>): Boolean =

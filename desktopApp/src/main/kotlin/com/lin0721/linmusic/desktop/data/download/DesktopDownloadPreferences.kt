@@ -63,7 +63,10 @@ class DesktopDownloadPreferences(private val dataStore: DataStore<Preferences>) 
     private suspend fun verifyAndPurgeCandidates(candidates: List<DownloadRecord>): List<DownloadRecord> {
         if (candidates.isEmpty()) return emptyList()
         val (alive, stale) = withContext(Dispatchers.IO) { candidates.partition { File(it.mediaStoreUri).isFile } }
-        if (stale.isNotEmpty()) removeRecordsByKeys(stale.mapTo(HashSet()) { it.storageKey })
+        if (stale.isNotEmpty()) {
+            val keys = stale.mapTo(HashSet()) { it.storageKey }
+            removeRecords { it.storageKey in keys }
+        }
         return alive
     }
 
@@ -106,9 +109,9 @@ class DesktopDownloadPreferences(private val dataStore: DataStore<Preferences>) 
         }
     }
 
-    private suspend fun removeRecordsByKeys(keys: Set<String>) {
+    suspend fun removeRecords(predicate: (DownloadRecord) -> Boolean) {
         dataStore.edit { prefs ->
-            val updated = decodeRecords(prefs[KEY_RECORDS]).filterNot { it.storageKey in keys }
+            val updated = decodeRecords(prefs[KEY_RECORDS]).filterNot(predicate)
             writeRecords(prefs, updated)
         }
     }
