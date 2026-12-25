@@ -168,8 +168,13 @@ private fun WideRecognition(snapshot: RecognitionWidgetSnapshot, cover: Bitmap?)
         Column(modifier = GlanceModifier.defaultWeight()) {
             when (snapshot.phase) {
                 RecognitionWidgetPhase.IDLE -> {
+                    val idleHint = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                        system.widgetRecognitionTapCapture
+                    } else {
+                        system.widgetRecognitionMicBtn
+                    }
                     WidgetText(system.widgetRecognitionLabel, color = ColorProvider(R.color.widget_daily_text_primary), size = 13, bold = true)
-                    WidgetText(system.widgetRecognitionTapCapture, color = ColorProvider(R.color.widget_daily_text_secondary), size = 11)
+                    WidgetText(idleHint, color = ColorProvider(R.color.widget_daily_text_secondary), size = 11)
                 }
                 RecognitionWidgetPhase.LISTENING -> {
                     WidgetText(system.widgetRecognitionListening, color = ColorProvider(R.color.widget_daily_accent), size = 13, bold = true)
@@ -230,7 +235,7 @@ private fun LargeIdleOrListening(snapshot: RecognitionWidgetSnapshot) {
             Column(modifier = GlanceModifier.defaultWeight()) {
                 val mainText = if (isListening) system.widgetRecognitionListeningDetail else system.widgetRecognitionIdleSubtitle
                 val subText = when {
-                    isListening -> system.widgetRecognitionCapturing
+                    isListening -> null
                     snapshot.title.isNotBlank() -> {
                         val song = if (snapshot.artist.isBlank()) snapshot.title else "${snapshot.title} - ${snapshot.artist}"
                         system.widgetRecognitionLast(song)
@@ -238,8 +243,10 @@ private fun LargeIdleOrListening(snapshot: RecognitionWidgetSnapshot) {
                     else -> system.widgetRecognitionDescription
                 }
                 WidgetText(mainText, color = primary, size = 13, bold = true)
-                Spacer(GlanceModifier.height(2.dp))
-                WidgetText(subText, color = secondary, size = 11)
+                if (subText != null) {
+                    Spacer(GlanceModifier.height(2.dp))
+                    WidgetText(subText, color = secondary, size = 11)
+                }
             }
         }
         if (isListening) {

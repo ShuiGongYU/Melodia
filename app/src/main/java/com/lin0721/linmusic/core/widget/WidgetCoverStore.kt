@@ -104,7 +104,7 @@ class WidgetCoverStore(context: Context) {
 
     private suspend fun fetch(dir: File, url: String, sizePx: Int, pruneCache: Boolean): String? {
         val isHttp = url.startsWith("http://") || url.startsWith("https://")
-        val data: Any = if (isHttp) normalizeCoverRequestUrl(url, sizePx) else Uri.parse(url)
+        val data: Any = if (isHttp) normalizeWidgetCoverUrl(url, sizePx) else Uri.parse(url)
         val request = ImageRequest.Builder(appContext)
             .data(data)
             .size(sizePx, sizePx)
@@ -134,16 +134,6 @@ class WidgetCoverStore(context: Context) {
         return target.absolutePath
     }
 
-    // 日推小缩略图优先请求目标尺寸，播放/识曲封面沿用全屏规格以复用 Coil 缓存
-    private fun normalizeCoverRequestUrl(url: String, sizePx: Int): String {
-        if (sizePx >= SMALL_THUMB_THRESHOLD_PX) return normalizeFullPlayerCoverUrl(url)
-        val stripped = PARAM_QUERY_REGEX.replace(url) { match ->
-            val sep = match.groupValues[1]
-            if (match.value.endsWith("&")) sep else ""
-        }.trimEnd('?', '&')
-        return if ('?' in stripped) stripped else "$stripped?param=${sizePx}y${sizePx}"
-    }
-
     private fun fileFor(dir: File, url: String, sizePx: Int): File {
         val digest = MessageDigest.getInstance("MD5").digest(url.toByteArray())
         val name = digest.joinToString("") { "%02x".format(it) }
@@ -155,4 +145,17 @@ class WidgetCoverStore(context: Context) {
         if (files.size <= MAX_FILES) return
         files.sortedBy { it.lastModified() }.take(files.size - MAX_FILES).forEach { it.delete() }
     }
+}
+
+// 日推小缩略图按目标尺寸请求；网易云域名保留已有查询参数并追加 param，非网易云带签名参数链接保持原样
+internal fun normalizeWidgetCoverUrl(url: String, sizePx: Int): String {
+    if (sizePx >= SMALL_THUMB_THRESHOLD_PX) return normalizeFullPlayerCoverUrl(url)
+    val stripped = PARAM_QUERY_REGEX.replace(url) { match ->
+        val sep = match.groupValues[1]
+        if (match.value.endsWith("&")) sep else ""
+    }.trimEnd('?', '&')
+    val isNeteaseCdn = stripped.contains("music.126.net", ignoreCase = true)
+    if ('?' in stripped && !isNeteaseCdn) return stripped
+    val sep = if ('?' in stripped) "&" else "?"
+    return "$stripped${sep}param=${sizePx}y${sizePx}"
 }

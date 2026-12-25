@@ -41,8 +41,12 @@ internal fun isDailySnapshotFresh(
     if (cached == null || cached.uid != uid || cached.day != today || cached.songs.isEmpty()) return false
     if (!cached.toneExtracted) return false
     return cached.songs.take(COLLAGE_COUNT).all { song ->
-        val path = song.coverPath
-        !path.isNullOrBlank() && fileExists(path)
+        if (!song.hasCoverUrl) {
+            true
+        } else {
+            val path = song.coverPath
+            !path.isNullOrBlank() && fileExists(path)
+        }
     }
 }
 
@@ -145,7 +149,8 @@ class DailyWidgetUpdater(
                             id = song.id,
                             title = song.name,
                             artist = song.ar.joinToString("/") { it.name },
-                            coverPath = coverPath
+                            coverPath = coverPath,
+                            hasCoverUrl = song.al.picUrl.isNotBlank()
                         )
                     }
                 }.awaitAll()
@@ -169,7 +174,7 @@ class DailyWidgetUpdater(
                 toneExtracted = true
             )
             save(snapshot)
-            covers.pruneDaily(items.mapNotNull { it.coverPath }.toSet())
+            withContext(Dispatchers.IO) { covers.pruneDaily(items.mapNotNull { it.coverPath }.toSet()) }
             DailyWidget().publishSnapshot(context, DailyWidgetReceiver::class.java, snapshot)
             // 仍有缺失封面时返回 false，交由 WorkManager 联网后补齐
             songs.take(COLLAGE_COUNT).indices.all { index ->
@@ -189,8 +194,10 @@ class DailyWidgetUpdater(
         refreshJob = null
         mutex.withLock {
             lastRequest = null
-            withContext(Dispatchers.IO) { file.delete() }
-            covers.pruneDaily(emptySet())
+            withContext(Dispatchers.IO) {
+                file.delete()
+                covers.pruneDaily(emptySet())
+            }
             DailyWidget().publishSnapshot(context, DailyWidgetReceiver::class.java, DailySnapshot())
         }
     }

@@ -1,8 +1,13 @@
 package com.lin0721.linmusic.core.widget
 
+import com.lin0721.linmusic.feature.recognition.domain.RecognitionCandidate
+import com.lin0721.linmusic.feature.recognition.domain.RecognitionHistoryEntry
+import com.lin0721.linmusic.feature.recognition.domain.RecognitionProgress
+import com.lin0721.linmusic.feature.recognition.ui.RecognitionUiState
 import kotlinx.serialization.encodeToString
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class WidgetSnapshotSerializationTest {
@@ -29,6 +34,13 @@ class WidgetSnapshotSerializationTest {
         assertEquals("", decoded.coverUrl)
         assertNull(decoded.coverPath)
         assertEquals("当前句", decoded.current)
+    }
+
+    @Test
+    fun `legacy daily song item without hasCoverUrl defaults to true`() {
+        val legacy = """{"id": 1, "title": "晴天", "artist": "周杰伦"}"""
+        val decoded = widgetJson.decodeFromString<DailySongItem>(legacy)
+        assertTrue(decoded.hasCoverUrl)
     }
 
     @Test
@@ -103,5 +115,82 @@ class WidgetSnapshotSerializationTest {
         val normalizedMissingCover = normalizeRecognitionSnapshot(freshMissingCover, now, isRunning = false) { false }
         assertEquals(RecognitionWidgetPhase.FOUND, normalizedMissingCover.phase)
         assertNull(normalizedMissingCover.coverPath)
+    }
+
+    @Test
+    fun `resolveRecognitionSnapshot prefers newer mic history over stale playback Found and avoids resurrection`() {
+        val now = 2_000_000_000L
+        val oldPlaybackFound = RecognitionUiState.Found(
+            candidates = listOf(
+                RecognitionCandidate(
+                    songId = 100L,
+                    title = "旧内录歌",
+                    artists = "歌手A",
+                    album = "专辑A",
+                    coverUrl = "https://example.com/a.jpg",
+                    startTimeMs = 0L,
+                    durationMs = 200_000L
+                )
+            ),
+            windowStartSecond = 0,
+            progress = RecognitionProgress()
+        )
+        val newerMicHistory = RecognitionHistoryEntry(
+            id = "h2",
+            songId = 200L,
+            title = "新麦克风歌",
+            artists = "歌手B",
+            coverUrl = "https://example.com/b.jpg",
+            startTimeMs = 0L,
+            recognizedAt = now - 10_000L
+        )
+
+        // 旧内录 Found 已入历史后，新麦克风历史必须优先展示
+        val micResult = resolveRecognitionSnapshot(
+            uiState = oldPlaybackFound,
+            latestHistory = newerMicHistory,
+            unrecordedFoundAtMs = null,
+            nowMs = now,
+            cachedCoverPath = { null },
+            cachedToneOf = { null }
+        )
+        assertEquals(RecognitionWidgetPhase.FOUND, micResult.phase)
+        assertEquals(200L, micResult.songId)
+        assertEquals("新麦克风歌", micResult.title)
+
+        // 用户清空历史后，已记录过的旧 Found 不会复活
+        val clearedResult = resolveRecognitionSnapshot(
+            uiState = oldPlaybackFound,
+            latestHistory = null,
+            unrecordedFoundAtMs = null,
+            nowMs = now,
+            cachedCoverPath = { null },
+            cachedToneOf = { null }
+        )
+        assertEquals(RecognitionWidgetPhase.IDLE, clearedResult.phase)
+        assertEquals(0L, clearedResult.songId)
+
+        // 历史尚未落盘前按固定 foundAtMs 兜底，且超时后自动回落待机
+        val freshFallback = resolveRecognitionSnapshot(
+            uiState = oldPlaybackFound,
+            latestHistory = null,
+            unrecordedFoundAtMs = now - 5_000L,
+            nowMs = now,
+            cachedCoverPath = { null },
+            cachedToneOf = { null }
+        )
+        assertEquals(RecognitionWidgetPhase.FOUND, freshFallback.phase)
+        assertEquals(100L, freshFallback.songId)
+        assertEquals(now - 5_000L, freshFallback.recognizedAtMs)
+
+        val expiredFallback = resolveRecognitionSnapshot(
+            uiState = oldPlaybackFound,
+            latestHistory = null,
+            unrecordedFoundAtMs = now - RECENT_FOUND_WINDOW_MS - 1_000L,
+            nowMs = now,
+            cachedCoverPath = { null },
+            cachedToneOf = { null }
+        )
+        assertEquals(RecognitionWidgetPhase.IDLE, expiredFallback.phase)
     }
 }

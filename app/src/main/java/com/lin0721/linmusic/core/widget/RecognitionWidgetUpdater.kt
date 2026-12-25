@@ -58,6 +58,67 @@ internal fun normalizeRecognitionSnapshot(
     }
 }
 
+// 统一合并实时内录状态与识曲历史：优先采用 30 分钟窗口内最新历史，避免旧内录 Found 遮蔽新麦克风结果或删历史后复活
+internal fun resolveRecognitionSnapshot(
+    uiState: RecognitionUiState,
+    latestHistory: RecognitionHistoryEntry?,
+    unrecordedFoundAtMs: Long?,
+    nowMs: Long,
+    cachedCoverPath: (String) -> String?,
+    cachedToneOf: (String) -> WidgetTone?
+): RecognitionWidgetSnapshot {
+    if (uiState is RecognitionUiState.Listening) {
+        return RecognitionWidgetSnapshot(
+            phase = RecognitionWidgetPhase.LISTENING,
+            songId = latestHistory?.songId ?: 0L,
+            title = latestHistory?.title.orEmpty(),
+            artist = latestHistory?.artists.orEmpty(),
+            recognizedAtMs = latestHistory?.recognizedAt ?: 0L
+        )
+    }
+    val recentHistory = latestHistory?.takeIf { nowMs - it.recognizedAt in 0L..RECENT_FOUND_WINDOW_MS }
+    val unrecordedFound = (uiState as? RecognitionUiState.Found)
+        ?.takeIf {
+            it.candidates.isNotEmpty() &&
+                unrecordedFoundAtMs != null &&
+                nowMs - unrecordedFoundAtMs in 0L..RECENT_FOUND_WINDOW_MS
+        }
+
+    // 历史记录更新或晚于未落盘的 Found 时，以历史记录为准
+    if (recentHistory != null && (unrecordedFoundAtMs == null || recentHistory.recognizedAt >= unrecordedFoundAtMs)) {
+        return RecognitionWidgetSnapshot(
+            phase = RecognitionWidgetPhase.FOUND,
+            songId = recentHistory.songId,
+            title = recentHistory.title,
+            artist = recentHistory.artists,
+            coverUrl = recentHistory.coverUrl,
+            coverPath = cachedCoverPath(recentHistory.coverUrl),
+            recognizedAtMs = recentHistory.recognizedAt,
+            tone = cachedToneOf(recentHistory.songId.toString()) ?: FallbackWidgetTone
+        )
+    }
+    if (unrecordedFound != null && unrecordedFoundAtMs != null) {
+        val top = unrecordedFound.candidates.first()
+        return RecognitionWidgetSnapshot(
+            phase = RecognitionWidgetPhase.FOUND,
+            songId = top.songId,
+            title = top.title,
+            artist = top.artists,
+            coverUrl = top.coverUrl,
+            coverPath = cachedCoverPath(top.coverUrl),
+            recognizedAtMs = unrecordedFoundAtMs,
+            tone = cachedToneOf(top.songId.toString()) ?: FallbackWidgetTone
+        )
+    }
+    return RecognitionWidgetSnapshot(
+        phase = RecognitionWidgetPhase.IDLE,
+        songId = latestHistory?.songId ?: 0L,
+        title = latestHistory?.title.orEmpty(),
+        artist = latestHistory?.artists.orEmpty(),
+        recognizedAtMs = latestHistory?.recognizedAt ?: 0L
+    )
+}
+
 // 监听听歌识曲状态与历史并同步到桌面小组件
 class RecognitionWidgetUpdater(
     private val context: Context,
@@ -75,6 +136,10 @@ class RecognitionWidgetUpdater(
     fun start() {
         runningJob?.cancel()
         runningJob = scope.launch {
+            // 仅在首次观察到某条 Found 实例时记录时间，并在其进入历史后不再作为兜底源，防止时间戳漂移或删历史后复活
+            var trackedFound: RecognitionUiState.Found? = null
+            var trackedFoundAtMs = 0L
+            var trackedFoundSeenInHistory = false
             combine(
                 playbackRecognitionState.state,
                 historyPreferences.history,
@@ -84,11 +149,39 @@ class RecognitionWidgetUpdater(
             }
                 .catch { AppLogger.e(TAG, "监听识曲小组件状态失败", it) }
                 .collectLatest { (uiState, latestHistory) ->
+                    val now = System.currentTimeMillis()
+                    if (uiState is RecognitionUiState.Found) {
+                        if (uiState !== trackedFound) {
+                            trackedFound = uiState
+                            trackedFoundAtMs = now
+                            trackedFoundSeenInHistory = false
+                        }
+                        val topId = uiState.candidates.firstOrNull()?.songId
+                        if (topId != null && latestHistory?.songId == topId) {
+                            trackedFoundSeenInHistory = true
+                        }
+                    } else {
+                        trackedFound = null
+                        trackedFoundAtMs = 0L
+                        trackedFoundSeenInHistory = false
+                    }
                     if (!isWidgetPlaced(context, RecognitionWidgetReceiver::class.java)) {
                         latestSnapshot = null
                         return@collectLatest
                     }
-                    val base = buildSnapshot(uiState, latestHistory)
+                    val unrecordedFoundAtMs = if (uiState is RecognitionUiState.Found && !trackedFoundSeenInHistory) {
+                        trackedFoundAtMs
+                    } else {
+                        null
+                    }
+                    val base = resolveRecognitionSnapshot(
+                        uiState = uiState,
+                        latestHistory = latestHistory,
+                        unrecordedFoundAtMs = unrecordedFoundAtMs,
+                        nowMs = now,
+                        cachedCoverPath = { url -> covers.cachedPath(url, RECOGNITION_COVER_PX) },
+                        cachedToneOf = ::cachedTone
+                    )
                     publish(base)
                     val resolved = if (base.phase == RecognitionWidgetPhase.FOUND && base.coverUrl.isNotBlank()) {
                         enrichArtwork(base).also { enriched ->
@@ -152,73 +245,6 @@ class RecognitionWidgetUpdater(
             recognizedAtMs = entry.recognizedAt
         )
     }
-
-    private fun buildSnapshot(
-        uiState: RecognitionUiState,
-        latestHistory: RecognitionHistoryEntry?
-    ): RecognitionWidgetSnapshot {
-        val now = System.currentTimeMillis()
-        return when {
-            uiState is RecognitionUiState.Listening -> {
-                RecognitionWidgetSnapshot(
-                    phase = RecognitionWidgetPhase.LISTENING,
-                    songId = latestHistory?.songId ?: 0L,
-                    title = latestHistory?.title.orEmpty(),
-                    artist = latestHistory?.artists.orEmpty(),
-                    recognizedAtMs = latestHistory?.recognizedAt ?: 0L
-                )
-            }
-            uiState is RecognitionUiState.Found && uiState.candidates.isNotEmpty() -> {
-                val top = uiState.candidates.first()
-                val recognizedAt = latestHistory?.takeIf { it.songId == top.songId }?.recognizedAt ?: now
-                if (now - recognizedAt in 0L..RECENT_FOUND_WINDOW_MS) {
-                    RecognitionWidgetSnapshot(
-                        phase = RecognitionWidgetPhase.FOUND,
-                        songId = top.songId,
-                        title = top.title,
-                        artist = top.artists,
-                        coverUrl = top.coverUrl,
-                        coverPath = covers.cachedPath(top.coverUrl, RECOGNITION_COVER_PX),
-                        recognizedAtMs = recognizedAt,
-                        tone = cachedTone(top.songId.toString()) ?: FallbackWidgetTone
-                    )
-                } else {
-                    idleSnapshot(top.songId, top.title, top.artists, recognizedAt)
-                }
-            }
-            latestHistory != null && now - latestHistory.recognizedAt in 0L..RECENT_FOUND_WINDOW_MS -> {
-                RecognitionWidgetSnapshot(
-                    phase = RecognitionWidgetPhase.FOUND,
-                    songId = latestHistory.songId,
-                    title = latestHistory.title,
-                    artist = latestHistory.artists,
-                    coverUrl = latestHistory.coverUrl,
-                    coverPath = covers.cachedPath(latestHistory.coverUrl, RECOGNITION_COVER_PX),
-                    recognizedAtMs = latestHistory.recognizedAt,
-                    tone = cachedTone(latestHistory.songId.toString()) ?: FallbackWidgetTone
-                )
-            }
-            else -> idleSnapshot(
-                songId = latestHistory?.songId ?: 0L,
-                title = latestHistory?.title.orEmpty(),
-                artist = latestHistory?.artists.orEmpty(),
-                recognizedAtMs = latestHistory?.recognizedAt ?: 0L
-            )
-        }
-    }
-
-    private fun idleSnapshot(
-        songId: Long,
-        title: String,
-        artist: String,
-        recognizedAtMs: Long
-    ) = RecognitionWidgetSnapshot(
-        phase = RecognitionWidgetPhase.IDLE,
-        songId = songId,
-        title = title,
-        artist = artist,
-        recognizedAtMs = recognizedAtMs
-    )
 
     private suspend fun enrichArtwork(snapshot: RecognitionWidgetSnapshot): RecognitionWidgetSnapshot {
         val coverPath = snapshot.coverPath ?: covers.load(snapshot.coverUrl, RECOGNITION_COVER_PX)

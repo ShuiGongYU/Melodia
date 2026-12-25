@@ -53,7 +53,8 @@ data class DailySongItem(
     val id: Long,
     val title: String,
     val artist: String,
-    val coverPath: String? = null
+    val coverPath: String? = null,
+    val hasCoverUrl: Boolean = true
 )
 
 @Serializable
