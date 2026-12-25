@@ -456,6 +456,86 @@ class LanLinkKeepaliveStabilityTest {
         }
     }
 
+    @Test
+    fun probeAliveSecondaryTimeoutDoesNotBreakPrimaryProbeOrCloseSocket(): Unit = runBlocking {
+        val tempDir = Files.createTempDirectory("melodia-lanlink-probe-concurrent").toFile()
+        try {
+            val clientStore = PlaylistExternalTrackStore(PreferencesStores.get(File(tempDir, "client_ext.preferences_pb")))
+            val clientUsers = UserPreferences(PreferencesStores.get(File(tempDir, "client_user.preferences_pb")))
+            clientUsers.upsertAccount(StoredAccount(uid = 5003L, nickname = "Client"))
+
+            val deviceKey = LanLinkCrypto.randomBytes(LanLinkCrypto.AES_KEY_BYTES)
+            val sessionKey = LanLinkCrypto.deriveSessionKey(
+                deviceKey = deviceKey,
+                clientNonce = LanLinkCrypto.randomBytes(LanLinkCrypto.NONCE_BYTES),
+                serverNonce = LanLinkCrypto.randomBytes(LanLinkCrypto.NONCE_BYTES)
+            )
+            val hostCipher = LanLinkSessionCipher(sessionKey, isHost = true)
+
+            ServerSocket(0, 4, InetAddress.getByName("127.0.0.1")).use { listener ->
+                val serverAccept = async(Dispatchers.IO) { listener.accept() }
+                val clientSocket = withTimeout(5_000L) {
+                    Socket(InetAddress.getByName("127.0.0.1"), listener.localPort)
+                }
+                val serverSocket = serverAccept.await()
+                try {
+                    val clientSession = LanLinkSession(
+                        socket = clientSocket,
+                        sessionKey = sessionKey,
+                        isHost = false,
+                        peerDeviceId = "host-1",
+                        peerDeviceName = "Desktop",
+                        store = clientStore,
+                        userPreferences = clientUsers,
+                        onUnpairedByPeer = {},
+                        onSyncStateChanged = { _, _ -> }
+                    )
+                    val clientJob = launch(Dispatchers.IO) { runCatching { clientSession.run() } }
+
+                    val serverInput = serverSocket.getInputStream()
+                    val serverOutput = serverSocket.getOutputStream()
+
+                    // 先消费客户端首帧 AccountExchange，确保主探活发出的 Ping 随后到达
+                    val firstFrame = withTimeout(5_000L) {
+                        async(Dispatchers.IO) { LanLinkFrameCodec.readFrame(serverInput) }.await()
+                    }
+                    assertTrue(firstFrame != null)
+                    hostCipher.decryptFrame(firstFrame!!)
+
+                    val primaryProbe = async(Dispatchers.IO) { clientSession.probeAlive(timeoutMs = 2_000L) }
+                    val pingFrame = withTimeout(5_000L) {
+                        async(Dispatchers.IO) { LanLinkFrameCodec.readFrame(serverInput) }.await()
+                    }
+                    val pingMsg = LanLinkJson.decodeFromString<LanLinkMessage>(
+                        hostCipher.decryptFrame(pingFrame!!).decodeToString()
+                    ) as LanLinkMessage.Ping
+
+                    // 非发起方以更短超时先退出：不得提前清空 pendingProbe 或关闭连接
+                    assertFalse(clientSession.probeAlive(timeoutMs = 80L))
+                    assertFalse(clientSocket.isClosed)
+
+                    // 对端随后回包 Pong，主探活应成功返回 true
+                    val pongBytes = LanLinkJson.encodeToString<LanLinkMessage>(
+                        LanLinkMessage.Pong(pingMsg.timestampMs)
+                    ).encodeToByteArray()
+                    LanLinkFrameCodec.writeFrame(serverOutput, hostCipher.encryptFrame(pongBytes))
+
+                    assertTrue(withTimeout(5_000L) { primaryProbe.await() })
+                    assertFalse(clientSocket.isClosed)
+
+                    clientSession.close()
+                    withTimeout(5_000L) {
+                        clientJob.join()
+                    }
+                } finally {
+                    runCatching { serverSocket.close() }
+                }
+            }
+        } finally {
+            tempDir.deleteRecursively()
+        }
+    }
+
     private class SequenceFakeTransport : LanLinkTransport {
         override val localDeviceId: String = "phone-1"
         override val localDeviceName: String = "Pixel 9"

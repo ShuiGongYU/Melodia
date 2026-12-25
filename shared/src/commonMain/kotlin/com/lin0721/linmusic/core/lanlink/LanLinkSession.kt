@@ -241,12 +241,12 @@ internal class LanLinkSession(
             } == true
         } finally {
             synchronized(probeLock) {
-                if (pendingProbe === deferred) {
+                if ((shouldSendPing || deferred.isCompleted) && pendingProbe === deferred) {
                     pendingProbe = null
                 }
             }
         }
-        if (!alive) {
+        if (!alive && (shouldSendPing || deferred.isCompleted)) {
             close()
         }
         return alive
