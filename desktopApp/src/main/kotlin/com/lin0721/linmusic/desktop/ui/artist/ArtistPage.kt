@@ -86,6 +86,7 @@ import com.lin0721.linmusic.desktop.ui.components.Cover
 import com.lin0721.linmusic.desktop.ui.components.TabBar
 import com.lin0721.linmusic.desktop.ui.components.DesktopTooltip
 import com.lin0721.linmusic.desktop.ui.components.HoverScrollbarBox
+import com.lin0721.linmusic.desktop.ui.components.LoadMoreError
 import com.lin0721.linmusic.desktop.ui.components.uiSpring
 import com.lin0721.linmusic.desktop.ui.share.artistShareInfo
 import com.lin0721.linmusic.desktop.ui.components.uiTween
@@ -97,7 +98,6 @@ import com.lin0721.linmusic.desktop.ui.theme.DesktopColors
 import com.lin0721.linmusic.desktop.ui.library.CreatePlaylistDialog
 import com.lin0721.linmusic.desktop.ui.library.EMPTY_NAME_MESSAGE
 import com.lin0721.linmusic.desktop.ui.library.LibrarySearchInput
-import com.lin0721.linmusic.desktop.ui.podcast.PodcastInlineError
 import com.lin0721.linmusic.feature.playlist.presentation.TrackSelection
 import com.lin0721.linmusic.desktop.ui.track.PlatformBadge
 import com.lin0721.linmusic.desktop.ui.track.TrackActions
@@ -528,7 +528,7 @@ private fun LazyListScope.loadingItem(key: String) {
 }
 
 private fun LazyListScope.retryItem(key: String, message: String, onRetry: () -> Unit) {
-    item(key = key) { PodcastInlineError(message, onRetry) }
+    item(key = key) { LoadMoreError(message, onRetry) }
 }
 
 private fun LazyListScope.emptyItem(key: String, text: String) {

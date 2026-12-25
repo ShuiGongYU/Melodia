@@ -24,7 +24,7 @@ import com.lin0721.linmusic.core.ui.theme.MelodiaSpacing
 import com.lin0721.linmusic.core.ui.icons.MelodiaIcons
 import com.lin0721.linmusic.core.ui.icons.MoreVert
 import com.lin0721.linmusic.core.ui.components.CollectToggleButton
-import com.lin0721.linmusic.feature.podcast.ui.SectionError
+import com.lin0721.linmusic.core.ui.components.LoadMoreError
 
 // 音乐 Tab: 默认呈现全部歌曲（未就绪时回退热门歌曲），搜索框有内容时改为呈现该歌手的搜索结果
 fun LazyListScope.artistMusicTab(
@@ -136,7 +136,7 @@ fun LazyListScope.artistMusicTab(
         }
     }
     loadMoreError?.let { message ->
-        item(key = if (searching) "search_more_error" else "songs_more_error") { SectionError(message, onRetryLoadMore) }
+        item(key = if (searching) "search_more_error" else "songs_more_error") { LoadMoreError(message, onRetryLoadMore) }
     }
 }
 

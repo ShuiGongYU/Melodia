@@ -723,23 +723,24 @@ class HomeViewModel(
             if (!current.data.hasMore) return
             val nextPage = existing.playlistPage + 1
             val expectedAccountKey = existing.accountKey
-            _uiState.value = HomeUiState.Success(current.data.copy(isLoadingMore = true))
+            _uiState.value = HomeUiState.Success(current.data.copy(isLoadingMore = true, loadMoreError = null))
             viewModelScope.launch {
-                val pageResult = runCatchingCancellable {
+                val result = runCatchingCancellable {
                     router.getRecommendedPlaylists(targetPlatform, page = nextPage, pageSize = 30).first()
-                }.getOrNull()?.getOrNull()
+                }.getOrElse { Result.failure(it) }
+                val pageResult = result.getOrNull()
                 val latest = _uiState.value as? HomeUiState.Success ?: return@launch
                 if (latest.data.browsePlatform != targetPlatform) return@launch
                 val latestState = latest.data.platformState(targetPlatform) ?: return@launch
                 if (latestState.accountKey != expectedAccountKey) return@launch
                 _uiState.value = if (pageResult == null) {
-                    AppLogger.w(TAG, "${targetPlatform.shortName}首页推荐歌单翻页失败，停止继续加载")
-                    val updated = latestState.copy(hasMore = false)
+                    val errorMsg = result.exceptionOrNull()?.toUserMessage(resourceProvider)
+                        ?: resourceProvider.getString(AppString.ErrorBizDefault)
+                    AppLogger.w(TAG, "${targetPlatform.shortName}首页推荐歌单翻页失败")
                     HomeUiState.Success(
                         latest.data.copy(
                             isLoadingMore = false,
-                            hasMore = false,
-                            platformStates = latest.data.platformStates + (targetPlatform to updated)
+                            loadMoreError = errorMsg
                         )
                     )
                 } else {
@@ -754,6 +755,7 @@ class HomeViewModel(
                         latest.data.copy(
                             hasMore = updated.hasMore,
                             isLoadingMore = false,
+                            loadMoreError = null,
                             platformStates = latest.data.platformStates + (targetPlatform to updated)
                         )
                     )
@@ -764,25 +766,28 @@ class HomeViewModel(
         if (current.data.browsePlatform != MusicPlatform.NETEASE) return
         val cursor = current.data.nextCursor ?: return
 
-        _uiState.value = HomeUiState.Success(current.data.copy(isLoadingMore = true))
+        _uiState.value = HomeUiState.Success(current.data.copy(isLoadingMore = true, loadMoreError = null))
 
         viewModelScope.launch {
-            val result = runCatching { homeRepository.getHomeBlockPage(cursor = cursor).first() }
-                .getOrNull()
-                ?.getOrNull()
+            val rawResult = runCatchingCancellable { homeRepository.getHomeBlockPage(cursor = cursor).first() }
+                .getOrElse { Result.failure(it) }
+            val result = rawResult.getOrNull()
 
             val latest = _uiState.value as? HomeUiState.Success ?: return@launch
+            if (latest.data.browsePlatform != MusicPlatform.NETEASE) return@launch
             _uiState.value = if (result == null) {
-                // 追加失败不打断已渲染内容，仅收起加载态并停止继续翻页
-                AppLogger.w(TAG, "翻页失败，停止继续加载货架")
-                HomeUiState.Success(latest.data.copy(isLoadingMore = false, hasMore = false, nextCursor = null))
+                val errorMsg = rawResult.exceptionOrNull()?.toUserMessage(resourceProvider)
+                    ?: resourceProvider.getString(AppString.ErrorBizDefault)
+                AppLogger.w(TAG, "翻页失败，保留游标等待重试")
+                HomeUiState.Success(latest.data.copy(isLoadingMore = false, loadMoreError = errorMsg))
             } else {
                 HomeUiState.Success(
                     latest.data.copy(
                         shelves = latest.data.shelves + result.shelves,
                         nextCursor = result.nextCursor,
                         hasMore = result.hasMore,
-                        isLoadingMore = false
+                        isLoadingMore = false,
+                        loadMoreError = null
                     )
                 )
             }

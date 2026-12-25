@@ -102,6 +102,7 @@ import com.lin0721.linmusic.desktop.ui.components.DesktopTooltip
 import com.lin0721.linmusic.desktop.ui.components.DialogButton
 import com.lin0721.linmusic.desktop.ui.components.DownloadQualityDropdown
 import com.lin0721.linmusic.desktop.ui.components.HoverScrollbarBox
+import com.lin0721.linmusic.desktop.ui.components.LoadMoreError
 import com.lin0721.linmusic.desktop.ui.components.LocalUiMotion
 import com.lin0721.linmusic.desktop.ui.components.MenuDivider
 import com.lin0721.linmusic.desktop.ui.components.MenuItem
@@ -621,7 +622,7 @@ private fun PlaylistContent(
     val shouldLoadMore by remember(state) {
         derivedStateOf {
             val lastVisible = listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
-            state.hasMoreTracks && !state.isLoadingMoreTracks &&
+            state.hasMoreTracks && !state.isLoadingMoreTracks && state.loadMoreTracksError == null &&
                 lastVisible >= listState.layoutInfo.totalItemsCount - TRACK_LOAD_MORE_THRESHOLD
         }
     }
@@ -891,6 +892,9 @@ private fun PlaylistContent(
                         CircularProgressIndicator(color = DesktopColors.Accent)
                     }
                 }
+            }
+            state.loadMoreTracksError?.let { message ->
+                item(key = "load_more_error") { LoadMoreError(message, viewModel::loadMoreTracks) }
             }
         }
         Box(Modifier.fillMaxWidth().clipToBounds()) {

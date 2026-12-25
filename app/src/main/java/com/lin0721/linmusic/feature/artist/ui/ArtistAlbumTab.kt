@@ -13,9 +13,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.lin0721.linmusic.core.i18n.S
 import com.lin0721.linmusic.core.model.ArtistAlbum
+import com.lin0721.linmusic.core.ui.components.LoadMoreError
 import com.lin0721.linmusic.core.ui.theme.MelodiaColors
 import com.lin0721.linmusic.core.ui.theme.MelodiaSpacing
-import com.lin0721.linmusic.feature.podcast.ui.SectionError
 
 // 专辑 Tab: 采用精致的行模式展示，滚动到底自动追加下一页
 fun LazyListScope.artistAlbumTab(
@@ -62,7 +62,7 @@ fun LazyListScope.artistAlbumTab(
             }
         }
         loadMoreError?.let { message ->
-            item(key = "albums_more_error") { SectionError(message, onRetryLoadMore) }
+            item(key = "albums_more_error") { LoadMoreError(message, onRetryLoadMore) }
         }
     }
 }

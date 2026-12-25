@@ -673,6 +673,7 @@ fun PlaylistScreen(
                         onEditInfoClick = { showEditInfoDialog = true },
                         hasMoreTracks = state.hasMoreTracks,
                         isLoadingMoreTracks = state.isLoadingMoreTracks,
+                        loadMoreTracksError = state.loadMoreTracksError,
                         onLoadMoreTracks = { viewModel.loadMoreTracks() },
                         onLocateTrack = { trackId -> viewModel.ensureTrackLoaded(trackId) },
                         currentTrackId = currentTrack?.mediaId,
