@@ -147,7 +147,7 @@ fun ProfileScreen(
                     LaunchedEffect(shouldLoadMore, state.selectedTab, state.playlists.size) {
                         if (!shouldLoadMore) return@LaunchedEffect
                         when (state.selectedTab) {
-                            0 -> if (state.playlistsHasMore && !state.playlistsLoadingMore) viewModel.loadMorePlaylists()
+                            0 -> if (state.playlistsHasMore && !state.playlistsLoadingMore && state.playlistsLoadMoreError == null) viewModel.loadMorePlaylists()
                         }
                     }
 
@@ -178,6 +178,8 @@ fun ProfileScreen(
                                 0 -> profilePlaylistItems(
                                     playlists = state.playlists,
                                     isLoading = state.playlistsLoadingMore,
+                                    loadMoreError = state.playlistsLoadMoreError,
+                                    onRetryLoadMore = viewModel::loadMorePlaylists,
                                     strings = p,
                                     onPlaylistClick = onPlaylistClick
                                 )
