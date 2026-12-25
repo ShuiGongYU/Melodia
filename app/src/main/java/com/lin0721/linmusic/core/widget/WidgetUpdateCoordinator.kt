@@ -114,7 +114,8 @@ class WidgetUpdateCoordinator(
         var seeded = LyricSnapshot()
         guard("补齐歌词状态") {
             val initialLatest = latestLyric
-            val resolved = initialLatest ?: restoredLyric()
+            val base = initialLatest ?: restoredLyric()
+            val resolved = withLyricCover(base)
             val currentLatest = latestLyric
             seeded = if (currentLatest != null && currentLatest !== initialLatest) {
                 currentLatest
@@ -139,7 +140,7 @@ class WidgetUpdateCoordinator(
     suspend fun previewLyric(): LyricSnapshot = withContext(Dispatchers.Main.immediate) {
         val snapshot = latestLyric ?: restoredLyric()
         if (snapshot.hasTrack) {
-            snapshot
+            withLyricCover(snapshot)
         } else {
             val system = AppI18n.current.system
             LyricSnapshot(
@@ -193,6 +194,10 @@ class WidgetUpdateCoordinator(
         tone = loadTone(context, snapshot.mediaId, snapshot.coverUrl)
     )
 
+    private suspend fun withLyricCover(snapshot: LyricSnapshot): LyricSnapshot = snapshot.copy(
+        coverPath = snapshot.coverPath ?: covers.load(snapshot.coverUrl, PLAYBACK_COVER_PX)
+    )
+
     @OptIn(ExperimentalCoroutinesApi::class)
     private suspend fun observeLyrics() {
         widgetChanges.map { isWidgetPlaced(context, LyricWidgetReceiver::class.java) }
@@ -224,6 +229,13 @@ class WidgetUpdateCoordinator(
                         val resolved = (snapshot ?: restoredLyric()).copy(tone = tone)
                         latestLyric = resolved
                         LyricWidget().publishSnapshot(context, LyricWidgetReceiver::class.java, resolved)
+                        if (resolved.coverPath == null && resolved.coverUrl.isNotBlank()) {
+                            val withCover = withLyricCover(resolved)
+                            if (withCover.coverPath != null) {
+                                latestLyric = withCover
+                                LyricWidget().publishSnapshot(context, LyricWidgetReceiver::class.java, withCover)
+                            }
+                        }
                     }
                 }
             }
@@ -275,6 +287,8 @@ class WidgetUpdateCoordinator(
         return LyricSnapshot(
             title = last.title,
             artist = last.artist,
+            coverUrl = last.coverUrl,
+            coverPath = covers.cachedPath(last.coverUrl, PLAYBACK_COVER_PX),
             current = last.title,
             next = last.artist,
             tone = loadTone(context, last.songId.toString(), last.coverUrl)
@@ -282,7 +296,14 @@ class WidgetUpdateCoordinator(
     }
 
     private fun lyricOf(track: NowPlaying, isPlaying: Boolean, lines: List<LyricLine>, index: Int): LyricSnapshot {
-        val base = LyricSnapshot(title = track.title, artist = track.artist, isPlaying = isPlaying)
+        val coverUrl = track.artworkUri.orEmpty()
+        val base = LyricSnapshot(
+            title = track.title,
+            artist = track.artist,
+            coverUrl = coverUrl,
+            coverPath = covers.cachedPath(coverUrl, PLAYBACK_COVER_PX),
+            isPlaying = isPlaying
+        )
         if (lines.isEmpty()) return base.copy(current = track.title, next = AppI18n.current.system.widgetNoLyrics)
         if (index !in lines.indices) return base.copy(current = track.title, next = textAt(lines, 0))
         return base.copy(

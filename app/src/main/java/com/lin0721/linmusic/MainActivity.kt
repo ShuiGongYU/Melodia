@@ -71,6 +71,7 @@ import androidx.compose.runtime.remember
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.lifecycleScope
 import com.lin0721.linmusic.core.lanlink.LanLinkAndroidClient
+import com.lin0721.linmusic.core.player.ACTION_OPEN_DAILY_RECOMMEND
 import com.lin0721.linmusic.core.player.ACTION_OPEN_PLAYER_PAGE
 import com.lin0721.linmusic.core.player.ACTION_OPEN_SLEEP_TIMER_FROM_NOTIFICATION
 import com.lin0721.linmusic.core.player.PlayerPageRequests
@@ -283,6 +284,7 @@ class MainActivity : ComponentActivity() {
             ACTION_OPEN_LYRIC_SETTINGS -> floatingLyricRequests.requestOpenSettings()
             ACTION_OPEN_SLEEP_TIMER_FROM_NOTIFICATION -> sleepTimerRequests.requestOpenTimer()
             ACTION_OPEN_PLAYER_PAGE -> playerPageRequests.requestOpenPlayer()
+            ACTION_OPEN_DAILY_RECOMMEND -> playerPageRequests.requestOpenDailyRecommend()
             Intent.ACTION_VIEW, Intent.ACTION_SEND -> handleSongLink(intent)
         }
     }

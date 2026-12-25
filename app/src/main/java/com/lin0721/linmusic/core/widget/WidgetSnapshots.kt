@@ -36,6 +36,8 @@ data class PlaybackSnapshot(
 data class LyricSnapshot(
     val title: String = "",
     val artist: String = "",
+    val coverUrl: String = "",
+    val coverPath: String? = null,
     val isPlaying: Boolean = false,
     val previous: String = "",
     val current: String = "",

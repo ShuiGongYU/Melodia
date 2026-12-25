@@ -727,7 +727,7 @@ fun MelodiaApp() {
         }
     }
 
-    // 桌面小组件入口：等曲目恢复后展开播放页
+    // 桌面小组件入口：等曲目恢复后展开播放页，或直达每日推荐页
     val playerPageRequests: PlayerPageRequests = koinInject()
     val pendingPlayerPage by playerPageRequests.pendingOpenPlayer.collectAsStateWithLifecycle()
     LaunchedEffect(pendingPlayerPage, currentTrack) {
@@ -739,6 +739,19 @@ fun MelodiaApp() {
             } else {
                 playerSheet.animateTo(true, 0f)
             }
+        }
+    }
+    val pendingDailyRecommend by playerPageRequests.pendingOpenDailyRecommend.collectAsStateWithLifecycle()
+    LaunchedEffect(pendingDailyRecommend) {
+        if (pendingDailyRecommend && playerPageRequests.consumeOpenDailyRecommend()) {
+            if (sidebar.isOpen) sidebar.close()
+            showRecognition = false
+            if (playerSheet.isOpen) {
+                navigation.resetPlayerNavigation()
+                playerSheet.animateTo(false, 0f)
+            }
+            isPanelFullscreen = false
+            navigation.navigateTo(Screen.DailyRecommend)
         }
     }
 
