@@ -67,6 +67,27 @@ data class DailySnapshot(
     val toneExtracted: Boolean = false
 )
 
+@Serializable
+enum class RecognitionWidgetPhase {
+    IDLE,
+    LISTENING,
+    FOUND
+}
+
+@Serializable
+data class RecognitionWidgetSnapshot(
+    val phase: RecognitionWidgetPhase = RecognitionWidgetPhase.IDLE,
+    val songId: Long = 0L,
+    val title: String = "",
+    val artist: String = "",
+    val coverUrl: String = "",
+    val coverPath: String? = null,
+    val recognizedAtMs: Long = 0L,
+    val tone: WidgetTone = FallbackWidgetTone
+) {
+    val hasSong: Boolean get() = songId > 0L && title.isNotBlank()
+}
+
 internal val widgetJson = Json { ignoreUnknownKeys = true }
 internal val SnapshotKey = stringPreferencesKey("snapshot")
 

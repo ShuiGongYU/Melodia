@@ -726,6 +726,17 @@ fun MelodiaApp() {
             showRecognition = true
         }
     }
+    val pendingStartMic by playbackRecognitionState.pendingStartMicrophone.collectAsStateWithLifecycle()
+    LaunchedEffect(pendingStartMic) {
+        if (pendingStartMic) {
+            if (sidebar.isOpen) sidebar.close()
+            if (playerSheet.isOpen) {
+                navigation.resetPlayerNavigation()
+                playerSheet.animateTo(false, 0f)
+            }
+            showRecognition = true
+        }
+    }
 
     // 桌面小组件入口：等曲目恢复后展开播放页，或直达每日推荐页
     val playerPageRequests: PlayerPageRequests = koinInject()

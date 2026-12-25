@@ -13,7 +13,9 @@ class WidgetActionsContractTest {
         NextCallback::class.java,
         ToggleLikeCallback::class.java,
         PlayDailyCallback::class.java,
-        HeartModeCallback::class.java
+        HeartModeCallback::class.java,
+        StopRecognitionCallback::class.java,
+        PlayRecognizedSongCallback::class.java
     )
 
     @Test

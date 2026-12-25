@@ -23,6 +23,7 @@ internal suspend fun publishWidgetPreviews(context: Context, includeDaily: Boole
     val receivers = buildList {
         add(PlaybackWidgetReceiver::class)
         add(LyricWidgetReceiver::class)
+        add(RecognitionWidgetReceiver::class)
         if (includeDaily) add(DailyWidgetReceiver::class)
     }
     receivers.forEach { publishPreview(context, it) }

@@ -48,6 +48,10 @@ import com.lin0721.linmusic.core.player.ACTION_OPEN_DAILY_RECOMMEND
 import com.lin0721.linmusic.core.player.ACTION_OPEN_PLAYER_PAGE
 import com.lin0721.linmusic.core.ui.theme.CornerLarge
 import com.lin0721.linmusic.core.ui.theme.CornerSmall
+import com.lin0721.linmusic.feature.recognition.service.ACTION_OPEN_RECOGNITION_PAGE
+import com.lin0721.linmusic.feature.recognition.service.ACTION_OPEN_RECOGNITION_RESULT
+import com.lin0721.linmusic.feature.recognition.service.ACTION_START_MIC_RECOGNITION
+import com.lin0721.linmusic.feature.recognition.service.ProjectionConsentActivity
 
 internal val WidgetPadding = 12.dp
 private val PillButtonRadius = 17.dp
@@ -73,6 +77,35 @@ internal fun openDailyRecommendAction(context: Context): Action {
             Intent.FLAG_ACTIVITY_REORDER_TO_FRONT
     }
     return actionStartActivity(intent)
+}
+
+internal fun openRecognitionAction(
+    context: Context,
+    startMic: Boolean = false,
+    openResult: Boolean = false
+): Action {
+    val intent = Intent(context, MainActivity::class.java).apply {
+        action = when {
+            startMic -> ACTION_START_MIC_RECOGNITION
+            openResult -> ACTION_OPEN_RECOGNITION_RESULT
+            else -> ACTION_OPEN_RECOGNITION_PAGE
+        }
+        flags = Intent.FLAG_ACTIVITY_NEW_TASK or
+            Intent.FLAG_ACTIVITY_SINGLE_TOP or
+            Intent.FLAG_ACTIVITY_REORDER_TO_FRONT
+    }
+    return actionStartActivity(intent)
+}
+
+internal fun startCaptureRecognitionAction(context: Context): Action {
+    return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+        val intent = Intent(context, ProjectionConsentActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK
+        }
+        actionStartActivity(intent)
+    } else {
+        openRecognitionAction(context, startMic = true)
+    }
 }
 
 // 点击事件挂在内层铺满的 Row 上，避免 Glance 给外层 Box 套 TopStart 包裹容器导致文字偏角
