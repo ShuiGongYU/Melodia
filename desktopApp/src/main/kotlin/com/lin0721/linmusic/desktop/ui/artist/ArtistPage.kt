@@ -97,6 +97,7 @@ import com.lin0721.linmusic.desktop.ui.theme.DesktopColors
 import com.lin0721.linmusic.desktop.ui.library.CreatePlaylistDialog
 import com.lin0721.linmusic.desktop.ui.library.EMPTY_NAME_MESSAGE
 import com.lin0721.linmusic.desktop.ui.library.LibrarySearchInput
+import com.lin0721.linmusic.desktop.ui.podcast.PodcastInlineError
 import com.lin0721.linmusic.feature.playlist.presentation.TrackSelection
 import com.lin0721.linmusic.desktop.ui.track.PlatformBadge
 import com.lin0721.linmusic.desktop.ui.track.TrackActions
@@ -272,7 +273,16 @@ private fun ArtistContent(
             lastVisible >= listState.layoutInfo.totalItemsCount - LOAD_MORE_THRESHOLD
         }
     }
-    LaunchedEffect(shouldLoadMore, tab, state.allSongs.size, state.allSongsHasMore, songSearch.active) {
+    // 一页专辑的行数可能小于阈值，追加后仍在底部附近，要靠数量变化再次触发
+    LaunchedEffect(
+        shouldLoadMore,
+        tab,
+        state.albums.size,
+        state.allSongs.size,
+        state.allSongsHasMore,
+        songSearch.active,
+        songSearch.results.size
+    ) {
         if (!shouldLoadMore) return@LaunchedEffect
         when (tab) {
             ArtistTab.ALBUMS -> viewModel.loadMoreAlbums()
@@ -353,7 +363,9 @@ private fun ArtistContent(
                             songSearch.active && songSearch.isLoading -> loadingItem("songs_search_loading")
                             songSearch.active && songSearch.errorMessage != null ->
                                 emptyItem("songs_search_error", songSearch.errorMessage.orEmpty())
-                            songsShown.isEmpty() -> emptyItem("songs_empty", if (songSearch.active) AppI18n.current.artist.emptySearchResult else AppI18n.current.artist.emptySongs)
+                            songsShown.isEmpty() -> if (songSearch.active || state.allSongsLoadMoreError == null) {
+                                emptyItem("songs_empty", if (songSearch.active) AppI18n.current.artist.emptySearchResult else AppI18n.current.artist.emptySongs)
+                            }
                             else -> trackItems(
                                 tracks = songsShown,
                                 currentSongId = nowPlaying?.songId,
@@ -365,8 +377,13 @@ private fun ArtistContent(
                                 viewModel.playSongInList(it, songsShown)
                             }
                         }
-                        if (songSearch.active && songSearch.loadingMore) loadingItem("songs_search_more")
-                        else if (!songSearch.active && state.allSongsLoadingMore) loadingItem("songs_loading_more")
+                        if (songSearch.active) {
+                            if (songSearch.loadingMore) loadingItem("songs_search_more")
+                            songSearch.loadMoreError?.let { retryItem("songs_search_more_error", it, viewModel::loadMoreSongSearch) }
+                        } else {
+                            if (state.allSongsLoadingMore) loadingItem("songs_loading_more")
+                            state.allSongsLoadMoreError?.let { retryItem("songs_more_error", it, viewModel::retryAllSongs) }
+                        }
                     }
                     ArtistTab.ALBUMS -> {
                         val rows = state.albums.chunked(columns)
@@ -388,6 +405,7 @@ private fun ArtistContent(
                             }
                         }
                         if (state.albumsLoadingMore) loadingItem("albums_loading")
+                        state.albumsLoadMoreError?.let { retryItem("albums_more_error", it, viewModel::loadMoreAlbums) }
                         if (state.albums.isEmpty()) emptyItem("albums_empty", AppI18n.current.artist.emptyAlbums)
                     }
                     ArtistTab.ABOUT -> {
@@ -507,6 +525,10 @@ private fun LazyListScope.loadingItem(key: String) {
             CircularProgressIndicator(color = DesktopColors.Accent)
         }
     }
+}
+
+private fun LazyListScope.retryItem(key: String, message: String, onRetry: () -> Unit) {
+    item(key = key) { PodcastInlineError(message, onRetry) }
 }
 
 private fun LazyListScope.emptyItem(key: String, text: String) {

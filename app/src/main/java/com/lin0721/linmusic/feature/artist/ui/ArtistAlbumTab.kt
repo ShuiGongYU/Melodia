@@ -15,11 +15,14 @@ import com.lin0721.linmusic.core.i18n.S
 import com.lin0721.linmusic.core.model.ArtistAlbum
 import com.lin0721.linmusic.core.ui.theme.MelodiaColors
 import com.lin0721.linmusic.core.ui.theme.MelodiaSpacing
+import com.lin0721.linmusic.feature.podcast.ui.SectionError
 
 // 专辑 Tab: 采用精致的行模式展示，滚动到底自动追加下一页
 fun LazyListScope.artistAlbumTab(
     albums: List<ArtistAlbum>,
     loadingMore: Boolean,
+    loadMoreError: String?,
+    onRetryLoadMore: () -> Unit,
     onAlbumClick: (Long) -> Unit,
     albumEntityIds: Map<Long, String> = emptyMap(),
     onAlbumEntityClick: ((String) -> Unit)? = null
@@ -57,6 +60,9 @@ fun LazyListScope.artistAlbumTab(
                     )
                 }
             }
+        }
+        loadMoreError?.let { message ->
+            item(key = "albums_more_error") { SectionError(message, onRetryLoadMore) }
         }
     }
 }

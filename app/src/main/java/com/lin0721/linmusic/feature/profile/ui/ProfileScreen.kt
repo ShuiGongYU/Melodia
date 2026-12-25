@@ -144,7 +144,7 @@ fun ProfileScreen(
                             totalItems > 0 && lastVisible >= totalItems - 3
                         }
                     }
-                    LaunchedEffect(shouldLoadMore, state.selectedTab) {
+                    LaunchedEffect(shouldLoadMore, state.selectedTab, state.playlists.size) {
                         if (!shouldLoadMore) return@LaunchedEffect
                         when (state.selectedTab) {
                             0 -> if (state.playlistsHasMore && !state.playlistsLoadingMore) viewModel.loadMorePlaylists()
