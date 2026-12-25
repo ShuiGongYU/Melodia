@@ -86,7 +86,7 @@ class DailyWidgetUpdater(
                 refreshJob?.cancel()
                 refreshJob = null
                 lastRequest = null
-                DailyWidget().publishSnapshot(context, DailySnapshot())
+                DailyWidget().publishSnapshot(context, DailyWidgetReceiver::class.java, DailySnapshot())
             }
             if (refreshJob?.isActive == true) return
             val now = System.currentTimeMillis()
@@ -141,7 +141,7 @@ class DailyWidgetUpdater(
                 toneExtracted = true
             )
             save(snapshot)
-            DailyWidget().publishSnapshot(context, snapshot)
+            DailyWidget().publishSnapshot(context, DailyWidgetReceiver::class.java, snapshot)
             true
         } catch (e: CancellationException) {
             throw e
@@ -158,7 +158,7 @@ class DailyWidgetUpdater(
         mutex.withLock {
             lastRequest = null
             withContext(Dispatchers.IO) { file.delete() }
-            DailyWidget().publishSnapshot(context, DailySnapshot())
+            DailyWidget().publishSnapshot(context, DailyWidgetReceiver::class.java, DailySnapshot())
         }
     }
 

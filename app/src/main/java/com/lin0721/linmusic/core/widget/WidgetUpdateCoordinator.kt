@@ -75,8 +75,8 @@ class WidgetUpdateCoordinator(
         latestPlayback = null
         latestLyric = null
         scope.launch {
-            playback?.let { PlaybackWidget().publishSnapshot(context, it) }
-            lyric?.let { LyricWidget().publishSnapshot(context, it) }
+            playback?.let { PlaybackWidget().publishSnapshot(context, PlaybackWidgetReceiver::class.java, it) }
+            lyric?.let { LyricWidget().publishSnapshot(context, LyricWidgetReceiver::class.java, it) }
         }
     }
 
@@ -185,7 +185,7 @@ class WidgetUpdateCoordinator(
     private suspend fun publishPlayback(snapshot: PlaybackSnapshot) {
         latestPlayback = snapshot
         lastTone = snapshot.tone
-        PlaybackWidget().publishSnapshot(context, snapshot)
+        PlaybackWidget().publishSnapshot(context, PlaybackWidgetReceiver::class.java, snapshot)
     }
 
     private suspend fun withArtwork(snapshot: PlaybackSnapshot): PlaybackSnapshot = snapshot.copy(
@@ -223,7 +223,7 @@ class WidgetUpdateCoordinator(
                         delay(SETTLE_MS)
                         val resolved = (snapshot ?: restoredLyric()).copy(tone = tone)
                         latestLyric = resolved
-                        LyricWidget().publishSnapshot(context, resolved)
+                        LyricWidget().publishSnapshot(context, LyricWidgetReceiver::class.java, resolved)
                     }
                 }
             }

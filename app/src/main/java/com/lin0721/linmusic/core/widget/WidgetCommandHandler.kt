@@ -72,8 +72,14 @@ class WidgetCommandHandler(
                 toast(AppI18n.current.system.widgetHeartModeStarted(first.name))
                 null
             }
-            is IntelligenceStartResult.Failed -> result.error.toUserMessage(resourceProvider)
-            else -> AppI18n.current.system.widgetHeartModeFailed
+            is IntelligenceStartResult.Failed -> {
+                AppLogger.w(TAG, "小组件启动心动模式失败", result.error)
+                result.error.toUserMessage(resourceProvider)
+            }
+            else -> {
+                AppLogger.w(TAG, "小组件启动心动模式返回空结果")
+                AppI18n.current.system.widgetHeartModeFailed
+            }
         }
     }
 
@@ -103,9 +109,12 @@ class WidgetCommandHandler(
                 val result = homeRepository.getDailyRecommendSongs().firstOrNull()
                 val songs = result?.getOrNull().orEmpty()
                 val error = if (songs.isNotEmpty()) {
+                    controller.initController()
                     start(songs)
                 } else {
-                    result?.exceptionOrNull()?.toUserMessage(resourceProvider) ?: system.widgetDailyEmpty
+                    val cause = result?.exceptionOrNull()
+                    AppLogger.w(TAG, "小组件拉取日推为空或失败", cause)
+                    cause?.toUserMessage(resourceProvider) ?: system.widgetDailyEmpty
                 }
                 if (error == null) started = true else toast(error)
             }

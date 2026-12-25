@@ -6,6 +6,7 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.glance.GlanceId
 import androidx.glance.appwidget.GlanceAppWidget
 import androidx.glance.appwidget.GlanceAppWidgetManager
+import androidx.glance.appwidget.GlanceAppWidgetReceiver
 import androidx.glance.appwidget.state.updateAppWidgetState
 import com.lin0721.linmusic.core.log.AppLogger
 import kotlinx.coroutines.CancellationException
@@ -75,14 +76,24 @@ internal suspend inline fun <reified T> writeSnapshot(context: Context, id: Glan
     updateAppWidgetState(context, id) { it[SnapshotKey] = encoded }
 }
 
-// 写入同类组件的全部实例并触发重绘
-internal suspend inline fun <reified T> GlanceAppWidget.publishSnapshot(context: Context, value: T) {
-    publishToInstances(context) { id -> writeSnapshot(context, id, value) }
+// 按 Receiver 精确查出同类组件的全部实例并触发重绘，避免 Glance 映射缓存污染导致跨组件覆盖
+internal suspend inline fun <reified T> GlanceAppWidget.publishSnapshot(
+    context: Context,
+    receiver: Class<out GlanceAppWidgetReceiver>,
+    value: T
+) {
+    publishToInstances(context, receiver) { id -> writeSnapshot(context, id, value) }
 }
 
-internal suspend fun GlanceAppWidget.publishToInstances(context: Context, write: suspend (GlanceId) -> Unit) {
+internal suspend fun GlanceAppWidget.publishToInstances(
+    context: Context,
+    receiver: Class<out GlanceAppWidgetReceiver>,
+    write: suspend (GlanceId) -> Unit
+) {
     try {
-        GlanceAppWidgetManager(context).getGlanceIds(javaClass).forEach { id ->
+        val manager = GlanceAppWidgetManager(context)
+        widgetIdsFor(context, receiver).forEach { appWidgetId ->
+            val id = runCatching { manager.getGlanceIdBy(appWidgetId) }.getOrNull() ?: return@forEach
             write(id)
             update(context, id)
         }
