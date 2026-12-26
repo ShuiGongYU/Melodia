@@ -242,7 +242,7 @@ fun SongRow(
                 val indexMinWidth = with(LocalDensity.current) { max(28.dp, (indexDigits * 9 + 8).sp.toDp()) }
                 Text(
                     text = index.toString(),
-                    color = if (isActive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = if (isActive) MelodiaColors.AccentText else MaterialTheme.colorScheme.onSurfaceVariant,
                     fontSize = 14.sp,
                     fontWeight = FontWeight.Bold,
                     maxLines = 1,
@@ -287,12 +287,12 @@ fun SongRow(
             Column(modifier = Modifier.weight(1f)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     if (isActive) {
-                        PlayingEqualizerBars(color = MaterialTheme.colorScheme.primary, animate = isPlaying)
+                        PlayingEqualizerBars(color = MelodiaColors.AccentText, animate = isPlaying)
                         Spacer(Modifier.width(6.dp))
                     }
                     Text(
                         text = data.title,
-                        color = if (isActive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                        color = if (isActive) MelodiaColors.AccentText else MaterialTheme.colorScheme.onSurface,
                         fontWeight = FontWeight.Medium,
                         fontSize = titleFontSize,
                         maxLines = 1,
@@ -589,7 +589,7 @@ fun DraggableSongRow(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
                         data.title,
-                        color = if (isCurrent) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                        color = if (isCurrent) MelodiaColors.AccentText else MaterialTheme.colorScheme.onSurface,
                         fontSize = 14.sp,
                         fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.Normal,
                         maxLines = 1,
