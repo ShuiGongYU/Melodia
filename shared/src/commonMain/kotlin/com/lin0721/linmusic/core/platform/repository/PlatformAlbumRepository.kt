@@ -1,6 +1,8 @@
 package com.lin0721.linmusic.core.platform.repository
 
 import com.lin0721.linmusic.core.kugou.KugouAlbumService
+import com.lin0721.linmusic.core.network.FetchedPage
+import com.lin0721.linmusic.core.network.fetchAllPages
 import com.lin0721.linmusic.core.platform.AlbumId
 import com.lin0721.linmusic.core.platform.ArtistId
 import com.lin0721.linmusic.core.platform.PlatformEnablement
@@ -88,21 +90,13 @@ class KugouPlatformAlbumRepository(
             emit(Result.failure(it))
             return@flow
         }
-        val firstPage = albumService.getAlbumSongs(albumId.rawId, page = 1, pageSize = KUGOU_ALBUM_PAGE_SIZE).getOrElse {
+        val songs = fetchAllAlbumTracks("KugouPlatformAlbumRepository", KUGOU_ALBUM_PAGE_SIZE) { pageIndex ->
+            albumService.getAlbumSongs(albumId.rawId, page = pageIndex + 1, pageSize = KUGOU_ALBUM_PAGE_SIZE)
+                .map { page -> AlbumTrackPage(page.songs.map { it.toUnifiedTrack() }, page.totalCount) }
+        }.getOrElse {
             emit(Result.failure(it))
             return@flow
         }
-        val songs = firstPage.songs.toMutableList()
-        var page = 1
-        while (songs.size < firstPage.totalCount && page < KUGOU_ALBUM_MAX_PAGES) {
-            page++
-            val next = albumService.getAlbumSongs(albumId.rawId, page = page, pageSize = KUGOU_ALBUM_PAGE_SIZE)
-                .getOrNull()?.songs.orEmpty()
-            if (next.isEmpty()) break
-            songs += next
-        }
-        val songsPage = firstPage
-        val tracks = songs.map { it.toUnifiedTrack() }
         val unifiedArtists = if (detail.authors.isNotEmpty()) {
             detail.authors.map { it.toUnifiedArtist() }
         } else {
@@ -120,10 +114,8 @@ class KugouPlatformAlbumRepository(
                     description = detail.intro,
                     publishTimeMs = detail.publishTimeMs,
                     artists = unifiedArtists,
-                    tracks = tracks,
-                    trackCount = detail.songCount.takeIf { it > 0 }
-                        ?: songsPage.totalCount.takeIf { it > 0 }
-                        ?: tracks.size,
+                    tracks = songs.tracks,
+                    trackCount = detail.songCount.takeIf { it > 0 } ?: songs.totalCount,
                     language = detail.language
                 )
             )
@@ -183,4 +175,29 @@ class PlatformAlbumRouter(
 
 // album_audio/lite 的 pagesize 超过 50 会返回 20010 invalid param（实测）
 private const val KUGOU_ALBUM_PAGE_SIZE = 50
-private const val KUGOU_ALBUM_MAX_PAGES = 20
+
+// 长音频专辑可达数千首，仅用于防止总数异常时无限翻页
+private const val ALBUM_MAX_PAGES = 200
+
+internal data class AlbumTrackPage(val tracks: List<UnifiedTrack>, val totalCount: Int)
+
+internal suspend fun fetchAllAlbumTracks(
+    logTag: String,
+    pageSize: Int,
+    fetchPage: suspend (pageIndex: Int) -> Result<AlbumTrackPage>
+): Result<AlbumTrackPage> {
+    var totalCount = 0
+    return fetchAllPages(
+        pageSize = pageSize,
+        maxPages = ALBUM_MAX_PAGES,
+        logTag = logTag,
+        allowPartial = false,
+        keyOf = { it.id }
+    ) { pageIndex, _ ->
+        fetchPage(pageIndex).map { page ->
+            if (pageIndex == 0) totalCount = page.totalCount
+            // 解析会丢弃无效曲目，按已请求的位置而非条数判断是否到底
+            FetchedPage(page.tracks, hasMore = (pageIndex + 1) * pageSize < totalCount)
+        }
+    }.map { tracks -> AlbumTrackPage(tracks, totalCount.takeIf { it > 0 } ?: tracks.size) }
+}
