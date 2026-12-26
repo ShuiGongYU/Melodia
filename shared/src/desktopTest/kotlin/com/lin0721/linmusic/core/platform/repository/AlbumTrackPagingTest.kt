@@ -3,6 +3,8 @@ package com.lin0721.linmusic.core.platform.repository
 import com.lin0721.linmusic.core.network.AppError
 import com.lin0721.linmusic.core.platform.TrackId
 import com.lin0721.linmusic.core.platform.UnifiedTrack
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -30,7 +32,7 @@ class AlbumTrackPagingTest {
 
         assertEquals((0 until 1272).map { TrackId.qq("S$it") }, result.tracks.map { it.id })
         assertEquals(1272, result.totalCount)
-        assertEquals((0..25).toList(), requested)
+        assertEquals((0..25).toList(), requested.sorted())
     }
 
     @Test
@@ -63,5 +65,37 @@ class AlbumTrackPagingTest {
         }
 
         assertTrue(result.exceptionOrNull() is AppError.NetworkError)
+    }
+
+    @Test
+    fun `并发数受限且后页先返回时仍保持顺序`() = runTest {
+        var active = 0
+        var peak = 0
+        val result = fetchAllAlbumTracks("test", PAGE_SIZE) { index ->
+            active++
+            peak = maxOf(peak, active)
+            delay(1_000L - index * 10L)
+            active--
+            Result.success(page(index, total = 1272))
+        }.getOrThrow()
+
+        assertEquals((0 until 1272).map { TrackId.qq("S$it") }, result.tracks.map { it.id })
+        assertEquals(4, peak)
+    }
+
+    @Test
+    fun `某页失败时取消其余进行中的请求`() = runTest {
+        val requested = mutableListOf<Int>()
+        val result = fetchAllAlbumTracks("test", PAGE_SIZE) { index ->
+            requested += index
+            when (index) {
+                0 -> Result.success(page(index, total = 1272))
+                2 -> Result.failure(AppError.NetworkError)
+                else -> awaitCancellation()
+            }
+        }
+
+        assertTrue(result.exceptionOrNull() is AppError.NetworkError)
+        assertTrue(requested.size <= 5)
     }
 }
