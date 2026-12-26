@@ -247,7 +247,9 @@ class MpvEngine private constructor(
 
     private fun eventLoop() {
         while (running.get()) {
-            val event = mpv.mpv_wait_event(ctx, 0.5) ?: continue
+            // 平时阻塞等原生事件，release() 通过 mpv_wakeup 唤醒。缓冲期间保留超时告警。
+            val timeout = if (cacheStallStartMs != 0L && !cacheStallWarned) 0.5 else -1.0
+            val event = mpv.mpv_wait_event(ctx, timeout) ?: continue
             try {
                 when (event.getInt(MpvConst.EVENT_OFFSET_ID)) {
                     MpvConst.EVENT_NONE -> Unit
@@ -286,7 +288,7 @@ class MpvEngine private constructor(
         cacheStallWarned = false
     }
 
-    // 正式版只落 W 级日志，网络卡住不报错时靠这里留痕；事件循环每 0.5s 至少醒一次
+    // 正式版只落 W 级日志，网络卡住不报错时靠这里留痕
     private fun checkCacheStall() {
         if (cacheStallStartMs == 0L || cacheStallWarned) return
         if (System.currentTimeMillis() - cacheStallStartMs < CACHE_STALL_WARN_MS) return
