@@ -606,7 +606,7 @@ class PlayerManager(
         }
 
         progress.start(
-            isPlaying = { _isPlaying.value },
+            isPlaying = isPlaying,
             onTick = { positionMs ->
                 val dur = progress.duration.value
                 val songId = _currentTrack.value?.mediaId?.toLongOrNull() ?: -1L
@@ -2257,7 +2257,7 @@ class PlayerManager(
                 val positionMs = controllerHolder.currentPosition
                 if (positionMs >= effectiveEndMs) return@launch
                 if (!_isPlaying.value) {
-                    delay(500L)
+                    _isPlaying.first { it }
                     continue
                 }
                 val waitMs = triggerMs - positionMs
