@@ -913,15 +913,18 @@ class PlaylistViewModel(
                         externalStore.saveCoverMeta(pid, meta)
                     }
                 }
-                setUiSuccess(
+                _syntheticErrorResolver.value = null
+                // 上面有挂起点，加载状态须取最新值，否则会把已结束的加载写回加载中
+                _uiState.update { state ->
+                    val latest = (state as? PlaylistUiState.Success)?.takeIf { isSameTarget }
                     PlaylistUiState.Success(
                         playlist = detail,
-                        recommendedSongs = if (isSameTarget) currentSuccess?.recommendedSongs.orEmpty() else emptyList(),
+                        recommendedSongs = latest?.recommendedSongs.orEmpty(),
                         isSubscribed = detail.subscribed,
                         pendingTrackIds = pendingTrackIds(detail),
-                        isLoadingMoreTracks = if (isSameTarget) currentSuccess?.isLoadingMoreTracks == true else false
+                        isLoadingMoreTracks = latest?.isLoadingMoreTracks == true
                     )
-                )
+                }
                 if (externalPlaylistId != PlaylistId.netease(detail.id)) {
                     observeExternalTracks(detail)
                 }

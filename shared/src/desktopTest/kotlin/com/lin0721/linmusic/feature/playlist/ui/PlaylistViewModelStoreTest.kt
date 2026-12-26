@@ -417,14 +417,9 @@ class PlaylistViewModelStoreTest {
 
     @Test
     fun `平台歌单加载分页期间被刷新，旧结果作废且仍可继续加载`() = runBlocking {
-        val base = InMemoryPreferencesStore()
-        // 拖慢快照处理，使其在加载状态复位之后才写回
-        val slowPrefs = object : DataStore<Preferences> by base {
-            override val data: Flow<Preferences> = base.data.onEach { delay(50) }.flowOn(Dispatchers.Default)
-        }
         val gate = CompletableDeferred<Unit>()
         val repo = PagedQqRepo(::qqTrack) { if (!gate.isCompleted) gate.await() }
-        val h = newHarness(qqRepo = repo, externalStore = PlaylistExternalTrackStore(slowPrefs))
+        val h = newHarness(qqRepo = repo, externalStore = PlaylistExternalTrackStore(slowPreferencesStore()))
         val vm = h.createVm()
         vm.loadEntity("qq:999", isAlbum = false)
         waitUntil { vm.uiState.value as? PlaylistUiState.Success }
@@ -441,6 +436,41 @@ class PlaylistViewModelStoreTest {
         vm.loadMoreTracks()
         waitUntil { (vm.uiState.value as? PlaylistUiState.Success)?.takeIf { it.playlist.tracks.size == 4 } }
         Unit
+    }
+
+    @Test
+    fun `网易云歌单加载分页期间被刷新，加载状态不被旧快照写回`() = runBlocking {
+        val h = newHarness(prefs = UserPreferences(slowPreferencesStore()))
+        h.playlistRepo.playlistDetailHandler = { id ->
+            Result.success(
+                PlaylistDetail(
+                    id = id,
+                    name = "歌单$id",
+                    tracks = listOf(track(1L), track(2L)),
+                    trackIds = listOf(PlaylistTrackId(1L), PlaylistTrackId(2L), PlaylistTrackId(3L)),
+                    trackCount = 3
+                )
+            )
+        }
+        val gate = CompletableDeferred<Unit>()
+        var requested = false
+        h.playlistRepo.loadMoreHandler = { ids ->
+            requested = true
+            gate.await()
+            Result.success(ids.map { track(it) })
+        }
+        val vm = h.createVm()
+        vm.loadPlaylist(10L)
+        waitUntil { vm.uiState.value as? PlaylistUiState.Success }
+
+        vm.loadMoreTracks()
+        waitUntil { requested.takeIf { it } }
+        h.contentStore.refresh(PlaylistContentKey.Playlist(PlaylistId.netease(10L)), force = true).getOrThrow()
+        gate.complete(Unit)
+        delay(400)
+        val settled = vm.uiState.value as PlaylistUiState.Success
+        assertFalse(settled.isLoadingMoreTracks)
+        assertEquals(listOf(1L, 2L, 3L), settled.playlist.tracks.map { it.id })
     }
 
     @Test
@@ -705,6 +735,14 @@ class PlaylistViewModelStoreTest {
             com.lin0721.linmusic.feature.cloud.data.CloudInfoResponse(code = 200)
         override suspend fun publishCloud(body: com.lin0721.linmusic.feature.cloud.data.CloudPublishRequest) =
             com.lin0721.linmusic.feature.cloud.data.CloudActionResponse(code = 200)
+    }
+}
+
+// 拖慢快照处理，使其在加载状态复位之后才写回
+private fun slowPreferencesStore(): DataStore<Preferences> {
+    val base = InMemoryPreferencesStore()
+    return object : DataStore<Preferences> by base {
+        override val data: Flow<Preferences> = base.data.onEach { delay(50) }.flowOn(Dispatchers.Default)
     }
 }
 
