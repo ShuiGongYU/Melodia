@@ -86,8 +86,6 @@
 | Linux | x64 / arm64 | `AppImage`（通用），或 `deb`（Debian 12 / Ubuntu 24.04 及以上） |
 | macOS | 12 及以上 | Apple Silicon 选 `macos-arm64.dmg`，Intel 选 `macos-x64.dmg` |
 
-个别版本可能暂缺某个 macOS 安装包，以该版本的发布说明为准。
-
 <details>
 <summary><b>macOS 提示无法打开？</b></summary>
 <br>
