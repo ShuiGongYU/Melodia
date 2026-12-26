@@ -493,6 +493,7 @@ fun main(args: Array<String>) {
             val window = mainWindow
             val inForeground = isMainVisible && !windowState.isMinimized && !isNativeMainMinimized && window?.isFocused == true
             when {
+                isExiting -> Unit
                 window == null || !inForeground -> showMainWindow()
                 isTraySupported -> isMainVisible = false
                 !windowEffects.minimize(window) -> windowState.isMinimized = true
