@@ -340,7 +340,6 @@ class PlaybackRepositoryImpl(
                 .first()?.accountId?.canonical
             val sourceKey = "${accountKey.orEmpty()}:${source.kind.name}:${source.id}"
             if (sourceKey == lastRecordedSourceKey) return
-            lastRecordedSourceKey = sourceKey
             val now = System.currentTimeMillis()
             playbackPreferences.recordRecentPlaylist(
                 LocalRecentPlaylist(
@@ -354,6 +353,7 @@ class PlaybackRepositoryImpl(
                     kind = source.kind
                 )
             )
+            lastRecordedSourceKey = sourceKey
             recentStoreProvider()?.prependLocalPlaylist(
                 platform = MusicPlatform.NETEASE,
                 accountKey = accountKey,
