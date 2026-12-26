@@ -12,6 +12,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
@@ -55,10 +56,7 @@ class FloatingLyricSession(
         }
         // 进度两次更新之间按外推时间推进，换行不必等下一次轮询
         scope.launch {
-            while (true) {
-                if (controller.isPlaying.value) advance(positionNow(), isSeek = false)
-                delay(TICK_INTERVAL_MS)
-            }
+            runLyricTicker(controller.isPlaying, lines) { advance(positionNow(), isSeek = false) }
         }
     }
 
@@ -97,4 +95,21 @@ class FloatingLyricSession(
         progress.reset()
         _primaryIndex.value = -1
     }
+}
+
+// 保留真实进度与拖动事件的订阅，仅在播放且有歌词时外推换行。
+internal suspend fun runLyricTicker(
+    isPlaying: StateFlow<Boolean>,
+    lines: StateFlow<List<LyricLine>>,
+    tick: () -> Unit
+) {
+    combine(isPlaying, lines) { playing, current -> playing && current.isNotEmpty() }
+        .distinctUntilChanged()
+        .collectLatest { active ->
+            if (!active) return@collectLatest
+            while (true) {
+                delay(TICK_INTERVAL_MS)
+                tick()
+            }
+        }
 }

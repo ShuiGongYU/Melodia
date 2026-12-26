@@ -323,6 +323,7 @@ class MpvPlaybackController(
     init {
         scope.launch {
             while (true) {
+                if (!_isPlaying.value) _isPlaying.first { it }
                 delay(TICK_INTERVAL_MS)
                 onTick()
             }
