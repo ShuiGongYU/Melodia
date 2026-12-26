@@ -1147,6 +1147,8 @@ class PlayerManager(
     }
 
     override fun pause() {
+        // 等待网络恢复期间按暂停，恢复后不再自动续播
+        networkGuard.cancelRecoveryWait()
         // 播放地址尚未返回时按暂停，取消拉链并还原待播状态
         if (pendingSkipFromIndex != null) {
             activePlayJob?.cancel()
