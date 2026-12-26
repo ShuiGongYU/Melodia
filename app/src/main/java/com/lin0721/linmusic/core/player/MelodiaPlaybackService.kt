@@ -1349,6 +1349,7 @@ class MelodiaPlaybackService : MediaSessionService() {
                     return SessionResult.RESULT_SUCCESS
                 }
                 Player.COMMAND_PLAY_PAUSE -> {
+                    playerManager.cancelPlayAwaitingNetwork()
                     if (isLocalPlayer && externalInterruptionResumeController.isAwaitingResumeActive() && session.player.playWhenReady == false) {
                         externalInterruptionResumeController.onExplicitUserPause()
                     }

@@ -352,6 +352,9 @@ class PlayerManager(
     // 取新歌播放地址期间已暂停旧歌：此时底层 playWhenReady=false 是自己造成的，不能当作用户暂停同步出去
     private var pausedForPendingPlay = false
 
+    // 待播歌曲因网络失败正在重试或等待恢复
+    private var awaitingNetwork = false
+
     // 已对该曲目做过一次"换新链接原地续播"的错误恢复，恢复后真正播起来才清空，防止同一首反复重试
     private var streamErrorRecoverySongId: Long? = null
 
@@ -1150,14 +1153,7 @@ class PlayerManager(
         // 等待网络恢复期间按暂停，恢复后不再自动续播
         networkGuard.cancelRecoveryWait()
         // 播放地址尚未返回时按暂停，取消拉链并还原待播状态
-        if (pendingSkipFromIndex != null) {
-            activePlayJob?.cancel()
-            pendingSkipFromIndex = null
-            pausedForPendingPlay = false
-            clearPendingTrack(restorePlayWhenReady = false)
-            restorePlaybackQualityOnPendingCancel()
-            MelodiaPlaybackService.stopPendingForeground(context)
-        }
+        if (pendingSkipFromIndex != null) cancelPendingPlay()
         flushCurrentPodcastProgress(markFinished = false)
         _playWhenReady.value = false
         externalInterruptionResumeController.onExplicitUserPause()
@@ -1168,6 +1164,32 @@ class PlayerManager(
             controllerHolder.pause()
         }
         saveState()
+    }
+
+    private fun cancelPendingPlay() {
+        activePlayJob?.cancel()
+        pendingSkipFromIndex = null
+        pausedForPendingPlay = false
+        clearPendingTrack(restorePlayWhenReady = false)
+        restorePlaybackQualityOnPendingCancel()
+        MelodiaPlaybackService.stopPendingForeground(context)
+    }
+
+    // 通知栏、锁屏和耳机直接操作播放器里的旧歌，不经过 pause()；断网重试或等待恢复的新歌在此放弃
+    fun cancelPlayAwaitingNetwork() {
+        if (!awaitingNetwork || pendingSkipFromIndex == null) return
+        networkGuard.cancelRecoveryWait()
+        cancelPendingPlay()
+        _playWhenReady.value = false
+        // 队列已指向新歌，退回播放器里的旧歌
+        val songId = _currentTrack.value?.mediaId?.toLongOrNull()
+        val index = playbackQueue.items.value.indexOfFirst { it.songId == songId }
+        if (index >= 0) {
+            playbackQueue.setCurrentIndex(index)
+            saveQueueState()
+        }
+        progress.setPosition(controllerHolder.currentPosition)
+        progress.updateDurationFromController()
     }
 
     override fun resume() {
@@ -1457,6 +1479,7 @@ class PlayerManager(
         pendingSkipFromIndex = null
         roaming.cancel()
         networkGuard.cancelRecoveryWait()
+        awaitingNetwork = networkRetryAttempt > 0
         _ffmpegInstallPrompt.value = null
         _decryptInstallPrompt.value = null
         lastRendererErrorMime = null
@@ -2468,6 +2491,7 @@ class PlayerManager(
 
     // 网络类失败原地重试同一首（退避延迟），重试耗尽后不放弃，转为等待网络恢复自动续播
     private fun handleNetworkFailure(index: Int, startPosition: Long, attempt: Int, playWhenReady: Boolean, autoTransition: Boolean) {
+        awaitingNetwork = true
         if (attempt < NETWORK_RETRY_DELAYS_MS.size) {
             val delayMs = NETWORK_RETRY_DELAYS_MS[attempt]
             activePlayJob = scope.launch {
