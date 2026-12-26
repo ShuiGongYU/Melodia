@@ -69,8 +69,10 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.core.content.ContextCompat
+import androidx.core.view.WindowCompat
 import androidx.lifecycle.lifecycleScope
 import com.lin0721.linmusic.core.lanlink.LanLinkAndroidClient
 import com.lin0721.linmusic.core.player.ACTION_OPEN_DAILY_RECOMMEND
@@ -84,6 +86,7 @@ import com.lin0721.linmusic.core.player.floatinglyric.FloatingLyricRequests
 import com.lin0721.linmusic.core.preferences.SettingsPreferences
 import com.lin0721.linmusic.core.preferences.UiScale
 import com.lin0721.linmusic.core.ui.back.LocalPredictiveBackEnabled
+import com.lin0721.linmusic.core.ui.theme.LocalLightStatusBarRequests
 import com.lin0721.linmusic.core.ui.theme.LocalUiMotion
 import com.lin0721.linmusic.core.ui.theme.MelodiaTheme
 import com.lin0721.linmusic.core.ui.theme.UiMotion
@@ -152,7 +155,6 @@ class MainActivity : ComponentActivity() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             window.colorMode = ActivityInfo.COLOR_MODE_WIDE_COLOR_GAMUT
         }
-        applySystemBarStyle(isDark = true)
         requestNotificationPermissionIfNeeded()
         handleLaunchIntent(intent)
 
@@ -185,6 +187,7 @@ class MainActivity : ComponentActivity() {
         }.getOrDefault(ThemeSettings())
         val initialSystemDark = (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
         val initialDark = initialThemeSettings.mode.isDark(initialSystemDark)
+        applySystemBarStyle(isDark = initialDark)
         skinRepository.updateSystemDark(initialSystemDark)
         val initialSkin = runCatching { runBlocking { skinRepository.load(initialThemeSettings.skinId(initialDark), initialDark) } }.getOrNull()
 
@@ -230,7 +233,9 @@ class MainActivity : ComponentActivity() {
                     }
                 }
             }
+            val lightStatusBarRequests = remember { mutableIntStateOf(0) }
             CompositionLocalProvider(
+                LocalLightStatusBarRequests provides lightStatusBarRequests,
                 LocalStrings provides currentStrings,
                 LocalCurrentAccountPlatform provides currentAccountPlatform,
                 LocalUiMotion provides uiMotion,
@@ -241,17 +246,23 @@ class MainActivity : ComponentActivity() {
             ) {
                 MelodiaTheme(themeSettings, activeSkin.skin, activeSkin.backdrop, resolvedFonts) {
                     val palette = LocalMelodiaPalette.current
-                    // 系统栏图标与窗口底色随主题深浅切换
-                    LaunchedEffect(palette.isDark, palette.pane) {
-                        applySystemBarStyle(palette.isDark)
+                    // 引导页固定黑底。播放页与歌词页可能同时覆盖状态栏，均不影响导航栏。
+                    val darkBackground = palette.isDark || onboardingCompleted == false
+                    val lightStatusIcons = darkBackground || lightStatusBarRequests.intValue > 0
+                    LaunchedEffect(darkBackground, lightStatusIcons) {
+                        val controller = WindowCompat.getInsetsController(window, window.decorView)
+                        controller.isAppearanceLightStatusBars = !lightStatusIcons
+                        controller.isAppearanceLightNavigationBars = !darkBackground
+                    }
+                    LaunchedEffect(palette.pane) {
                         window.setBackgroundDrawable(ColorDrawable(palette.pane.toArgb()))
                     }
                     ThemeRevealHost(themeKey = palette to LocalSkinBackdrop.current, enabled = uiMotion.enabled) {
-                        // 首次启动页走完前不进主界面；偏好未读出时先铺黑底
+                        // 首次启动页走完前不进主界面；等待偏好时沿用当前主题底色
                         when (onboardingCompleted) {
                             true -> MelodiaApp()
                             false -> OnboardingScreen()
-                            null -> Box(modifier = Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color.Black))
+                            null -> Box(modifier = Modifier.fillMaxSize().background(palette.pane))
                         }
                     }
                     PluginConfirmDialog(pluginCommands.confirmations)

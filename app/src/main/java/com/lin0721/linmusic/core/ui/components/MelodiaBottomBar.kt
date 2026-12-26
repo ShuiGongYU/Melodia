@@ -264,8 +264,8 @@ fun MiniPlayerCard(
     val miniPlayerCornerRadius = 8.dp
     val miniPlayerShape = pluginFrame.corners?.toShape() ?: RoundedCornerShape(miniPlayerCornerRadius)
     val miniPlayerShadowAlpha = if (MelodiaColors.IsDark) 0.4f else 0.16f
-    // 保留外层原始强调色，避免浅色封面经沉浸对比度提亮后与列表及底部导航栏不一致
-    val hostAccent = MelodiaColors.Accent
+    // 与列表和底栏共用外层前景色，不随封面改变
+    val hostAccent = if (MelodiaColors.IsDark) MelodiaColors.AccentText else MelodiaColors.Accent
     Box(
         modifier = modifier
             .fillMaxWidth()
@@ -881,7 +881,7 @@ fun MelodiaNavigationBar(
                     Icon(
                         imageVector = if (isSelected && targetScreen == Screen.Home) MelodiaIcons.HomeFilled else icon,
                         contentDescription = label,
-                        tint = if (isSelected) MelodiaColors.Accent else MelodiaColors.TextSecondary,
+                        tint = if (isSelected) MelodiaColors.AccentText else MelodiaColors.TextSecondary,
                         modifier = Modifier.size(26.dp)
                     )
                     if (!iconOnly) Spacer(modifier = Modifier.height(2.dp))

@@ -69,11 +69,10 @@ object MelodiaColors {
     // 底栏选中项的药丸指示器底色
     val NavPillSelected: Color @Composable @ReadOnlyComposable get() = AccentContainer
 
-    // 未选中药丸、标签上的文字与图标：深色沿用原浅灰，浅色改主文字色
-    val PillContent: Color @Composable @ReadOnlyComposable get() = if (IsDark) Color.LightGray else TextPrimary
+    // 文字色随皮肤变化
+    val PillContent: Color @Composable @ReadOnlyComposable get() = if (IsDark) TextSecondary else TextPrimary
 
-    // 次要提示文字：深色沿用原中灰，浅色改三级文字色
-    val HintText: Color @Composable @ReadOnlyComposable get() = if (IsDark) Color.Gray else TextTertiary
+    val HintText: Color @Composable @ReadOnlyComposable get() = TextTertiary
 
     // 筛选药丸未选中态底色：深色取 overlay 10%，浅色取表面色
     val FilterPillInactive: Color @Composable @ReadOnlyComposable get() = if (IsDark) Overlay.copy(alpha = 0.1f) else Surface
