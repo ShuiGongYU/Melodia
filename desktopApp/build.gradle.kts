@@ -630,15 +630,18 @@ afterEvaluate {
             )
             // 覆盖 jpackage 默认桌面文件，启动时限制 glibc 内存池数量并补充 StartupWMClass
             val desktopTemplate = layout.projectDirectory.file("packaging/linux/Melodia.desktop")
+            // JDK 25 的 jpackage 打 deb 时忽略 --icon，需以同名资源覆盖默认图标
+            val desktopIcon = layout.projectDirectory.file("icons/melodia-256.png")
             val targetDir = layout.buildDirectory.dir("compose/tmp/deb-resources").get()
             val customProvider = project.provider {
-                val template = desktopTemplate.asFile
-                if (!template.isFile) {
-                    throw GradleException("打包 deb 缺少文件：${template.absolutePath}")
+                val missing = listOf(desktopTemplate, desktopIcon).map { it.asFile }.filterNot { it.isFile }
+                if (missing.isNotEmpty()) {
+                    throw GradleException("打包 deb 缺少文件：${missing.joinToString { it.absolutePath }}")
                 }
                 val dir = targetDir.asFile
                 dir.mkdirs()
-                template.copyTo(File(dir, template.name), overwrite = true)
+                desktopTemplate.asFile.copyTo(File(dir, "Melodia.desktop"), overwrite = true)
+                desktopIcon.asFile.copyTo(File(dir, "Melodia.png"), overwrite = true)
                 targetDir
             }
             // Compose 1.13 起打安装包时不再传 --resource-dir，改为显式追加
