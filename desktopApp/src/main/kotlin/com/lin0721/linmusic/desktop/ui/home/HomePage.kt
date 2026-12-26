@@ -737,7 +737,7 @@ private fun RecentGridContent(
             maxItemsInEachRow = columns
         ) {
             shown.forEach { card ->
-                key("${card.platform}_${card.entityId}") {
+                key("${card.platform}_${card.kind}_${card.entityId}") {
                     val neteaseId = if (card.platform == MusicPlatform.NETEASE) card.entityId.toLongOrNull() else null
                     val isSubscribed = neteaseId != null && neteaseId in subscribedPlaylistIds
                     val playCard: () -> Unit = { viewModel.playCard(card, section.items, AppI18n.current.explore.recent.title) }
