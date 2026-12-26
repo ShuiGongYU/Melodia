@@ -38,10 +38,19 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 
 private const val TAG = "PlaybackRepositoryImpl"
 private const val MAX_FM_FILTER_RETRIES = 3
 private val LOSSLESS_EXTENSIONS = setOf("flac", "wav")
+private const val AUDIO_CDN_SUFFIX = ".music.126.net"
+
+// 接口下发 http 音频链接，海外用户反馈播放卡顿，改走 https
+internal fun upgradeAudioUrlToHttps(url: String): String {
+    val parsed = url.toHttpUrlOrNull() ?: return url
+    if (parsed.isHttps || parsed.port != 80 || !parsed.host.endsWith(AUDIO_CDN_SUFFIX)) return url
+    return "https:" + url.substringAfter(':')
+}
 
 class PlaybackRepositoryImpl(
     private val apiService: PlaybackApi,
@@ -81,7 +90,7 @@ class PlaybackRepositoryImpl(
             AppLogger.d(TAG, "播放链接响度字段 songId=$songId level=${item.level} gain=${item.gain} peak=${item.peak}")
             val loudness = LoudnessPolicy.fromNetease(item.gain, item.peak)
             SongPlaybackInfo(
-                url = item.url.orEmpty(),
+                url = upgradeAudioUrlToHttps(item.url.orEmpty()),
                 isFreeTrial = item.isTrialAudio(expectedDurationMs),
                 level = item.level?.takeIf { it.isNotBlank() },
                 loudness = loudness
@@ -96,7 +105,7 @@ class PlaybackRepositoryImpl(
         msg = { it.msg },
         transform = { file ->
             SongPlaybackInfo(
-                url = file.url.orEmpty(),
+                url = upgradeAudioUrlToHttps(file.url.orEmpty()),
                 // 接口不返回音质，有损格式无法判断档位
                 level = if (file.extension in LOSSLESS_EXTENSIONS) "lossless" else null
             )
