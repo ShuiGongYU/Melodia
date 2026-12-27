@@ -29,8 +29,8 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
@@ -102,7 +102,7 @@ fun PlaylistHeaderItem(
     selectedHistoryDate: String = "今天",
     onCreatorClick: (Long) -> Unit = {},
     // 播放按钮在根坐标系下的实时位置（用于顶层叠加的按钮跟手滑动、到位后锁停）
-    onPlayButtonPositioned: (Float) -> Unit = {},
+    onPlayButtonPositioned: (LayoutCoordinates) -> Unit = {},
     canSubscribe: Boolean = !isLikedSongsPlaylistView && !isOwnedPlaylist && !isPluginCollectionId(playlist.id),
     canComment: Boolean = !isPluginCollectionId(playlist.id),
     canShare: Boolean = !isPluginCollectionId(playlist.id),
@@ -394,9 +394,7 @@ fun PlaylistHeaderItem(
                                 shape          = CircleShape,
                                 modifier       = Modifier
                                     .size(56.dp)
-                                    .onGloballyPositioned { coordinates ->
-                                        onPlayButtonPositioned(coordinates.positionInRoot().y)
-                                    }
+                                    .onGloballyPositioned(onPlayButtonPositioned)
                                     .alpha(0f)
                             ) {
                                 PlayPauseIcon(

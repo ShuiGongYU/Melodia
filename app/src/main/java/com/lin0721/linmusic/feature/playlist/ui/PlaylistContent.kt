@@ -24,6 +24,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
@@ -33,6 +35,8 @@ import androidx.compose.ui.unit.sp
 import com.lin0721.linmusic.LocalBottomOverlayInset
 import com.lin0721.linmusic.core.i18n.S
 import com.lin0721.linmusic.core.model.Track
+import com.lin0721.linmusic.core.platform.repository.RankFilter
+import com.lin0721.linmusic.core.platform.repository.UnifiedRankPeriod
 import com.lin0721.linmusic.core.source.MusicPlatform
 import com.lin0721.linmusic.core.ui.back.MelodiaBackHandler
 import com.lin0721.linmusic.core.ui.components.PlaylistCollectItem
@@ -149,7 +153,11 @@ fun PlaylistContent(
     isKugou: Boolean = false,
     platform: MusicPlatform = if (isKugou) MusicPlatform.KUGOU else MusicPlatform.NETEASE,
     overlayLikedHeart: Boolean = false,
-    resolveSongLink: ((Track) -> String?)? = null
+    resolveSongLink: ((Track) -> String?)? = null,
+    rank: PlaylistRankState? = null,
+    onSelectRankPeriod: (UnifiedRankPeriod) -> Unit = {},
+    onSelectRankFilter: (RankFilter) -> Unit = {},
+    onRetryRankSwitch: () -> Unit = {}
 ) {
     val motion = LocalUiMotion.current
     val density = LocalDensity.current
@@ -207,14 +215,16 @@ fun PlaylistContent(
     val targetIndexInFiltered = remember(filteredTracks, targetTrackId) {
         if (targetTrackId == null) -1 else filteredTracks.indexOfFirst { it.id == targetTrackId }
     }
-    val isTargetVisibleOnScreen by remember(targetIndexInFiltered, trackListStartIndex, historySongsLoading) {
+    val rankSwitching = rank != null && (rank.isSwitching || rank.switchError != null)
+    val songsHidden = historySongsLoading || rankSwitching
+    val isTargetVisibleOnScreen by remember(targetIndexInFiltered, trackListStartIndex, songsHidden) {
         derivedStateOf {
-            if (targetIndexInFiltered < 0 || historySongsLoading) return@derivedStateOf false
+            if (targetIndexInFiltered < 0 || songsHidden) return@derivedStateOf false
             val itemIndex = trackListStartIndex + targetIndexInFiltered
             listState.layoutInfo.visibleItemsInfo.any { it.index == itemIndex }
         }
     }
-    val showLocateButton = belongsToPlaylist && !historySongsLoading && !isTargetVisibleOnScreen
+    val showLocateButton = belongsToPlaylist && !songsHidden && !isTargetVisibleOnScreen
 
     // 从封面提取的主色调，默认为深灰色
     var dominantColor by remember { mutableStateOf(FallbackBase) }
@@ -247,8 +257,9 @@ fun PlaylistContent(
     }
 
     // 折叠进度 0f→1f（从封面完整显示到完全折叠）；header 恒为 item 0，两种歌单共用同一套计算
-    val collapseThresholdPx = with(density) { 300.dp.toPx() }
-    val progress by remember {
+    // 榜单头部没有封面，折叠得更早
+    val collapseThresholdPx = with(density) { (if (rank != null) 120.dp else 300.dp).toPx() }
+    val progress by remember(collapseThresholdPx) {
         derivedStateOf {
             if (listState.firstVisibleItemIndex == 0) {
                 (listState.firstVisibleItemScrollOffset / collapseThresholdPx).coerceIn(0f, 1f)
@@ -274,6 +285,14 @@ fun PlaylistContent(
         onLikeClick(songId)
     }
     val showLikedBadge = rememberShowLikedBadge()
+    // 平板展开播放面板时页面不从屏幕顶端开始，位置要相对页面算
+    val pageCoordinates = remember { arrayOfNulls<LayoutCoordinates>(1) }
+    val onPlayButtonPositioned: (LayoutCoordinates) -> Unit = { button ->
+        val page = pageCoordinates[0]
+        if (page?.isAttached == true && listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset == 0) {
+            playButtonBaselineYPx = page.localPositionOf(button).y
+        }
+    }
     var activeSongMoreOptions by remember { mutableStateOf<Track?>(null) }
 
     val searchBarRevealState = rememberSearchBarRevealState(
@@ -293,7 +312,7 @@ fun PlaylistContent(
         onExitSelection()
     }
 
-    Box(modifier = Modifier.fillMaxSize()) {
+    Box(modifier = Modifier.fillMaxSize().onPlaced { pageCoordinates[0] = it }) {
 
         // ── 1. 滚动内容：整体随 revealPx 下移，让出顶部空间给搜索栏 ───────────
         LazyColumn(
@@ -311,6 +330,22 @@ fun PlaylistContent(
                         enter   = uiEnter(fadeIn() + expandVertically(expandFrom = Alignment.Top)),
                         exit    = uiExit(fadeOut() + shrinkVertically(shrinkTowards = Alignment.Top))
                     ) {
+                        if (rank != null) {
+                            PlaylistRankHeader(
+                                playlist = playlist,
+                                rank = rank,
+                                statusBarHeight = statusBarHeight,
+                                dominantColor = dominantColor,
+                                onColorCalculated = { dominantColor = it },
+                                isShuffleActive = isShuffleActive,
+                                onShuffleToggle = onShuffleToggle,
+                                onMoreClick = onMoreClick,
+                                onSelectPeriod = onSelectRankPeriod,
+                                onSelectFilter = onSelectRankFilter,
+                                onPlayButtonPositioned = onPlayButtonPositioned
+                            )
+                            return@AnimatedVisibility
+                        }
                         PlaylistHeaderItem(
                             playlist            = playlist,
                             totalTrackCount     = totalTrackCount,
@@ -334,11 +369,7 @@ fun PlaylistContent(
                             onHistoryClick      = onHistoryClick,
                             selectedHistoryDate = selectedHistoryDate,
                             onCreatorClick      = onCreatorClick,
-                            onPlayButtonPositioned = { y ->
-                                if (listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset == 0) {
-                                    playButtonBaselineYPx = y
-                                }
-                            },
+                            onPlayButtonPositioned = onPlayButtonPositioned,
                             canSubscribe = canSubscribe ?: (!isLikedSongsPlaylistView && !canRemoveFromPlaylist && !com.lin0721.linmusic.core.plugin.isPluginCollectionId(playlist.id)),
                             canComment = canComment ?: !com.lin0721.linmusic.core.plugin.isPluginCollectionId(playlist.id),
                             canShare = canShare ?: !com.lin0721.linmusic.core.plugin.isPluginCollectionId(playlist.id),
@@ -409,6 +440,8 @@ fun PlaylistContent(
                         CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
                     }
                 }
+            } else if (rank != null && rankSwitching) {
+                rankSwitchItem(rank, onRetryRankSwitch)
             } else {
                 playlistTrackItems(
                     tracks             = filteredTracks,
@@ -428,6 +461,7 @@ fun PlaylistContent(
                     selectionUi        = selectionUi,
                     externalPlatforms  = externalPlatforms,
                     showIndex          = showTrackIndex,
+                    rank               = rank,
                     animateItems       = animateSortTransition && searchQuery.isEmpty() && pendingLocateTrackId == null,
                     onSwipeToQueue     = onAddToPlayNext
                 )

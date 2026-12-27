@@ -18,12 +18,15 @@ import androidx.compose.ui.unit.sp
 import com.lin0721.linmusic.core.i18n.S
 import com.lin0721.linmusic.core.ui.components.MelodiaIconButton
 import com.lin0721.linmusic.core.model.Track
+import com.lin0721.linmusic.core.platform.repository.RankTrend
 import com.lin0721.linmusic.core.source.MusicPlatform
 import com.lin0721.linmusic.core.ui.components.SongRow
 import com.lin0721.linmusic.core.ui.components.SongRowData
 import com.lin0721.linmusic.core.ui.components.TrackSelectionUi
 import com.lin0721.linmusic.core.ui.theme.MelodiaSpacing
 import com.lin0721.linmusic.core.ui.theme.uiSpec
+import com.lin0721.linmusic.feature.home.ui.platform.PlatformHomeDensity
+import com.lin0721.linmusic.feature.home.ui.platform.rememberPlatformHomeDensity
 import com.lin0721.linmusic.core.ui.icons.MelodiaIcons
 import com.lin0721.linmusic.core.ui.components.CollectToggleButton
 import com.lin0721.linmusic.core.ui.icons.MoreVert
@@ -58,11 +61,16 @@ fun LazyListScope.playlistTrackItems(
     // 混排进歌单的外部平台歌曲，歌名后显示来源角标
     externalPlatforms: Map<Long, MusicPlatform> = emptyMap(),
     showIndex: Boolean = false,
+    rank: PlaylistRankState? = null,
     animateItems: Boolean = false,
     onSwipeToQueue: ((Track) -> Unit)? = null
 ) {
     val activeTrackId = currentTrackId?.toLongOrNull()
-    val indexDigits = tracks.size.toString().length
+    // 筛选后名次可能大于列表长度
+    val maxIndex = maxOf(tracks.size, rank?.positions?.values?.maxOrNull() ?: 0)
+    // 涨幅带百分号，位数多时把序号列撑宽，免得贴到封面
+    val surgeDigits = rank?.trends?.values?.filter { it.trend == RankTrend.SURGE }?.maxOfOrNull { it.value.length + 1 } ?: 0
+    val indexDigits = maxOf(maxIndex.toString().length, surgeDigits)
     // 序号与歌手页保持一致：显示的是歌曲在当前列表里的位置（搜索过滤后同样生效）
     itemsIndexed(tracks, key = { _, track -> track.id }, contentType = { _, _ -> "track" }) { index, track ->
         val selecting = selectionUi.active
@@ -87,12 +95,16 @@ fun LazyListScope.playlistTrackItems(
             Modifier
         }
         Box(modifier = rowModifier) {
+            // 筛选或搜索后仍显示榜上的名次
+            val rankPosition = rank?.let { it.positions[track.id] ?: (index + 1) }
             SongRow(
                 data = rowData,
                 isActive = activeTrackId == track.id,
                 isPlaying = isPlaying,
-                index = if (showIndex) index + 1 else null,
+                index = rankPosition ?: if (showIndex) index + 1 else null,
                 indexDigits = indexDigits,
+                indexSubLabel = rank?.trends?.get(track.id)?.shortLabel(S),
+                highlightTopIndex = rank != null,
                 // 多选态下不可播放的歌曲也能勾选
                 enabled = selecting || track.id !in unplayableIds,
                 copyable = !selecting,
@@ -103,6 +115,15 @@ fun LazyListScope.playlistTrackItems(
                     if (selecting) return@trailing
                     val p = S.playlist
                     val playCount = trackPlayCounts[track.id]
+                    rank?.daysOnRank?.get(track.id)?.takeIf { it > 0 }?.let { days ->
+                        val wide = rememberPlatformHomeDensity() == PlatformHomeDensity.ExpandedLandscape
+                        Text(
+                            text = if (wide) p.rankDaysOnChart(days) else p.rankDaysShort(days),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            fontSize = 12.sp,
+                            modifier = Modifier.padding(end = MelodiaSpacing.xs)
+                        )
+                    }
                     if (playCount != null) {
                         Text(
                             text = p.playTimesCount(playCount),
