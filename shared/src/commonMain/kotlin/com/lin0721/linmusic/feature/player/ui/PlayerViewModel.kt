@@ -61,6 +61,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -229,11 +230,35 @@ class PlayerViewModel(
     // 判断当前是否连接 WiFi
     fun isWifiConnected(): Boolean = networkStateProvider.isWifiConnected()
 
-    val personalFmMode: StateFlow<PersonalFmMode> = settingsPreferences.personalFmMode.stateIn(
-        scope = viewModelScope,
-        started = SharingStarted.Eagerly,
-        initialValue = PersonalFmMode.DEFAULT
-    )
+    // 不在放私人 FM 时为 null
+    private val currentFmPlatform: Flow<MusicPlatform?> = combine(
+        playerManager.playContext,
+        playerManager.currentQueueItem
+    ) { context, item ->
+        if (context == PlaybackController.CONTEXT_PERSONAL_FM) {
+            item?.effectivePlatform ?: MusicPlatform.NETEASE
+        } else {
+            null
+        }
+    }.distinctUntilChanged()
+
+    // 可选模式跟随正在放的平台，不支持选模式的平台为空
+    val personalFmModes: StateFlow<List<PersonalFmMode>> = currentFmPlatform
+        .map { platform -> platform?.let(PersonalFmMode::modesOf).orEmpty() }
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.Eagerly,
+            initialValue = emptyList()
+        )
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val personalFmMode: StateFlow<PersonalFmMode> = currentFmPlatform
+        .flatMapLatest { platform -> settingsPreferences.personalFmModeOf(platform ?: MusicPlatform.NETEASE) }
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.Eagerly,
+            initialValue = PersonalFmMode.DEFAULT
+        )
 
     // 根据网络状态与当前歌曲平台动态组合活动播放音质 Flow
     @OptIn(ExperimentalCoroutinesApi::class)
@@ -1599,7 +1624,8 @@ class PlayerViewModel(
                     _toastEvent.emit(PlatformMessages.loginPlatformFirstHomeToast(targetPlatform))
                     return@launch
                 }
-                val targetMode = mode ?: settingsPreferences.personalFmMode.first()
+                val targetMode = mode?.takeIf { it.platform == targetPlatform }
+                    ?: settingsPreferences.personalFmModeOf(targetPlatform).first()
                 platformDiscoverRouter.getPersonalFmSongs(targetPlatform, targetMode).first().fold(
                     onSuccess = { tracks ->
                         val items = tracks.map(QueueItem::fromUnified)
@@ -1655,7 +1681,9 @@ class PlayerViewModel(
 
     fun switchPersonalFmMode(mode: PersonalFmMode) {
         viewModelScope.launch {
-            val targetPlatform = resolveEffectiveBrowsePlatform()
+            val isFmActive = playerManager.playContext.value == PlaybackController.CONTEXT_PERSONAL_FM
+            // 正在放 FM 时按模式所属平台切，浏览平台可能已经换了
+            val targetPlatform = if (isFmActive) mode.platform else resolveEffectiveBrowsePlatform()
             if (targetPlatform.usesPlatformRepository) {
                 if (userPreferences.activeAccountOf(targetPlatform).first() == null) {
                     _toastEvent.emit(PlatformMessages.loginPlatformFirstHomeToast(targetPlatform))
@@ -1665,7 +1693,7 @@ class PlayerViewModel(
                 _toastEvent.emit(AppI18n.current.home.toastLoginAccountFirst)
                 return@launch
             }
-            if (playerManager.playContext.value == PlaybackController.CONTEXT_PERSONAL_FM) {
+            if (isFmActive) {
                 playerManager.switchPersonalFmMode(mode)
             } else {
                 startPersonalFm(mode)

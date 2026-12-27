@@ -51,6 +51,7 @@ import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 
 private const val TAG = "SettingsPreferences"
@@ -310,6 +311,7 @@ class SettingsPreferences(
         private val KEY_LAST_HANDLED_CLIPBOARD_LINK = stringPreferencesKey("last_handled_clipboard_link")
         // 上次选择的私人FM模式，默认 DEFAULT（未注入 UserPreferences 时使用旧全局键）
         private val KEY_PERSONAL_FM_MODE = stringPreferencesKey("personal_fm_mode")
+        private val KEY_KUGOU_PERSONAL_FM_MODE = stringPreferencesKey("kugou_personal_fm_mode")
         // 歌曲列表是否常驻显示已喜欢标记，默认 true
         val KEY_ALWAYS_SHOW_LIKED_BADGE = booleanPreferencesKey("always_show_liked_badge")
         // 局域网联动开关，默认 false
@@ -1610,7 +1612,23 @@ class SettingsPreferences(
             .distinctUntilChanged()
     }
 
+    fun personalFmModeOf(platform: MusicPlatform): Flow<PersonalFmMode> = when (platform) {
+        MusicPlatform.NETEASE -> personalFmMode.map { mode ->
+            if (mode.platform == MusicPlatform.NETEASE) mode else PersonalFmMode.DEFAULT
+        }.distinctUntilChanged()
+        MusicPlatform.KUGOU -> dataStore.data.map { prefs ->
+            PersonalFmMode.fromKeyForPlatform(MusicPlatform.KUGOU, prefs[KEY_KUGOU_PERSONAL_FM_MODE])
+        }.distinctUntilChanged()
+        else -> flowOf(PersonalFmMode.defaultOf(platform))
+    }
+
     suspend fun savePersonalFmMode(mode: PersonalFmMode) {
+        if (mode.platform == MusicPlatform.KUGOU) {
+            dataStore.edit { prefs ->
+                prefs[KEY_KUGOU_PERSONAL_FM_MODE] = mode.key
+            }
+            return
+        }
         val uid = userPreferences?.activeUid?.first()
         dataStore.edit { prefs ->
             val key = activePersonalFmKeyInTransaction(prefs, uid)
