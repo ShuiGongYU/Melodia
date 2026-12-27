@@ -124,6 +124,7 @@ import com.lin0721.linmusic.desktop.ui.palette.headerCoverBackground
 import com.lin0721.linmusic.desktop.ui.player.rememberQueueReorderState
 import com.lin0721.linmusic.desktop.ui.shell.LocalDesktopNavigator
 import com.lin0721.linmusic.desktop.ui.theme.DesktopColors
+import com.lin0721.linmusic.desktop.ui.theme.PlatformHomeTheme
 import com.lin0721.linmusic.desktop.ui.track.ADDED_COLUMN_WIDTH
 import com.lin0721.linmusic.desktop.ui.track.COLUMN_RESIZE_HANDLE_WIDTH
 import com.lin0721.linmusic.desktop.ui.track.ImportSubmenuContent
@@ -149,6 +150,8 @@ import com.lin0721.linmusic.feature.playlist.presentation.sortTracks
 import com.lin0721.linmusic.feature.playlist.ui.PlaylistImportState
 import com.lin0721.linmusic.feature.playlist.ui.PlaylistUiState
 import com.lin0721.linmusic.feature.playlist.ui.PlaylistViewModel
+import com.lin0721.linmusic.feature.playlist.ui.playSourceName
+import com.lin0721.linmusic.feature.playlist.ui.shortLabel
 import com.lin0721.linmusic.desktop.ui.components.copyTextToClipboard
 import java.util.Collections
 import com.lin0721.linmusic.core.ui.icons.MelodiaIcons
@@ -252,6 +255,10 @@ fun PlaylistPage(
             if (stale) {
                 Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     CircularProgressIndicator(color = DesktopColors.Accent)
+                }
+            } else if (state.rank != null) {
+                PlatformHomeTheme(platform = state.platform) {
+                    PlaylistContent(state, isAlbum, viewModel, controller, modifier)
                 }
             } else {
                 PlaylistContent(state, isAlbum, viewModel, controller, modifier)
@@ -383,6 +390,7 @@ private class PlaylistPlaybackState(
 @Composable
 private fun rememberPlaylistPlaybackState(
     playlist: PlaylistDetail,
+    sourceName: String,
     viewModel: PlaylistViewModel,
     controller: PlaybackController,
     unplayableIds: Set<Long>,
@@ -396,7 +404,7 @@ private fun rememberPlaylistPlaybackState(
     val isPlaying by controller.playWhenReady.collectAsState()
     val playContext by controller.playContext.collectAsState()
     val playSource by controller.playSource.collectAsState()
-    val isThisPlaylistContext = playSource?.id == playlist.id || (playlist.name.isNotBlank() && playContext == playlist.name)
+    val isThisPlaylistContext = playSource?.id == playlist.id || (sourceName.isNotBlank() && playContext == sourceName)
     val isCurrentlyPlayingThis = isThisPlaylistContext && isPlaying
 
     val viewOf = remember(query, order, addedAt) {
@@ -504,7 +512,7 @@ private fun PlaylistContent(
         (if (isExternalRepo) !isAlbum || supportsAlbumSubscribe(state.platform) else playlist.id > 0 && !isPluginCollectionId(playlist.id))
     val showComments = !state.isReadOnlyKugou && (isExternalRepo || playlist.id > 0)
     val canCopyLink = !isExternalRepo && playlist.id > 0
-    val canDownload = !isPluginCollectionId(playlist.id)
+    val canDownload = isExternalRepo || !isPluginCollectionId(playlist.id)
     val shareInfo = remember(state, isAlbum) { playlistShareInfo(state, isAlbum) }
 
     val removeTrack: ((Track) -> Unit)? = if (isOwned) {
@@ -541,6 +549,7 @@ private fun PlaylistContent(
 
     val playbackState = rememberPlaylistPlaybackState(
         playlist = playlist,
+        sourceName = state.playSourceName(S),
         viewModel = viewModel,
         controller = controller,
         unplayableIds = unplayableIds,
@@ -677,6 +686,9 @@ private fun PlaylistContent(
         pendingLocateId = null
     }
 
+    val rank = state.rank
+    val rankSwitching = rank != null && (rank.isSwitching || rank.switchError != null)
+
     HoverScrollbarBox(listState, horizontalState = columnState.scrollState) {
         LazyColumn(
             state = listState,
@@ -689,7 +701,11 @@ private fun PlaylistContent(
                         .background(Brush.verticalGradient(listOf(heroColor, DesktopColors.PageFill)))
                 ) {
                     Box(Modifier.onSizeChanged { heroHeightPx = it.height }) {
-                        PlaylistHero(playlist, isAlbum, isKugou, state.isKugouDiscover, count, totalMs, state.overlayLikedHeart, platform = state.platform, artistEntityIds = state.artistEntityIds)
+                        if (rank != null) {
+                            PlaylistRankHero(playlist.name, playlist.description, rank.updateNote)
+                        } else {
+                            PlaylistHero(playlist, isAlbum, isKugou, state.isKugouDiscover, count, totalMs, state.overlayLikedHeart, platform = state.platform, artistEntityIds = state.artistEntityIds)
+                        }
                     }
                     PlaylistActionBar(
                         isAlbum = isAlbum,
@@ -731,8 +747,16 @@ private fun PlaylistContent(
                         onShareCard = shareInfo?.let { info -> { navigator.openCollectionShareCard(info) } },
                         onQueryChange = { query = it },
                         onOrderChange = { order = it },
-                        onEnterSelection = { viewModel.enterSelection() }
+                        onEnterSelection = { viewModel.enterSelection() },
+                        periodPicker = rank?.let { { RankPeriodPicker(it, viewModel::selectRankPeriod) } }
                     )
+                    if (rank != null) {
+                        RankFilterBar(
+                            rank,
+                            viewModel::selectRankFilter,
+                            Modifier.padding(start = HeaderPadding, end = HeaderPadding, bottom = 12.dp)
+                        )
+                    }
                     if (isOwned) {
                         Row(
                             Modifier.padding(start = HeaderPadding, end = HeaderPadding, bottom = 12.dp),
@@ -789,7 +813,8 @@ private fun PlaylistContent(
                     }
                 }
             }
-            itemsIndexed(shown, key = { index, _ -> rowKeys[index] }) { index, track ->
+            if (rankSwitching) rankSwitchItem(rank, viewModel::retryRankSwitch)
+            itemsIndexed(if (rankSwitching) emptyList() else shown, key = { index, _ -> rowKeys[index] }) { index, track ->
                 val dragging = reorder.draggedIndex == index
                 val settling = reorder.settlingIndex == index
                 val isNativeReorderable = if (isExternalRepo) {
@@ -838,10 +863,13 @@ private fun PlaylistContent(
                     },
                     artistEntityIds = state.artistEntityIds,
                     albumEntityIds = state.albumEntityIds,
-                    columns = columnState
+                    columns = columnState,
+                    rankPosition = rank?.let { it.positions[track.id] ?: (index + 1) },
+                    rankTrendText = rank?.trends?.get(track.id)?.shortLabel(S),
+                    rankDaysText = rank?.daysOnRank?.get(track.id)?.takeIf { it > 0 }?.let { S.playlist.rankDaysOnChart(it) }
                 )
             }
-            if (shown.isEmpty() && query.isNotBlank() && !state.isLoadingMoreTracks) {
+            if (shown.isEmpty() && query.isNotBlank() && !state.isLoadingMoreTracks && !rankSwitching) {
                 item(key = "empty") {
                     Box(Modifier.fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center) {
                         Text(S.desktop.localMatchStateNotFound, color = DesktopColors.TextGray, fontSize = 14.sp)
@@ -1140,7 +1168,8 @@ private fun PlaylistActionBar(
     onShareCard: (() -> Unit)?,
     onQueryChange: (String) -> Unit,
     onOrderChange: (PlaylistSortOrder) -> Unit,
-    onEnterSelection: () -> Unit
+    onEnterSelection: () -> Unit,
+    periodPicker: (@Composable () -> Unit)? = null
 ) {
     val resourceLabel = if (isAlbum) S.playlist.typeAlbum else S.playlist.typePlaylist
     Row(
@@ -1186,6 +1215,7 @@ private fun PlaylistActionBar(
             resourceLabel, canDelete, canCopyLink, onPlayNextAll,
             importState, onPrepareImport, onImportTo, onImportToUnified, onCreateImport, onCopyLink, onShareCard, onDelete
         )
+        periodPicker?.invoke()
         Spacer(Modifier.weight(1f))
         ActionIcon(MelodiaIcons.Checklist, S.podcast.multiSelect, iconSize = 20.dp, onClick = onEnterSelection)
         PlaylistSearchBox(query, onQueryChange)

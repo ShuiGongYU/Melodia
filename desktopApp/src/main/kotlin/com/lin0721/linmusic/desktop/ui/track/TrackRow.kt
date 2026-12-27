@@ -26,6 +26,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.shape.RoundedCornerShape
 import com.lin0721.linmusic.desktop.ui.listentogether.LocalListenTogetherViewModel
 import androidx.compose.material3.Checkbox
@@ -137,6 +138,9 @@ internal const val DISABLED_ROW_ALPHA = 0.38f
 // 与歌单页表头的“添加日期”列同宽
 internal val ADDED_COLUMN_WIDTH = 120.dp
 
+// 涨幅放不下序号列时往右伸进封面前的空隙，左边会被横向滚动裁掉
+private val RankTrendAlignment = Alignment.Horizontal { size, space, _ -> (space - size).coerceAtLeast(0) }
+
 internal val DangerColor: Color @Composable @ReadOnlyComposable get() = DesktopColors.Error
 
 // 多选态下的行勾选状态与切换回调
@@ -216,7 +220,11 @@ fun TrackRow(
     // 非 null 时接入表头列宽联动与横向滚动
     columns: TrackColumnState? = null,
     // 为 false 时不做版权置灰也不发补查（本地、云盘、播客、插件等非网易线上版权音源）
-    checkAvailability: Boolean = true
+    checkAvailability: Boolean = true,
+    // 榜单行专用，非 null 时替代序号
+    rankPosition: Int? = null,
+    rankTrendText: String? = null,
+    rankDaysText: String? = null
 ) {
     val activeActions = actions.takeIf { selection == null }
     val activeMenu = menuContent.takeIf { selection == null }
@@ -325,6 +333,8 @@ fun TrackRow(
                             extraSubtitle = extraSubtitle,
                             titleTrailingSlot = titleTrailingSlot,
                             navigator = navigator,
+                            rankPosition = rankPosition,
+                            rankTrendText = rankTrendText,
                             titleModifier = Modifier.width(layout.titleWidth).padding(start = 12.dp),
                             albumModifier = Modifier.width(layout.albumWidth).padding(horizontal = 12.dp),
                             addedModifier = Modifier.width(layout.addedWidth)
@@ -350,6 +360,8 @@ fun TrackRow(
                     extraSubtitle = extraSubtitle,
                     titleTrailingSlot = titleTrailingSlot,
                     navigator = navigator,
+                    rankPosition = rankPosition,
+                    rankTrendText = rankTrendText,
                     titleModifier = Modifier.weight(0.45f).padding(start = 12.dp),
                     albumModifier = Modifier.weight(0.35f).padding(horizontal = 12.dp),
                     addedModifier = Modifier.width(ADDED_COLUMN_WIDTH)
@@ -361,6 +373,16 @@ fun TrackRow(
                 LocalTrackLikeButton(localLike, hovered)
             } else if (activeMenu != null) {
                 Spacer(Modifier.width(32.dp))
+            }
+            if (!rankDaysText.isNullOrBlank()) {
+                Text(
+                    rankDaysText,
+                    color = DesktopColors.TextGray,
+                    fontSize = 12.sp,
+                    textAlign = TextAlign.End,
+                    maxLines = 1,
+                    modifier = Modifier.padding(end = 12.dp)
+                )
             }
             Text(
                 formatDuration(track.dt),
@@ -415,6 +437,8 @@ private fun TrackRowLeadingContent(
     extraSubtitle: (@Composable () -> Unit)?,
     titleTrailingSlot: (@Composable () -> Unit)?,
     navigator: DesktopNavigator,
+    rankPosition: Int? = null,
+    rankTrendText: String? = null,
     titleModifier: Modifier,
     albumModifier: Modifier,
     addedModifier: Modifier
@@ -441,6 +465,30 @@ private fun TrackRowLeadingContent(
                 tint = DesktopColors.TextPrimary,
                 modifier = Modifier.size(22.dp)
             )
+        }
+    } else if (rankPosition != null) {
+        Column(
+            modifier = Modifier.width(32.dp),
+            horizontalAlignment = Alignment.End
+        ) {
+            Text(
+                "$rankPosition",
+                color = if (isCurrent || rankPosition <= 3) DesktopColors.AccentText else DesktopColors.TextGray,
+                style = numericTextStyle(),
+                fontSize = 14.sp,
+                textAlign = TextAlign.End
+            )
+            if (!rankTrendText.isNullOrBlank()) {
+                Text(
+                    rankTrendText,
+                    color = DesktopColors.TextGray,
+                    fontSize = 10.sp,
+                    lineHeight = 12.sp,
+                    maxLines = 1,
+                    softWrap = false,
+                    modifier = Modifier.wrapContentWidth(RankTrendAlignment, unbounded = true)
+                )
+            }
         }
     } else {
         Text(
