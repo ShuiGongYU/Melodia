@@ -30,7 +30,8 @@ class FloatingLyricSession(
     private val controller: PlaybackController,
     private val lyricsResolver: LyricsResolver,
     // 歌词来源开关变化时重新拉取，与播放页保持一致
-    private val reloadSignal: Flow<Any> = flowOf(Unit)
+    private val reloadSignal: Flow<Any> = flowOf(Unit),
+    private val timeSource: TimeSource = TimeSource.Monotonic
 ) {
     private val _lines = MutableStateFlow<List<LyricLine>>(emptyList())
     val lines: StateFlow<List<LyricLine>> = _lines.asStateFlow()
@@ -41,7 +42,7 @@ class FloatingLyricSession(
     private val progress = LyricProgressTracker()
 
     private var anchorPositionMs = Long.MIN_VALUE
-    private var anchorMark = TimeSource.Monotonic.markNow()
+    private var anchorMark = timeSource.markNow()
 
     fun start(scope: CoroutineScope) {
         scope.launch {
@@ -52,7 +53,16 @@ class FloatingLyricSession(
             }
         }
         scope.launch {
-            controller.currentPosition.collect { advance(positionNow(), isSeek = false) }
+            controller.currentPosition.collect {
+                // 暂停时没有连续播放采样，短距离回拖也要跨过防抖窗口对齐目标行。
+                advance(positionNow(), isSeek = !controller.isPlaying.value)
+            }
+        }
+        scope.launch {
+            controller.isPlaying.collect { playing ->
+                // 恢复时进度值可能没有变化，不能把暂停时间算进外推。
+                if (playing) resetAnchor(controller.currentPosition.value)
+            }
         }
         // 进度两次更新之间按外推时间推进，换行不必等下一次轮询
         scope.launch {
@@ -63,12 +73,14 @@ class FloatingLyricSession(
     // 以最近一次进度为锚点按真实时间外推，暂停时停在锚点；只在主线程调用
     fun positionNow(): Long {
         val current = controller.currentPosition.value
-        if (current != anchorPositionMs) {
-            anchorPositionMs = current
-            anchorMark = TimeSource.Monotonic.markNow()
-        }
+        if (current != anchorPositionMs) resetAnchor(current)
         if (!controller.isPlaying.value) return current
         return current + anchorMark.elapsedNow().inWholeMilliseconds.coerceIn(0L, MAX_AHEAD_MS)
+    }
+
+    private fun resetAnchor(positionMs: Long) {
+        anchorPositionMs = positionMs
+        anchorMark = timeSource.markNow()
     }
 
     private suspend fun load(songId: Long) {
@@ -91,6 +103,7 @@ class FloatingLyricSession(
     }
 
     private fun clear() {
+        anchorPositionMs = Long.MIN_VALUE
         _lines.value = emptyList()
         progress.reset()
         _primaryIndex.value = -1
