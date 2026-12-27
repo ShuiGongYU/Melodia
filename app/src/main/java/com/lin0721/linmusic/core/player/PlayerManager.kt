@@ -312,8 +312,8 @@ class PlayerManager(
     override val sleepTimerRemaining: StateFlow<Long> = sleepTimer.remaining
     override val playContext: StateFlow<String?> = playbackQueue.playContext
     override val playSource: StateFlow<PlaySource?> = playbackQueue.playSource
-    private val _intelligencePreferred = MutableStateFlow(false)
-    override val intelligencePreferred: StateFlow<Boolean> = _intelligencePreferred.asStateFlow()
+    // 播放「我喜欢的音乐」时是否自动进入心动
+    private var intelligencePreferred = false
     private var intelligenceRequestSeq = 0L
     override val currentIndex: StateFlow<Int> = playbackQueue.currentIndex
     override val playMode: StateFlow<PlayMode> = playbackQueue.playMode
@@ -542,7 +542,7 @@ class PlayerManager(
         controllerHolder.onDisconnected = ::onControllerDisconnected
 
         scope.launch {
-            playbackPreferences.intelligencePreferred.collect { _intelligencePreferred.value = it }
+            playbackPreferences.intelligencePreferred.collect { intelligencePreferred = it }
         }
 
         scope.launch {
@@ -766,14 +766,14 @@ class PlayerManager(
         if (items.isEmpty()) return
         val seq = ++intelligenceRequestSeq
         playQueueInternal(items, startIndex, playContext, source, startPositionMs)
-        if (playContext == null && _intelligencePreferred.value &&
+        if (playContext == null && intelligencePreferred &&
             IntelligenceModePolicy.isNeteaseLikedPlaylistSource(source)
         ) {
             val seedItem = items.getOrNull(startIndex.coerceIn(items.indices)) ?: return
             scope.launch {
                 val likedId = repository.getLikedPlaylistId().getOrNull() ?: return@launch
                 if (!IntelligenceModePolicy.canAutoEnter(
-                        intelligencePreferred = _intelligencePreferred.value,
+                        intelligencePreferred = intelligencePreferred,
                         playContext = playContext,
                         source = source,
                         likedPlaylistId = likedId,
@@ -819,8 +819,8 @@ class PlayerManager(
             SimilarRoamingController.CONTEXT_ROAMING -> roaming.prepare()
             PlaybackController.CONTEXT_PERSONAL_FM -> personalFm.prepare()
             CONTEXT_INTELLIGENCE -> {
-                // 备份进入心动模式前的队列，供关闭时还原
-                playbackQueue.takeSnapshot()
+                // 备份进入心动模式前的队列，心动中重复开启时保留最初的备份
+                if (playbackQueue.playContext.value != CONTEXT_INTELLIGENCE) playbackQueue.takeSnapshot()
             }
         }
 
@@ -2708,6 +2708,8 @@ class PlayerManager(
 
     // 关闭心动模式并还原进入前备份的队列数据
     override fun disableIntelligence() {
+        // 作废进行中的推荐请求，避免关闭后又被切回心动队列
+        intelligenceRequestSeq++
         setIntelligencePreferred(false)
         if (playbackQueue.playContext.value != CONTEXT_INTELLIGENCE) return
         playbackQueue.exitSpecialContext()
@@ -2715,14 +2717,12 @@ class PlayerManager(
     }
 
     override fun setIntelligencePreferred(enabled: Boolean) {
-        _intelligencePreferred.value = enabled
+        intelligencePreferred = enabled
         scope.launch { playbackPreferences.saveIntelligencePreferred(enabled) }
     }
 
     override fun toggleIntelligence() {
-        // 旧版本遗留的心动队列没有偏好记录，同样视为开启
-        if (_intelligencePreferred.value || playbackQueue.playContext.value == CONTEXT_INTELLIGENCE) {
-            setIntelligencePreferred(false)
+        if (playbackQueue.playContext.value == CONTEXT_INTELLIGENCE) {
             disableIntelligence()
             return
         }
@@ -2742,7 +2742,6 @@ class PlayerManager(
                 }
                 return@launch
             }
-            setIntelligencePreferred(true)
             val source = playbackQueue.playSource.value
             // 手动开启不限歌单，以当前歌为种子立即进入；playlistId 传 0 由仓库取红心歌单
             if (currentItem != null) {
@@ -2757,6 +2756,7 @@ class PlayerManager(
                             coverUrl = track.al.picUrl
                         )
                     }
+                    setIntelligencePreferred(true)
                     playQueueInternal(intelligenceItems, 0, CONTEXT_INTELLIGENCE, source, 0L)
                     withContext(Dispatchers.Main) {
                         Toast.makeText(context, AppI18n.current.player.core.heartModeEnabledToast, Toast.LENGTH_SHORT).show()
@@ -2767,6 +2767,7 @@ class PlayerManager(
                     }
                 }
             } else {
+                setIntelligencePreferred(true)
                 withContext(Dispatchers.Main) {
                     Toast.makeText(context, AppI18n.current.player.core.heartModeLikedOnlyToast, Toast.LENGTH_SHORT).show()
                 }
@@ -2867,7 +2868,10 @@ class PlayerManager(
         if (pendingStartOffset?.first != newSongId) pendingStartOffset = null
         setCurrentTrack(mediaItem)
         refreshPlaybackQuality(mediaItem, controllerHolder.currentTracks)
-        playbackQueue.setPlayContext(mediaItem?.mediaMetadata?.extras?.getString("playContext"))
+        // 单曲循环沿用旧媒体项，其上下文可能早于心动/漫游的无缝切换
+        if (reason != Player.MEDIA_ITEM_TRANSITION_REASON_REPEAT) {
+            playbackQueue.setPlayContext(mediaItem?.mediaMetadata?.extras?.getString("playContext"))
+        }
         if (mediaItem != null) {
             reportStartPlay(mediaItem)
             // 切歌过渡时：若存在断点续播位置则恢复断点，否则重置为 0

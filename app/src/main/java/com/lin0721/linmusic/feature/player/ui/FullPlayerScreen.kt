@@ -344,7 +344,6 @@ private fun FullPlayerScreenContent(
     val collectState by viewModel.collectState.collectAsStateWithLifecycle()
     val playMode by viewModel.playerManager.playMode.collectAsStateWithLifecycle()
     val playerButtonLayout by viewModel.playerButtonLayout.collectAsStateWithLifecycle()
-    val intelligencePreferred by viewModel.playerManager.intelligencePreferred.collectAsStateWithLifecycle()
     val queue by viewModel.playerManager.queue.collectAsStateWithLifecycle()
     val currentQueueIndex by viewModel.playerManager.currentIndex.collectAsStateWithLifecycle()
     val currentQueueItem by viewModel.playerManager.currentQueueItem.collectAsStateWithLifecycle()
@@ -1063,7 +1062,6 @@ private fun FullPlayerScreenContent(
             onTrashFm = viewModel::trashCurrentFmSong,
             onCoverLongClick = onCoverLongClick,
             playerButtonLayout = playerButtonLayout,
-            isIntelligencePreferred = intelligencePreferred,
             isHeartModeAvailable = isHeartModeAvailable,
             onToggleIntelligence = viewModel.playerManager::toggleIntelligence,
             onDislikeNotSupported = onDislikeNotSupported,
@@ -1356,7 +1354,6 @@ private fun FullPlayerScreenContent(
                         fillTail = fillTail,
                         onCoverLongClick = onCoverLongClick,
                         playerButtonLayout = playerButtonLayout,
-                        isIntelligencePreferred = intelligencePreferred,
                         isHeartModeAvailable = isHeartModeAvailable,
                         onToggleIntelligence = viewModel.playerManager::toggleIntelligence,
                         sleepTimerActive = sleepTimerRemaining > 0L,
@@ -1562,7 +1559,6 @@ private fun FullPlayerScreenContent(
                         playerButtonLayout = playerButtonLayout,
                         isLiked = effectiveSongDetailState.isLiked,
                         onToggleLike = onCollectButtonClick,
-                        isIntelligencePreferred = intelligencePreferred,
                         isHeartModeAvailable = isHeartModeAvailable,
                         onToggleIntelligence = viewModel.playerManager::toggleIntelligence,
                         onSeekBack = {
@@ -1686,6 +1682,9 @@ private fun FullPlayerScreenContent(
             onMoreClick = { showMoreOptionsSheet = true },
             isPersonalFm = isPersonalFm,
             onTrashFm = viewModel::trashCurrentFmSong,
+            isHeartModeActive = playContext == PlaybackController.CONTEXT_INTELLIGENCE,
+            isHeartModeAvailable = isHeartModeAvailable,
+            onToggleIntelligence = viewModel.playerManager::toggleIntelligence,
             onNavigateToPrivateChat = { uid ->
                 isLyricsFullScreen = false
                 onNavigateToPrivateChat(uid)

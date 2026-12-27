@@ -117,6 +117,9 @@ fun FullScreenLyricsView(
     onNavigateToPrivateChat: (Long) -> Unit = {},
     isPersonalFm: Boolean = false,
     onTrashFm: () -> Unit = {},
+    isHeartModeActive: Boolean = false,
+    isHeartModeAvailable: Boolean = true,
+    onToggleIntelligence: () -> Unit = {},
     coverage: LyricsOverlayCoverage? = null,
     isFullyEntered: () -> Boolean = { true },
     aiGuideTrack: AiGuideTrack? = null,
@@ -501,6 +504,9 @@ fun FullScreenLyricsView(
                         onLyricsSettingsClick = { showSettingsSheet = true },
                         isPersonalFm = isPersonalFm,
                         onTrashFm = onTrashFm,
+                        isHeartModeActive = isHeartModeActive,
+                        isHeartModeAvailable = isHeartModeAvailable,
+                        onToggleIntelligence = onToggleIntelligence,
                         playerButtonLayout = lyricButtonLayout
                     )
                 }

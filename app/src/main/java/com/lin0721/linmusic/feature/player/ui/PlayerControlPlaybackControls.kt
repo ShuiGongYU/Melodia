@@ -81,7 +81,6 @@ fun PlaybackControls(
     playerButtonLayout: PlayerButtonLayoutConfig = PlayerButtonLayout.DEFAULT,
     isLiked: Boolean = false,
     onToggleLike: () -> Unit = {},
-    isIntelligencePreferred: Boolean = false,
     isHeartModeAvailable: Boolean = true,
     onToggleIntelligence: () -> Unit = {},
     onSeekBack: () -> Unit = {},
@@ -142,7 +141,7 @@ fun PlaybackControls(
                         onTrashFm = onTrashFm,
                         isLiked = isLiked,
                         onToggleLike = onToggleLike,
-                        isHeartModeActive = isIntelligencePreferred || isIntelligence,
+                        isHeartModeActive = isIntelligence,
                         isHeartModeAvailable = isHeartModeAvailable,
                         onToggleIntelligence = onToggleIntelligence,
                         onSeekBack = onSeekBack,
@@ -202,7 +201,7 @@ fun PlaybackControls(
                     onTrashFm = onTrashFm,
                     isLiked = isLiked,
                     onToggleLike = onToggleLike,
-                    isHeartModeActive = isIntelligencePreferred || isIntelligence,
+                    isHeartModeActive = isIntelligence,
                     isHeartModeAvailable = isHeartModeAvailable,
                     onToggleIntelligence = onToggleIntelligence,
                     onSeekBack = onSeekBack,
@@ -282,8 +281,8 @@ internal fun PlayerSlotButton(
         PlayerButton.HEART_MODE.key -> {
             val motion = LocalUiMotion.current
             val targetTint = when {
-                !isHeartModeAvailable -> inactiveTint.copy(alpha = 0.35f)
                 isHeartModeActive -> MaterialTheme.colorScheme.primary
+                !isHeartModeAvailable -> inactiveTint.copy(alpha = 0.35f)
                 else -> inactiveTint
             }
             val animatedTint by animateColorAsState(
@@ -429,7 +428,7 @@ fun PlaybackControlRow(
     playerButtonLayout: PlayerButtonLayoutConfig = PlayerButtonLayout.DEFAULT,
     isLiked: Boolean = false,
     onToggleLike: () -> Unit = {},
-    isIntelligencePreferred: Boolean = false,
+    isHeartModeActive: Boolean = false,
     isHeartModeAvailable: Boolean = true,
     onToggleIntelligence: () -> Unit = {},
     onSeekBack: () -> Unit = {},
@@ -488,7 +487,7 @@ fun PlaybackControlRow(
                     onTrashFm = onTrashFm,
                     isLiked = isLiked,
                     onToggleLike = onToggleLike,
-                    isHeartModeActive = isIntelligencePreferred,
+                    isHeartModeActive = isHeartModeActive,
                     isHeartModeAvailable = isHeartModeAvailable,
                     onToggleIntelligence = onToggleIntelligence,
                     onSeekBack = onSeekBack,
