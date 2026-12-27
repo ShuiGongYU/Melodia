@@ -1652,7 +1652,7 @@ private fun FullPlayerScreenContent(
         FullPlayerLyricsOverlay(
             visible = isLyricsFullScreen,
             coverage = lyricsCoverage,
-            songState = songDetailState,
+            songState = effectiveSongDetailState,
             colors = if (pluginLyricsLayout?.frame?.canvasColors?.isNotEmpty() == true) colorPalette else colors,
             currentLyricIndex = currentLyricIndex,
             activeLyricIndices = activeLyricIndices,
@@ -1681,10 +1681,15 @@ private fun FullPlayerScreenContent(
             onToggleRepeat = viewModel.playerManager::toggleRepeat,
             onMoreClick = { showMoreOptionsSheet = true },
             isPersonalFm = isPersonalFm,
+            isPodcast = podcast.isPodcast,
             onTrashFm = viewModel::trashCurrentFmSong,
+            onToggleLike = onCollectButtonClick,
             isHeartModeActive = playContext == PlaybackController.CONTEXT_INTELLIGENCE,
             isHeartModeAvailable = isHeartModeAvailable,
             onToggleIntelligence = viewModel.playerManager::toggleIntelligence,
+            sleepTimerActive = sleepTimerRemaining > 0L,
+            onSleepTimerClick = { showTimerSheet = true },
+            onDislikeNotSupported = onDislikeNotSupported,
             onNavigateToPrivateChat = { uid ->
                 isLyricsFullScreen = false
                 onNavigateToPrivateChat(uid)

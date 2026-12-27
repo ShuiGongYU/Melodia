@@ -699,6 +699,7 @@ fun FullScreenControls(
     onShareLyrics: () -> Unit,
     onLyricsSettingsClick: () -> Unit,
     isPersonalFm: Boolean = false,
+    isPodcast: Boolean = false,
     onTrashFm: () -> Unit = {},
     playerButtonLayout: PlayerButtonLayoutConfig = PlayerButtonLayout.DEFAULT,
     isLiked: Boolean = false,
@@ -831,12 +832,12 @@ fun FullScreenControls(
         Spacer(modifier = Modifier.height(MelodiaSpacing.sm))
 
         // 4. 底部播放控制五键（两端严格对齐）
-        val resolvedButtons = remember(playerButtonLayout, isPersonalFm) {
+        val resolvedButtons = remember(playerButtonLayout, isPersonalFm, isPodcast) {
             PlayerButtonLayout.resolveControlButtons(
                 buttons = CONTROL_BUTTONS,
                 config = playerButtonLayout,
                 isPersonalFm = isPersonalFm,
-                isPodcast = false
+                isPodcast = isPodcast
             )
         }
         val prevIdx = resolvedButtons.indexOf("previous")
