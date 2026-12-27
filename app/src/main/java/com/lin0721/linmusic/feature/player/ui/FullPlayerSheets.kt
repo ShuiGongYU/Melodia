@@ -57,6 +57,7 @@ fun FullPlayerSheets(
     onSpeedSelected: (Float) -> Unit = {},
     onSpeedDismiss: () -> Unit = {},
     personalFmMode: PersonalFmMode = PersonalFmMode.DEFAULT,
+    personalFmModes: List<PersonalFmMode> = emptyList(),
     showPersonalFmModeSheet: Boolean = false,
     qualityDetail: PlaybackQualityDisplay? = null,
     onQualityDetailDismiss: () -> Unit = {},
@@ -120,6 +121,7 @@ fun FullPlayerSheets(
             onDisableRoaming = onDisableRoaming,
             onDisableIntelligence = onDisableIntelligence,
             personalFmMode = personalFmMode,
+            showFmMode = personalFmModes.isNotEmpty(),
             onDisablePersonalFm = onDisablePersonalFm,
             onPersonalFmModeClick = onPersonalFmModeClick,
             onShowTimerClick = onShowTimerClick,
@@ -177,6 +179,7 @@ fun FullPlayerSheets(
             onListenTogetherClick = { listenTogetherRequested = true },
             isPersonalFm = playContext == PlaybackController.CONTEXT_PERSONAL_FM,
             personalFmMode = personalFmMode,
+            showFmModeOption = personalFmModes.isNotEmpty(),
             onPersonalFmModeClick = onPersonalFmModeClick,
             onDisablePersonalFm = onDisablePersonalFm
         )
@@ -208,8 +211,9 @@ fun FullPlayerSheets(
         )
     }
 
-    if (showPersonalFmModeSheet) {
+    if (showPersonalFmModeSheet && personalFmModes.isNotEmpty()) {
         PersonalFmModeSheet(
+            modes = personalFmModes,
             currentMode = personalFmMode,
             onSelectMode = onSelectPersonalFmMode,
             onDismiss = onPersonalFmModeDismiss
