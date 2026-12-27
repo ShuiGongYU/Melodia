@@ -24,6 +24,7 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.AssumptionViolatedException
 import org.junit.Before
 import org.junit.Test
 import java.io.File
@@ -61,20 +62,24 @@ class MpvPlaybackControllerHeartModeTest {
                 else -> throw UnsupportedOperationException(method.name)
             }
         } as PlaybackRepository
-        controller = MpvPlaybackController(
-            repository,
-            SettingsPreferences(PreferencesStores.get(File(dir, "settings.preferences_pb"))),
-            preferences,
-            DesktopPreferences(PreferencesStores.get(File(dir, "desktop.preferences_pb"))),
-            localAudioOf = { null },
-            scope = scope,
-            engineOptions = mapOf("ao" to "null")
-        )
+        controller = try {
+            MpvPlaybackController(
+                repository,
+                SettingsPreferences(PreferencesStores.get(File(dir, "settings.preferences_pb"))),
+                preferences,
+                DesktopPreferences(PreferencesStores.get(File(dir, "desktop.preferences_pb"))),
+                localAudioOf = { null },
+                scope = scope,
+                engineOptions = mapOf("ao" to "null")
+            )
+        } catch (e: UnsatisfiedLinkError) {
+            throw AssumptionViolatedException("缺少 libmpv", e)
+        }
     }
 
     @After
     fun tearDown() {
-        controller.release()
+        if (::controller.isInitialized) controller.release()
         scope.cancel()
         dispatcher.close()
         dir.deleteRecursively()
