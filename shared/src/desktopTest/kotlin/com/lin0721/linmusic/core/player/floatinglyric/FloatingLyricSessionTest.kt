@@ -55,6 +55,36 @@ class FloatingLyricSessionTest {
         assertEquals(0, session.primaryIndex.value)
     }
 
+    @Test fun pausedSeekAndResumeKeepTheFirstFrameBeforeAndAfterCollection() = runTest {
+        val session = startSession()
+        controller.isPlaying.value = true
+        runCurrent()
+        clock += 600.milliseconds
+        advanceTimeBy(101)
+        assertEquals(1, session.primaryIndex.value)
+
+        controller.isPlaying.value = false
+        runCurrent()
+        controller.currentPosition.value = 1_850L
+        runCurrent()
+        assertEquals(0, session.primaryIndex.value)
+        clock += 60.seconds
+        advanceTimeBy(60_000)
+        assertEquals(1_850L, session.positionNow())
+
+        controller.isPlaying.value = true
+        assertEquals(1_850L, session.positionNow())
+        clock += 16.milliseconds
+        runCurrent()
+        assertEquals(1_866L, session.positionNow())
+        clock += 84.milliseconds
+        advanceTimeBy(101)
+        assertEquals(0, session.primaryIndex.value)
+        clock += 100.milliseconds
+        advanceTimeBy(100)
+        assertEquals(1, session.primaryIndex.value)
+    }
+
     @Test fun resumeAndTrackChangeDoNotReuseElapsedTimeAtSamePosition() = runTest {
         val session = startSession()
         controller.isPlaying.value = true
@@ -64,6 +94,7 @@ class FloatingLyricSessionTest {
         clock += 60.seconds
         advanceTimeBy(60_000)
         controller.isPlaying.value = true
+        assertEquals(1_500L, session.positionNow())
         runCurrent()
         clock += 100.milliseconds
         advanceTimeBy(101)
@@ -74,6 +105,7 @@ class FloatingLyricSessionTest {
         advanceTimeBy(100)
         assertEquals(1, session.primaryIndex.value)
         controller.nowPlaying.value = NowPlaying("-2", "b", "", null)
+        assertEquals(1_500L, session.positionNow())
         runCurrent()
         assertEquals(1_500L, session.positionNow())
         assertEquals(0, session.primaryIndex.value)

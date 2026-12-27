@@ -42,6 +42,7 @@ class FloatingLyricSession(
     private val progress = LyricProgressTracker()
 
     private var anchorPositionMs = Long.MIN_VALUE
+    private var anchorMediaId: String? = null
     private var anchorMark = timeSource.markNow()
 
     fun start(scope: CoroutineScope) {
@@ -59,10 +60,8 @@ class FloatingLyricSession(
             }
         }
         scope.launch {
-            controller.isPlaying.collect { playing ->
-                // 恢复时进度值可能没有变化，不能把暂停时间算进外推。
-                if (playing) resetAnchor(controller.currentPosition.value)
-            }
+            // 即使暂停期间没有进度回调，也要废弃旧锚点。恢复后从当前采样重新计时。
+            controller.isPlaying.collect { positionNow() }
         }
         // 进度两次更新之间按外推时间推进，换行不必等下一次轮询
         scope.launch {
@@ -73,14 +72,18 @@ class FloatingLyricSession(
     // 以最近一次进度为锚点按真实时间外推，暂停时停在锚点；只在主线程调用
     fun positionNow(): Long {
         val current = controller.currentPosition.value
-        if (current != anchorPositionMs) resetAnchor(current)
-        if (!controller.isPlaying.value) return current
+        if (!controller.isPlaying.value) {
+            anchorPositionMs = Long.MIN_VALUE
+            return current
+        }
+        // 浮窗绘制可能先于状态收集协程读取新曲目的相同进度。
+        val mediaId = controller.nowPlaying.value?.mediaId
+        if (current != anchorPositionMs || mediaId != anchorMediaId) {
+            anchorPositionMs = current
+            anchorMediaId = mediaId
+            anchorMark = timeSource.markNow()
+        }
         return current + anchorMark.elapsedNow().inWholeMilliseconds.coerceIn(0L, MAX_AHEAD_MS)
-    }
-
-    private fun resetAnchor(positionMs: Long) {
-        anchorPositionMs = positionMs
-        anchorMark = timeSource.markNow()
     }
 
     private suspend fun load(songId: Long) {
