@@ -252,6 +252,20 @@ internal val EnPlaylistStrings: PlaylistStrings = object : PlaylistStrings {
 
     override fun toastNameUpdatedDescFailed(reason: String) = "Name updated, description failed: $reason"
     override fun toastDescUpdatedNameFailed(reason: String) = "Description updated, name failed: $reason"
+    override val rankFilterAll = "All"
+    override val rankFilterRecentYear = "Past Year"
+    override val rankFilterNewEntry = "New"
+    override val rankPeriodEmptyError = "No data for this issue"
+    override fun rankPeriodIssue(issue: Int) = "Issue $issue"
+    override fun rankPeriodWeek(week: Int) = "Week $week"
+    override fun rankDaysOnChart(days: Int) = if (days == 1) "1 day on chart" else "$days days on chart"
+    override fun rankDaysShort(days: Int) = "${days}d"
+    override val rankTrendNewShort = "New"
+    override val categorySortHot = "Popular"
+    override val categorySortFeatured = "Featured"
+    override val categorySortRecommended = "Recommended"
+    override val categorySortHottest = "Hottest"
+    override val categorySortNewest = "Newest"
 }
 
 internal val EnArtistStrings: ArtistStrings = object : ArtistStrings {

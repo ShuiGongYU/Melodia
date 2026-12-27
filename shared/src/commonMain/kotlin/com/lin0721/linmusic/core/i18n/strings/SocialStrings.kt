@@ -31,7 +31,13 @@ interface ProfileStrings {
     val sendMessageAction: String
     val tabPlaylists: String
     val tabListenRank: String
+    val tabAlbums: String
+    val tabArtists: String
+    val createdPlaylistsTitle: String
+    val collectedPlaylistsTitle: String
     val emptyPlaylistsTitle: String
+    val emptyAlbumsTitle: String
+    val emptyArtistsTitle: String
     val rankAllTime: String
     val rankRecentWeek: String
     val emptyListenRankTitle: String

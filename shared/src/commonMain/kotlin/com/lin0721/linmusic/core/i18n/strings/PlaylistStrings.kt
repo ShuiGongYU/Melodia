@@ -179,4 +179,18 @@ interface PlaylistStrings {
     fun toastSubscribedChanged(subscribed: Boolean, isAlbum: Boolean): String
     fun toastNameUpdatedDescFailed(reason: String): String
     fun toastDescUpdatedNameFailed(reason: String): String
+    val rankFilterAll: String
+    val rankFilterRecentYear: String
+    val rankFilterNewEntry: String
+    val rankPeriodEmptyError: String
+    fun rankPeriodIssue(issue: Int): String
+    fun rankPeriodWeek(week: Int): String
+    fun rankDaysOnChart(days: Int): String
+    fun rankDaysShort(days: Int): String
+    val rankTrendNewShort: String
+    val categorySortHot: String
+    val categorySortFeatured: String
+    val categorySortRecommended: String
+    val categorySortHottest: String
+    val categorySortNewest: String
 }

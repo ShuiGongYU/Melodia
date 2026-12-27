@@ -58,8 +58,12 @@ import com.lin0721.linmusic.core.platform.repository.PlatformDiscoverRouter
 import com.lin0721.linmusic.core.platform.repository.PlatformLibraryRouter
 import com.lin0721.linmusic.core.platform.repository.PlatformPlaylistRouter
 import com.lin0721.linmusic.core.platform.repository.PlatformSearchRouter
+import com.lin0721.linmusic.core.platform.repository.RankFilter
 import com.lin0721.linmusic.core.platform.repository.UnifiedCollectedAlbum
 import com.lin0721.linmusic.core.platform.repository.UnifiedRank
+import com.lin0721.linmusic.core.platform.repository.UnifiedRankPeriod
+import com.lin0721.linmusic.core.platform.repository.UnifiedRankQuery
+import com.lin0721.linmusic.core.platform.repository.UnifiedRankTrend
 import com.lin0721.linmusic.core.platform.repository.UnifiedSearchResultItem
 import com.lin0721.linmusic.core.platform.repository.UnifiedSearchType
 import com.lin0721.linmusic.core.platform.repository.UnifiedUserPlaylist
@@ -529,11 +533,21 @@ class PlaylistViewModel(
     private var activeKugouRank: UnifiedRank? = null
     private var kugouRankHasMore: Boolean = false
     private var kugouRankNextPage: Int = 1
+    private var activeRankQuery: UnifiedRankQuery = UnifiedRankQuery()
+    private var rankSwitchJob: Job? = null
+    private var rankPeriodsJob: Job? = null
+    private var rankSwitchToken: Long = 0L
 
     private fun resetKugouRankPagination() {
         activeKugouRank = null
         kugouRankHasMore = false
         kugouRankNextPage = 1
+        activeRankQuery = UnifiedRankQuery()
+        rankSwitchJob?.cancel()
+        rankSwitchJob = null
+        rankPeriodsJob?.cancel()
+        rankPeriodsJob = null
+        rankSwitchToken++
     }
 
     // 页面重新进入组合（如从详情页返回）时复用已有数据，仅未加载或失败时才请求
@@ -740,6 +754,20 @@ class PlaylistViewModel(
                     activeKugouRank = page.rank
                     kugouRankHasMore = page.hasMore && page.tracks.isNotEmpty()
                     kugouRankNextPage = page.page + 1
+                    activeRankQuery = UnifiedRankQuery(
+                        periodId = page.period?.id.orEmpty(),
+                        filter = RankFilter.ALL
+                    )
+                    val rankState = PlaylistRankState(
+                        selectedPeriod = page.period,
+                        filters = page.availableFilters,
+                        selectedFilter = RankFilter.ALL,
+                        filterCounts = page.filterCounts,
+                        updateNote = page.updateNote,
+                        positions = mapByLegacyId(unifiedList, displayTracks, page.positions),
+                        trends = mapByLegacyId(unifiedList, displayTracks, page.trends),
+                        daysOnRank = mapByLegacyId(unifiedList, displayTracks, page.daysOnRank)
+                    )
                     setUiSuccess(
                         PlaylistUiState.Success(
                             playlist = detail,
@@ -748,15 +776,179 @@ class PlaylistViewModel(
                             artistEntityIds = artistIds,
                             albumEntityIds = albumIds,
                             isKugouDiscover = true,
-                            trackIdByLegacyId = trackIdMap
+                            trackIdByLegacyId = trackIdMap,
+                            rank = rankState
                         )
                     )
+                    loadRankPeriodsAsync(router, page.rank, entityId)
                 },
                 onFailure = { error ->
                     setUiError(error.toUserMessage(resourceProvider))
                 }
             )
         }
+    }
+
+    fun selectRankPeriod(period: UnifiedRankPeriod) {
+        val current = _uiState.value as? PlaylistUiState.Success ?: return
+        if (current.rank == null) return
+        if (current.rank.selectedPeriod?.id == period.id && current.rank.switchError == null) return
+        val nextQuery = UnifiedRankQuery(periodId = period.id, filter = RankFilter.ALL)
+        switchRank(nextQuery, period)
+    }
+
+    fun selectRankFilter(filter: RankFilter) {
+        val current = _uiState.value as? PlaylistUiState.Success ?: return
+        val rankState = current.rank ?: return
+        if (current.platform != MusicPlatform.KUGOU) return
+        if (rankState.selectedFilter == filter && rankState.switchError == null) return
+        val nextQuery = activeRankQuery.copy(filter = filter)
+        switchRank(nextQuery, rankState.selectedPeriod)
+    }
+
+    fun retryRankSwitch() {
+        val current = _uiState.value as? PlaylistUiState.Success ?: return
+        val rankState = current.rank ?: return
+        if (rankState.switchError == null) return
+        switchRank(activeRankQuery, rankState.selectedPeriod)
+    }
+
+    private fun switchRank(query: UnifiedRankQuery, targetPeriod: UnifiedRankPeriod?) {
+        val router = platformDiscoverRouter ?: return
+        val rank = activeKugouRank ?: return
+        val initial = _uiState.value as? PlaylistUiState.Success ?: return
+        val entityId = initial.entityId
+        val platform = initial.platform
+        val token = ++rankSwitchToken
+        val periodChanged = activeRankQuery.periodId != query.periodId
+        activeRankQuery = query
+        rankSwitchJob?.cancel()
+        // 切期/切筛选时立即清掉旧列表和分页状态，避免切换中或失败后误播旧歌
+        _baseUnifiedTracks.value = emptyList()
+        _selection.value = TrackSelection()
+        kugouRankHasMore = false
+        kugouRankNextPage = 1
+        _uiState.update { state ->
+            if (state is PlaylistUiState.Success && state.entityId == entityId && state.rank != null) {
+                state.copy(
+                    playlist = state.playlist.copy(tracks = emptyList(), trackCount = 0),
+                    artistEntityIds = emptyMap(),
+                    albumEntityIds = emptyMap(),
+                    trackIdByLegacyId = emptyMap(),
+                    isLoadingMoreTracks = false,
+                    rank = state.rank.copy(
+                        selectedPeriod = targetPeriod,
+                        selectedFilter = query.filter,
+                        filterCounts = if (periodChanged) emptyMap() else state.rank.filterCounts,
+                        positions = emptyMap(),
+                        trends = emptyMap(),
+                        daysOnRank = emptyMap(),
+                        isSwitching = true,
+                        switchError = null
+                    )
+                )
+            } else state
+        }
+        rankSwitchJob = viewModelScope.launch {
+            val result = router.getRankTracks(rank, page = 1, pageSize = 100, query = query).first()
+            if (token != rankSwitchToken) return@launch
+            result.fold(
+                onSuccess = { page ->
+                    val unifiedList = page.tracks
+                    val displayTracks = unifiedList.map { it.toDisplayTrack() }
+                    songQualityCache?.prefetchTracks(platform, unifiedList)
+                    _baseUnifiedTracks.value = unifiedList
+                    val (artistIds, albumIds) = buildEntityIdMaps(unifiedList, emptyList())
+                    val trackIdMap = buildTrackIdMap(unifiedList)
+                    kugouRankHasMore = page.hasMore && page.tracks.isNotEmpty()
+                    kugouRankNextPage = page.page + 1
+                    _selection.value = TrackSelection()
+                    val resolvedPeriod = targetPeriod?.copy(
+                        date = targetPeriod.date.ifBlank { page.period?.date.orEmpty() },
+                        issue = if (targetPeriod.issue > 0) targetPeriod.issue else (page.period?.issue ?: 0),
+                        week = if (targetPeriod.week > 0) targetPeriod.week else (page.period?.week ?: 0)
+                    ) ?: page.period
+                    _uiState.update { state ->
+                        if (state is PlaylistUiState.Success && state.entityId == entityId && state.rank != null) {
+                            state.copy(
+                                playlist = state.playlist.copy(
+                                    tracks = displayTracks,
+                                    trackCount = page.totalCount.coerceAtLeast(displayTracks.size)
+                                ),
+                                artistEntityIds = artistIds,
+                                albumEntityIds = albumIds,
+                                trackIdByLegacyId = trackIdMap,
+                                rank = state.rank.copy(
+                                    selectedPeriod = resolvedPeriod,
+                                    selectedFilter = query.filter,
+                                    // 数量没取到时沿用原来的筛选项
+                                    filters = page.availableFilters.ifEmpty { state.rank.filters },
+                                    filterCounts = page.filterCounts.ifEmpty { state.rank.filterCounts },
+                                    updateNote = page.updateNote,
+                                    positions = mapByLegacyId(unifiedList, displayTracks, page.positions),
+                                    trends = mapByLegacyId(unifiedList, displayTracks, page.trends),
+                                    daysOnRank = mapByLegacyId(unifiedList, displayTracks, page.daysOnRank),
+                                    isSwitching = false,
+                                    switchError = null
+                                )
+                            )
+                        } else state
+                    }
+                },
+                onFailure = { error ->
+                    _uiState.update { state ->
+                        if (state is PlaylistUiState.Success && state.entityId == entityId && state.rank != null) {
+                            state.copy(
+                                rank = state.rank.copy(
+                                    isSwitching = false,
+                                    switchError = error.toUserMessage(resourceProvider)
+                                )
+                            )
+                        } else state
+                    }
+                }
+            )
+        }
+    }
+
+    private fun loadRankPeriodsAsync(
+        router: PlatformDiscoverRouter,
+        rank: UnifiedRank,
+        entityId: String
+    ) {
+        rankPeriodsJob?.cancel()
+        rankPeriodsJob = viewModelScope.launch {
+            val periods = router.getRankPeriods(rank).first().getOrNull().orEmpty()
+            if (periods.isEmpty()) return@launch
+            _uiState.update { state ->
+                if (state is PlaylistUiState.Success && state.entityId == entityId && state.rank != null) {
+                    val selected = state.rank.selectedPeriod?.let { curr ->
+                        periods.firstOrNull { it.id == curr.id } ?: curr
+                    } ?: periods.first()
+                    state.copy(
+                        rank = state.rank.copy(
+                            periods = periods,
+                            selectedPeriod = selected
+                        )
+                    )
+                } else state
+            }
+        }
+    }
+
+    private fun <V> mapByLegacyId(
+        unifiedList: List<UnifiedTrack>,
+        displayTracks: List<Track>,
+        source: Map<TrackId, V>
+    ): Map<Long, V> {
+        if (source.isEmpty()) return emptyMap()
+        val out = LinkedHashMap<Long, V>()
+        for (i in unifiedList.indices) {
+            val display = displayTracks.getOrNull(i) ?: continue
+            val value = source[unifiedList[i].id] ?: continue
+            out[display.id] = value
+        }
+        return out
     }
 
     fun loadPlaylist(id: Long, isAlbum: Boolean = false) {
@@ -1691,10 +1883,15 @@ class PlaylistViewModel(
     ) {
         val router = platformDiscoverRouter ?: return
         val playlistId = initial.playlist.id
+        val startToken = rankSwitchToken
+        val startQuery = activeRankQuery
         _uiState.update { state ->
             if (state is PlaylistUiState.Success && state.playlist.id == playlistId) state.copy(isLoadingMoreTracks = true) else state
         }
         val accumulated = _baseUnifiedTracks.value.toMutableList()
+        val extraPositions = LinkedHashMap<Long, Int>()
+        val extraTrends = LinkedHashMap<Long, UnifiedRankTrend>()
+        val extraDays = LinkedHashMap<Long, Int>()
         var nextPage = kugouRankNextPage
         var hasMore = kugouRankHasMore
         var totalCount = initial.playlist.trackCount
@@ -1703,7 +1900,8 @@ class PlaylistViewModel(
             var guard = 0
             while (hasMore && guard < 50) {
                 guard++
-                val pageRes = router.getRankTracks(rank, page = nextPage, pageSize = 100).first()
+                val pageRes = router.getRankTracks(rank, page = nextPage, pageSize = 100, query = startQuery).first()
+                if (startToken != rankSwitchToken || startQuery != activeRankQuery) return
                 val pageData = pageRes.getOrNull()
                 if (pageData == null) {
                     failure = pageRes.exceptionOrNull()
@@ -1713,16 +1911,23 @@ class PlaylistViewModel(
                     hasMore = false
                     break
                 }
+                val pageDisplay = pageData.tracks.map { it.toDisplayTrack() }
+                extraPositions.putAll(mapByLegacyId(pageData.tracks, pageDisplay, pageData.positions))
+                extraTrends.putAll(mapByLegacyId(pageData.tracks, pageDisplay, pageData.trends))
+                extraDays.putAll(mapByLegacyId(pageData.tracks, pageDisplay, pageData.daysOnRank))
                 accumulated.addAll(pageData.tracks)
                 totalCount = maxOf(totalCount, pageData.totalCount, accumulated.size)
                 nextPage = pageData.page + 1
                 hasMore = pageData.hasMore
             }
         } finally {
-            _uiState.update { state ->
-                if (state is PlaylistUiState.Success && state.playlist.id == playlistId) state.copy(isLoadingMoreTracks = false) else state
+            if (startToken == rankSwitchToken && startQuery == activeRankQuery) {
+                _uiState.update { state ->
+                    if (state is PlaylistUiState.Success && state.playlist.id == playlistId) state.copy(isLoadingMoreTracks = false) else state
+                }
             }
         }
+        if (startToken != rankSwitchToken || startQuery != activeRankQuery) return
         val current = _uiState.value as? PlaylistUiState.Success
         if (current == null || current.playlist.id != playlistId) return
         if (failure != null) {
@@ -1742,7 +1947,12 @@ class PlaylistViewModel(
                     playlist = state.playlist.copy(tracks = displayTracks, trackCount = totalCount),
                     artistEntityIds = artistIds,
                     albumEntityIds = albumIds,
-                    trackIdByLegacyId = trackIdMap
+                    trackIdByLegacyId = trackIdMap,
+                    rank = state.rank?.copy(
+                        positions = state.rank.positions + extraPositions,
+                        trends = state.rank.trends + extraTrends,
+                        daysOnRank = state.rank.daysOnRank + extraDays
+                    )
                 )
             } else state
         }
@@ -1872,7 +2082,7 @@ class PlaylistViewModel(
         return PlaySource(
             kind = kind,
             id = if (isRank) 0L else playlist.id,
-            name = playlist.name,
+            name = state.playSourceName(AppI18n.current),
             coverUrl = playlist.coverImgUrl,
             platform = state.platform,
             rawId = rawId
@@ -1891,7 +2101,7 @@ class PlaylistViewModel(
         val playContext = when {
             playlist?.id == -1L || (successState != null && PlatformSpecialIds.dailyRecommendPlatformOf(successState.entityId) != null) -> "每日推荐"
             playlist?.id == -2L -> "听歌排行"
-            else -> playlist?.name
+            else -> successState?.playSourceName(AppI18n.current)
         }
         val queueItems = allTracks.map { it.toQueueItem() }
         val startIndex = allTracks.indexOfFirst { it.id == track.id }.coerceAtLeast(0)

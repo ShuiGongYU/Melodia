@@ -316,6 +316,9 @@ internal val EnPlayerStrings: PlayerStrings = object : PlayerStrings {
             PersonalFmMode.EXERCISE -> "Workout"
             PersonalFmMode.FOCUS -> "Focus"
             PersonalFmMode.NIGHT_EMO -> "Late Night"
+            PersonalFmMode.KUGOU_NORMAL -> "For You"
+            PersonalFmMode.KUGOU_SMALL -> "Hidden Gems"
+            PersonalFmMode.KUGOU_CLIMAX -> "Chorus Only"
         }
         override fun fmModeDescription(mode: PersonalFmMode) = when (mode) {
             PersonalFmMode.DEFAULT -> "Tailored to your taste"
@@ -324,6 +327,9 @@ internal val EnPlayerStrings: PlayerStrings = object : PlayerStrings {
             PersonalFmMode.EXERCISE -> "High-energy beats"
             PersonalFmMode.FOCUS -> "Calm & distraction-free"
             PersonalFmMode.NIGHT_EMO -> "Late-night moods"
+            PersonalFmMode.KUGOU_NORMAL -> "Tailored to your taste"
+            PersonalFmMode.KUGOU_SMALL -> "Lesser-known picks"
+            PersonalFmMode.KUGOU_CLIMAX -> "Chorus section only"
         }
         override fun fromSourceLabel(sourceLabel: String) = "From: $sourceLabel"
         override fun sleepTimerActiveTitle(remaining: String) = "Sleep Timer ($remaining)"

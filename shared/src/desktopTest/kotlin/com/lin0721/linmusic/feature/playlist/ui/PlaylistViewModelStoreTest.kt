@@ -77,7 +77,6 @@ import com.lin0721.linmusic.feature.podcast.ui.InMemoryPreferencesStore
 import com.lin0721.linmusic.feature.podcast.ui.testResourceProvider
 import com.lin0721.linmusic.feature.search.data.SearchRepository
 import com.lin0721.linmusic.feature.search.domain.HotSearch
-import com.lin0721.linmusic.feature.search.domain.PlaylistCategoryPage
 import com.lin0721.linmusic.feature.search.domain.PlaylistTag
 import com.lin0721.linmusic.feature.search.domain.SearchPageResult
 import com.lin0721.linmusic.feature.search.domain.SearchSuggestion
@@ -728,8 +727,6 @@ class PlaylistViewModelStoreTest {
         override fun getHotSearches() = flowOf(Result.success(emptyList<HotSearch>()))
         override fun getPlaylistTags() = flowOf(Result.success(emptyList<PlaylistTag>()))
         override fun getSuggestions(keyword: String) = flowOf(Result.success(emptyList<SearchSuggestion>()))
-        override fun getPlaylistsByCategory(category: String, cursor: Long, limit: Int) =
-            flowOf(Result.success(PlaylistCategoryPage(emptyList(), false, 0L, 0)))
     }
 
     private class StubCloudUpload : com.lin0721.linmusic.feature.cloud.data.CloudUploadApi {

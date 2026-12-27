@@ -41,6 +41,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.flow.map
+import com.lin0721.linmusic.core.platform.ExternalBrowsablePlatforms
 import com.lin0721.linmusic.core.platform.toUnified
 import com.lin0721.linmusic.feature.music.data.MusicRepository
 import com.lin0721.linmusic.feature.music.data.MusicRepositoryImpl
@@ -53,6 +54,7 @@ import com.lin0721.linmusic.feature.message.data.MessageRepository
 import com.lin0721.linmusic.feature.message.data.MessageRepositoryImpl
 import com.lin0721.linmusic.feature.message.ui.PrivateConversationPreviewStore
 import com.lin0721.linmusic.feature.message.ui.PrivateUnreadMonitor
+import com.lin0721.linmusic.feature.playlist.domain.PlaylistQueueLoader
 import com.lin0721.linmusic.feature.profile.data.ProfileRepository
 import com.lin0721.linmusic.feature.profile.data.ProfileRepositoryImpl
 import com.lin0721.linmusic.core.comment.data.CommentRepository
@@ -101,6 +103,7 @@ import com.lin0721.linmusic.feature.search.data.SearchRepository
 import com.lin0721.linmusic.feature.search.data.SearchRepositoryImpl
 import com.lin0721.linmusic.feature.search.data.SearchNeteaseSongLookup
 import com.lin0721.linmusic.core.source.NeteaseSongLookup
+import org.koin.core.qualifier.named
 import org.koin.core.module.dsl.bind
 import org.koin.core.module.dsl.factoryOf
 import org.koin.core.module.dsl.singleOf
@@ -151,6 +154,16 @@ val repositoryModule = module {
             dataStore = getOrNull(org.koin.core.qualifier.named(com.lin0721.linmusic.core.preferences.PreferencesStores.STYLE_COVER))
         )
     }
+    // 平台歌单分类封面缓存，与曲风共用存储，靠前缀区分
+    ExternalBrowsablePlatforms.forEach { platform ->
+        single(named(platform.name)) {
+            com.lin0721.linmusic.feature.music.data.StyleCoverCache(
+                dataStore = getOrNull(named(com.lin0721.linmusic.core.preferences.PreferencesStores.STYLE_COVER)),
+                keyPrefix = "tag_${platform.key}_"
+            )
+        }
+    }
+    single { PlaylistQueueLoader(get(), getOrNull()) }
     singleOf(::PodcastRepositoryImpl) { bind<PodcastRepository>() }
     // 播放器里的播客订阅状态，迷你条与全屏播放页共用，随进程存活
     single { PodcastPlayerController(CoroutineScope(SupervisorJob() + Dispatchers.Main), get(), get(), get(), get(), getOrNull()) }
@@ -278,6 +291,24 @@ val repositoryModule = module {
             isQqEnabled = {
                 getOrNull<com.lin0721.linmusic.core.platform.PlatformEnablement>()
                     ?.isEnabled(com.lin0721.linmusic.core.source.MusicPlatform.QQ) ?: true
+            },
+            onKugouTrackLikeChanged = { track, liked ->
+                val controller = getOrNull<PlaybackController>()
+                val current = controller?.currentQueueItem?.value
+                val inKugouFm = controller?.playContext?.value == PlaybackController.CONTEXT_PERSONAL_FM &&
+                    current?.effectivePlatform == com.lin0721.linmusic.core.source.MusicPlatform.KUGOU &&
+                    current.effectiveTrackId == track.id
+                if (inKugouFm) {
+                    val playedSeconds = (controller.currentPosition.value / 1000L).coerceAtLeast(0L)
+                    getOrNull<com.lin0721.linmusic.core.platform.repository.PlatformDiscoverRouter>()
+                        ?.markFmSongLiked(
+                            platform = com.lin0721.linmusic.core.source.MusicPlatform.KUGOU,
+                            track = track,
+                            liked = liked,
+                            playedSeconds = playedSeconds
+                        )?.firstOrNull()
+                        ?.getOrThrow()
+                }
             }
         )
     }

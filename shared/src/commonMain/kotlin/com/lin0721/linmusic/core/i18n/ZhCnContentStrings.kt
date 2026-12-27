@@ -215,6 +215,20 @@ internal val ZhCnPlaylistStrings: PlaylistStrings = object : PlaylistStrings {
 
     override fun toastNameUpdatedDescFailed(reason: String) = "歌单名称已更新，简介修改失败: $reason"
     override fun toastDescUpdatedNameFailed(reason: String) = "简介已更新，歌单名称修改失败: $reason"
+    override val rankFilterAll = "全部"
+    override val rankFilterRecentYear = "近一年"
+    override val rankFilterNewEntry = "新上榜"
+    override val rankPeriodEmptyError = "这一期没有数据"
+    override fun rankPeriodIssue(issue: Int) = "第 $issue 期"
+    override fun rankPeriodWeek(week: Int) = "第 $week 周"
+    override fun rankDaysOnChart(days: Int) = "在榜 $days 天"
+    override fun rankDaysShort(days: Int) = "$days 天"
+    override val rankTrendNewShort = "新"
+    override val categorySortHot = "热门"
+    override val categorySortFeatured = "精品"
+    override val categorySortRecommended = "推荐"
+    override val categorySortHottest = "最热"
+    override val categorySortNewest = "最新"
 }
 
 internal val ZhCnArtistStrings: ArtistStrings = object : ArtistStrings {
