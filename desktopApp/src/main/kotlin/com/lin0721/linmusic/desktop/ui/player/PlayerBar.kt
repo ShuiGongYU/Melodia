@@ -275,6 +275,7 @@ fun PlayerBar(
     val podcast by playerViewModel.podcastState.collectAsState()
     val playContext by controller.playContext.collectAsState()
     val personalFmMode by playerViewModel.personalFmMode.collectAsState()
+    val personalFmModes by playerViewModel.personalFmModes.collectAsState()
     val playerButtonLayout by playerViewModel.playerButtonLayout.collectAsState()
     val sleepTimerRemaining by controller.sleepTimerRemaining.collectAsState()
     val currentQueueItem by controller.currentQueueItem.collectAsState()
@@ -292,6 +293,7 @@ fun PlayerBar(
         isPodcast = podcast.isPodcast,
         isPersonalFm = playContext == PlaybackController.CONTEXT_PERSONAL_FM,
         personalFmMode = personalFmMode,
+        personalFmModes = personalFmModes,
         playerButtonLayout = playerButtonLayout,
         isHeartModeActive = playContext == PlaybackController.CONTEXT_INTELLIGENCE,
         isHeartModeAvailable = isHeartModeAvailable,
@@ -474,6 +476,7 @@ internal class PlayerBarParts(
     val isPodcast: Boolean,
     val isPersonalFm: Boolean,
     val personalFmMode: PersonalFmMode,
+    val personalFmModes: List<PersonalFmMode>,
     val playerButtonLayout: PlayerButtonLayoutConfig = PlayerButtonLayout.DEFAULT,
     val isHeartModeActive: Boolean = false,
     val isHeartModeAvailable: Boolean = true,
@@ -748,7 +751,7 @@ internal class PlayerBarParts(
             val transportOutline = if (outlined) Modifier.border(1.dp, DesktopColors.Outline, CircleShape) else Modifier
             resolvedButtons.forEach { button ->
                 when (button) {
-                    DESKTOP_CONTROL_FM_MODE -> FmModeButton(size = transportSize)
+                    DESKTOP_CONTROL_FM_MODE -> if (personalFmModes.isNotEmpty()) FmModeButton(size = transportSize)
                     DESKTOP_CONTROL_FM_DISLIKE -> BarIconButton(
                         MelodiaIcons.Delete,
                         S.player.core.dislikeActionDesc,
@@ -897,7 +900,7 @@ internal class PlayerBarParts(
         Box {
             BarIconButton(
                 MelodiaIcons.Tune,
-                S.desktop.personalFmMode(personalFmMode.displayName),
+                S.desktop.personalFmMode(S.home.fmModeName(personalFmMode)),
                 enabled = hasTrack,
                 highlighted = true,
                 size = size,
@@ -906,6 +909,7 @@ internal class PlayerBarParts(
             PersonalFmModePopup(
                 expanded = menuOpen,
                 onDismiss = { menuOpen = false },
+                modes = personalFmModes,
                 currentMode = personalFmMode,
                 onSelectMode = { mode ->
                     if (mode != personalFmMode) playerViewModel.switchPersonalFmMode(mode)
@@ -1307,6 +1311,7 @@ internal fun rememberPlaybackParts(controller: PlaybackController, playerViewMod
     val podcast by playerViewModel.podcastState.collectAsState()
     val playContext by controller.playContext.collectAsState()
     val personalFmMode by playerViewModel.personalFmMode.collectAsState()
+    val personalFmModes by playerViewModel.personalFmModes.collectAsState()
     val playerButtonLayout by playerViewModel.playerButtonLayout.collectAsState()
     val sleepTimerRemaining by controller.sleepTimerRemaining.collectAsState()
     val currentQueueItem by controller.currentQueueItem.collectAsState()
@@ -1324,6 +1329,7 @@ internal fun rememberPlaybackParts(controller: PlaybackController, playerViewMod
         isPodcast = podcast.isPodcast,
         isPersonalFm = playContext == PlaybackController.CONTEXT_PERSONAL_FM,
         personalFmMode = personalFmMode,
+        personalFmModes = personalFmModes,
         playerButtonLayout = playerButtonLayout,
         isHeartModeActive = playContext == PlaybackController.CONTEXT_INTELLIGENCE,
         isHeartModeAvailable = isHeartModeAvailable,

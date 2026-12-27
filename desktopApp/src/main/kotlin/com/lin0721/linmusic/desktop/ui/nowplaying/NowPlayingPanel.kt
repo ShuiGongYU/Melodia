@@ -530,6 +530,7 @@ private fun PanelTitle(track: NowPlaying, controller: PlaybackController, player
 @Composable
 private fun PersonalFmPanelTitle(playerViewModel: PlayerViewModel, modifier: Modifier) {
     val personalFmMode by playerViewModel.personalFmMode.collectAsState()
+    val personalFmModes by playerViewModel.personalFmModes.collectAsState()
     var modeMenuOpen by remember { mutableStateOf(false) }
 
     Row(
@@ -546,19 +547,22 @@ private fun PersonalFmPanelTitle(playerViewModel: PlayerViewModel, modifier: Mod
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f, fill = false)
         )
-        Box {
-            PersonalFmModePill(
-                mode = personalFmMode,
-                onClick = { modeMenuOpen = true }
-            )
-            PersonalFmModePopup(
-                expanded = modeMenuOpen,
-                onDismiss = { modeMenuOpen = false },
-                currentMode = personalFmMode,
-                onSelectMode = { mode ->
-                    if (mode != personalFmMode) playerViewModel.switchPersonalFmMode(mode)
-                }
-            )
+        if (personalFmModes.isNotEmpty()) {
+            Box {
+                PersonalFmModePill(
+                    mode = personalFmMode,
+                    onClick = { modeMenuOpen = true }
+                )
+                PersonalFmModePopup(
+                    expanded = modeMenuOpen,
+                    onDismiss = { modeMenuOpen = false },
+                    modes = personalFmModes,
+                    currentMode = personalFmMode,
+                    onSelectMode = { mode ->
+                        if (mode != personalFmMode) playerViewModel.switchPersonalFmMode(mode)
+                    }
+                )
+            }
         }
     }
 }

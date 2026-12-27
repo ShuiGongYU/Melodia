@@ -66,6 +66,7 @@ import com.lin0721.linmusic.core.player.PlayMode
 import com.lin0721.linmusic.core.player.PlaybackController
 import com.lin0721.linmusic.core.player.QueueItem
 import com.lin0721.linmusic.core.player.SimilarRoamingController
+import com.lin0721.linmusic.core.player.queueContextLabel
 import com.lin0721.linmusic.core.player.resolveQueueSourceDestination
 import com.lin0721.linmusic.core.share.SongShareLink
 import com.lin0721.linmusic.core.source.MusicPlatform
@@ -131,6 +132,7 @@ fun PlayQueuePanel(
     val playSource by controller.playSource.collectAsState()
     val playMode by controller.playMode.collectAsState()
     val personalFmMode by playerViewModel.personalFmMode.collectAsState()
+    val personalFmModes by playerViewModel.personalFmModes.collectAsState()
     val podcastProgress by playerViewModel.podcastProgress.collectAsState()
     val isRoaming = playContext == SimilarRoamingController.CONTEXT_ROAMING
     val isPersonalFm = playContext == PlaybackController.CONTEXT_PERSONAL_FM
@@ -148,7 +150,7 @@ fun PlayQueuePanel(
             resolveQueueSourceDestination(playSource, playContext, currentItem)
         }
     }
-    val sourceLabel = sourceDestination?.label ?: playContext?.takeIf {
+    val sourceLabel = sourceDestination?.label ?: queueContextLabel(playContext)?.takeIf {
         !singleTrackContext && !isIntelligence && it != PlaybackController.CONTEXT_PODCAST
     }
 
@@ -262,6 +264,7 @@ fun PlayQueuePanel(
         if (isPersonalFm) {
             PersonalFmQueueBanner(
                 mode = personalFmMode,
+                showMode = personalFmModes.isNotEmpty(),
                 onExitFm = playerViewModel::disablePersonalFm,
                 modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp)
             )
@@ -441,6 +444,7 @@ private fun QueueHeader(
 @Composable
 private fun PersonalFmQueueBanner(
     mode: PersonalFmMode,
+    showMode: Boolean,
     onExitFm: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -453,7 +457,7 @@ private fun PersonalFmQueueBanner(
     ) {
         Icon(MelodiaIcons.Radio, null, tint = DesktopColors.AccentText, modifier = Modifier.size(16.dp))
         Text(
-            S.player.queue.queueModePersonalFm(mode.displayName),
+            if (showMode) S.player.queue.queueModePersonalFm(S.home.fmModeName(mode)) else S.home.personalFmTitle,
             color = DesktopColors.TextPrimary,
             fontSize = 13.sp,
             fontWeight = FontWeight.Medium,
