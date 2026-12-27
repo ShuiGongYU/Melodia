@@ -186,6 +186,9 @@ fun WindowScope.MelodiaDesktopApp(
         }
     }
     val browsePlatform by deps.homeViewModel.browsePlatform.collectAsState()
+    LaunchedEffect(browsePlatform) {
+        state.syncHomePlatform(browsePlatform)
+    }
     val defaultPlaylistPrivate by deps.settingsPreferences.defaultPlaylistPrivate.collectAsState(initial = false)
     val hasNowPlaying by remember(controller) {
         controller.nowPlaying.map { it != null }.distinctUntilChanged()

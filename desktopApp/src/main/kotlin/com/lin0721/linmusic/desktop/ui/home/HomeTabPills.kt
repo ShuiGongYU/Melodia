@@ -45,7 +45,9 @@ import androidx.compose.ui.zIndex
 import com.lin0721.linmusic.core.i18n.AppI18n
 import com.lin0721.linmusic.core.i18n.S
 import com.lin0721.linmusic.core.platform.PlatformCapabilities
+import com.lin0721.linmusic.core.platform.usesPlatformRepository
 import com.lin0721.linmusic.core.source.MusicPlatform
+import com.lin0721.linmusic.feature.music.ui.PlatformHomePage
 import com.lin0721.linmusic.core.ui.icons.MelodiaIcons
 import com.lin0721.linmusic.core.ui.icons.Swap
 import com.lin0721.linmusic.desktop.ui.components.uiTween
@@ -75,12 +77,8 @@ fun HomeTabPills(
     browsePlatform: MusicPlatform = MusicPlatform.NETEASE
 ) {
     val capabilities = PlatformCapabilities.of(browsePlatform)
-    val isExternalPlatform = browsePlatform != MusicPlatform.NETEASE && browsePlatform != MusicPlatform.LOCAL
-    val showSecondaryPill = when {
-        browsePlatform == MusicPlatform.LOCAL -> false
-        isExternalPlatform -> capabilities.supportsFollowNewWorks
-        else -> true
-    }
+    val isExternalPlatform = browsePlatform.usesPlatformRepository
+    val showSecondaryPill = browsePlatform == MusicPlatform.NETEASE
     val secondaryTarget = showSecondaryPill && selectedTab == HOME_TAB_MUSIC
     var secondaryMounted by remember { mutableStateOf(secondaryTarget) }
     var secondaryVisible by remember { mutableStateOf(secondaryTarget) }
@@ -101,15 +99,23 @@ fun HomeTabPills(
     Row(modifier.padding(horizontal = 24.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
         if (browsePlatform != MusicPlatform.LOCAL) {
             val labels = when {
-                isExternalPlatform -> listOf(S.home.discoverTitle, S.home.filterMusic)
+                isExternalPlatform -> PlatformHomePage.entries.map { page ->
+                    when (page) {
+                        PlatformHomePage.RECOMMEND -> S.home.tabRecommend
+                        PlatformHomePage.RANK -> S.home.tabRank
+                        PlatformHomePage.NEW -> S.home.tabNew
+                        PlatformHomePage.CATEGORY -> S.home.tabCategory
+                    }
+                }
                 capabilities.supportsPodcast -> HomeTabLabels
                 else -> HomeTabLabels.take(2)
             }
+            val effectiveSelectedTab = if (isExternalPlatform && selectedTab !in labels.indices) 0 else selectedTab
             labels.forEachIndexed { index, label ->
-                val joinsSecondary = index == HOME_TAB_MUSIC && secondaryMounted
+                val joinsSecondary = !isExternalPlatform && index == HOME_TAB_MUSIC && secondaryMounted
                 HomePill(
                     text = label,
-                    selected = index == selectedTab,
+                    selected = index == effectiveSelectedTab,
                     onClick = { onSelect(index) },
                     // 压在二级胶囊上层，贴合处的圆角弧线盖在「最新」直边前面
                     modifier = Modifier
@@ -127,7 +133,7 @@ fun HomeTabPills(
                         modifier = Modifier.overlapStart(PillRadius)
                     ) {
                         HomePill(
-                            text = if (isExternalPlatform) S.home.filterFollowNew else S.home.filterLatest,
+                            text = S.home.filterLatest,
                             selected = newWorksSelected,
                             onClick = onNewWorksSelect,
                             shape = JoinEndShape,

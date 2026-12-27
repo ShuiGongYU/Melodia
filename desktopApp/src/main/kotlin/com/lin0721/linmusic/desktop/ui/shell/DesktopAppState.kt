@@ -20,6 +20,7 @@ import com.lin0721.linmusic.desktop.ui.home.HOME_TAB_MUSIC
 import com.lin0721.linmusic.desktop.ui.library.LibraryExtraFilter
 import com.lin0721.linmusic.desktop.ui.lyricsview.LyricsViewState
 import com.lin0721.linmusic.core.source.MusicPlatform
+import com.lin0721.linmusic.core.platform.usesPlatformRepository
 import com.lin0721.linmusic.desktop.ui.navigation.BackStack
 import com.lin0721.linmusic.desktop.ui.navigation.DesktopRoute
 import com.lin0721.linmusic.desktop.ui.nowplaying.DockOverlay
@@ -30,6 +31,7 @@ import com.lin0721.linmusic.feature.library.ui.LibraryFilter
 import com.lin0721.linmusic.feature.library.ui.LibraryItem
 import com.lin0721.linmusic.feature.library.ui.LibraryItemType
 import com.lin0721.linmusic.feature.library.ui.LibrarySortOrder
+import com.lin0721.linmusic.feature.music.ui.PlatformHomePage
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
@@ -42,6 +44,8 @@ class DesktopAppState(
     private val library: LibraryViewControl,
     private val persistDockOpen: (Boolean) -> Unit
 ) {
+    var homePlatform by mutableStateOf(MusicPlatform.NETEASE)
+        private set
     var homeTab by mutableStateOf(HOME_TAB_ALL)
         private set
     var showNewWorks by mutableStateOf(false)
@@ -159,8 +163,12 @@ class DesktopAppState(
     }
 
     private fun restore(ui: UiSnapshot) {
-        homeTab = ui.homeTab
-        showNewWorks = ui.showNewWorks
+        homeTab = normalizeHomeTab(ui.homeTab, homePlatform)
+        showNewWorks = if (homePlatform.usesPlatformRepository || homePlatform == MusicPlatform.LOCAL) {
+            false
+        } else {
+            ui.showNewWorks
+        }
         applyLibraryMode(ui.libraryMode)
         pane.updateViewMode(ui.libraryViewMode, LibraryMode.DEFAULT)
         pane.updateViewMode(ui.libraryExpandedViewMode, LibraryMode.EXPANDED)
@@ -190,11 +198,34 @@ class DesktopAppState(
         showNewWorks = false
     }
 
-    // 点任意主胶囊都回到该 tab 的默认内容，「最新」只能由二级胶囊单独选中；
-    // 已在「音乐」默认内容时再点「音乐」则回到「全部」，收起二级胶囊
-    fun selectHomeTab(tab: Int) = record {
-        homeTab = if (tab == HOME_TAB_MUSIC && homeTab == HOME_TAB_MUSIC && !showNewWorks) HOME_TAB_ALL else tab
+    private fun normalizeHomeTab(tab: Int, platform: MusicPlatform): Int = when {
+        platform == MusicPlatform.LOCAL -> HOME_TAB_ALL
+        platform.usesPlatformRepository -> if (tab in PlatformHomePage.entries.indices) tab else HOME_TAB_ALL
+        else -> tab
+    }
+
+    // 切换浏览平台时回到首页默认页（推荐/全部），不额外增加历史步骤
+    fun syncHomePlatform(platform: MusicPlatform) {
+        if (homePlatform == platform) return
+        homePlatform = platform
+        homeTab = HOME_TAB_ALL
         showNewWorks = false
+        absorbUiChange()
+    }
+
+    // 网易云再点「音乐」回到「全部」；外部平台四个胶囊平级，重复点击停留在当前页
+    fun selectHomeTab(tab: Int) {
+        val isExternal = homePlatform.usesPlatformRepository
+        val normalized = normalizeHomeTab(tab, homePlatform)
+        if (isExternal && normalized == homeTab && !showNewWorks) return
+        record {
+            homeTab = if (!isExternal && homePlatform == MusicPlatform.NETEASE && normalized == HOME_TAB_MUSIC && homeTab == HOME_TAB_MUSIC && !showNewWorks) {
+                HOME_TAB_ALL
+            } else {
+                normalized
+            }
+            showNewWorks = false
+        }
     }
 
     fun selectNewWorks(selected: Boolean) = record { showNewWorks = selected }
