@@ -87,6 +87,7 @@ import com.lin0721.linmusic.core.ui.components.CollectPromptEffect
 import com.lin0721.linmusic.core.ui.components.CoverPreviewOverlay
 import com.lin0721.linmusic.core.ui.components.CoverPreviewState
 import com.lin0721.linmusic.core.platform.PlatformCapabilities
+import com.lin0721.linmusic.core.platform.usesPlatformRepository
 import com.lin0721.linmusic.core.platform.hasPublicFallback
 import com.lin0721.linmusic.core.platform.PlatformMessages
 import com.lin0721.linmusic.core.ui.components.PlatformLoginBottomSheet
@@ -376,6 +377,15 @@ fun MelodiaApp() {
 
     val playerSheet = rememberMelodiaPlayerSheetState()
     val navigation = rememberMelodiaNavigationState()
+    var lastBrowsePlatform by remember { mutableStateOf(browsePlatform) }
+    LaunchedEffect(browsePlatform) {
+        if (lastBrowsePlatform != browsePlatform) {
+            lastBrowsePlatform = browsePlatform
+            navigation.resetHomeTabForPlatformSwitch()
+        } else {
+            navigation.normalizeHomeTabForPlatform(browsePlatform.usesPlatformRepository)
+        }
+    }
     val coverPreviewState = remember { CoverPreviewState() }
     val pluginContent: PluginContent = koinInject()
     LaunchedEffect(navigation) { pluginContent.opens.collect { navigation.openPlaylist(it.id, false) } }
@@ -1230,14 +1240,12 @@ fun MelodiaApp() {
                                     onNavigateToPlaylistEntity = { entityId, isAlbum -> navigation.openPlaylistEntity(entityId, isAlbum) },
                                     onNavigateToArtistEntity = { entityId -> navigation.openArtistEntity(entityId) },
                                     onNavigateToRadio = { id -> navigation.openRadio(id) },
-                                    onNavigateToPlaylistCategory = { category -> navigation.openPlaylistCategory(category) },
-                                    onNavigateToPlatformCategory = { platform, id, name, parentId, parentName, colorIndex ->
-                                        navigation.openPlatformCategory(platform, id, name, parentId, parentName, colorIndex)
-                                    },
+                                    onNavigateToPlatformCategory = navigation::openPlatformCategory,
+                                    onNavigateToScene = navigation::openScene,
                                     onNavigateToProfile = { uid -> navigation.openProfile(uid) },
                                     onNavigateToFollowList = { uid, mode -> navigation.openFollowList(uid, mode) },
                                     onNavigateToPrivateChat = { uid -> navigation.openPrivateChat(uid) },
-                                    onHomeTabSelected = { navigation.selectHomeTab(it) },
+                                    onHomeTabSelected = { navigation.selectHomeTab(it, isExternalPlatform = browsePlatform.usesPlatformRepository) },
                                     onShowMusicNewWorksChanged = { navigation.updateShowMusicNewWorks(it) },
                                     onNavigateToSearch = navigation::openSearch,
                                     onNavigateToLocalMusic = { navigation.openLocalMusic() },
@@ -1250,6 +1258,12 @@ fun MelodiaApp() {
                                             playerSheet.animateTo(true, 0f)
                                         }
                                     },
+                                    onOpenPlatformLogin = { platform ->
+                                        platformLoginAddAccount = allAccounts.any { it.platform == platform }
+                                        platformLoginSheet = platform
+                                    },
+                                    isMiniPlayerLiked = isMiniPlayerLiked,
+                                    onMiniPlayerLikeClick = onMiniPlayerLikeClick,
                                     onBack = { handleBack() },
                                     isLocalPlaylistsRootTab = navigation.activeTab == Screen.LocalPlaylists
                                 )

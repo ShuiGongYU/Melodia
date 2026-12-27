@@ -161,6 +161,9 @@ fun SongRow(
     selectionChecked: Boolean? = null,
     // 列表最大序号的位数，序号列按它留宽，整列才对齐
     indexDigits: Int = 2,
+    // 序号下面的小字，榜单用来放升降
+    indexSubLabel: String? = null,
+    highlightTopIndex: Boolean = false,
     bottomSlot: (@Composable ColumnScope.() -> Unit)? = null,
     // 歌手行尾部内联附加内容，保持歌曲行严格两行高度
     subtitleTrailingSlot: (@Composable RowScope.() -> Unit)? = null,
@@ -240,16 +243,27 @@ fun SongRow(
             if (index != null) {
                 // 按 sp 换算，系统字号放大时序号列跟着变宽
                 val indexMinWidth = with(LocalDensity.current) { max(28.dp, (indexDigits * 9 + 8).sp.toDp()) }
-                Text(
-                    text = index.toString(),
-                    color = if (isActive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.Bold,
-                    maxLines = 1,
-                    softWrap = false,
-                    modifier = Modifier.widthIn(min = indexMinWidth),
-                    textAlign = TextAlign.Start
-                )
+                val highlighted = isActive || (highlightTopIndex && index <= 3)
+                Column(modifier = Modifier.widthIn(min = indexMinWidth)) {
+                    Text(
+                        text = index.toString(),
+                        color = if (highlighted) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        softWrap = false,
+                        textAlign = TextAlign.Start
+                    )
+                    if (indexSubLabel != null) {
+                        Text(
+                            text = indexSubLabel,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            fontSize = 10.sp,
+                            maxLines = 1,
+                            softWrap = false
+                        )
+                    }
+                }
             }
 
             val qualitySongId = data.qualitySongId?.takeIf { it > 0 && data.platform == null }

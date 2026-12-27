@@ -94,6 +94,7 @@ fun AntiFlickerCoverImage(
     url: String,
     modifier: Modifier = Modifier,
     contentScale: ContentScale = ContentScale.Crop,
+    alignment: Alignment = Alignment.Center,
     onImageLoaded: ((android.graphics.Bitmap) -> Unit)? = null
 ) {
     val context = LocalContext.current
@@ -113,6 +114,7 @@ fun AntiFlickerCoverImage(
                         .build()
                 },
                 contentDescription = null,
+                alignment = alignment,
                 contentScale = contentScale,
                 onState = { state ->
                     when (state) {

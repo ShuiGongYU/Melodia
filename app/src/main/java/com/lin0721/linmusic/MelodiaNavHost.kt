@@ -21,6 +21,8 @@ import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.lin0721.linmusic.core.platform.repository.UnifiedPlaylistTag
+import com.lin0721.linmusic.core.platform.repository.UnifiedScene
 import com.lin0721.linmusic.core.source.MusicPlatform
 import com.lin0721.linmusic.core.ui.back.PredictiveBackTransitionContainer
 import com.lin0721.linmusic.core.ui.back.predictiveContentTransform
@@ -40,6 +42,8 @@ import com.lin0721.linmusic.feature.localmusic.ui.playlist.LocalPlaylistScreen
 import com.lin0721.linmusic.feature.localmusic.ui.playlist.LocalPlaylistsScreen
 import com.lin0721.linmusic.feature.localmusic.ui.songs.LocalSongsScreen
 import com.lin0721.linmusic.feature.localmusic.ui.tageditor.LocalTagEditorScreen
+import com.lin0721.linmusic.feature.music.ui.PlatformCategoryScreen
+import com.lin0721.linmusic.feature.music.ui.PlatformSceneDetailScreen
 import com.lin0721.linmusic.feature.profile.ui.FollowListMode
 import com.lin0721.linmusic.feature.profile.ui.PlatformProfileScreen
 import com.lin0721.linmusic.feature.profile.ui.ProfileScreen
@@ -64,8 +68,8 @@ fun MelodiaNavHost(
     onNavigateToPlaylistEntity: (entityId: String, isAlbum: Boolean) -> Unit = { _, _ -> },
     onNavigateToArtistEntity: (entityId: String) -> Unit = {},
     onNavigateToRadio: (Long) -> Unit,
-    onNavigateToPlaylistCategory: (String) -> Unit,
-    onNavigateToPlatformCategory: (MusicPlatform, Int, String, Int, String, Int) -> Unit = { _, _, _, _, _, _ -> },
+    onNavigateToPlatformCategory: (MusicPlatform, UnifiedPlaylistTag) -> Unit,
+    onNavigateToScene: (UnifiedScene) -> Unit,
     onNavigateToProfile: (Long) -> Unit,
     onNavigateToFollowList: (Long, FollowListMode) -> Unit,
     onNavigateToPrivateChat: (Long) -> Unit,
@@ -76,6 +80,9 @@ fun MelodiaNavHost(
     onNavigateToScreen: (Screen) -> Unit,
     onOpenRecognition: () -> Unit,
     onOpenPlayer: () -> Unit,
+    onOpenPlatformLogin: (MusicPlatform) -> Unit = {},
+    isMiniPlayerLiked: Boolean = false,
+    onMiniPlayerLikeClick: () -> Unit = {},
     onBack: () -> Unit,
     isLocalPlaylistsRootTab: Boolean = false
 ) {
@@ -165,6 +172,8 @@ fun MelodiaNavHost(
                             onShowNewWorksFeedChanged = onShowMusicNewWorksChanged,
                             onPlaylistClick = onNavigateToPlaylist,
                             onPlaylistEntityClick = onNavigateToPlaylistEntity,
+                            onArtistEntityClick = onNavigateToArtistEntity,
+                            onOpenScene = onNavigateToScene,
                             onArtistClick = onNavigateToArtist,
                             onRadioClick = onNavigateToRadio,
                             onPodcastSubscribedClick = { onNavigateToScreen(Screen.PodcastSubscribed) },
@@ -177,6 +186,9 @@ fun MelodiaNavHost(
                             onCloudClick = { onNavigateToScreen(Screen.Cloud) },
                             onOpenSidebar = onOpenSidebar,
                             onOpenPlayer = onOpenPlayer,
+                            onOpenPlatformLogin = onOpenPlatformLogin,
+                            isMiniPlayerLiked = isMiniPlayerLiked,
+                            onMiniPlayerLikeClick = onMiniPlayerLikeClick,
                             onOpenLocalMusic = onNavigateToLocalMusic,
                             onLoginScreenVisibilityChanged = onLoginScreenVisibilityChanged
                         )
@@ -205,7 +217,9 @@ fun MelodiaNavHost(
                         onPlaylistClick = onNavigateToPlaylist,
                         onArtistClick = onNavigateToArtist,
                         onRadioClick = onNavigateToRadio,
-                        onPlaylistCategoryClick = onNavigateToPlaylistCategory,
+                        onPlaylistCategoryClick = { name ->
+                            onNavigateToPlatformCategory(MusicPlatform.NETEASE, UnifiedPlaylistTag(id = 0, name = name))
+                        },
                         onOpenRecognition = onOpenRecognition,
                         onNavigateToPrivateChat = onNavigateToPrivateChat,
                         onPlaylistEntityClick = onNavigateToPlaylistEntity,
@@ -371,7 +385,9 @@ fun MelodiaNavHost(
                         PlatformProfileScreen(
                             platform = browsePlatform,
                             onBack = onBack,
-                            onPlaylistEntityClick = { entityId -> onNavigateToPlaylistEntity(entityId, false) }
+                            onPlaylistEntityClick = { entityId -> onNavigateToPlaylistEntity(entityId, false) },
+                            onAlbumEntityClick = { entityId -> onNavigateToPlaylistEntity(entityId, true) },
+                            onArtistEntityClick = onNavigateToArtistEntity
                         )
                     } else {
                         val profile = userProfile
@@ -396,34 +412,30 @@ fun MelodiaNavHost(
                     PlatformProfileScreen(
                         platform = targetPlatform,
                         onBack = onBack,
-                        onPlaylistEntityClick = { entityId -> onNavigateToPlaylistEntity(entityId, false) }
+                        onPlaylistEntityClick = { entityId -> onNavigateToPlaylistEntity(entityId, false) },
+                        onAlbumEntityClick = { entityId -> onNavigateToPlaylistEntity(entityId, true) },
+                        onArtistEntityClick = onNavigateToArtistEntity
                     )
                 }
                 is Screen.KugouProfile -> {
                     PlatformProfileScreen(
                         platform = MusicPlatform.KUGOU,
                         onBack = onBack,
-                        onPlaylistEntityClick = { entityId -> onNavigateToPlaylistEntity(entityId, false) }
-                    )
-                }
-                is Screen.PlaylistCategory -> {
-                    com.lin0721.linmusic.feature.search.ui.PlaylistCategoryScreen(
-                        category = screen.category,
-                        onBack = onBack,
-                        onPlaylistClick = { id -> onNavigateToPlaylist(id, false) }
+                        onPlaylistEntityClick = { entityId -> onNavigateToPlaylistEntity(entityId, false) },
+                        onAlbumEntityClick = { entityId -> onNavigateToPlaylistEntity(entityId, true) },
+                        onArtistEntityClick = onNavigateToArtistEntity
                     )
                 }
                 is Screen.PlatformCategory -> {
-                    com.lin0721.linmusic.feature.music.ui.PlatformCategoryScreen(
+                    PlatformCategoryScreen(
                         platform = screen.platform,
-                        parentCategoryId = screen.parentCategoryId,
-                        parentCategoryName = screen.parentCategoryName,
-                        initialCategoryId = screen.categoryId,
-                        initialCategoryName = screen.categoryName,
-                        initialColorIndex = screen.colorIndex,
+                        category = UnifiedPlaylistTag(id = screen.categoryId, name = screen.categoryName),
                         onBack = onBack,
-                        onPlaylistClick = { playlist -> onNavigateToPlaylistEntity(playlist.id.canonical, false) }
+                        onPlaylistClick = { onNavigateToPlaylistEntity(it.id.canonical, false) }
                     )
+                }
+                is Screen.PlatformScene -> {
+                    PlatformSceneDetailScreen(scene = screen.scene, onBack = onBack)
                 }
                 is Screen.Profile -> {
                     com.lin0721.linmusic.feature.profile.ui.ProfileScreen(
