@@ -23,6 +23,7 @@ internal interface LibMpv : Library {
     fun mpv_observe_property(ctx: Pointer, replyUserdata: Long, name: String, format: Int): Int
     fun mpv_wait_event(ctx: Pointer, timeout: Double): Pointer?
     fun mpv_wakeup(ctx: Pointer)
+    fun mpv_destroy(ctx: Pointer)
     fun mpv_terminate_destroy(ctx: Pointer)
     fun mpv_error_string(error: Int): String?
 

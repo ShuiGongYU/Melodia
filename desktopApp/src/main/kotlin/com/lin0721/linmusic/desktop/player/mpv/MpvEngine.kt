@@ -70,6 +70,8 @@ class MpvEngine private constructor(
 
     private val ctx: Pointer = mpv.mpv_create() ?: throw IllegalStateException("mpv_create 返回空句柄")
     private val running = AtomicBoolean(true)
+    // 收到 SHUTDOWN 只表示事件循环结束，句柄仍需由 release 回收一次。
+    private val released = AtomicBoolean(false)
     private val eventThread: Thread
     @Volatile private var lastAudioInfo: MpvAudioInfo? = null
     @Volatile private var cachedDeviceListJson: String? = null
@@ -95,7 +97,11 @@ class MpvEngine private constructor(
         setOption("demuxer-max-back-bytes", "16MiB")
         diskCacheDir?.let(::enableDiskCache)
         extraOptions.forEach { (name, value) -> setOption(name, value) }
-        check(mpv.mpv_initialize(ctx) >= 0) { "mpv_initialize 失败" }
+        if (mpv.mpv_initialize(ctx) < 0) {
+            // 构造失败时调用方拿不到引擎，无法再通过 release 回收句柄。
+            mpv.mpv_destroy(ctx)
+            error("mpv_initialize 失败")
+        }
         mpv.mpv_observe_property(ctx, OBSERVE_TIME_POS, "time-pos", MpvConst.FORMAT_DOUBLE)
         mpv.mpv_observe_property(ctx, OBSERVE_DURATION, "duration", MpvConst.FORMAT_DOUBLE)
         mpv.mpv_observe_property(ctx, OBSERVE_PAUSE, "pause", MpvConst.FORMAT_FLAG)
@@ -239,10 +245,11 @@ class MpvEngine private constructor(
     }
 
     fun release() {
-        if (!running.compareAndSet(true, false)) return
-        mpv.mpv_wakeup(ctx)
+        if (!released.compareAndSet(false, true)) return
+        val wasRunning = running.getAndSet(false)
+        if (wasRunning) mpv.mpv_wakeup(ctx)
         eventThread.join(1000)
-        mpv.mpv_terminate_destroy(ctx)
+        if (wasRunning) mpv.mpv_terminate_destroy(ctx) else mpv.mpv_destroy(ctx)
     }
 
     private fun eventLoop() {
