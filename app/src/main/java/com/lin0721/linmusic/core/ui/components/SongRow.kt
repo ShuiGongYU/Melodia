@@ -216,6 +216,8 @@ fun SongRow(
         else -> 12.dp
     }
     val verticalPadding = when {
+        // 无封面的乐章行收紧间距
+        !showCover -> if (isExpanded) 9.dp else 6.dp
         compact && isExpanded -> 13.dp
         compact -> 9.dp
         isExpanded -> 14.dp

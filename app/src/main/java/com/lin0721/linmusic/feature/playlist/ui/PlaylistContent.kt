@@ -15,15 +15,12 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import com.lin0721.linmusic.core.ui.icons.MelodiaIcons
-import com.lin0721.linmusic.core.ui.icons.ChevronDown
 import com.lin0721.linmusic.core.ui.icons.ChevronRight
-import com.lin0721.linmusic.core.ui.icons.ChevronUp
 import com.lin0721.linmusic.core.ui.icons.Locate
 import com.lin0721.linmusic.core.ui.theme.MelodiaSpacing
 import com.lin0721.linmusic.feature.playlist.domain.AlbumWork
 import com.lin0721.linmusic.feature.playlist.domain.AlbumWorkListItem
 import com.lin0721.linmusic.feature.playlist.domain.buildAlbumWorkList
-import com.lin0721.linmusic.feature.playlist.domain.collapsibleWorkKeys
 import com.lin0721.linmusic.feature.playlist.domain.findAlbumWorkHeaderKey
 import com.lin0721.linmusic.feature.playlist.domain.findAlbumWorkItemIndex
 import androidx.compose.runtime.*
@@ -210,11 +207,7 @@ fun PlaylistContent(
     val hasWorkGroups = remember(albumWorkItems) {
         albumWorkItems.any { it is AlbumWorkListItem.Header }
     }
-    val collapsibleKeys = remember(effectiveWorks) {
-        collapsibleWorkKeys(effectiveWorks)
-    }
     val showOwnedActionPills = canRemoveFromPlaylist && !isDailyRecommend
-    val showWorkActionPills = !showOwnedActionPills && hasWorkGroups
 
     // ── 定位当前播放歌曲：目标不在已加载/未过滤出的范围内时展示悬浮按钮
     val targetTrackId = currentTrackId?.toLongOrNull()
@@ -229,7 +222,6 @@ fun PlaylistContent(
     // 曲目行在 LazyColumn 里的起始下标：header + 视条件出现的胶囊行/日期行
     val trackListStartIndex = 1 +
         (if (showOwnedActionPills) 1 else 0) +
-        (if (showWorkActionPills) 1 else 0) +
         (if (playlist.id == -1L && showHistoryDatePicker) 1 else 0) +
         (if (playlist.id == -2L) 1 else 0)
 
@@ -415,36 +407,6 @@ fun PlaylistContent(
                             onSortClick = { showSortSheet = true },
                             onEditInfoClick = onEditInfoClick
                         )
-                    }
-                }
-            }
-
-            if (showWorkActionPills) {
-                item(key = "work_actions") {
-                    AnimatedVisibility(
-                        visible = !searchFullyRevealed,
-                        enter   = uiEnter(fadeIn() + expandVertically(expandFrom = Alignment.Top)),
-                        exit    = uiExit(fadeOut() + shrinkVertically(shrinkTowards = Alignment.Top))
-                    ) {
-                        val p = S.playlist
-                        val allCollapsed = collapsibleKeys.all { it in collapsedWorkKeys }
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = MelodiaSpacing.md)
-                                .padding(bottom = MelodiaSpacing.sm),
-                            horizontalArrangement = Arrangement.spacedBy(MelodiaSpacing.sm),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            ActionPill(
-                                icon = if (allCollapsed) MelodiaIcons.ChevronDown else MelodiaIcons.ChevronUp,
-                                label = if (allCollapsed) p.expandAllWorks else p.collapseAllWorks,
-                                enabled = true,
-                                onClick = {
-                                    collapsedWorkKeys = toggleAllWorkCollapse(effectiveWorks, collapsedWorkKeys)
-                                }
-                            )
-                        }
                     }
                 }
             }

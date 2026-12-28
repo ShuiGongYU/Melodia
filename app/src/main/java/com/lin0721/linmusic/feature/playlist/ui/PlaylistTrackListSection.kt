@@ -3,7 +3,8 @@ package com.lin0721.linmusic.feature.playlist.ui
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -46,7 +47,6 @@ import com.lin0721.linmusic.core.ui.components.TrackSelectionUi
 import com.lin0721.linmusic.core.ui.icons.ChevronUp
 import com.lin0721.linmusic.core.ui.icons.MelodiaIcons
 import com.lin0721.linmusic.core.ui.icons.MoreVert
-import com.lin0721.linmusic.core.ui.icons.Play
 import com.lin0721.linmusic.core.ui.theme.MelodiaSpacing
 import com.lin0721.linmusic.core.ui.theme.uiSpec
 import com.lin0721.linmusic.core.ui.theme.uiTween
@@ -333,6 +333,7 @@ private fun PlaylistTrackTrailingSlot(
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun AlbumWorkHeaderRow(
     workIndex: Int,
@@ -374,7 +375,11 @@ private fun AlbumWorkHeaderRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(onClick = onToggle)
+            .combinedClickable(
+                onClick = onToggle,
+                onLongClickLabel = p.moreActionsDesc,
+                onLongClick = if (selecting) null else ({ menuExpanded = true })
+            )
             .padding(
                 start = MelodiaSpacing.md,
                 end = MelodiaSpacing.sm,
@@ -385,6 +390,25 @@ private fun AlbumWorkHeaderRow(
         horizontalArrangement = Arrangement.spacedBy(MelodiaSpacing.xs)
     ) {
         Column(modifier = Modifier.weight(1f)) {
+            DropdownMenu(
+                expanded = menuExpanded,
+                onDismissRequest = { menuExpanded = false }
+            ) {
+                DropdownMenuItem(
+                    text = { Text(p.playWorkDesc, fontSize = 14.sp) },
+                    onClick = {
+                        menuExpanded = false
+                        onPlayWork()
+                    }
+                )
+                DropdownMenuItem(
+                    text = { Text(p.playNext, fontSize = 14.sp) },
+                    onClick = {
+                        menuExpanded = false
+                        onAddWorkToPlayNext()
+                    }
+                )
+            }
             if (composer != null) {
                 Text(
                     text = composer,
@@ -426,58 +450,18 @@ private fun AlbumWorkHeaderRow(
                 )
             }
         }
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            if (!selecting) {
-                MelodiaIconButton(
-                    onClick = onPlayWork,
-                    modifier = Modifier.size(32.dp)
-                ) {
-                    Icon(
-                        imageVector = MelodiaIcons.Play,
-                        contentDescription = p.playWorkDesc,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(20.dp)
-                    )
-                }
-                Box {
-                    MelodiaIconButton(
-                        onClick = { menuExpanded = true },
-                        modifier = Modifier.size(32.dp)
-                    ) {
-                        Icon(
-                            imageVector = MelodiaIcons.MoreVert,
-                            contentDescription = p.moreActionsDesc,
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(20.dp)
-                        )
-                    }
-                    DropdownMenu(
-                        expanded = menuExpanded,
-                        onDismissRequest = { menuExpanded = false }
-                    ) {
-                        DropdownMenuItem(
-                            text = { Text(p.playNext, fontSize = 14.sp) },
-                            onClick = {
-                                menuExpanded = false
-                                onAddWorkToPlayNext()
-                            }
-                        )
-                    }
-                }
-            }
-            MelodiaIconButton(
-                onClick = onToggle,
-                modifier = Modifier.size(32.dp)
-            ) {
-                Icon(
-                    imageVector = MelodiaIcons.ChevronUp,
-                    contentDescription = if (isCollapsed) common.expand else common.collapse,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier
-                        .size(20.dp)
-                        .graphicsLayer { rotationZ = chevronRotation }
-                )
-            }
+        MelodiaIconButton(
+            onClick = onToggle,
+            modifier = Modifier.size(32.dp)
+        ) {
+            Icon(
+                imageVector = MelodiaIcons.ChevronUp,
+                contentDescription = if (isCollapsed) common.expand else common.collapse,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier
+                    .size(20.dp)
+                    .graphicsLayer { rotationZ = chevronRotation }
+            )
         }
     }
 }
