@@ -131,7 +131,7 @@ private fun KugouRankGroupsSection(
     val currentGroup = groups.getOrNull(selectedIndex) ?: return
     val columns = when (density) {
         PlatformHomeDensity.Compact -> 1
-        PlatformHomeDensity.ExpandedPortrait -> 2
+        PlatformHomeDensity.ExpandedPortrait, PlatformHomeDensity.ShortLandscape -> 2
         PlatformHomeDensity.ExpandedLandscape -> 3
     }
 

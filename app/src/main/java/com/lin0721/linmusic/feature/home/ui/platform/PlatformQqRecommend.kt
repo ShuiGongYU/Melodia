@@ -203,9 +203,10 @@ private fun QqDailyPanel(
     val columns = when (density) {
         PlatformHomeDensity.Compact -> 3
         PlatformHomeDensity.ExpandedPortrait -> 5
-        PlatformHomeDensity.ExpandedLandscape -> 6
+        PlatformHomeDensity.ExpandedLandscape, PlatformHomeDensity.ShortLandscape -> 6
     }
-    val collapsedCount = columns * 2
+    val collapsedCount = if (density == PlatformHomeDensity.ShortLandscape) columns else columns * 2
+    val isShort = density == PlatformHomeDensity.ShortLandscape
     val subtitle = if (!isLoggedIn) {
         h.qqDailyLoginPrompt
     } else {
@@ -262,6 +263,68 @@ private fun QqDailyPanel(
                     onRetry = onRetry
                 )
             }
+        }
+    } else if (isShort) {
+        Column(modifier = panelModifier, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Row(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clickable(enabled = isLoggedIn, onClick = onOpenDaily),
+                    verticalAlignment = Alignment.Bottom,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        text = today.dayOfMonth.toString(),
+                        color = MelodiaColors.Accent,
+                        fontSize = 34.sp,
+                        fontWeight = FontWeight.Black,
+                        lineHeight = 32.sp
+                    )
+                    Text(
+                        text = h.dailyRecommendTitle,
+                        color = MelodiaColors.TextPrimary,
+                        fontSize = 20.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        modifier = Modifier.padding(bottom = 2.dp)
+                    )
+                    Text(
+                        text = subtitle,
+                        color = MelodiaColors.TextSecondary,
+                        fontSize = 12.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(bottom = 3.dp)
+                    )
+                }
+                if (isLoggedIn) {
+                    PlatformCirclePlayButton(
+                        contentDescription = h.playDailyRecommendDesc,
+                        onClick = onPlayAll,
+                        size = 38.dp,
+                        iconSize = 20.dp
+                    )
+                } else {
+                    MelodiaButton(onClick = onLoginClick) {
+                        Text(h.goToLogin)
+                    }
+                }
+            }
+            QqDailyCoverWall(
+                isLoggedIn = isLoggedIn,
+                columns = columns,
+                collapsedCount = collapsedCount,
+                dailySongs = dailySongs,
+                expanded = expanded,
+                onToggleExpanded = onToggleExpanded,
+                onPlaySong = onPlaySong,
+                onRetry = onRetry
+            )
         }
     } else {
         Column(modifier = panelModifier, verticalArrangement = Arrangement.spacedBy(12.dp)) {

@@ -210,8 +210,16 @@ private fun QqWeeklyAlbumsSection(
                             }
                         } else {
                             val safeIdx = selectedDayIndex.coerceIn(0, currentState.days.lastIndex)
-                            val columns = if (density == PlatformHomeDensity.ExpandedPortrait) 5 else 2
-                            val collapsedCount = if (density == PlatformHomeDensity.ExpandedPortrait) 10 else 4
+                            val columns = when (density) {
+                                PlatformHomeDensity.ShortLandscape -> 6
+                                PlatformHomeDensity.ExpandedPortrait -> 5
+                                else -> 2
+                            }
+                            val collapsedCount = when (density) {
+                                PlatformHomeDensity.ShortLandscape -> 6
+                                PlatformHomeDensity.ExpandedPortrait -> 10
+                                else -> 4
+                            }
                             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
@@ -225,6 +233,7 @@ private fun QqWeeklyAlbumsSection(
                                                 selectedDayIndex = idx
                                                 dayAlbumsExpanded = false
                                             },
+                                            singleLine = density == PlatformHomeDensity.ShortLandscape,
                                             modifier = Modifier.weight(1f)
                                         )
                                     }
@@ -295,7 +304,8 @@ private fun QqDaySelectorChip(
     day: PlatformNewAlbumDay,
     selected: Boolean,
     onClick: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    singleLine: Boolean = false
 ) {
     val parsed = parseLocalDate(day.date)
     val dayNumber = parsed?.dayOfMonth?.toString() ?: day.date.takeLast(2)
@@ -316,15 +326,11 @@ private fun QqDaySelectorChip(
         animationSpec = colorSpec,
         label = "day_chip_sub"
     )
-    Column(
-        modifier = modifier
-            .clip(RoundedCornerShape(10.dp))
-            .background(bgColor)
-            .clickable(onClick = onClick)
-            .padding(vertical = 8.dp, horizontal = 4.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(1.dp)
-    ) {
+    val chipModifier = modifier
+        .clip(RoundedCornerShape(10.dp))
+        .background(bgColor)
+        .clickable(onClick = onClick)
+    val texts: @Composable () -> Unit = {
         if (label.isNotBlank()) {
             Text(
                 text = label,
@@ -347,6 +353,19 @@ private fun QqDaySelectorChip(
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )
+    }
+    if (singleLine) {
+        Row(
+            modifier = chipModifier.height(40.dp).padding(horizontal = 4.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+            verticalAlignment = Alignment.CenterVertically
+        ) { texts() }
+    } else {
+        Column(
+            modifier = chipModifier.padding(vertical = 8.dp, horizontal = 4.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(1.dp)
+        ) { texts() }
     }
 }
 

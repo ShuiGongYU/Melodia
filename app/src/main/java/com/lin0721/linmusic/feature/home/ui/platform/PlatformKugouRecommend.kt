@@ -362,8 +362,10 @@ private fun KugouDailySection(
     val collapsedCount = when (density) {
         PlatformHomeDensity.Compact -> 4
         PlatformHomeDensity.ExpandedPortrait -> 6
+        PlatformHomeDensity.ShortLandscape -> 6
         PlatformHomeDensity.ExpandedLandscape -> 10
     }
+    val isShort = density == PlatformHomeDensity.ShortLandscape
     // 换口味加载期间沿用上一份的首数，展开行不会先消失再出现
     val countHolder = remember { intArrayOf(0) }
     if (!isStyleMode) {
@@ -381,32 +383,59 @@ private fun KugouDailySection(
             modifier = Modifier.fillMaxWidth().padding(horizontal = edgePadding),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Column(
-                modifier = Modifier
-                    .weight(1f)
-                    .clickable(onClick = onOpenDaily)
-            ) {
-                Text(
-                    text = h.dailyRecommendTitle,
-                    color = MelodiaColors.TextPrimary,
-                    fontSize = 20.sp,
-                    fontWeight = FontWeight.Bold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Text(
-                    text = h.dailyDateWeekdayCount(today.monthValue, today.dayOfMonth, weekdayLabel, dailySongs.size),
-                    color = MelodiaColors.TextSecondary,
-                    fontSize = 13.sp,
-                    maxLines = 1,
-                    modifier = Modifier.padding(top = 2.dp)
-                )
+            if (isShort) {
+                Row(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clickable(onClick = onOpenDaily),
+                    verticalAlignment = Alignment.Bottom,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        text = h.dailyRecommendTitle,
+                        color = MelodiaColors.TextPrimary,
+                        fontSize = 18.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = h.dailyDateWeekdayCount(today.monthValue, today.dayOfMonth, weekdayLabel, dailySongs.size),
+                        color = MelodiaColors.TextSecondary,
+                        fontSize = 12.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(bottom = 1.dp)
+                    )
+                }
+            } else {
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clickable(onClick = onOpenDaily)
+                ) {
+                    Text(
+                        text = h.dailyRecommendTitle,
+                        color = MelodiaColors.TextPrimary,
+                        fontSize = 20.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = h.dailyDateWeekdayCount(today.monthValue, today.dayOfMonth, weekdayLabel, dailySongs.size),
+                        color = MelodiaColors.TextSecondary,
+                        fontSize = 13.sp,
+                        maxLines = 1,
+                        modifier = Modifier.padding(top = 2.dp)
+                    )
+                }
             }
             PlatformCirclePlayButton(
                 contentDescription = h.playDailyRecommendDesc,
                 onClick = { if (isStyleMode) onPlayStyleSong(0) else onPlayDailySong(0) },
-                size = 44.dp,
-                iconSize = 24.dp
+                size = if (isShort) 36.dp else 44.dp,
+                iconSize = if (isShort) 18.dp else 24.dp
             )
         }
 

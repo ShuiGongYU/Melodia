@@ -228,7 +228,7 @@ private fun KugouAlbumsSection(
     val columns = when (density) {
         PlatformHomeDensity.Compact -> 3
         PlatformHomeDensity.ExpandedPortrait -> 5
-        PlatformHomeDensity.ExpandedLandscape -> 6
+        PlatformHomeDensity.ExpandedLandscape, PlatformHomeDensity.ShortLandscape -> 6
     }
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         HomeSectionTitle(
@@ -276,11 +276,12 @@ internal fun PlatformNewSongsSection(
     val columns = when (density) {
         PlatformHomeDensity.Compact -> 1
         PlatformHomeDensity.ExpandedPortrait -> 2
-        PlatformHomeDensity.ExpandedLandscape -> 3
+        PlatformHomeDensity.ExpandedLandscape, PlatformHomeDensity.ShortLandscape -> 3
     }
     val collapsedCount = when (density) {
         PlatformHomeDensity.Compact -> 6
         PlatformHomeDensity.ExpandedPortrait -> 8
+        PlatformHomeDensity.ShortLandscape -> 6
         PlatformHomeDensity.ExpandedLandscape -> 12
     }
     var expanded by rememberSaveable(title ?: "kugou_new_songs", selectedRegion.name) { mutableStateOf(false) }

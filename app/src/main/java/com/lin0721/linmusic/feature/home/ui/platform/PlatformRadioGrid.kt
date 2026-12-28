@@ -86,7 +86,7 @@ internal fun PlatformRadioGrid(
                 val columns = when (density) {
                     PlatformHomeDensity.Compact -> 4
                     PlatformHomeDensity.ExpandedPortrait -> 6
-                    PlatformHomeDensity.ExpandedLandscape -> 8
+                    PlatformHomeDensity.ExpandedLandscape, PlatformHomeDensity.ShortLandscape -> 8
                 }
                 Column(modifier = Modifier.fillMaxSize()) {
                     if (state.groups.size > 1) {

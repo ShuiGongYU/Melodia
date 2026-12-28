@@ -133,7 +133,7 @@ internal fun CategoryDetailHero(
     val density = rememberPlatformHomeDensity()
     val wide = density == PlatformHomeDensity.ExpandedLandscape
     val coverSize = when (density) {
-        PlatformHomeDensity.Compact -> 148.dp
+        PlatformHomeDensity.Compact, PlatformHomeDensity.ShortLandscape -> 148.dp
         PlatformHomeDensity.ExpandedPortrait -> 176.dp
         PlatformHomeDensity.ExpandedLandscape -> 200.dp
     }

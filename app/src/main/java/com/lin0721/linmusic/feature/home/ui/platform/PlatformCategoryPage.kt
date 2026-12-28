@@ -324,7 +324,7 @@ private fun LazyListScope.tagEntryRows(keyPrefix: Int, entries: List<TagEntry>, 
     val groupsPerRow = when (density) {
         PlatformHomeDensity.Compact -> 1
         PlatformHomeDensity.ExpandedPortrait -> 2
-        PlatformHomeDensity.ExpandedLandscape -> 3
+        PlatformHomeDensity.ExpandedLandscape, PlatformHomeDensity.ShortLandscape -> 3
     }
     val rows = entries.chunked(3).chunked(groupsPerRow)
     itemsIndexed(rows, key = { index, _ -> "tags_${keyPrefix}_$index" }) { rowIndex, groups ->

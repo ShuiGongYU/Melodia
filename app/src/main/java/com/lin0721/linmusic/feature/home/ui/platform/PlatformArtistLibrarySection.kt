@@ -103,7 +103,7 @@ internal fun PlatformArtistLibrarySection(
                 val columns = when (density) {
                     PlatformHomeDensity.Compact -> 4
                     PlatformHomeDensity.ExpandedPortrait -> 6
-                    PlatformHomeDensity.ExpandedLandscape -> 8
+                    PlatformHomeDensity.ExpandedLandscape, PlatformHomeDensity.ShortLandscape -> 8
                 }
 
                 LaunchedEffect(gridState, state.hasMore, state.isLoadingMore, state.isLoadingList, state.loadMoreError, state.artists.size) {

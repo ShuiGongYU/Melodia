@@ -59,6 +59,7 @@ import com.lin0721.linmusic.core.ui.icons.Pause
 import com.lin0721.linmusic.core.ui.icons.Play
 import com.lin0721.linmusic.core.ui.interaction.pressable
 import com.lin0721.linmusic.core.ui.theme.LocalMelodiaOrientationClass
+import com.lin0721.linmusic.core.ui.theme.LocalMelodiaShortHeight
 import com.lin0721.linmusic.core.ui.theme.LocalMelodiaWindowSizeClass
 import com.lin0721.linmusic.core.ui.theme.LocalUiMotion
 import com.lin0721.linmusic.core.ui.theme.MelodiaColors
@@ -75,18 +76,21 @@ import com.lin0721.linmusic.feature.home.ui.rememberHomeCardWidth
 import com.lin0721.linmusic.feature.home.ui.withCoverParam
 import kotlinx.coroutines.flow.distinctUntilChanged
 
-// 三档排版密度，按内容区窗口断点与方向判定
+// 四档排版密度，按内容区窗口断点、方向与矮屏判定
 internal enum class PlatformHomeDensity {
     Compact,
     ExpandedPortrait,
-    ExpandedLandscape
+    ExpandedLandscape,
+    ShortLandscape
 }
 
 @Composable
 internal fun rememberPlatformHomeDensity(): PlatformHomeDensity {
+    val isShortHeight = LocalMelodiaShortHeight.current
     val windowSizeClass = LocalMelodiaWindowSizeClass.current
     val orientationClass = LocalMelodiaOrientationClass.current
     return when {
+        isShortHeight -> PlatformHomeDensity.ShortLandscape
         windowSizeClass == MelodiaWindowSizeClass.Expanded && orientationClass == MelodiaOrientationClass.Landscape ->
             PlatformHomeDensity.ExpandedLandscape
         windowSizeClass == MelodiaWindowSizeClass.Expanded -> PlatformHomeDensity.ExpandedPortrait

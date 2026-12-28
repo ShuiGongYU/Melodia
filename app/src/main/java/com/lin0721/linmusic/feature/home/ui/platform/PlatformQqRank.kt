@@ -285,7 +285,12 @@ private fun QqFeaturedRankSection(
                                     }
                                 }
                             } else {
-                                val listColumns = if (density == PlatformHomeDensity.ExpandedLandscape) 2 else 1
+                                val listColumns = if (density == PlatformHomeDensity.ExpandedLandscape || density == PlatformHomeDensity.ShortLandscape) 2 else 1
+                                val firstCardWidth = when (density) {
+                                    PlatformHomeDensity.ShortLandscape -> 160.dp
+                                    PlatformHomeDensity.ExpandedLandscape -> 264.dp
+                                    else -> 228.dp
+                                }
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.spacedBy(16.dp),
@@ -296,7 +301,7 @@ private fun QqFeaturedRankSection(
                                         trend = trends[firstTrack.id],
                                         onClick = { onPlayRank(selectedRank, 0) },
                                         modifier = Modifier
-                                            .width(if (density == PlatformHomeDensity.ExpandedLandscape) 264.dp else 228.dp)
+                                            .width(firstCardWidth)
                                             .homeReflowBounds()
                                     )
                                     PlatformColumnGrid(
@@ -561,7 +566,7 @@ private fun QqOtherRankGroupsSection(
     onOpenRank: (UnifiedRank) -> Unit
 ) {
     val h = S.home
-    if (density == PlatformHomeDensity.ExpandedLandscape) {
+    if (density == PlatformHomeDensity.ExpandedLandscape || density == PlatformHomeDensity.ShortLandscape) {
         val shownGroups = groups.take(3)
         Row(
             modifier = Modifier
