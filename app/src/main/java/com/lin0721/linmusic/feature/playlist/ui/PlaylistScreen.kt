@@ -590,7 +590,8 @@ fun PlaylistScreen(
                                             coverUrl = item.al.picUrl,
                                             qualitySongId = item.id.takeIf { it > 0L },
                                             maxBrLevel = item.privilege?.maxBrLevel,
-                                            privilegeSt = item.privilege?.st
+                                            privilegeSt = item.privilege?.st,
+                                            translatedName = item.translatedName
                                         ),
                                         isCurrent = currentTrack?.mediaId == item.id.toString(),
                                         isPlaying = isPlaying,

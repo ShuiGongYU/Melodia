@@ -62,9 +62,12 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.max
@@ -126,11 +129,16 @@ data class SongRowData(
     // 为 false 时不做版权置灰也不发补查（本地、云盘、播客、插件等非网易线上版权音源）
     val checkAvailability: Boolean = true,
     // 副标题行歌手名后的附加信息（如播客时长与播放进度）
-    val subtitleSuffix: String? = null
+    val subtitleSuffix: String? = null,
+    // 歌名译名：普通行接在歌名后；关闭 LocalShowSongTranslation 时不显示
+    val translatedName: String? = null
 )
 
 // 歌曲行 VIP 徽标开关，在应用根部统一收集，避免每行首帧按默认值闪现
 val LocalShowSongVipBadge = compositionLocalOf { true }
+
+// 歌名翻译开关，在应用根部统一收集
+val LocalShowSongTranslation = compositionLocalOf { true }
 
 // 离线或无版权不可播放的歌曲行置灰程度
 internal const val DISABLED_ROW_ALPHA = 0.38f
@@ -166,6 +174,7 @@ fun SongRow(
     bottomSlot: (@Composable ColumnScope.() -> Unit)? = null,
     // 歌手行尾部内联附加内容，保持歌曲行严格两行高度
     subtitleTrailingSlot: (@Composable RowScope.() -> Unit)? = null,
+    showCover: Boolean = true,
     onSwipeToQueue: (() -> Unit)? = null,
     trailingSlot: @Composable RowScope.() -> Unit = {}
 ) {
@@ -262,29 +271,59 @@ fun SongRow(
                 else -> rememberVerifiedDownloadRecord(downloadPreferences, qualitySongId)
             }
 
-            Box {
-                SongRowCover(
-                    coverUrl = data.coverUrl,
-                    contentDescription = data.title,
-                    modifier = Modifier
-                        .size(coverSize)
-                        .then(if (downloadBadgeRecord != null) Modifier.downloadBadgeCutout() else Modifier)
-                        .clip(coverShape)
-                )
-                if (downloadBadgeRecord != null) {
-                    val fuzzy = downloadBadgeRecord.fuzzyMatched
-                    Icon(
-                        if (fuzzy) MelodiaIcons.DownloadedFuzzy else MelodiaIcons.Downloaded,
-                        contentDescription = if (fuzzy) S.coreUi.downloadedFuzzyDesc else S.coreUi.downloadedDesc,
-                        tint = if (fuzzy) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.primary,
+            if (showCover) {
+                Box {
+                    SongRowCover(
+                        coverUrl = data.coverUrl,
+                        contentDescription = data.title,
                         modifier = Modifier
-                            .align(Alignment.BottomEnd)
-                            .offset(x = DownloadBadgeOverhang, y = DownloadBadgeOverhang)
-                            .size(DownloadBadgeIconSize)
+                            .size(coverSize)
+                            .then(if (downloadBadgeRecord != null) Modifier.downloadBadgeCutout() else Modifier)
+                            .clip(coverShape)
                     )
+                    if (downloadBadgeRecord != null) {
+                        val fuzzy = downloadBadgeRecord.fuzzyMatched
+                        Icon(
+                            if (fuzzy) MelodiaIcons.DownloadedFuzzy else MelodiaIcons.Downloaded,
+                            contentDescription = if (fuzzy) S.coreUi.downloadedFuzzyDesc else S.coreUi.downloadedDesc,
+                            tint = if (fuzzy) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.primary,
+                            modifier = Modifier
+                                .align(Alignment.BottomEnd)
+                                .offset(x = DownloadBadgeOverhang, y = DownloadBadgeOverhang)
+                                .size(DownloadBadgeIconSize)
+                        )
+                    }
                 }
+                Spacer(Modifier.width(coverSpacing))
             }
-            Spacer(Modifier.width(coverSpacing))
+
+            val showTranslation = LocalShowSongTranslation.current
+            val inlineTranslation = data.translatedName?.takeIf { showTranslation && it.isNotBlank() }
+            val titleAnnotated = if (inlineTranslation != null) {
+                val secondaryColor = MaterialTheme.colorScheme.onSurfaceVariant
+                remember(data.title, inlineTranslation, secondaryColor) {
+                    buildAnnotatedString {
+                        append(data.title)
+                        withStyle(SpanStyle(color = secondaryColor, fontWeight = FontWeight.Normal)) {
+                            append("（")
+                            append(inlineTranslation)
+                            append("）")
+                        }
+                    }
+                }
+            } else {
+                null
+            }
+            val effectiveLocalLevel = if (data.platform == null) data.localQualityLevel else null
+            val qualityBadge = rememberSongQualityBadge(
+                cache = koinInject<SongQualityCache>(),
+                songId = qualitySongId,
+                exactLevel = data.maxBrLevel,
+                downloadedLevel = qualityDownloadRecord?.quality,
+                localLevel = effectiveLocalLevel
+            )
+            val showVipTag = data.isVip && !showsPlatformBadge(data.platform) && LocalShowSongVipBadge.current
+            val hasSubtitleRow = data.artist.isNotEmpty() || showVipTag || qualityBadge != null || subtitleTrailingSlot != null
 
             Column(modifier = Modifier.weight(1f)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -292,54 +331,64 @@ fun SongRow(
                         PlayingEqualizerBars(color = MaterialTheme.colorScheme.primary, animate = isPlaying)
                         Spacer(Modifier.width(6.dp))
                     }
-                    Text(
-                        text = data.title,
-                        color = if (isActive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
-                        fontWeight = FontWeight.Medium,
-                        fontSize = titleFontSize,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier
-                            .weight(1f, fill = false)
-                            .then(if (copyable && enabled) Modifier.copyOnLongClick(data.copyTitle ?: data.title, S.coreUi.copyLabelTitle, onClick) else Modifier)
-                    )
+                    val titleModifier = Modifier
+                        .weight(1f, fill = false)
+                        .then(if (copyable && enabled) Modifier.copyOnLongClick(data.copyTitle ?: data.title, S.coreUi.copyLabelTitle, onClick) else Modifier)
+                    val titleColor = if (isActive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
+                    if (titleAnnotated != null) {
+                        Text(
+                            text = titleAnnotated,
+                            color = titleColor,
+                            fontWeight = FontWeight.Medium,
+                            fontSize = titleFontSize,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = titleModifier
+                        )
+                    } else {
+                        Text(
+                            text = data.title,
+                            color = titleColor,
+                            fontWeight = FontWeight.Medium,
+                            fontSize = titleFontSize,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = titleModifier
+                        )
+                    }
                     if (showsPlatformBadge(data.platform)) {
                         Spacer(Modifier.width(6.dp))
                         PlatformSourceTag(data.platform)
                     }
                 }
-                Spacer(Modifier.height(MelodiaSpacing.xxs))
-                val effectiveLocalLevel = if (data.platform == null) data.localQualityLevel else null
-                val qualityBadge = rememberSongQualityBadge(
-                    cache = koinInject<SongQualityCache>(),
-                    songId = qualitySongId,
-                    exactLevel = data.maxBrLevel,
-                    downloadedLevel = qualityDownloadRecord?.quality,
-                    localLevel = effectiveLocalLevel
-                )
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    if (data.isVip && !showsPlatformBadge(data.platform) && LocalShowSongVipBadge.current) {
-                        SongVipBadgeTag()
-                        Spacer(Modifier.width(MelodiaSpacing.xs))
-                    }
-                    AnimatedSongQualityBadge(qualityBadge)
-                    Text(
-                        text = data.artist,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        fontSize = artistFontSize,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier
-                            .weight(1f, fill = false)
-                            .then(
-                                when {
-                                    copyable && enabled -> Modifier.copyOnLongClick(data.copyArtist ?: data.artist, S.coreUi.copyLabelArtist, onArtistClick ?: onClick)
-                                    onArtistClick != null && enabled -> Modifier.clickable { onArtistClick() }
-                                    else -> Modifier
-                                }
+                if (hasSubtitleRow) {
+                    Spacer(Modifier.height(MelodiaSpacing.xxs))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        if (showVipTag) {
+                            SongVipBadgeTag()
+                            Spacer(Modifier.width(MelodiaSpacing.xs))
+                        }
+                        AnimatedSongQualityBadge(qualityBadge)
+                        if (data.artist.isNotEmpty()) {
+                            Text(
+                                text = data.artist,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                fontSize = artistFontSize,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier
+                                    .weight(1f, fill = false)
+                                    .then(
+                                        when {
+                                            copyable && enabled -> Modifier.copyOnLongClick(data.copyArtist ?: data.artist, S.coreUi.copyLabelArtist, onArtistClick ?: onClick)
+                                            onArtistClick != null && enabled -> Modifier.clickable { onArtistClick() }
+                                            else -> Modifier
+                                        }
+                                    )
                             )
-                    )
-                    subtitleTrailingSlot?.invoke(this)
+                        }
+                        subtitleTrailingSlot?.invoke(this)
+                    }
                 }
                 bottomSlot?.invoke(this)
             }

@@ -746,12 +746,13 @@ private fun FullPlayerScreenContent(
         displayedArtist = artist
     }
     val currentTrackWork by viewModel.currentTrackWork.collectAsStateWithLifecycle()
-    val resolvedTrackWork = remember(currentTrack.mediaId, displayedTitle, displayedArtist, currentTrackWork) {
+    val resolvedTrackWork = remember(currentTrack.mediaId, displayedTitle, displayedArtist, currentTrackWork, songDetailState.songDetail) {
         resolveTrackWorkDisplay(
             songId = currentTrack.mediaId.toLongOrNull(),
             fullTitle = displayedTitle,
             artist = displayedArtist,
-            trackWork = currentTrackWork
+            trackWork = currentTrackWork,
+            songDetail = songDetailState.songDetail
         )
     }
 
@@ -1007,6 +1008,7 @@ private fun FullPlayerScreenContent(
             artist = displayedArtist,
             displayTitle = resolvedTrackWork.primaryTitle,
             workName = resolvedTrackWork.workName,
+            translatedName = resolvedTrackWork.translatedName,
             songState = effectiveSongDetailState,
             podcast = podcast,
             colors = colors,
@@ -1325,6 +1327,7 @@ private fun FullPlayerScreenContent(
                         artist = displayedArtist,
                         displayTitle = resolvedTrackWork.primaryTitle,
                         workName = resolvedTrackWork.workName,
+                        translatedName = resolvedTrackWork.translatedName,
                         playContext = playContext,
                         podcast = podcast,
                         onToggleSubscribe = viewModel::toggleSubscribe,
@@ -1548,6 +1551,7 @@ private fun FullPlayerScreenContent(
                         personalFmMode = personalFmMode,
                         onPersonalFmModeClick = { showPersonalFmModeSheet = true },
                         workName = resolvedTrackWork.workName,
+                        translatedName = resolvedTrackWork.translatedName,
                         copyTitle = displayedTitle
                     )
                     ProgressSection(

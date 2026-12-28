@@ -23,6 +23,7 @@ import com.lin0721.linmusic.core.ui.theme.MelodiaSpacing
 import com.lin0721.linmusic.feature.playlist.domain.AlbumWork
 import com.lin0721.linmusic.feature.playlist.domain.AlbumWorkListItem
 import com.lin0721.linmusic.feature.playlist.domain.buildAlbumWorkList
+import com.lin0721.linmusic.feature.playlist.domain.collapsibleWorkKeys
 import com.lin0721.linmusic.feature.playlist.domain.findAlbumWorkHeaderKey
 import com.lin0721.linmusic.feature.playlist.domain.findAlbumWorkItemIndex
 import androidx.compose.runtime.*
@@ -209,8 +210,11 @@ fun PlaylistContent(
     val hasWorkGroups = remember(albumWorkItems) {
         albumWorkItems.any { it is AlbumWorkListItem.Header }
     }
+    val collapsibleKeys = remember(effectiveWorks) {
+        collapsibleWorkKeys(effectiveWorks)
+    }
     val showOwnedActionPills = canRemoveFromPlaylist && !isDailyRecommend
-    val showWorkActionPills = !showOwnedActionPills && hasWorkGroups
+    val showWorkActionPills = !showOwnedActionPills && hasWorkGroups && collapsibleKeys.isNotEmpty()
 
     // ── 定位当前播放歌曲：目标不在已加载/未过滤出的范围内时展示悬浮按钮
     val targetTrackId = currentTrackId?.toLongOrNull()
@@ -423,8 +427,7 @@ fun PlaylistContent(
                         exit    = uiExit(fadeOut() + shrinkVertically(shrinkTowards = Alignment.Top))
                     ) {
                         val p = S.playlist
-                        val allKeys = remember(effectiveWorks) { allWorkHeaderKeys(effectiveWorks) }
-                        val allCollapsed = allKeys.isNotEmpty() && allKeys.all { it in collapsedWorkKeys }
+                        val allCollapsed = collapsibleKeys.isNotEmpty() && collapsibleKeys.all { it in collapsedWorkKeys }
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -509,6 +512,7 @@ fun PlaylistContent(
                         selectionUi        = selectionUi,
                         externalPlatforms  = externalPlatforms,
                         showIndex          = showTrackIndex,
+                        animateItems       = pendingLocateTrackId == null,
                         onSwipeToQueue     = onAddToPlayNext
                     )
                 } else {

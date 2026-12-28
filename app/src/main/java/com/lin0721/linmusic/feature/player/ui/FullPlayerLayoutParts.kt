@@ -52,6 +52,7 @@ import com.lin0721.linmusic.core.plugin.PlayerLayoutView
 import com.lin0721.linmusic.core.plugin.layoutShape
 import com.lin0721.linmusic.core.plugin.resolve
 import com.lin0721.linmusic.core.ui.components.CoverPreviewBounds
+import com.lin0721.linmusic.core.ui.components.LocalShowSongTranslation
 import com.lin0721.linmusic.core.ui.components.SwipeQueueTarget
 import com.lin0721.linmusic.core.ui.components.SwipeToSkipCover
 import com.lin0721.linmusic.core.ui.theme.ImmersiveTheme
@@ -135,7 +136,8 @@ class FullPlayerLayoutParts(
     val onSpeedClick: (() -> Unit)? = null,
     // 展示用标题（古典乐章名）与作品名；binding.title 仍保留完整曲名
     val displayTitle: String = title,
-    val workName: String? = null
+    val workName: String? = null,
+    val translatedName: String? = null
 ) {
     // $player 绑定的取值；本对象每次重组都重建，算一次即可
     val binding: PlayerBindingState by lazy {
@@ -269,6 +271,9 @@ class FullPlayerLayoutParts(
                     )
                 }
                 SongTitleText(displayTitle, onAlbumClick, Modifier, (22 * scale).sp, node.maxLines, copyText = title)
+                if (LocalShowSongTranslation.current && !translatedName.isNullOrBlank()) {
+                    SongWorkText(translatedName, fontSize = (13 * scale).sp)
+                }
                 if (!workName.isNullOrBlank()) {
                     SongWorkText(workName, fontSize = (13 * scale).sp)
                 }

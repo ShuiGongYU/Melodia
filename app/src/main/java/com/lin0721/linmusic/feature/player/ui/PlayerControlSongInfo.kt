@@ -17,6 +17,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.lin0721.linmusic.core.i18n.S
 import com.lin0721.linmusic.core.player.PersonalFmMode
+import com.lin0721.linmusic.core.ui.components.LocalShowSongTranslation
 import com.lin0721.linmusic.core.ui.components.MelodiaIconButton
 import com.lin0721.linmusic.core.ui.components.CollectToggleIcon
 import com.lin0721.linmusic.core.ui.components.PersonalFmModeOrb
@@ -85,6 +86,7 @@ fun SongInfo(
     personalFmMode: PersonalFmMode = PersonalFmMode.DEFAULT,
     onPersonalFmModeClick: (() -> Unit)? = null,
     workName: String? = null,
+    translatedName: String? = null,
     copyTitle: String = title
 ) {
     Row(
@@ -104,6 +106,10 @@ fun SongInfo(
                 )
             }
             SongTitleText(title, onAlbumClick, copyText = copyTitle)
+            if (LocalShowSongTranslation.current && !translatedName.isNullOrBlank()) {
+                Spacer(modifier = Modifier.height(2.dp))
+                SongWorkText(translatedName)
+            }
             if (!workName.isNullOrBlank()) {
                 Spacer(modifier = Modifier.height(2.dp))
                 SongWorkText(workName)

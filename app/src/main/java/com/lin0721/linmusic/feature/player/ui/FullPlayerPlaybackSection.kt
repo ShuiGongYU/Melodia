@@ -125,7 +125,8 @@ fun LazyListScope.fullPlayerPlaybackSection(
     onControlsHeightChanged: (Int) -> Unit = {},
     onActionsHeightChanged: (Int) -> Unit = {},
     displayTitle: String = title,
-    workName: String? = null
+    workName: String? = null,
+    translatedName: String? = null
 ) {
     fun fillGapItem(index: Int) {
         if (fillGap == null && itemGap <= 0.dp) return
@@ -201,6 +202,7 @@ fun LazyListScope.fullPlayerPlaybackSection(
                 personalFmMode = personalFmMode,
                 onPersonalFmModeClick = onPersonalFmModeClick,
                 workName = workName,
+                translatedName = translatedName,
                 copyTitle = title
             )
         }

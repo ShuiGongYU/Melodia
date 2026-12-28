@@ -38,6 +38,7 @@ import com.lin0721.linmusic.core.i18n.S
 import com.lin0721.linmusic.core.model.Track
 import com.lin0721.linmusic.core.source.MusicPlatform
 import com.lin0721.linmusic.core.ui.components.CollectToggleButton
+import com.lin0721.linmusic.core.ui.components.LocalShowSongTranslation
 import com.lin0721.linmusic.core.ui.components.MelodiaIconButton
 import com.lin0721.linmusic.core.ui.components.SongRow
 import com.lin0721.linmusic.core.ui.components.SongRowData
@@ -52,6 +53,7 @@ import com.lin0721.linmusic.core.ui.theme.uiTween
 import com.lin0721.linmusic.feature.playlist.domain.AlbumWork
 import com.lin0721.linmusic.feature.playlist.domain.AlbumWorkListItem
 import com.lin0721.linmusic.feature.playlist.domain.formatWorkPerformers
+import com.lin0721.linmusic.feature.playlist.presentation.formatTotalDuration
 
 // 切歌单排序方式时的行位移动画：与 Library 筛选胶囊的增删动效同一套规格
 private val trackPlacementSpec = spring<IntOffset>(
@@ -158,6 +160,7 @@ fun LazyListScope.playlistAlbumWorkItems(
     selectionUi: TrackSelectionUi = TrackSelectionUi(),
     externalPlatforms: Map<Long, MusicPlatform> = emptyMap(),
     showIndex: Boolean = false,
+    animateItems: Boolean = false,
     onSwipeToQueue: ((Track) -> Unit)? = null
 ) {
     val activeTrackId = currentTrackId?.toLongOrNull()
@@ -177,53 +180,97 @@ fun LazyListScope.playlistAlbumWorkItems(
             }
         }
     ) { item ->
+        val itemModifier = if (animateItems) {
+            Modifier.animateItem(uiSpec(trackFadeInSpec), uiSpec(trackPlacementSpec), uiSpec(trackFadeOutSpec))
+        } else {
+            Modifier
+        }
         when (item) {
             is AlbumWorkListItem.Header -> {
-                AlbumWorkHeaderRow(
-                    workIndex = item.workIndex,
-                    work = item.work,
-                    isCollapsed = item.key in collapsedKeys,
-                    selecting = selectionUi.active,
-                    onToggle = { onToggleWork(item.key) },
-                    onPlayWork = { onPlayWork(item.work) },
-                    onAddWorkToPlayNext = { onAddWorkToPlayNext(item.work) }
-                )
+                Box(modifier = itemModifier) {
+                    AlbumWorkHeaderRow(
+                        workIndex = item.workIndex,
+                        work = item.work,
+                        workTranslation = item.workTranslation,
+                        movementCount = item.movementCount,
+                        totalDurationMs = item.totalDurationMs,
+                        isCollapsed = item.key in collapsedKeys,
+                        selecting = selectionUi.active,
+                        onToggle = { onToggleWork(item.key) },
+                        onPlayWork = { onPlayWork(item.work) },
+                        onAddWorkToPlayNext = { onAddWorkToPlayNext(item.work) }
+                    )
+                }
             }
             is AlbumWorkListItem.MovementRow -> {
                 val track = item.track
                 val selecting = selectionUi.active
                 val platform = externalPlatforms[track.id]
-                val rowData = remember(track, platform, item.movementName) {
-                    track.toSongRowData(platform = platform, titleOverride = item.movementName)
-                }
-                SongRow(
-                    data = rowData,
-                    isActive = activeTrackId == track.id,
-                    isPlaying = isPlaying,
-                    index = if (showIndex) item.trackIndex + 1 else null,
-                    indexDigits = indexDigits,
-                    enabled = selecting || track.id !in unplayableIds,
-                    copyable = !selecting,
-                    selectionChecked = if (selecting) track.id in selectionUi.selectedIds else null,
-                    onClick = { if (selecting) selectionUi.onToggle(track.id) else onPlaySong(track) },
-                    onSwipeToQueue = onSwipeToQueue?.let { cb -> { cb(track) } },
-                    trailingSlot = {
-                        if (!selecting) {
-                            PlaylistTrackTrailingSlot(
-                                track = track,
-                                likedSongIds = likedSongIds,
-                                isLoggedIn = isLoggedIn,
-                                showLikedBadge = showLikedBadge,
-                                trackPlayCounts = trackPlayCounts,
-                                onLikeClick = onLikeClick,
-                                onQuickLike = onQuickLike,
-                                onOpenCollectSheet = onOpenCollectSheet,
-                                onMoreClick = onMoreClick,
-                                selectionUi = selectionUi
-                            )
-                        }
+                val isInWork = item.workIndex != null
+                val showTranslation = LocalShowSongTranslation.current
+                val rowData = remember(track, platform, item.movementName, item.movementTranslation, item.showArtist, isInWork, showTranslation) {
+                    if (isInWork) {
+                        val artistText = track.ar.joinToString(" • ") { it.name }
+                        val translationPart = item.movementTranslation?.takeIf { showTranslation && it.isNotBlank() }
+                        val artistPart = artistText.takeIf { item.showArtist && it.isNotBlank() }
+                        val subtitle = listOfNotNull(translationPart, artistPart).joinToString(" · ")
+                        SongRowData(
+                            id = track.id,
+                            title = item.movementName?.takeIf { it.isNotBlank() } ?: track.name,
+                            copyTitle = track.name,
+                            artist = subtitle,
+                            copyArtist = artistText,
+                            coverUrl = track.al.picUrl,
+                            isVip = track.fee == 1,
+                            platform = platform,
+                            qualitySongId = track.id.takeIf { platform == null && track.id > 0L },
+                            maxBrLevel = track.privilege?.maxBrLevel,
+                            privilegeSt = track.privilege?.st
+                        )
+                    } else {
+                        track.toSongRowData(
+                            platform = platform,
+                            titleOverride = null,
+                            translatedNameOverride = item.movementTranslation
+                        )
                     }
-                )
+                }
+                val containerModifier = if (item.startsPlainSection) {
+                    itemModifier.padding(top = MelodiaSpacing.md)
+                } else {
+                    itemModifier
+                }
+                Box(modifier = containerModifier) {
+                    SongRow(
+                        data = rowData,
+                        isActive = activeTrackId == track.id,
+                        isPlaying = isPlaying,
+                        index = if (isInWork || showIndex) item.trackIndex + 1 else null,
+                        indexDigits = indexDigits,
+                        showCover = !isInWork,
+                        enabled = selecting || track.id !in unplayableIds,
+                        copyable = !selecting,
+                        selectionChecked = if (selecting) track.id in selectionUi.selectedIds else null,
+                        onClick = { if (selecting) selectionUi.onToggle(track.id) else onPlaySong(track) },
+                        onSwipeToQueue = onSwipeToQueue?.let { cb -> { cb(track) } },
+                        trailingSlot = {
+                            if (!selecting) {
+                                PlaylistTrackTrailingSlot(
+                                    track = track,
+                                    likedSongIds = likedSongIds,
+                                    isLoggedIn = isLoggedIn,
+                                    showLikedBadge = showLikedBadge,
+                                    trackPlayCounts = trackPlayCounts,
+                                    onLikeClick = onLikeClick,
+                                    onQuickLike = onQuickLike,
+                                    onOpenCollectSheet = onOpenCollectSheet,
+                                    onMoreClick = onMoreClick,
+                                    selectionUi = selectionUi
+                                )
+                            }
+                        }
+                    )
+                }
             }
         }
     }
@@ -231,7 +278,8 @@ fun LazyListScope.playlistAlbumWorkItems(
 
 private fun Track.toSongRowData(
     platform: MusicPlatform?,
-    titleOverride: String?
+    titleOverride: String?,
+    translatedNameOverride: String? = translatedName
 ): SongRowData = SongRowData(
     id = id,
     title = titleOverride?.takeIf { it.isNotBlank() } ?: name,
@@ -242,7 +290,8 @@ private fun Track.toSongRowData(
     platform = platform,
     qualitySongId = id.takeIf { platform == null && id > 0L },
     maxBrLevel = privilege?.maxBrLevel,
-    privilegeSt = privilege?.st
+    privilegeSt = privilege?.st,
+    translatedName = translatedNameOverride
 )
 
 @Composable
@@ -300,6 +349,9 @@ private fun PlaylistTrackTrailingSlot(
 private fun AlbumWorkHeaderRow(
     workIndex: Int,
     work: AlbumWork,
+    workTranslation: String?,
+    movementCount: Int,
+    totalDurationMs: Long,
     isCollapsed: Boolean,
     selecting: Boolean,
     onToggle: () -> Unit,
@@ -308,6 +360,7 @@ private fun AlbumWorkHeaderRow(
 ) {
     val p = S.playlist
     val common = S.common
+    val showTranslation = LocalShowSongTranslation.current
     var menuExpanded by remember { mutableStateOf(false) }
     val chevronRotation by animateFloatAsState(
         targetValue = if (isCollapsed) 180f else 0f,
@@ -316,9 +369,14 @@ private fun AlbumWorkHeaderRow(
     )
     val workName = work.name?.takeIf { it.isNotBlank() }
     val composer = work.composer?.takeIf { it.isNotBlank() }
-    val titleText = workName ?: composer.orEmpty()
-    val performersText = remember(work.performers, p) {
-        formatWorkPerformers(work.performers, p::workRoleLabel)
+    val visibleWorkTranslation = workTranslation?.takeIf { showTranslation && it.isNotBlank() }
+    val metaText = remember(work.performers, movementCount, totalDurationMs, p) {
+        buildList {
+            val performers = formatWorkPerformers(work.performers, p::workRoleLabel)
+            if (performers.isNotEmpty()) add(performers)
+            if (movementCount > 0) add(p.workMovementCount(movementCount))
+            if (totalDurationMs > 0L) add(formatTotalDuration(totalDurationMs, p))
+        }.joinToString(" · ")
     }
 
     Row(
@@ -328,38 +386,48 @@ private fun AlbumWorkHeaderRow(
             .padding(
                 start = MelodiaSpacing.md,
                 end = MelodiaSpacing.sm,
-                top = if (workIndex > 0) MelodiaSpacing.md else MelodiaSpacing.sm,
+                top = if (workIndex > 0) MelodiaSpacing.lg else MelodiaSpacing.sm,
                 bottom = MelodiaSpacing.xs
             ),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(MelodiaSpacing.xs)
     ) {
         Column(modifier = Modifier.weight(1f)) {
-            if (titleText.isNotEmpty()) {
+            if (composer != null) {
                 Text(
-                    text = titleText,
+                    text = composer,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    fontSize = 12.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Spacer(Modifier.height(MelodiaSpacing.xxs))
+            }
+            if (workName != null) {
+                Text(
+                    text = workName,
                     color = MaterialTheme.colorScheme.onSurface,
-                    fontSize = 15.sp,
+                    fontSize = 17.sp,
                     fontWeight = FontWeight.SemiBold,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
             }
-            if (workName != null && composer != null) {
+            if (visibleWorkTranslation != null) {
                 Spacer(Modifier.height(MelodiaSpacing.xxs))
                 Text(
-                    text = composer,
+                    text = visibleWorkTranslation,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     fontSize = 13.sp,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
             }
-            if (performersText.isNotEmpty()) {
+            if (metaText.isNotEmpty()) {
                 Spacer(Modifier.height(MelodiaSpacing.xxs))
                 Text(
-                    text = performersText,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f),
+                    text = metaText,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                     fontSize = 12.sp,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
