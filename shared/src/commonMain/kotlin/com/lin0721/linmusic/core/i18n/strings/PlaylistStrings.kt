@@ -22,6 +22,9 @@ interface PlaylistStrings {
     val shufflePlay: String
     val playDesc: String
     val pauseDesc: String
+    val playWorkDesc: String
+    val expandAllWorks: String
+    val collapseAllWorks: String
     val locatePlayingDesc: String
     val doneAction: String
     val reorderSongsTitle: String
@@ -150,6 +153,7 @@ interface PlaylistStrings {
     val coverUploadMissingDocId: String
 
     fun sortKeyLabel(key: PlaylistSortKey): String
+    fun workRoleLabel(role: String): String
     fun totalDurationHoursMinutes(hours: Long, minutes: Long): String
     fun totalDurationMinutes(minutes: Long): String
     fun totalDurationSeconds(seconds: Long): String

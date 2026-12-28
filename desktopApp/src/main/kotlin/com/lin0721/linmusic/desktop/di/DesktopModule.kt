@@ -673,7 +673,8 @@ val desktopViewModelModule = module {
             platformDiscoverRouter = getOrNull(),
             playlistContentStore = getOrNull(),
             libraryListStore = getOrNull(),
-            artistAvatarResolver = getOrNull()
+            artistAvatarResolver = getOrNull(),
+            albumWorkRepository = getOrNull()
         )
     }
     // 参数达到 Koin 构造引用的 22 个上限，显式列出避免后续新增参数静默置空
@@ -702,7 +703,8 @@ val desktopViewModelModule = module {
             libraryListStore = getOrNull(),
             artistAvatarResolver = getOrNull(),
             platformArtistRouter = getOrNull(),
-            qqPlaybackService = getOrNull()
+            qqPlaybackService = getOrNull(),
+            albumWorkRepository = getOrNull()
         )
     }
     singleOf(::ListenTogetherViewModel)

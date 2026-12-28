@@ -1,0 +1,161 @@
+package com.lin0721.linmusic.feature.playlist.domain
+
+import com.lin0721.linmusic.feature.playlist.data.ShowreelDto
+import kotlinx.serialization.Serializable
+
+private const val ROLE_COMPOSER = "作曲家"
+private const val ROLE_WORK = "作品集"
+
+@Serializable
+data class WorkCredit(
+    val role: String,
+    val name: String
+)
+
+@Serializable
+data class AlbumMovement(
+    val songId: Long,
+    val name: String
+)
+
+@Serializable
+data class AlbumWork(
+    val name: String?,
+    val composer: String?,
+    val performers: List<WorkCredit>,
+    val movements: List<AlbumMovement>
+)
+
+data class TrackWorkInfo(
+    val songId: Long,
+    val movementName: String,
+    val workName: String,
+    val composer: String?,
+    val performers: List<WorkCredit>
+)
+
+private fun splitRoleValue(raw: String?): WorkCredit? {
+    val text = raw?.trim().orEmpty()
+    if (text.isEmpty()) return null
+    val idx = text.indexOf(": ")
+    if (idx < 0) return null
+    val role = text.substring(0, idx).trim()
+    val name = text.substring(idx + 2).trim()
+    if (role.isEmpty() || name.isEmpty()) return null
+    return WorkCredit(role = role, name = name)
+}
+
+private fun firstColonIndex(text: String): Int {
+    val half = text.indexOf(':')
+    val full = text.indexOf('：')
+    return when {
+        half < 0 -> full
+        full < 0 -> half
+        else -> minOf(half, full)
+    }
+}
+
+private fun stripSharedMovementPrefix(movements: List<AlbumMovement>): List<AlbumMovement> {
+    if (movements.size < 2) return movements
+    val splitPairs = movements.map { movement ->
+        val idx = firstColonIndex(movement.name)
+        if (idx <= 0) return movements
+        val prefix = movement.name.substring(0, idx).trim()
+        val suffix = movement.name.substring(idx + 1).trim()
+        if (prefix.isEmpty() || suffix.isEmpty()) return movements
+        prefix to suffix
+    }
+    val commonPrefix = splitPairs.first().first
+    if (splitPairs.any { it.first != commonPrefix }) return movements
+    return movements.zip(splitPairs) { movement, (_, suffix) ->
+        movement.copy(name = suffix)
+    }
+}
+
+// 解析服务端原始 showreels，不做屏蔽歌手过滤
+fun parseAlbumShowreels(showreels: List<ShowreelDto>?): List<AlbumWork> {
+    if (showreels.isNullOrEmpty()) return emptyList()
+    val result = ArrayList<AlbumWork>(showreels.size)
+    for (dto in showreels) {
+        val rawMovements = dto.songList.orEmpty().mapNotNull { song ->
+            val id = song.songId?.trim()?.toLongOrNull() ?: return@mapNotNull null
+            val name = song.songName?.trim().orEmpty()
+            AlbumMovement(songId = id, name = name)
+        }
+        if (rawMovements.isEmpty()) continue
+
+        val titleCredit = splitRoleValue(dto.showreelName)
+        val isComposerOnlyGroup = titleCredit?.role == ROLE_COMPOSER
+        val workName = when {
+            isComposerOnlyGroup -> null
+            titleCredit?.role == ROLE_WORK -> titleCredit.name
+            else -> dto.showreelName?.trim()?.takeIf { it.isNotEmpty() }
+        }
+
+        val explicitComposer = splitRoleValue(dto.composerName)?.name
+            ?: titleCredit?.takeIf { isComposerOnlyGroup }?.name
+
+        val otherCredits = dto.otherArtists.orEmpty().mapNotNull(::splitRoleValue)
+        val resolvedComposer: String?
+        val performers: List<WorkCredit>
+        if (explicitComposer != null) {
+            resolvedComposer = explicitComposer
+            performers = otherCredits
+        } else {
+            val composerIndex = otherCredits.indexOfFirst { it.role == ROLE_COMPOSER }
+            if (composerIndex >= 0) {
+                resolvedComposer = otherCredits[composerIndex].name
+                performers = otherCredits.filterIndexed { index, _ -> index != composerIndex }
+            } else {
+                resolvedComposer = null
+                performers = otherCredits
+            }
+        }
+
+        result.add(
+            AlbumWork(
+                name = workName,
+                composer = resolvedComposer,
+                performers = performers,
+                movements = stripSharedMovementPrefix(rawMovements)
+            )
+        )
+    }
+    return result
+}
+
+// 剔除不在可见 tracks 中的歌曲（如被屏蔽歌手过滤）；若有可见曲目未覆盖或顺序不一致则整张退回平铺
+fun resolveVisibleAlbumWorks(
+    rawWorks: List<AlbumWork>,
+    visibleTrackIds: List<Long>
+): List<AlbumWork> {
+    if (rawWorks.isEmpty() || visibleTrackIds.isEmpty()) return emptyList()
+    val visibleSet = visibleTrackIds.toHashSet()
+    val filtered = ArrayList<AlbumWork>(rawWorks.size)
+    val groupedIds = ArrayList<Long>(visibleTrackIds.size)
+    for (work in rawWorks) {
+        val visibleMovements = work.movements.filter { it.songId in visibleSet }
+        if (visibleMovements.isEmpty()) continue
+        filtered.add(work.copy(movements = visibleMovements))
+        visibleMovements.forEach { groupedIds.add(it.songId) }
+    }
+    return if (groupedIds == visibleTrackIds) filtered else emptyList()
+}
+
+fun findTrackWorkInfo(works: List<AlbumWork>, trackId: Long): TrackWorkInfo? {
+    if (works.isEmpty()) return null
+    for (work in works) {
+        val workName = work.name?.takeIf { it.isNotBlank() } ?: continue
+        val movement = work.movements.firstOrNull { it.songId == trackId } ?: continue
+        return TrackWorkInfo(
+            songId = trackId,
+            movementName = movement.name,
+            workName = workName,
+            composer = work.composer,
+            performers = work.performers
+        )
+    }
+    return null
+}
+
+fun hasWorkTitleSeparator(title: String): Boolean = title.contains(':') || title.contains('：')

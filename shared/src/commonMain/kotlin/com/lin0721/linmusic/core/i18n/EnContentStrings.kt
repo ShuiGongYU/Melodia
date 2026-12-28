@@ -43,6 +43,9 @@ internal val EnPlaylistStrings: PlaylistStrings = object : PlaylistStrings {
     override val shufflePlay = "Shuffle"
     override val playDesc = "Play"
     override val pauseDesc = "Pause"
+    override val playWorkDesc = "Play this work"
+    override val expandAllWorks = "Expand all"
+    override val collapseAllWorks = "Collapse all"
     override val locatePlayingDesc = "Scroll to current track"
     override val doneAction = "Done"
     override val reorderSongsTitle = "Reorder Tracks"
@@ -170,6 +173,24 @@ internal val EnPlaylistStrings: PlaylistStrings = object : PlaylistStrings {
         PlaylistSortKey.ALBUM -> sortKeyAlbum
         PlaylistSortKey.ADDED -> sortKeyAdded
         PlaylistSortKey.DURATION -> sortKeyDuration
+    }
+
+    override fun workRoleLabel(role: String): String = when (role) {
+        "作曲家" -> "Composer"
+        "指挥家" -> "Conductor"
+        "管弦乐团" -> "Orchestra"
+        "表演家" -> "Performer"
+        "钢琴家" -> "Piano"
+        "小提琴家" -> "Violin"
+        "大提琴家" -> "Cello"
+        "女高音" -> "Soprano"
+        "次女高音" -> "Mezzo-soprano"
+        "男高音" -> "Tenor"
+        "男中低音" -> "Bass-baritone"
+        "男中音" -> "Baritone"
+        "男低音" -> "Bass"
+        "合唱团" -> "Choir"
+        else -> role
     }
 
     override fun totalDurationHoursMinutes(hours: Long, minutes: Long) = "$hours hr $minutes min"
