@@ -50,6 +50,7 @@ import com.lin0721.linmusic.core.ui.theme.LocalUiMotion
 import com.lin0721.linmusic.core.model.PlaylistDetail
 import com.lin0721.linmusic.core.ui.interaction.pressable
 import com.lin0721.linmusic.core.ui.theme.FallbackBase
+import com.lin0721.linmusic.core.ui.theme.LocalMelodiaShortHeight
 import com.lin0721.linmusic.core.ui.theme.MelodiaColors
 import com.lin0721.linmusic.core.ui.theme.MelodiaPress
 import com.lin0721.linmusic.core.ui.theme.PillRadius
@@ -157,7 +158,8 @@ fun PlaylistContent(
     rank: PlaylistRankState? = null,
     onSelectRankPeriod: (UnifiedRankPeriod) -> Unit = {},
     onSelectRankFilter: (RankFilter) -> Unit = {},
-    onRetryRankSwitch: () -> Unit = {}
+    onRetryRankSwitch: () -> Unit = {},
+    isAlbum: Boolean = false
 ) {
     val motion = LocalUiMotion.current
     val density = LocalDensity.current
@@ -206,11 +208,12 @@ fun PlaylistContent(
                 externalPlatforms.containsKey(targetTrackId)
             )
     }
-    // 曲目行在 LazyColumn 里的起始下标：header + 视条件出现的胶囊行/日期行
-    val trackListStartIndex = 1 +
+    val isShortHeight = LocalMelodiaShortHeight.current
+    // 曲目行在 LazyColumn 里的起始下标：header + 视条件出现的胶囊行/日期行；矮屏只有专辑的 header 在列表里，日期行固定在列表外
+    val trackListStartIndex = (if (!isShortHeight || isAlbum) 1 else 0) +
         (if (canRemoveFromPlaylist && !isDailyRecommend) 1 else 0) +
-        (if (playlist.id == -1L && showHistoryDatePicker) 1 else 0) +
-        (if (playlist.id == -2L) 1 else 0)
+        (if (playlist.id == -1L && showHistoryDatePicker && !isShortHeight) 1 else 0) +
+        (if (playlist.id == -2L && !isShortHeight) 1 else 0)
 
     val targetIndexInFiltered = remember(filteredTracks, targetTrackId) {
         if (targetTrackId == null) -1 else filteredTracks.indexOfFirst { it.id == targetTrackId }
@@ -246,7 +249,7 @@ fun PlaylistContent(
         val itemInfo = info.visibleItemsInfo.find { it.index == itemIndex }
         if (itemInfo != null) {
             //可视区域要从 overlayHeight 之后算起，否则会偏上
-            val overlayHeightPx = with(density) { overlayHeight.toPx() }
+            val overlayHeightPx = if (isShortHeight) 0f else with(density) { overlayHeight.toPx() }
             val visibleTop = info.viewportStartOffset + overlayHeightPx
             val visibleCenter = (visibleTop + info.viewportEndOffset) / 2f
             val itemCenter = itemInfo.offset + itemInfo.size / 2f
@@ -312,7 +315,100 @@ fun PlaylistContent(
         onExitSelection()
     }
 
-    Box(modifier = Modifier.fillMaxSize().onPlaced { pageCoordinates[0] = it }) {
+    val locateCurrentTrack: () -> Unit = {
+        targetTrackId?.let { id ->
+            animateSortTransition = false
+            if (searchQuery.isNotEmpty()) searchQuery = ""
+            pendingLocateTrackId = id
+            if (sortedTracks.none { it.id == id }) onLocateTrack(id)
+        }
+    }
+
+    if (isShortHeight) {
+        PlaylistShortSplitContent(
+            playlist = playlist,
+            isAlbum = isAlbum,
+            isDailyRecommend = isDailyRecommend,
+            totalTrackCount = totalTrackCount,
+            filteredTracks = filteredTracks,
+            listState = listState,
+            currentTrackId = currentTrackId,
+            isPlaying = isPlaying,
+            likedSongIds = likedSongIds,
+            unplayableIds = unplayableIds,
+            externalPlatforms = externalPlatforms,
+            showTrackIndex = showTrackIndex,
+            showLikedBadge = showLikedBadge,
+            isLoggedIn = isLoggedIn,
+            recommendedSongs = recommendedSongs,
+            dominantColor = dominantColor,
+            onColorCalculated = { dominantColor = it },
+            searchQuery = searchQuery,
+            onSearchQueryChange = { searchQuery = it },
+            searchBarRevealState = searchBarRevealState,
+            sortOption = sortOption,
+            onSortOptionReset = { sortOption = PlaylistSortOption.DEFAULT },
+            onOpenSortSheet = { showSortSheet = true },
+            onBack = onBack,
+            onPlaySong = onPlaySong,
+            onPlayRecommendedSong = onPlayRecommendedSong,
+            onAddToPlayNext = onAddToPlayNext,
+            onPlayAll = onPlayAll,
+            onShuffleToggle = onShuffleToggle,
+            isShuffleActive = isShuffleActive,
+            isCurrentlyPlayingThis = isCurrentlyPlayingThis,
+            onLikeClick = onLikeClick,
+            onQuickLike = onQuickLike,
+            onOpenCollectSheet = { collectSongId = it },
+            onToggleLike = onToggleLike,
+            onMoreSongClick = { activeSongMoreOptions = it },
+            isSubscribed = isSubscribed,
+            onSubscribeClick = onSubscribeClick,
+            onCommentsClick = onCommentsClick,
+            onMoreClick = onMoreClick,
+            isLikedSongsPlaylistView = isLikedSongsPlaylistView,
+            canRemoveFromPlaylist = canRemoveFromPlaylist,
+            onShareClick = onShareClick,
+            onDownloadClick = onDownloadClick,
+            onCreatorClick = onCreatorClick,
+            onArtistClick = onArtistClick,
+            artistEntityIds = artistEntityIds,
+            onArtistEntityClick = onArtistEntityClick,
+            historyDates = historyDates,
+            historySongsLoading = historySongsLoading,
+            showHistoryDatePicker = showHistoryDatePicker,
+            selectedHistoryDate = selectedHistoryDate,
+            onSelectedHistoryDateChange = onSelectedHistoryDateChange,
+            onLoadHistoryDetail = onLoadHistoryDetail,
+            onLoadDailyRecommend = onLoadDailyRecommend,
+            onAddMusicClick = onAddMusicClick,
+            onEditOrderClick = onEditOrderClick,
+            onEditInfoClick = onEditInfoClick,
+            isLoadingMoreTracks = isLoadingMoreTracks,
+            loadMoreTracksError = loadMoreTracksError,
+            onLoadMoreTracks = onLoadMoreTracks,
+            showLocateButton = showLocateButton,
+            onLocateClick = locateCurrentTrack,
+            trackPlayCounts = trackPlayCounts,
+            selectionUi = selectionUi,
+            selectionActions = selectionActions,
+            onToggleSelectAll = onToggleSelectAll,
+            onExitSelection = onExitSelection,
+            canSubscribe = canSubscribe ?: (!isLikedSongsPlaylistView && !canRemoveFromPlaylist && !com.lin0721.linmusic.core.plugin.isPluginCollectionId(playlist.id)),
+            canComment = canComment ?: !com.lin0721.linmusic.core.plugin.isPluginCollectionId(playlist.id),
+            canShare = canShare ?: !com.lin0721.linmusic.core.plugin.isPluginCollectionId(playlist.id),
+            isKugou = isKugou,
+            platform = platform,
+            overlayLikedHeart = overlayLikedHeart,
+            rank = rank,
+            onSelectRankPeriod = onSelectRankPeriod,
+            onSelectRankFilter = onSelectRankFilter,
+            onRetryRankSwitch = onRetryRankSwitch,
+            animateItems = animateSortTransition && searchQuery.isEmpty() && pendingLocateTrackId == null,
+            onRefreshRecommendations = onRefreshRecommendations,
+            onAddRecommendSong = onAddRecommendSong
+        )
+    } else Box(modifier = Modifier.fillMaxSize().onPlaced { pageCoordinates[0] = it }) {
 
         // ── 1. 滚动内容：整体随 revealPx 下移，让出顶部空间给搜索栏 ───────────
         LazyColumn(
@@ -561,15 +657,7 @@ fun PlaylistContent(
         // 定位到正在播放的歌曲，只有目标属于本歌单且不在可见范围内才出现
         if (showLocateButton && !selectionUi.active) {
             FloatingActionButton(
-                onClick = {
-                    val id = targetTrackId ?: return@FloatingActionButton
-                    animateSortTransition = false
-                    if (searchQuery.isNotEmpty()) searchQuery = ""
-                    pendingLocateTrackId = id
-                    if (sortedTracks.none { it.id == id }) {
-                        onLocateTrack(id)
-                    }
-                },
+                onClick = locateCurrentTrack,
                 containerColor = MaterialTheme.colorScheme.primary,
                 shape = CircleShape,
                 modifier = Modifier

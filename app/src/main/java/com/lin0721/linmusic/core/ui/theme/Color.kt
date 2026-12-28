@@ -16,26 +16,27 @@ fun Brush.Companion.smoothVerticalGradient(
     fadeEndFraction: Float = 1f,
     steps: Int = 24
 ): Brush {
-    val effectiveTo = if (to == Color.Transparent) from.copy(alpha = 0f) else to
-    val effectiveFrom = if (from == Color.Transparent) effectiveTo.copy(alpha = 0f) else from
     val clampedFadeEnd = fadeEndFraction.coerceIn(0f, 1f)
-
-    val stops = Array(if (clampedFadeEnd < 1f) steps + 1 else steps) { i ->
-        if (i < steps) {
-            val t = i.toFloat() / (steps - 1)
-            val factor = ((1.0 - cos(t * PI)) / 2.0).toFloat()
-            val color = lerp(effectiveFrom, effectiveTo, factor)
-            (t * clampedFadeEnd) to color
-        } else {
-            1f to effectiveTo
-        }
-    }
+    val stops = smoothColorStops(from, to, steps)
+        .map { (t, color) -> (t * clampedFadeEnd) to color }
+        .let { if (clampedFadeEnd < 1f) it + it.last().copy(first = 1f) else it }
+        .toTypedArray()
 
     return verticalGradient(
         colorStops = stops,
         startY = startY,
         endY = endY
     )
+}
+
+fun smoothColorStops(from: Color, to: Color, steps: Int = 24): Array<Pair<Float, Color>> {
+    val effectiveTo = if (to == Color.Transparent) from.copy(alpha = 0f) else to
+    val effectiveFrom = if (from == Color.Transparent) effectiveTo.copy(alpha = 0f) else from
+    return Array(steps) { i ->
+        val t = i.toFloat() / (steps - 1)
+        val factor = ((1.0 - cos(t * PI)) / 2.0).toFloat()
+        t to lerp(effectiveFrom, effectiveTo, factor)
+    }
 }
 
 // HSV 明度按比例偏移，供取色/背景渲染各处按需现算深浅变体，不落地成持久字段。

@@ -2,10 +2,12 @@ package com.lin0721.linmusic.feature.music.ui
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
@@ -20,6 +22,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
@@ -36,9 +39,16 @@ import com.lin0721.linmusic.core.source.MusicPlatform
 import com.lin0721.linmusic.core.ui.components.EmptyState
 import com.lin0721.linmusic.core.ui.components.ErrorState
 import com.lin0721.linmusic.core.ui.components.LoadMoreError
+import com.lin0721.linmusic.core.ui.components.ShortSplitBackdrop
+import com.lin0721.linmusic.core.ui.components.ShortSplitContentTop
+import com.lin0721.linmusic.core.ui.components.ShortSplitDetailScaffold
+import com.lin0721.linmusic.core.ui.components.ShortSplitPaneActions
+import com.lin0721.linmusic.core.ui.components.ShortSplitPaneTitle
+import com.lin0721.linmusic.core.ui.components.ShortSplitTabsTop
 import com.lin0721.linmusic.core.ui.components.ToastManager
 import com.lin0721.linmusic.core.ui.components.UnderlineTabRow
 import com.lin0721.linmusic.core.ui.icons.MelodiaIcons
+import com.lin0721.linmusic.core.ui.theme.LocalMelodiaShortHeight
 import com.lin0721.linmusic.core.ui.theme.MelodiaSpacing
 import com.lin0721.linmusic.core.ui.theme.rememberMelodiaGridColumns
 import com.lin0721.linmusic.feature.home.ui.LoadingIndicator
@@ -65,6 +75,63 @@ fun PlatformCategoryScreen(
 
     LaunchedEffect(viewModel) { viewModel.load(category) }
     LaunchedEffect(viewModel) { viewModel.toastEvent.collect { ToastManager.showToast(it) } }
+
+    if (LocalMelodiaShortHeight.current) {
+        val featured = uiState.featured
+        ShortSplitDetailScaffold(
+            backdrop = if (featured?.coverUrl.isNullOrBlank()) {
+                ShortSplitBackdrop.Solid()
+            } else {
+                ShortSplitBackdrop.Image(url = featured.coverUrl, title = category.name)
+            },
+            onBack = onBack,
+            leftPaneContent = {
+                ShortSplitPaneTitle(
+                    title = category.name,
+                    subtitle = featured?.name.orEmpty(),
+                    fontSize = if (featured != null) 32.sp else 40.sp
+                )
+                if (featured != null) {
+                    ShortSplitPaneActions(
+                        isPlaying = isFeaturedPlaying,
+                        onPlay = viewModel::toggleFeatured,
+                        onShuffle = { viewModel.playFeatured(shuffle = true) }
+                    )
+                }
+            }
+        ) {
+            if (uiState.disabled) {
+                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    EmptyState(icon = MelodiaIcons.Library, title = PlatformMessages.searchDisabledError(platform))
+                }
+            } else {
+                Column(modifier = Modifier.fillMaxSize()) {
+                    if (uiState.sorts.size > 1 && (featured != null || uiState.list != CategoryPlaylistsListState.Loading)) {
+                        UnderlineTabRow(
+                            items = uiState.sorts.map { it.label(platform, S) },
+                            selectedIndex = uiState.sorts.indexOf(uiState.selectedSort),
+                            onSelected = { viewModel.selectSort(uiState.sorts[it]) },
+                            modifier = Modifier.padding(top = ShortSplitTabsTop)
+                        )
+                    }
+                    CategoryPlaylistsGrid(
+                        platform = platform,
+                        categoryName = category.name,
+                        uiState = uiState,
+                        isFeaturedPlaying = isFeaturedPlaying,
+                        onSelectSort = viewModel::selectSort,
+                        onToggleFeatured = viewModel::toggleFeatured,
+                        onShuffleFeatured = { viewModel.playFeatured(shuffle = true) },
+                        onPlaylistClick = onPlaylistClick,
+                        onRetry = viewModel::retry,
+                        onLoadMore = viewModel::loadMore,
+                        inShortSplit = true
+                    )
+                }
+            }
+        }
+        return
+    }
 
     CategoryDetailScaffold(title = category.name, coverUrl = uiState.featured?.coverUrl.orEmpty(), onBack = onBack) {
         if (uiState.disabled) {
@@ -99,7 +166,9 @@ private fun CategoryPlaylistsGrid(
     onShuffleFeatured: () -> Unit,
     onPlaylistClick: (UnifiedPlaylist) -> Unit,
     onRetry: () -> Unit,
-    onLoadMore: () -> Unit
+    onLoadMore: () -> Unit,
+    // 大图与排序已放进分栏，网格只剩歌单
+    inShortSplit: Boolean = false
 ) {
     val strings = S
     val gridState = rememberLazyGridState()
@@ -117,19 +186,23 @@ private fun CategoryPlaylistsGrid(
     }
 
     LazyVerticalGrid(
-        columns = GridCells.Fixed(rememberMelodiaGridColumns(compact = 2, expandedPortrait = 4, expandedLandscape = 6)),
+        columns = if (inShortSplit) {
+            GridCells.Adaptive(112.dp)
+        } else {
+            GridCells.Fixed(rememberMelodiaGridColumns(compact = 2, expandedPortrait = 4, expandedLandscape = 6))
+        },
         state = gridState,
         horizontalArrangement = Arrangement.spacedBy(MelodiaSpacing.sm),
         verticalArrangement = Arrangement.spacedBy(MelodiaSpacing.md),
         contentPadding = PaddingValues(
             start = MelodiaSpacing.md,
             end = MelodiaSpacing.md,
-            top = MelodiaSpacing.sm,
+            top = if (inShortSplit && uiState.sorts.size <= 1) ShortSplitContentTop else MelodiaSpacing.sm,
             bottom = LocalBottomOverlayInset.current + MelodiaSpacing.md
         ),
         modifier = Modifier.fillMaxSize()
     ) {
-        if (featured != null) {
+        if (!inShortSplit && featured != null) {
             fullSpanItem("hero") {
                 CategoryDetailHero(
                     hero = CategoryHero(
@@ -149,7 +222,7 @@ private fun CategoryPlaylistsGrid(
             }
         }
         // 首次加载时先不露出，免得大图出来后往下跳
-        if (uiState.sorts.size > 1 && (featured != null || uiState.list != CategoryPlaylistsListState.Loading)) {
+        if (!inShortSplit && uiState.sorts.size > 1 && (featured != null || uiState.list != CategoryPlaylistsListState.Loading)) {
             fullSpanItem("sorts") {
                 UnderlineTabRow(
                     items = uiState.sorts.map { it.label(platform, strings) },

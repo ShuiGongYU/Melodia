@@ -1,5 +1,7 @@
 package com.lin0721.linmusic.feature.playlist.ui
 
+import androidx.compose.foundation.layout.offset
+import com.lin0721.linmusic.core.ui.components.ShortSplitIconBleed
 import com.lin0721.linmusic.core.ui.components.showsPlatformBadge
 import com.lin0721.linmusic.core.ui.components.PlatformBadge
 import com.lin0721.linmusic.core.source.MusicPlatform
@@ -115,29 +117,7 @@ fun PlaylistHeaderItem(
     var showDescriptionSheet by remember { mutableStateOf(false) }
     var hasDescOverflow by remember(playlist.description) { mutableStateOf(false) }
 
-    val todayStr = remember(p) {
-        val cal = java.util.Calendar.getInstance()
-        p.historyFullDate(
-            cal.get(java.util.Calendar.YEAR),
-            cal.get(java.util.Calendar.MONTH) + 1,
-            cal.get(java.util.Calendar.DAY_OF_MONTH)
-        )
-    }
-    val displayDateStr = remember(selectedHistoryDate, todayStr, p) {
-        if (selectedHistoryDate == "今天") {
-            todayStr
-        } else {
-            val parts = selectedHistoryDate.split("-")
-            val y = parts.getOrNull(0)?.toIntOrNull()
-            val m = parts.getOrNull(1)?.toIntOrNull()
-            val d = parts.getOrNull(2)?.toIntOrNull()
-            if (parts.size == 3 && y != null && m != null && d != null) {
-                p.historyFullDate(y, m, d)
-            } else {
-                selectedHistoryDate
-            }
-        }
-    }
+    val displayDateStr = rememberHistoryDateLabel(selectedHistoryDate)
     // 只有标题随折叠渐隐（40%-80%），跟顶栏小标题的淡入
     // 区间（60%-100%）有重叠形成交错过渡；创建者/简介/歌曲数/操作按钮不做特殊处理，
     // 当作普通内容随手指滚动划走即可
@@ -312,100 +292,29 @@ fun PlaylistHeaderItem(
                 }
 
                 if (playlist.id != -1L && playlist.id != -2L) {
-                    Row(
+                    PlaylistHeaderActionsRow(
+                        isSubscribed = isSubscribed,
+                        onSubscribeClick = onSubscribeClick,
+                        onCommentsClick = onCommentsClick,
+                        onShareClick = onShareClick,
+                        onDownloadClick = onDownloadClick,
+                        onMoreClick = onMoreClick,
+                        onShuffleToggle = onShuffleToggle,
+                        isShuffleActive = isShuffleActive,
+                        isCurrentlyPlayingThis = isCurrentlyPlayingThis,
+                        onPlayAll = onPlayAll,
+                        canSubscribe = canSubscribe,
+                        canComment = canComment,
+                        canShare = canShare,
+                        isLikedSongsPlaylistView = isLikedSongsPlaylistView,
+                        isOwnedPlaylist = isOwnedPlaylist,
+                        showPlayButton = false,
+                        onPlayButtonPositioned = onPlayButtonPositioned,
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(start = MelodiaSpacing.sm, end = MelodiaSpacing.md)
-                            .padding(vertical = 14.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(MelodiaSpacing.sm), verticalAlignment = Alignment.CenterVertically) {
-                            if (canSubscribe) {
-                                MelodiaIconButton(onClick = onSubscribeClick) {
-                                    Icon(
-                                        imageVector = if (isSubscribed) MelodiaIcons.CheckCircleFilled else MelodiaIcons.AddCircle,
-                                        contentDescription = if (isSubscribed) p.unsubscribeDesc else p.subscribeDesc,
-                                        tint = if (isSubscribed) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                                        modifier = Modifier.size(24.dp)
-                                    )
-                                }
-                            }
-                            if (canComment) {
-                                MelodiaIconButton(onClick = onCommentsClick) {
-                                    Icon(
-                                        imageVector = MelodiaIcons.Comment,
-                                        contentDescription = p.commentsDesc,
-                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        modifier = Modifier.size(24.dp)
-                                    )
-                                }
-                            }
-                            if (canShare) {
-                                MelodiaIconButton(onClick = onShareClick) {
-                                    Icon(
-                                        imageVector = MelodiaIcons.Share,
-                                        contentDescription = p.shareDesc,
-                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        modifier = Modifier.size(24.dp)
-                                    )
-                                }
-                            }
-                            // 订阅他人的歌单不在顶部放下载入口，收进"更多"里；系统歌单和自建歌单顶部保留
-                            if (isLikedSongsPlaylistView || isOwnedPlaylist) {
-                                MelodiaIconButton(onClick = onDownloadClick) {
-                                    Icon(
-                                        imageVector = MelodiaIcons.Download,
-                                        contentDescription = common.download,
-                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        modifier = Modifier.size(24.dp)
-                                    )
-                                }
-                            }
-                            // "更多"固定放最右侧
-                            if (!isLikedSongsPlaylistView) {
-                                MelodiaIconButton(onClick = onMoreClick) {
-                                    Icon(
-                                        imageVector = MelodiaIcons.MoreVert,
-                                        contentDescription = p.moreDesc,
-                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        modifier = Modifier.size(24.dp)
-                                    )
-                                }
-                            }
-                        }
-                        Row(horizontalArrangement = Arrangement.spacedBy(MelodiaSpacing.sm), verticalAlignment = Alignment.CenterVertically) {
-                            MelodiaIconButton(
-                                onClick = onShuffleToggle,
-                                modifier = Modifier.size(48.dp)
-                            ) {
-                                Icon(
-                                    MelodiaIcons.Shuffle,
-                                    p.shufflePlay,
-                                    tint = if (isShuffleActive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.size(28.dp)
-                                )
-                            }
-                            // 真实按钮永远透明，只用来占位和上报自身位置；
-                            // 可见的播放按钮是顶层叠加的那一个，见 PlaylistTopBar 的 PlaylistDockedPlayButton
-                            FloatingActionButton(
-                                onClick        = onPlayAll,
-                                containerColor = MaterialTheme.colorScheme.primary,
-                                shape          = CircleShape,
-                                modifier       = Modifier
-                                    .size(56.dp)
-                                    .onGloballyPositioned(onPlayButtonPositioned)
-                                    .alpha(0f)
-                            ) {
-                                PlayPauseIcon(
-                                    isPlaying = isCurrentlyPlayingThis,
-                                    tint = MaterialTheme.colorScheme.onPrimary,
-                                    size = 32.dp,
-                                    contentDescription = if (isCurrentlyPlayingThis) p.pauseDesc else p.playDesc
-                                )
-                            }
-                        }
-                    }
+                            .padding(vertical = 14.dp)
+                    )
                 }
     }
 
@@ -415,5 +324,151 @@ fun PlaylistHeaderItem(
             overlayLikedHeart = overlayLikedHeart,
             onDismiss = { showDescriptionSheet = false }
         )
+    }
+}
+
+@Composable
+internal fun rememberHistoryDateLabel(selectedHistoryDate: String): String {
+    val p = S.playlist
+    return remember(selectedHistoryDate, p) {
+        val parts = selectedHistoryDate.split("-").map { it.toIntOrNull() }
+        val (y, m, d) = if (parts.size == 3) parts else listOf(null, null, null)
+        when {
+            selectedHistoryDate == "今天" -> {
+                val cal = java.util.Calendar.getInstance()
+                p.historyFullDate(
+                    cal.get(java.util.Calendar.YEAR),
+                    cal.get(java.util.Calendar.MONTH) + 1,
+                    cal.get(java.util.Calendar.DAY_OF_MONTH)
+                )
+            }
+            y != null && m != null && d != null -> p.historyFullDate(y, m, d)
+            else -> selectedHistoryDate
+        }
+    }
+}
+
+// compact 用于矮屏分栏，间距和随机键收小一档
+@Composable
+internal fun PlaylistHeaderActionsRow(
+    isSubscribed: Boolean,
+    onSubscribeClick: () -> Unit,
+    onCommentsClick: () -> Unit,
+    onShareClick: () -> Unit,
+    onDownloadClick: () -> Unit,
+    onMoreClick: () -> Unit,
+    onShuffleToggle: () -> Unit,
+    isShuffleActive: Boolean,
+    isCurrentlyPlayingThis: Boolean,
+    onPlayAll: () -> Unit,
+    canSubscribe: Boolean,
+    canComment: Boolean,
+    canShare: Boolean,
+    isLikedSongsPlaylistView: Boolean,
+    isOwnedPlaylist: Boolean,
+    modifier: Modifier = Modifier,
+    compact: Boolean = false,
+    // 为 false 时播放键透明，只占位并上报位置，可见的那个是 PlaylistDockedPlayButton
+    showPlayButton: Boolean = true,
+    onPlayButtonPositioned: (LayoutCoordinates) -> Unit = {}
+) {
+    val p = S.playlist
+    val common = S.common
+    val iconGap = if (compact) 2.dp else MelodiaSpacing.sm
+    Row(
+        modifier = modifier,
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Row(
+            modifier = if (compact) Modifier.offset(x = -ShortSplitIconBleed) else Modifier,
+            horizontalArrangement = Arrangement.spacedBy(iconGap),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            if (canSubscribe) {
+                MelodiaIconButton(onClick = onSubscribeClick) {
+                    Icon(
+                        imageVector = if (isSubscribed) MelodiaIcons.CheckCircleFilled else MelodiaIcons.AddCircle,
+                        contentDescription = if (isSubscribed) p.unsubscribeDesc else p.subscribeDesc,
+                        tint = if (isSubscribed) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(24.dp)
+                    )
+                }
+            }
+            if (canComment) {
+                MelodiaIconButton(onClick = onCommentsClick) {
+                    Icon(
+                        imageVector = MelodiaIcons.Comment,
+                        contentDescription = p.commentsDesc,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(24.dp)
+                    )
+                }
+            }
+            if (canShare) {
+                MelodiaIconButton(onClick = onShareClick) {
+                    Icon(
+                        imageVector = MelodiaIcons.Share,
+                        contentDescription = p.shareDesc,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(24.dp)
+                    )
+                }
+            }
+            // 订阅他人的歌单不在顶部放下载入口，收进"更多"里；系统歌单和自建歌单顶部保留
+            if (isLikedSongsPlaylistView || isOwnedPlaylist) {
+                MelodiaIconButton(onClick = onDownloadClick) {
+                    Icon(
+                        imageVector = MelodiaIcons.Download,
+                        contentDescription = common.download,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(24.dp)
+                    )
+                }
+            }
+            // "更多"固定放最右侧
+            if (!isLikedSongsPlaylistView) {
+                MelodiaIconButton(onClick = onMoreClick) {
+                    Icon(
+                        imageVector = MelodiaIcons.MoreVert,
+                        contentDescription = p.moreDesc,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(24.dp)
+                    )
+                }
+            }
+        }
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(iconGap),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            MelodiaIconButton(
+                onClick = onShuffleToggle,
+                modifier = Modifier.size(if (compact) 44.dp else 48.dp)
+            ) {
+                Icon(
+                    MelodiaIcons.Shuffle,
+                    p.shufflePlay,
+                    tint = if (isShuffleActive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(if (compact) 24.dp else 28.dp)
+                )
+            }
+            FloatingActionButton(
+                onClick = onPlayAll,
+                containerColor = MaterialTheme.colorScheme.primary,
+                shape = CircleShape,
+                modifier = Modifier
+                    .size(if (compact && showPlayButton) 50.dp else 56.dp)
+                    .onGloballyPositioned(onPlayButtonPositioned)
+                    .alpha(if (showPlayButton) 1f else 0f)
+            ) {
+                PlayPauseIcon(
+                    isPlaying = isCurrentlyPlayingThis,
+                    tint = MaterialTheme.colorScheme.onPrimary,
+                    size = if (compact) 26.dp else 32.dp,
+                    contentDescription = if (isCurrentlyPlayingThis) p.pauseDesc else p.playDesc
+                )
+            }
+        }
     }
 }

@@ -34,6 +34,7 @@ import com.lin0721.linmusic.core.ui.components.SelectionAction
 import com.lin0721.linmusic.core.ui.components.TrackSelectionOverlay
 import com.lin0721.linmusic.core.ui.components.rememberSelectionBottomPadding
 import com.lin0721.linmusic.core.ui.components.TrackSelectionUi
+import com.lin0721.linmusic.core.ui.theme.LocalMelodiaShortHeight
 import com.lin0721.linmusic.core.ui.theme.MelodiaColors
 import com.lin0721.linmusic.core.ui.theme.headerCoverBase
 import com.lin0721.linmusic.core.ui.theme.melodiaStatusBarTopPadding
@@ -197,7 +198,58 @@ fun ArtistContent(
         onExitSelection()
     }
 
-    Box(modifier = Modifier.fillMaxSize()) {
+    if (LocalMelodiaShortHeight.current) {
+        ArtistShortSplitContent(
+            artist = artist,
+            isFollowed = isFollowed,
+            fansCount = fansCount,
+            songs = songs,
+            songsLoadingMore = songsLoadingMore,
+            songsLoadMoreError = songsLoadMoreError,
+            albums = albums,
+            albumsLoadingMore = albumsLoadingMore,
+            albumsLoadMoreError = albumsLoadMoreError,
+            similarArtists = similarArtists,
+            likedSongIds = likedSongIds,
+            currentTrackId = currentTrackId,
+            isPlaying = isPlaying,
+            isLoggedIn = isLoggedIn,
+            platform = platform,
+            dominantColor = dominantColor,
+            onColorCalculated = { dominantColor = it },
+            listState = listState,
+            selectedTab = selectedTab,
+            onTabSelected = { selectedTab = it },
+            searchBarRevealState = searchBarRevealState,
+            songSearch = songSearch,
+            onSongSearchQueryChange = onSongSearchQueryChange,
+            onLoadMoreSongSearch = onLoadMoreSongSearch,
+            onRetrySongs = onRetrySongs,
+            onLoadMoreAlbums = onLoadMoreAlbums,
+            selectionUi = selectionUi,
+            selectionActions = selectionActions,
+            onToggleSelectAll = onToggleSelectAll,
+            onExitSelection = onExitSelection,
+            onBack = onBack,
+            onArtistClick = onArtistClick,
+            onAlbumClick = onAlbumClick,
+            onFollowClick = onFollowClick,
+            onMoreClick = { showMoreMenuSheet = true },
+            onPlaySong = onPlaySong,
+            onLikeClick = onLikeClick,
+            onQuickLike = onQuickLike,
+            showLikedBadge = showLikedBadge,
+            onOpenCollectSheet = { collectSongId = it },
+            onOpenMoreOptions = { track -> optionsTrack = track },
+            onRequireLogin = onRequireLogin,
+            onAddToPlayNext = onAddToPlayNext,
+            onShowBioDialog = { showBioDialog = true },
+            albumEntityIds = albumEntityIds,
+            similarArtistEntityIds = similarArtistEntityIds,
+            onArtistEntityClick = onArtistEntityClick,
+            onAlbumEntityClick = onAlbumEntityClick
+        )
+    } else Box(modifier = Modifier.fillMaxSize()) {
 
         ArtistBackdrop(
             artist = artist,
@@ -349,71 +401,71 @@ fun ArtistContent(
             onToggleSelectAll = onToggleSelectAll,
             onExit = onExitSelection
         )
+    }
 
-        // 详情 Bottom Sheet (批量收藏)
-        if (collectSongId != null) {
-            PlaylistCollectSheet(
-                songId = collectSongId!!,
-                collectState = collectState,
-                onDismiss = { collectSongId = null },
-                onSaveCollection = onSaveCollection,
-                onSaveNewCollection = onSaveNewCollection
-            )
-        }
+    // 详情 Bottom Sheet (批量收藏)
+    if (collectSongId != null) {
+        PlaylistCollectSheet(
+            songId = collectSongId!!,
+            collectState = collectState,
+            onDismiss = { collectSongId = null },
+            onSaveCollection = onSaveCollection,
+            onSaveNewCollection = onSaveNewCollection
+        )
+    }
 
-        var shareTarget by remember { mutableStateOf<Track?>(null) }
+    var shareTarget by remember { mutableStateOf<Track?>(null) }
 
-        // 歌曲「更多操作」Bottom Sheet（下一首播放/喜欢/收藏到歌单/专辑；歌手详情页隐藏「歌手」项）
-        optionsTrack?.let { track ->
-            PlaylistSongOptionsSheet(
-                track = track,
-                isLiked = track.id in likedSongIds,
-                isLoggedIn = isLoggedIn,
-                onDismiss = { optionsTrack = null },
-                onAddToPlayNext = onAddToPlayNext,
-                onToggleLike = onToggleLike,
-                onCollectClick = { songId ->
-                    collectSongId = songId
-                    onLikeClick(songId)
-                },
-                onArtistClick = onArtistClick,
-                onAlbumClick = onAlbumClick,
-                onRequireLogin = onRequireLogin,
-                showArtistOption = false,
-                showAlbumOption = if (platform.usesPlatformRepository) track.al.id in albumEntityIds else true,
-                onShareClick = { shareTarget = it },
-                albumEntityIds = albumEntityIds,
-                onAlbumEntityClick = onAlbumEntityClick
-            )
-        }
+    // 歌曲「更多操作」Bottom Sheet（下一首播放/喜欢/收藏到歌单/专辑；歌手详情页隐藏「歌手」项）
+    optionsTrack?.let { track ->
+        PlaylistSongOptionsSheet(
+            track = track,
+            isLiked = track.id in likedSongIds,
+            isLoggedIn = isLoggedIn,
+            onDismiss = { optionsTrack = null },
+            onAddToPlayNext = onAddToPlayNext,
+            onToggleLike = onToggleLike,
+            onCollectClick = { songId ->
+                collectSongId = songId
+                onLikeClick(songId)
+            },
+            onArtistClick = onArtistClick,
+            onAlbumClick = onAlbumClick,
+            onRequireLogin = onRequireLogin,
+            showArtistOption = false,
+            showAlbumOption = if (platform.usesPlatformRepository) track.al.id in albumEntityIds else true,
+            onShareClick = { shareTarget = it },
+            albumEntityIds = albumEntityIds,
+            onAlbumEntityClick = onAlbumEntityClick
+        )
+    }
 
-        shareTarget?.let { target ->
-            val isNetease = target.id > 0L && platform == MusicPlatform.NETEASE
-            com.lin0721.linmusic.feature.player.share.TrackShareCardSheet(
-                track = target,
-                isNetease = isNetease,
-                songLink = resolveSongLink?.invoke(target),
-                onDismiss = { shareTarget = null },
-                onNavigateToPrivateChat = onNavigateToPrivateChat
-            )
-        }
+    shareTarget?.let { target ->
+        val isNetease = target.id > 0L && platform == MusicPlatform.NETEASE
+        com.lin0721.linmusic.feature.player.share.TrackShareCardSheet(
+            track = target,
+            isNetease = isNetease,
+            songLink = resolveSongLink?.invoke(target),
+            onDismiss = { shareTarget = null },
+            onNavigateToPrivateChat = onNavigateToPrivateChat
+        )
+    }
 
-        // 歌手简介 Dialog
-        if (showBioDialog) {
-            ArtistBioDialog(
-                artist = artist,
-                onDismiss = { showBioDialog = false }
-            )
-        }
+    // 歌手简介 Dialog
+    if (showBioDialog) {
+        ArtistBioDialog(
+            artist = artist,
+            onDismiss = { showBioDialog = false }
+        )
+    }
 
-        // 更多操作 Bottom Sheet
-        if (showMoreMenuSheet) {
-            ArtistMoreMenuSheet(
-                isBlocked = blockedArtistIds.contains(artist.id),
-                onBlockClick = onBlockClick,
-                onShareClick = onShareArtistClick,
-                onDismiss = { showMoreMenuSheet = false }
-            )
-        }
+    // 更多操作 Bottom Sheet
+    if (showMoreMenuSheet) {
+        ArtistMoreMenuSheet(
+            isBlocked = blockedArtistIds.contains(artist.id),
+            onBlockClick = onBlockClick,
+            onShareClick = onShareArtistClick,
+            onDismiss = { showMoreMenuSheet = false }
+        )
     }
 }

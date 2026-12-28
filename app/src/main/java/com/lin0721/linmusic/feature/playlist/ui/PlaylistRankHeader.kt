@@ -183,7 +183,7 @@ internal fun PlaylistRankHeader(
 }
 
 @Composable
-private fun RankPeriodPicker(rank: PlaylistRankState, onSelect: (UnifiedRankPeriod) -> Unit) {
+internal fun RankPeriodPicker(rank: PlaylistRankState, onSelect: (UnifiedRankPeriod) -> Unit) {
     val selected = rank.selectedPeriod ?: rank.periods.firstOrNull() ?: return
     val label = selected.summary(S)
     if (label.isEmpty()) return

@@ -1,6 +1,7 @@
 package com.lin0721.linmusic.feature.music.ui
 
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -13,9 +14,11 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.lin0721.linmusic.LocalBottomOverlayInset
 import com.lin0721.linmusic.core.format.formatDuration
@@ -27,10 +30,16 @@ import com.lin0721.linmusic.core.player.PlaybackController
 import com.lin0721.linmusic.core.ui.components.EmptyState
 import com.lin0721.linmusic.core.ui.components.ErrorState
 import com.lin0721.linmusic.core.ui.components.LoadMoreError
+import com.lin0721.linmusic.core.ui.components.ShortSplitBackdrop
+import com.lin0721.linmusic.core.ui.components.ShortSplitDetailScaffold
+import com.lin0721.linmusic.core.ui.components.ShortSplitPaneActions
+import com.lin0721.linmusic.core.ui.components.ShortSplitPaneTitle
+import com.lin0721.linmusic.core.ui.components.ShortSplitTabsTop
 import com.lin0721.linmusic.core.ui.components.SongRow
 import com.lin0721.linmusic.core.ui.components.SongRowData
 import com.lin0721.linmusic.core.ui.components.UnderlineTabRow
 import com.lin0721.linmusic.core.ui.icons.MelodiaIcons
+import com.lin0721.linmusic.core.ui.theme.LocalMelodiaShortHeight
 import com.lin0721.linmusic.core.ui.theme.MelodiaSpacing
 import com.lin0721.linmusic.feature.home.ui.LoadingIndicator
 import com.lin0721.linmusic.feature.home.ui.platform.PlatformHomeDensity
@@ -59,6 +68,63 @@ fun PlatformSceneDetailScreen(
     val playWhenReady by controller.playWhenReady.collectAsStateWithLifecycle()
 
     LaunchedEffect(viewModel) { viewModel.loadIfNeeded() }
+
+    if (LocalMelodiaShortHeight.current) {
+        val count = scene.songCount.takeIf { it > 0 }
+            ?.let { S.home.sceneSongCount(S.search.formatCompactCount(it.toLong())) }
+        ShortSplitDetailScaffold(
+            backdrop = if (scene.coverUrl.isBlank()) {
+                ShortSplitBackdrop.Solid()
+            } else {
+                ShortSplitBackdrop.Image(url = scene.coverUrl, title = scene.displayName)
+            },
+            onBack = onBack,
+            leftPaneContent = {
+                ShortSplitPaneTitle(
+                    title = scene.displayName,
+                    subtitle = listOfNotNull(scene.subtitle.takeIf { it.isNotBlank() }, count).joinToString(" · "),
+                    fontSize = if (scene.coverUrl.isBlank()) 40.sp else 32.sp
+                )
+                ShortSplitPaneActions(
+                    isPlaying = isPlaying,
+                    onPlay = viewModel::togglePlay,
+                    onShuffle = { viewModel.playAll(shuffle = true) }
+                )
+            }
+        ) {
+            if (uiState.disabled) {
+                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    EmptyState(icon = MelodiaIcons.Library, title = PlatformMessages.searchDisabledError(scene.platform))
+                }
+            } else {
+                Column(modifier = Modifier.fillMaxSize()) {
+                    if (scene.tags.size > 1) {
+                        UnderlineTabRow(
+                            items = remember(scene) { scene.tags.map { it.name } },
+                            selectedIndex = scene.tags.indexOfFirst { it.id == uiState.selectedTagId },
+                            onSelected = { viewModel.selectTag(scene.tags[it].id) },
+                            modifier = Modifier.padding(top = ShortSplitTabsTop)
+                        )
+                    }
+                    SceneTrackList(
+                        uiState = uiState,
+                        isPlaying = isPlaying,
+                        currentSongId = nowPlaying?.songId,
+                        isSongPlaying = playWhenReady,
+                        onTogglePlay = viewModel::togglePlay,
+                        onShuffle = { viewModel.playAll(shuffle = true) },
+                        onSelectTag = viewModel::selectTag,
+                        onPlaySong = viewModel::playSong,
+                        onRetry = viewModel::refresh,
+                        onLoadMore = viewModel::loadMore,
+                        onRetryLoadMore = viewModel::retryLoadMore,
+                        showHeroAndTags = false
+                    )
+                }
+            }
+        }
+        return
+    }
 
     CategoryDetailScaffold(title = scene.displayName, coverUrl = scene.coverUrl, onBack = onBack) {
         if (uiState.disabled) {
@@ -95,7 +161,8 @@ private fun SceneTrackList(
     onPlaySong: (Int) -> Unit,
     onRetry: () -> Unit,
     onLoadMore: () -> Unit,
-    onRetryLoadMore: () -> Unit
+    onRetryLoadMore: () -> Unit,
+    showHeroAndTags: Boolean = true
 ) {
     val scene = uiState.scene
     val tab = uiState.currentTab
@@ -116,41 +183,46 @@ private fun SceneTrackList(
 
     LazyColumn(
         state = listState,
-        contentPadding = PaddingValues(top = MelodiaSpacing.sm, bottom = LocalBottomOverlayInset.current + MelodiaSpacing.md),
+        contentPadding = PaddingValues(
+            top = if (showHeroAndTags) MelodiaSpacing.sm else 0.dp,
+            bottom = LocalBottomOverlayInset.current + MelodiaSpacing.md
+        ),
         modifier = Modifier.fillMaxSize()
     ) {
-        item(key = "hero") {
-            val count = scene.songCount.takeIf { it > 0 }
-                ?.let { S.home.sceneSongCount(S.search.formatCompactCount(it.toLong())) }
-            CategoryDetailHero(
-                hero = CategoryHero(
-                    key = "scene_${scene.id}",
-                    coverUrl = scene.coverUrl,
-                    title = scene.displayName,
-                    subtitle = listOfNotNull(scene.subtitle.takeIf { it.isNotBlank() }, count).joinToString(" · ")
-                ),
-                isPlaying = isPlaying,
-                onPlay = onTogglePlay,
-                onShuffle = onShuffle,
-                modifier = Modifier.padding(horizontal = MelodiaSpacing.md)
-            )
-        }
-        if (scene.tags.size > 1) {
-            item(key = "tags") {
-                val labels = remember(scene) { scene.tags.map { it.name } }
-                val selectedIndex = scene.tags.indexOfFirst { it.id == uiState.selectedTagId }
-                val onSelected: (Int) -> Unit = { onSelectTag(scene.tags[it].id) }
-                val tabModifier = Modifier.padding(top = 12.dp, bottom = MelodiaSpacing.xs)
-                if (rememberPlatformHomeDensity() == PlatformHomeDensity.ExpandedLandscape) {
-                    PlatformMiniChipRow(
-                        items = labels,
-                        selectedIndex = selectedIndex,
-                        onSelected = onSelected,
-                        modifier = tabModifier,
-                        contentPadding = PaddingValues(horizontal = MelodiaSpacing.md)
-                    )
-                } else {
-                    UnderlineTabRow(items = labels, selectedIndex = selectedIndex, onSelected = onSelected, modifier = tabModifier)
+        if (showHeroAndTags) {
+            item(key = "hero") {
+                val count = scene.songCount.takeIf { it > 0 }
+                    ?.let { S.home.sceneSongCount(S.search.formatCompactCount(it.toLong())) }
+                CategoryDetailHero(
+                    hero = CategoryHero(
+                        key = "scene_${scene.id}",
+                        coverUrl = scene.coverUrl,
+                        title = scene.displayName,
+                        subtitle = listOfNotNull(scene.subtitle.takeIf { it.isNotBlank() }, count).joinToString(" · ")
+                    ),
+                    isPlaying = isPlaying,
+                    onPlay = onTogglePlay,
+                    onShuffle = onShuffle,
+                    modifier = Modifier.padding(horizontal = MelodiaSpacing.md)
+                )
+            }
+            if (scene.tags.size > 1) {
+                item(key = "tags") {
+                    val labels = remember(scene) { scene.tags.map { it.name } }
+                    val selectedIndex = scene.tags.indexOfFirst { it.id == uiState.selectedTagId }
+                    val onSelected: (Int) -> Unit = { onSelectTag(scene.tags[it].id) }
+                    val tabModifier = Modifier.padding(top = 12.dp, bottom = MelodiaSpacing.xs)
+                    if (rememberPlatformHomeDensity() == PlatformHomeDensity.ExpandedLandscape) {
+                        PlatformMiniChipRow(
+                            items = labels,
+                            selectedIndex = selectedIndex,
+                            onSelected = onSelected,
+                            modifier = tabModifier,
+                            contentPadding = PaddingValues(horizontal = MelodiaSpacing.md)
+                        )
+                    } else {
+                        UnderlineTabRow(items = labels, selectedIndex = selectedIndex, onSelected = onSelected, modifier = tabModifier)
+                    }
                 }
             }
         }

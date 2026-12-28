@@ -808,7 +808,8 @@ fun PlaylistScreen(
                         rank = state.rank,
                         onSelectRankPeriod = viewModel::selectRankPeriod,
                         onSelectRankFilter = viewModel::selectRankFilter,
-                        onRetryRankSwitch = viewModel::retryRankSwitch
+                        onRetryRankSwitch = viewModel::retryRankSwitch,
+                        isAlbum = isAlbum
                     )
                 }
                 }
