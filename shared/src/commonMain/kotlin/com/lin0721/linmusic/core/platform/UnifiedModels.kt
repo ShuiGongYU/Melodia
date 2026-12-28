@@ -151,7 +151,8 @@ data class UnifiedTrack(
     val playable: Boolean = true,
     val kugouMeta: KugouTrackMeta? = null,
     val qqSongId: Long? = null,
-    val localUri: String? = null
+    val localUri: String? = null,
+    val translatedName: String? = null
 ) {
     val platform: MusicPlatform
         get() = id.platform

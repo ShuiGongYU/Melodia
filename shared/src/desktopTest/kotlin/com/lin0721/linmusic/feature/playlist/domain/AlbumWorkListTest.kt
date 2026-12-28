@@ -1,5 +1,6 @@
 package com.lin0721.linmusic.feature.playlist.domain
 
+import com.lin0721.linmusic.core.model.Artist
 import com.lin0721.linmusic.core.model.Track
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -71,8 +72,8 @@ class AlbumWorkListTest {
 
     @Test
     fun unnamedGroupRendersPlainRowCannotCollapseAndSetsSpacingFlag() {
-        val artistA = listOf(com.lin0721.linmusic.core.model.Artist(id = 1L, name = "A"))
-        val artistB = listOf(com.lin0721.linmusic.core.model.Artist(id = 2L, name = "B"))
+        val artistA = listOf(Artist(id = 1L, name = "A"))
+        val artistB = listOf(Artist(id = 2L, name = "B"))
         val albumTracks = listOf(
             Track(id = 1L, name = "S1", ar = artistA, dt = 60_000L, tns = listOf("f小调第1号钢琴奏鸣曲，作品 2 - 第1乐章 快板")),
             Track(id = 2L, name = "S2", ar = artistA, dt = 120_000L, tns = listOf("f小调第1号钢琴奏鸣曲，作品 2 - 第2乐章 柔板")),
@@ -81,13 +82,14 @@ class AlbumWorkListTest {
             Track(id = 5L, name = "N2", ar = artistB, dt = 40_000L, tns = listOf("降E大调第2号夜曲，作品 9"))
         )
         val albumWorks = listOf(
-            AlbumWork("Sonata", "Beethoven", emptyList(), listOf(AlbumMovement(1L, "M1"), AlbumMovement(2L, "M2"))),
+            AlbumWork("Sonata", "Beethoven", listOf(WorkCredit("钢琴家", "Barenboim")), listOf(AlbumMovement(1L, "M1"), AlbumMovement(2L, "M2"))),
             AlbumWork(null, "Mozart", emptyList(), listOf(AlbumMovement(3L, "Plain"))),
             AlbumWork("Nocturnes", "Chopin", emptyList(), listOf(AlbumMovement(4L, "No.1"), AlbumMovement(5L, "No.2")))
         )
 
         val unnamedKey = albumWorkHeaderKey(1, albumWorks[1])
         assertNull(findAlbumWorkHeaderKey(albumWorks, 3L))
+        assertEquals(setOf(albumWorkHeaderKey(0, albumWorks[0]), albumWorkHeaderKey(2, albumWorks[2])), collapsibleWorkKeys(albumWorks))
         val items = buildAlbumWorkList(albumTracks, albumWorks, setOf(unnamedKey))
 
         val header0 = items[0] as AlbumWorkListItem.Header

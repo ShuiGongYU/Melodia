@@ -1,5 +1,6 @@
 package com.lin0721.linmusic.feature.playlist.domain
 
+import com.lin0721.linmusic.core.model.Track
 import com.lin0721.linmusic.core.network.crypto.NeteaseCrypto
 import com.lin0721.linmusic.feature.playlist.data.AlbumDetailV3Response
 import com.lin0721.linmusic.feature.playlist.data.ShowreelDto
@@ -220,15 +221,15 @@ class AlbumWorkParserTest {
     @Test
     fun trackTranslationDeserializesNullAndMissingSafely() {
         val lenJson = Json { ignoreUnknownKeys = true; coerceInputValues = true }
-        val nullTns = lenJson.decodeFromString<com.lin0721.linmusic.core.model.Track>("""{"id":1,"name":"A","tns":null}""")
-        val missingTns = lenJson.decodeFromString<com.lin0721.linmusic.core.model.Track>("""{"id":2,"name":"B"}""")
+        val nullTns = lenJson.decodeFromString<Track>("""{"id":1,"name":"A","tns":null}""")
+        val missingTns = lenJson.decodeFromString<Track>("""{"id":2,"name":"B"}""")
         assertTrue(nullTns.tns.isEmpty())
         assertNull(nullTns.translatedName)
         assertNull(missingTns.translatedName)
 
-        val sameName = com.lin0721.linmusic.core.model.Track(id = 3L, name = "Aria", tns = listOf("  aria  "))
+        val sameName = Track(id = 3L, name = "Aria", tns = listOf("  aria  "))
         assertNull(sameName.translatedName)
-        val pickFirst = com.lin0721.linmusic.core.model.Track(id = 4L, name = "Aria", tns = listOf(" ", " 咏叹调 ", "其他"))
+        val pickFirst = Track(id = 4L, name = "Aria", tns = listOf(" ", " 咏叹调 ", "其他"))
         assertEquals("咏叹调", pickFirst.translatedName)
     }
 

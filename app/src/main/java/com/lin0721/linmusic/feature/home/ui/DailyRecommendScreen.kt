@@ -1852,7 +1852,8 @@ private fun DailySong.toTrack(): Track = Track(
     al = al,
     fee = fee,
     privilege = privilege,
-    dt = dt
+    dt = dt,
+    tns = tns
 )
 
 private fun DailySong.toQueueItem(): QueueItem = QueueItem(

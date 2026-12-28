@@ -29,6 +29,12 @@ sealed interface AlbumWorkListItem {
 fun albumWorkHeaderKey(workIndex: Int, work: AlbumWork): String =
     "work_${workIndex}_${work.movements.firstOrNull()?.songId ?: 0L}"
 
+// 可折叠的作品，不含没有作品名的组
+fun collapsibleWorkKeys(works: List<AlbumWork>): Set<String> =
+    works.mapIndexedNotNullTo(LinkedHashSet()) { index, work ->
+        albumWorkHeaderKey(index, work).takeUnless { work.name.isNullOrBlank() }
+    }
+
 private fun extractGroupTranslation(groupTracks: List<Track>): Pair<String?, List<String?>> {
     val raw = groupTracks.map { it.translatedName }
     if (raw.isEmpty() || raw.any { it == null }) return null to raw
@@ -97,7 +103,8 @@ fun buildAlbumWorkList(
 
         val headerKey = albumWorkHeaderKey(workIndex, work)
         val (workTranslation, movementTranslations) = extractGroupTranslation(groupTracks)
-        val showArtist = !hasUniformArtists(groupTracks)
+        // 组标题没有演出者时保留歌手，否则整组看不到是谁演奏
+        val showArtist = work.performers.isEmpty() || !hasUniformArtists(groupTracks)
         items.add(
             AlbumWorkListItem.Header(
                 key = headerKey,

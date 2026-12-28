@@ -180,6 +180,7 @@ class CommonSettingsViewModel(
     fun updateShowSongMaxQuality(show: Boolean) = launchSave { settingsPreferences.saveShowSongMaxQuality(show) }
 
     fun updateShowSongVipBadge(show: Boolean) = launchSave { settingsPreferences.saveShowSongVipBadge(show) }
+
     fun updateShowSongTranslation(show: Boolean) = launchSave { settingsPreferences.saveShowSongTranslation(show) }
 
     fun updateAlwaysShowLikedBadge(enabled: Boolean) = launchSave { settingsPreferences.saveAlwaysShowLikedBadge(enabled) }

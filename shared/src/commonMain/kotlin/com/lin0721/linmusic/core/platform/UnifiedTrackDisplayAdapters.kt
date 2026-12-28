@@ -71,7 +71,8 @@ fun UnifiedTrack.toDisplayTrack(legacyIdOverride: Long? = null): Track {
         fee = fee,
         publishTime = publishTimeMs,
         dt = durationMs,
-        privilege = privilege
+        privilege = privilege,
+        tns = listOfNotNull(translatedName)
     )
 }
 
