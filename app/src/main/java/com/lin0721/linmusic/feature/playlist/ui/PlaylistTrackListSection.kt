@@ -234,7 +234,7 @@ fun LazyListScope.playlistAlbumWorkItems(
                         data = rowData,
                         isActive = activeTrackId == track.id,
                         isPlaying = isPlaying,
-                        index = if (isInWork || showIndex) item.trackIndex + 1 else null,
+                        index = if (!isInWork && showIndex) item.trackIndex + 1 else null,
                         indexDigits = indexDigits,
                         showCover = !isInWork,
                         enabled = selecting || track.id !in unplayableIds,

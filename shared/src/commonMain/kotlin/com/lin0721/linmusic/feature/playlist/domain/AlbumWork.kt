@@ -1,5 +1,6 @@
 package com.lin0721.linmusic.feature.playlist.domain
 
+import com.lin0721.linmusic.core.model.Artist
 import com.lin0721.linmusic.core.model.Track
 import com.lin0721.linmusic.feature.playlist.data.ShowreelDto
 import kotlinx.serialization.Serializable
@@ -206,6 +207,15 @@ fun formatWorkPerformers(
     performers: List<WorkCredit>,
     roleLabel: (String) -> String
 ): String = performers.joinToString(" · ") { "${roleLabel(it.role)} ${it.name}" }
+
+// 演出者只有姓名，按组内歌手同名匹配取得 id；匹配不到的 id 为 0
+fun resolveCreditArtists(credit: WorkCredit, artists: List<Artist>): List<Artist> {
+    fun find(name: String) = artists.firstOrNull { it.id > 0L && it.name.trim().equals(name, ignoreCase = true) }
+    // 先整体匹配，姓名自身可能带斜杠
+    find(credit.name)?.let { return listOf(it) }
+    return credit.name.split('/').map { it.trim() }.filter { it.isNotEmpty() }
+        .map { name -> find(name) ?: Artist(name = name) }
+}
 
 fun formatPlayerBarWorkSubtitle(work: TrackWorkInfo): String =
     listOfNotNull(work.workName, work.composer?.takeIf { it.isNotBlank() }).joinToString(" · ")

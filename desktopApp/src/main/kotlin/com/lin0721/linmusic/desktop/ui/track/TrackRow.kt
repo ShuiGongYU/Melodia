@@ -486,6 +486,9 @@ private fun TrackRowLeadingContent(
                 modifier = Modifier.size(22.dp)
             )
         }
+    } else if (compactWorkRow) {
+        // 乐章名自带编号，留出悬停播放键的位置
+        Spacer(Modifier.width(32.dp))
     } else {
         Text(
             "${index + 1}",

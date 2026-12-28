@@ -1,5 +1,6 @@
 package com.lin0721.linmusic.feature.playlist.domain
 
+import com.lin0721.linmusic.core.model.Artist
 import com.lin0721.linmusic.core.model.Track
 
 sealed interface AlbumWorkListItem {
@@ -11,7 +12,8 @@ sealed interface AlbumWorkListItem {
         val work: AlbumWork,
         val workTranslation: String? = null,
         val movementCount: Int = work.movements.size,
-        val totalDurationMs: Long = 0L
+        val totalDurationMs: Long = 0L,
+        val artists: List<Artist> = emptyList()
     ) : AlbumWorkListItem
 
     data class MovementRow(
@@ -116,7 +118,8 @@ fun buildAlbumWorkList(
                 work = work,
                 workTranslation = workTranslation,
                 movementCount = work.movements.size,
-                totalDurationMs = groupTracks.sumOf { it.dt }
+                totalDurationMs = groupTracks.sumOf { it.dt },
+                artists = groupTracks.flatMap { it.ar }.distinctBy { it.id }
             )
         )
         val isCollapsed = headerKey in collapsedKeys

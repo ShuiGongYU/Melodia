@@ -1,5 +1,6 @@
 package com.lin0721.linmusic.feature.playlist.domain
 
+import com.lin0721.linmusic.core.model.Artist
 import com.lin0721.linmusic.core.model.Track
 import com.lin0721.linmusic.core.network.crypto.NeteaseCrypto
 import com.lin0721.linmusic.feature.playlist.data.AlbumDetailV3Response
@@ -206,6 +207,15 @@ class AlbumWorkParserTest {
         assertEquals("Conductor Karajan · Orchestra Berliner Philharmoniker", formatWorkPerformers(credits) { labels.getValue(it) })
         assertEquals("Sonata No.1 · Beethoven", formatPlayerBarWorkSubtitle(workInfo("Beethoven")))
         assertEquals("Sonata No.1", formatPlayerBarWorkSubtitle(workInfo(null)))
+    }
+
+    @Test
+    fun resolveCreditArtistsMatchesWholeNameThenSplits() {
+        val artists = listOf(Artist(id = 1L, name = "Krystian Zimerman"), Artist(id = 2L, name = "AC/DC"), Artist(id = 3L, name = "Edgar Meyer"))
+        assertEquals(listOf(1L), resolveCreditArtists(WorkCredit("钢琴家", "krystian zimerman"), artists).map { it.id })
+        assertEquals(listOf(2L), resolveCreditArtists(WorkCredit("表演家", "AC/DC"), artists).map { it.id })
+        val split = resolveCreditArtists(WorkCredit("表演家", "Edgar Meyer/Unknown"), artists)
+        assertEquals(listOf(3L to "Edgar Meyer", 0L to "Unknown"), split.map { it.id to it.name })
     }
 
     @Test

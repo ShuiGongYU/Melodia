@@ -815,7 +815,7 @@ private fun PlaylistContent(
                                 onImportToUnified = { target -> viewModel.batchAddToUnifiedPlaylist(target.id) }
                             )
                         }
-                        TrackColumnHeader(order, hasDates, columns = columnState) { order = order.toggled(it) }
+                        TrackColumnHeader(order, hasDates, columns = columnState, grouped = hasWorkGroups) { order = order.toggled(it) }
                     }
                 }
             }
@@ -1500,13 +1500,15 @@ internal fun TrackColumnHeader(
     showAdded: Boolean = false,
     columns: TrackColumnState? = null,
     showActionSlots: Boolean = true,
+    // 作品分组的歌曲行没有序号、封面和专辑列
+    grouped: Boolean = false,
     onSort: ((PlaylistSortKey) -> Unit)? = null
 ) {
     val density = LocalDensity.current
     val headerHoverSource = remember { MutableInteractionSource() }
     val headerHovered by headerHoverSource.collectIsHoveredAsState()
 
-    if (columns != null) {
+    if (columns != null && !grouped) {
         DisposableEffect(columns) {
             columns.attachHeader()
             onDispose { columns.detachHeader() }
@@ -1518,7 +1520,10 @@ internal fun TrackColumnHeader(
             Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(horizontal = 12.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            if (columns != null) {
+            if (grouped) {
+                Spacer(Modifier.width(32.dp))
+                HeaderCell(S.playlist.sortKeyTitle, PlaylistSortKey.TITLE, order, Modifier.weight(1f).padding(start = 12.dp), onSort)
+            } else if (columns != null) {
                 val layout = columns.layout
                 Box(
                     Modifier.weight(1f)

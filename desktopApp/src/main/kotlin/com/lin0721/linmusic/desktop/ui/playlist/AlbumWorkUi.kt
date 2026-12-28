@@ -27,6 +27,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerIcon
 import androidx.compose.ui.input.pointer.pointerHoverIcon
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -42,11 +43,13 @@ import com.lin0721.linmusic.desktop.ui.components.DesktopTooltip
 import com.lin0721.linmusic.desktop.ui.components.HoverReveal
 import com.lin0721.linmusic.desktop.ui.components.MenuItem
 import com.lin0721.linmusic.desktop.ui.components.uiTween
+import com.lin0721.linmusic.desktop.ui.shell.LocalDesktopNavigator
 import com.lin0721.linmusic.desktop.ui.theme.DesktopColors
 import com.lin0721.linmusic.desktop.ui.track.LocalShowSongTranslation
+import com.lin0721.linmusic.desktop.ui.track.artistLinks
 import com.lin0721.linmusic.feature.playlist.domain.AlbumWorkListItem
 import com.lin0721.linmusic.feature.playlist.domain.findAlbumWorkItemIndex
-import com.lin0721.linmusic.feature.playlist.domain.formatWorkPerformers
+import com.lin0721.linmusic.feature.playlist.domain.resolveCreditArtists
 import com.lin0721.linmusic.feature.playlist.presentation.formatTotalDuration
 
 internal const val WORK_ANIM_MS = 220
@@ -80,10 +83,8 @@ internal fun AlbumWorkHeader(
     val composer = work.composer?.takeIf { work.hasWorkName && it.isNotBlank() }
     val title = work.heading.orEmpty()
     val workTranslation = item.workTranslation?.takeIf { showTranslation && it.isNotBlank() }
-    val metaText = remember(work, item.movementCount, item.totalDurationMs, playlistStrings) {
+    val countText = remember(work, item.movementCount, item.totalDurationMs, playlistStrings) {
         buildList {
-            val performers = formatWorkPerformers(work.performers, playlistStrings::workRoleLabel)
-            if (performers.isNotBlank()) add(performers)
             // 单曲的作曲家分组不重复歌曲行已有的时长
             if (!work.hasWorkName && item.movementCount == 1) return@buildList
             add(
@@ -92,6 +93,18 @@ internal fun AlbumWorkHeader(
             )
             if (item.totalDurationMs > 0L) add(formatTotalDuration(item.totalDurationMs, playlistStrings))
         }.joinToString(" · ")
+    }
+    val navigator = LocalDesktopNavigator.current
+    val metaText = buildAnnotatedString {
+        work.performers.forEachIndexed { i, credit ->
+            if (i > 0) append(" · ")
+            append("${playlistStrings.workRoleLabel(credit.role)} ")
+            append(artistLinks(resolveCreditArtists(credit, item.artists), onClick = { id, name -> navigator.openArtist(id, name) }))
+        }
+        if (countText.isNotEmpty()) {
+            if (work.performers.isNotEmpty()) append(" · ")
+            append(countText)
+        }
     }
     val expandDesc = if (collapsed) S.common.expand else S.common.collapse
     val arrowRotation by animateFloatAsState(
