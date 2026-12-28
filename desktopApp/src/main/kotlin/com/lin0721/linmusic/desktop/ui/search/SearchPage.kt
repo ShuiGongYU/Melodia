@@ -75,6 +75,7 @@ import com.lin0721.linmusic.feature.search.ui.PlatformSearchType
 import com.lin0721.linmusic.feature.search.ui.SearchMode
 import com.lin0721.linmusic.feature.search.ui.SearchResultsUiState
 import com.lin0721.linmusic.feature.search.ui.SearchViewModel
+import com.lin0721.linmusic.feature.search.ui.rememberSearchListStates
 import com.lin0721.linmusic.core.ui.icons.MelodiaIcons
 import com.lin0721.linmusic.core.ui.icons.Play
 
@@ -266,19 +267,7 @@ private fun ResultsContent(
     val likedSongIds by viewModel.likedSongIds.collectAsState()
     val collectState by viewModel.collectState.collectAsState()
     val searchSessionId by viewModel.searchSessionId.collectAsState()
-    // 各分类与外部平台各自持有滚动状态，避免切换 Tab 时串用偏移
-    val neteaseListStates = remember { SearchType.entries.associateWith { LazyListState() } }
-    val platformListStates = remember {
-        ExternalBrowsablePlatforms.associateWith { PlatformSearchType.entries.associateWith { LazyListState() } }
-    }
-    val externalListStates = remember { MusicPlatform.entries.associateWith { LazyListState() } }
-    LaunchedEffect(searchSessionId) {
-        if (searchSessionId > 0L) {
-            neteaseListStates.values.resetScrolledToTop()
-            platformListStates.values.forEach { it.values.resetScrolledToTop() }
-            externalListStates.values.resetScrolledToTop()
-        }
-    }
+    val listStates = rememberSearchListStates(searchSessionId)
     val actions = rememberTrackActions(
         likedSongIds = likedSongIds,
         collectState = collectState,
@@ -323,7 +312,7 @@ private fun ResultsContent(
                 key(selectedType) {
                     UnifiedResultsList(
                         state = results,
-                        listState = neteaseListStates.getValue(selectedType),
+                        listState = listStates.netease.getValue(selectedType),
                         currentSongId = nowPlaying?.songId,
                         viewModel = viewModel,
                         actions = actions,
@@ -349,7 +338,7 @@ private fun ResultsContent(
                 key(selectedPlatform, pSelectedType) {
                     UnifiedResultsList(
                         state = pResults,
-                        listState = platformListStates.getValue(selectedPlatform).getValue(pSelectedType),
+                        listState = listStates.platforms.getValue(selectedPlatform).getValue(pSelectedType),
                         currentSongId = nowPlaying?.songId,
                         viewModel = viewModel,
                         actions = actions,
@@ -365,7 +354,7 @@ private fun ResultsContent(
                     ExternalResultsContent(
                         viewModel = viewModel,
                         platform = selectedPlatform,
-                        listState = externalListStates.getValue(selectedPlatform),
+                        listState = listStates.external.getValue(selectedPlatform),
                         currentSongId = nowPlaying?.songId,
                         actions = actions
                     )
@@ -770,13 +759,4 @@ internal fun buildLyricHighlightText(
 @Composable
 private fun Centered(content: @Composable () -> Unit) {
     Box(Modifier.fillMaxWidth().padding(top = 48.dp), contentAlignment = Alignment.Center) { content() }
-}
-
-// 仅对曾经滚动过的列表复位，避免未布局页签的 scrollToItem 挂起等待首帧布局
-private suspend fun Collection<LazyListState>.resetScrolledToTop() {
-    forEach { state ->
-        if (state.firstVisibleItemIndex > 0 || state.firstVisibleItemScrollOffset > 0) {
-            state.scrollToItem(0)
-        }
-    }
 }
