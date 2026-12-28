@@ -64,12 +64,11 @@ import com.lin0721.linmusic.core.ui.components.MelodiaIconButton
 import com.lin0721.linmusic.core.player.PlayMode
 import com.lin0721.linmusic.core.ui.interaction.pressable
 import com.lin0721.linmusic.core.ui.theme.BottomSheetShape
-import com.lin0721.linmusic.core.ui.theme.LocalMelodiaWindowSizeClass
 import com.lin0721.linmusic.core.ui.theme.LocalUiMotion
 import com.lin0721.linmusic.core.ui.theme.MelodiaColors
 import com.lin0721.linmusic.core.ui.theme.MelodiaPress
 import com.lin0721.linmusic.core.ui.theme.MelodiaSpacing
-import com.lin0721.linmusic.core.ui.theme.MelodiaWindowSizeClass
+import com.lin0721.linmusic.core.ui.theme.usesMelodiaTabletSizing
 import kotlin.math.abs
 import kotlin.math.roundToInt
 import com.lin0721.linmusic.core.plugin.CONTROL_BUTTONS
@@ -453,7 +452,7 @@ fun FullScreenLyricsSettingsSheet(
                 modifier = Modifier.padding(bottom = 6.dp)
             )
 
-            val isExpanded = LocalMelodiaWindowSizeClass.current == MelodiaWindowSizeClass.Expanded
+            val isExpanded = usesMelodiaTabletSizing
             val fontSizeRange = if (isExpanded) 20f..40f else 16f..32f
             val displayFontSize = fontSize.coerceIn(
                 fontSizeRange.start.roundToInt(),
@@ -676,6 +675,87 @@ fun FullScreenLyricsSettingsSheet(
     }
 }
 
+// 全屏歌词页通用进度条拖动组件，供竖屏与横屏控制栏复用
+@Composable
+fun FullScreenSeekBar(
+    progress: Float,
+    duration: Long,
+    isSeeking: Boolean,
+    onSeekingChange: (Boolean) -> Unit,
+    onSeekPositionChange: (Float) -> Unit,
+    onSeekCommit: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val currentOnSeekCommit by rememberUpdatedState(onSeekCommit)
+    var trackWidthPx by remember { mutableFloatStateOf(0f) }
+    val density = LocalDensity.current
+
+    Box(
+        modifier = modifier
+            .height(24.dp)
+            .onSizeChanged { trackWidthPx = it.width.toFloat() }
+            .pointerInput(duration) {
+                // 点按与拖动合成一套手势并消费全部事件，避免外层滚动中途接手
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false)
+                    if (trackWidthPx <= 0f || duration <= 0L) return@awaitEachGesture
+                    down.consume()
+                    onSeekingChange(true)
+                    onSeekPositionChange((down.position.x / trackWidthPx).coerceIn(0f, 1f))
+                    var released = false
+                    try {
+                        while (true) {
+                            val change = awaitPointerEvent().changes
+                                .firstOrNull { it.id == down.id } ?: break
+                            if (!change.pressed) {
+                                change.consume()
+                                released = true
+                                break
+                            }
+                            if (change.positionChanged()) {
+                                onSeekPositionChange((change.position.x / trackWidthPx).coerceIn(0f, 1f))
+                                change.consume()
+                            }
+                        }
+                    } finally {
+                        onSeekingChange(false)
+                        if (released) currentOnSeekCommit()
+                    }
+                }
+            },
+        contentAlignment = Alignment.CenterStart
+    ) {
+        // 背景底轨
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(3.dp)
+                .clip(RoundedCornerShape(1.5.dp))
+                .background(MelodiaColors.Overlay.copy(alpha = 0.2f))
+        )
+        // 播放高亮条
+        Box(
+            modifier = Modifier
+                .fillMaxWidth(progress.coerceIn(0f, 1f))
+                .height(3.dp)
+                .clip(RoundedCornerShape(1.5.dp))
+                .background(MelodiaColors.TextPrimary)
+        )
+        // 进度滑块 Thumb
+        val thumbSize = if (isSeeking) 14.dp else 8.dp
+        val thumbRadiusPx = with(density) { (thumbSize / 2).toPx() }
+        val thumbOffsetPx = (progress.coerceIn(0f, 1f) * trackWidthPx - thumbRadiusPx)
+            .coerceIn(0f, (trackWidthPx - thumbRadiusPx * 2).coerceAtLeast(0f))
+        val thumbOffsetDp = with(density) { thumbOffsetPx.toDp() }
+        Box(
+            modifier = Modifier
+                .offset(x = thumbOffsetDp)
+                .size(thumbSize)
+                .background(MelodiaColors.TextPrimary, CircleShape)
+        )
+    }
+}
+
 // ────────────────────────────────────────────────────────────────────────────
 // 全屏歌词页的播放控制区（工具栏 + 进度条 + 五键播放控制）
 // ────────────────────────────────────────────────────────────────────────────
@@ -748,74 +828,15 @@ fun FullScreenControls(
         Spacer(modifier = Modifier.height(MelodiaSpacing.xs))
 
         // 2. 进度条
-        var trackWidthPx by remember { mutableFloatStateOf(0f) }
-        val density = LocalDensity.current
-
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(24.dp)
-                .onSizeChanged { trackWidthPx = it.width.toFloat() }
-                .pointerInput(duration) {
-                    // 点按与拖动合成一套手势并消费全部事件，避免外层滚动中途接手
-                    awaitEachGesture {
-                        val down = awaitFirstDown(requireUnconsumed = false)
-                        if (trackWidthPx <= 0f || duration <= 0L) return@awaitEachGesture
-                        down.consume()
-                        isSeeking = true
-                        seekPosition = (down.position.x / trackWidthPx).coerceIn(0f, 1f)
-                        var released = false
-                        try {
-                            while (true) {
-                                val change = awaitPointerEvent().changes
-                                    .firstOrNull { it.id == down.id } ?: break
-                                if (!change.pressed) {
-                                    change.consume()
-                                    released = true
-                                    break
-                                }
-                                if (change.positionChanged()) {
-                                    seekPosition = (change.position.x / trackWidthPx).coerceIn(0f, 1f)
-                                    change.consume()
-                                }
-                            }
-                        } finally {
-                            isSeeking = false
-                            if (released) currentOnSeek((seekPosition * duration).toLong())
-                        }
-                    }
-                },
-            contentAlignment = Alignment.CenterStart
-        ) {
-            // 背景底轨
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(3.dp)
-                    .clip(RoundedCornerShape(1.5.dp))
-                    .background(MelodiaColors.Overlay.copy(alpha = 0.2f))
-            )
-            // 播放高亮条
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth(progress.coerceIn(0f, 1f))
-                    .height(3.dp)
-                    .clip(RoundedCornerShape(1.5.dp))
-                    .background(MelodiaColors.TextPrimary)
-            )
-            // 进度滑块 Thumb
-            val thumbSize = if (isSeeking) 14.dp else 8.dp
-            val thumbRadiusPx = with(density) { (thumbSize / 2).toPx() }
-            val thumbOffsetPx = (progress.coerceIn(0f, 1f) * trackWidthPx - thumbRadiusPx)
-                .coerceIn(0f, (trackWidthPx - thumbRadiusPx * 2).coerceAtLeast(0f))
-            val thumbOffsetDp = with(density) { thumbOffsetPx.toDp() }
-            Box(
-                modifier = Modifier
-                    .offset(x = thumbOffsetDp)
-                    .size(thumbSize)
-                    .background(MelodiaColors.TextPrimary, CircleShape)
-            )
-        }
+        FullScreenSeekBar(
+            progress = progress,
+            duration = duration,
+            isSeeking = isSeeking,
+            onSeekingChange = { isSeeking = it },
+            onSeekPositionChange = { seekPosition = it },
+            onSeekCommit = { currentOnSeek((seekPosition * duration).toLong()) },
+            modifier = Modifier.fillMaxWidth()
+        )
 
         // 3. 当前播放时间与总时长（两端完全对齐进度条轨道与工具栏两端）
         Row(

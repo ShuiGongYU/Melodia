@@ -9,6 +9,7 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import com.lin0721.linmusic.core.aiguide.AiGuideTrack
+import com.lin0721.linmusic.core.ui.theme.usesMelodiaTabletSizing
 import org.koin.androidx.compose.koinViewModel
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -67,8 +68,7 @@ import dev.chrisbanes.haze.hazeChild
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import com.lin0721.linmusic.core.ui.theme.LocalMelodiaWindowSizeClass
-import com.lin0721.linmusic.core.ui.theme.MelodiaWindowSizeClass
+import com.lin0721.linmusic.core.ui.theme.LocalMelodiaShortHeight
 import com.lin0721.linmusic.feature.player.presentation.hasSecondaryText
 import com.lin0721.linmusic.feature.player.share.LyricShareSheet
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -142,8 +142,9 @@ fun FullScreenLyricsView(
 
     val settingsPreferences: SettingsPreferences = koinInject()
     val fullScreenLyricTextSize by settingsPreferences.fullScreenLyricTextSize.collectAsStateWithLifecycle(initialValue = 22)
-    val isExpanded = LocalMelodiaWindowSizeClass.current == MelodiaWindowSizeClass.Expanded
-    val effectiveLyricTextSize = if (isExpanded) fullScreenLyricTextSize.coerceIn(20, 40) else fullScreenLyricTextSize
+    val isShortHeight = LocalMelodiaShortHeight.current
+    val useShortLyrics = isShortHeight && pluginContent == null && (isLoading || lyrics.isEmpty() || hasLyricTimeline(lyrics))
+    val effectiveLyricTextSize = if (usesMelodiaTabletSizing) fullScreenLyricTextSize.coerceIn(20, 40) else fullScreenLyricTextSize
     val fullScreenLyricAlignment by settingsPreferences.fullScreenLyricAlignment.collectAsStateWithLifecycle(initialValue = "left")
     val fullScreenLyricSecondaryMode by settingsPreferences.fullScreenLyricSecondaryMode.collectAsStateWithLifecycle(initialValue = "translation")
     val fullScreenKaraokeAdvancedEffect by settingsPreferences.fullScreenKaraokeAdvancedEffect.collectAsStateWithLifecycle(initialValue = true)
@@ -156,9 +157,12 @@ fun FullScreenLyricsView(
     val fullScreenLyricAutoHideControls by settingsPreferences.fullScreenLyricAutoHideControls.collectAsStateWithLifecycle(initialValue = false)
     val fullScreenLyricCenterFirstLine by settingsPreferences.fullScreenLyricCenterFirstLine.collectAsStateWithLifecycle(initialValue = false)
     val fullScreenLyricKeepScreenOn by settingsPreferences.fullScreenLyricKeepScreenOn.collectAsStateWithLifecycle(initialValue = false)
+    // 矮屏单句歌词固定默认隐藏控件、3 秒无操作收起，不读写用户自动隐藏开关
+    val effectiveAutoHideControls = if (useShortLyrics) true else fullScreenLyricAutoHideControls
+    val autoHideDelayMs = if (useShortLyrics) 3000L else 5000L
     // 状态栏随控件隐藏时仍需避开挖孔摄像头
     val topSafeInsets = WindowInsets.statusBars.union(WindowInsets.displayCutout).only(WindowInsetsSides.Top)
-    var areControlsVisible by remember { mutableStateOf(true) }
+    var areControlsVisible by remember { mutableStateOf(!useShortLyrics) }
     var autoHideJob by remember { mutableStateOf<Job?>(null) }
 
     val hasTranslation = remember(lyrics) { hasSecondaryText(lyrics, "translation") }
@@ -169,9 +173,9 @@ fun FullScreenLyricsView(
 
     val scheduleAutoHide: () -> Unit = {
         autoHideJob?.cancel()
-        if (fullScreenLyricAutoHideControls && !showSettingsSheet) {
+        if (effectiveAutoHideControls && !showSettingsSheet && !(useShortLyrics && showAiGuide)) {
             autoHideJob = scope.launch {
-                delay(5000L)
+                delay(autoHideDelayMs)
                 areControlsVisible = false
             }
         }
@@ -183,7 +187,7 @@ fun FullScreenLyricsView(
     }
 
     val toggleControls: () -> Unit = {
-        if (fullScreenLyricAutoHideControls) {
+        if (effectiveAutoHideControls) {
             if (areControlsVisible) {
                 autoHideJob?.cancel()
                 areControlsVisible = false
@@ -193,10 +197,12 @@ fun FullScreenLyricsView(
         }
     }
 
-    LaunchedEffect(fullScreenLyricAutoHideControls, showSettingsSheet) {
-        if (!fullScreenLyricAutoHideControls || showSettingsSheet) {
+    LaunchedEffect(effectiveAutoHideControls, showSettingsSheet, useShortLyrics) {
+        if (!effectiveAutoHideControls || showSettingsSheet) {
             autoHideJob?.cancel()
             areControlsVisible = true
+        } else if (useShortLyrics && !areControlsVisible) {
+            autoHideJob?.cancel()
         } else {
             scheduleAutoHide()
         }
@@ -334,15 +340,68 @@ fun FullScreenLyricsView(
             }
             .clip(RoundedCornerShape(topStart = topCornerRadius, topEnd = topCornerRadius))
             // 拦截全屏歌词页空白处点击，轻触切换控制组件显隐
-            .pointerInput(fullScreenLyricAutoHideControls) {
-                if (fullScreenLyricAutoHideControls) {
+            .pointerInput(effectiveAutoHideControls, useShortLyrics) {
+                if (effectiveAutoHideControls && !useShortLyrics) {
                     detectTapGestures {
                         toggleControls()
                     }
                 }
             }
     ) {
-
+        if (useShortLyrics) {
+            FullScreenLyricsShortContent(
+                lyrics = lyrics,
+                currentIndex = currentIndex,
+                activeIndices = activeIndices,
+                isLoading = isLoading,
+                title = title,
+                artist = artist,
+                highlightColor = highlightColor,
+                sungColor = sungColor,
+                translationColor = translationColor,
+                romanizationColor = romanizationColor,
+                alignment = fullScreenLyricAlignment,
+                secondaryMode = fullScreenLyricSecondaryMode,
+                advancedKaraokeEffect = fullScreenKaraokeAdvancedEffect,
+                hasTranslation = hasTranslation,
+                hasRoma = hasRoma,
+                isPlaying = isPlaying,
+                currentPositionProvider = currentPositionProvider,
+                lyricPositionProvider = lyricPositionProvider,
+                duration = duration,
+                playMode = playMode,
+                isPersonalFm = isPersonalFm,
+                isPodcast = isPodcast,
+                controlsVisible = areControlsVisible,
+                showAiGuide = showAiGuide,
+                aiGuideTrack = aiGuideTrack,
+                aiGuideViewModel = aiGuideViewModel,
+                onToggleControls = toggleControls,
+                onTouchControls = scheduleAutoHide,
+                onClose = onClose,
+                onMoreClick = onMoreClick,
+                onToggleAiGuide = {
+                    showAiGuide = !showAiGuide
+                    if (showAiGuide) autoHideJob?.cancel() else scheduleAutoHide()
+                },
+                onOpenAiGuideSettings = onOpenAiGuideSettings,
+                onSeek = handleSeek,
+                onTogglePlay = onTogglePlay,
+                onPlayNext = onPlayNext,
+                onPlayPrevious = onPlayPrevious,
+                onToggleSecondaryMode = handleToggleSecondaryMode,
+                onShareLyrics = handleShareLyrics,
+                onLyricsSettingsClick = { showSettingsSheet = true },
+                onDragStart = { dragState.onHeaderDragStart() },
+                onDragDelta = { delta -> dragState.onHeaderDrag(delta) },
+                onDragRelease = { velocity -> dragState.handleDragRelease(velocity = velocity) },
+                modifier = Modifier
+                    .fillMaxSize()
+                    .then(if (hasCanvasBackground) Modifier else Modifier.hazeChild(
+                        state = hazeState, style = HazeStyle(blurRadius = 40.dp, noiseFactor = 0.02f)
+                    ))
+            )
+        } else {
             Column(
                 modifier = Modifier
                     .fillMaxSize()
@@ -524,6 +583,7 @@ fun FullScreenLyricsView(
                 }
                 }
             }
+        }
 
         if (showSettingsSheet) {
             FullScreenLyricsSettingsSheet(
