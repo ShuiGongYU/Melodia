@@ -207,5 +207,57 @@ class AlbumWorkParserTest {
         assertEquals("Sonata No.1", formatPlayerBarWorkSubtitle(workInfo(null)))
     }
 
+    @Test
+    fun namedWorkThresholdHalfStillGroupsAndBelowHalfFlattens() {
+        val named = AlbumWork("Work A", "Composer", emptyList(), listOf(AlbumMovement(1L, "M1"), AlbumMovement(2L, "M2")))
+        val unnamedTwo = AlbumWork(null, "Composer", emptyList(), listOf(AlbumMovement(3L, "T3"), AlbumMovement(4L, "T4")))
+        val unnamedThree = AlbumWork(null, "Composer", emptyList(), listOf(AlbumMovement(3L, "T3"), AlbumMovement(4L, "T4"), AlbumMovement(5L, "T5")))
+
+        assertEquals(2, resolveVisibleAlbumWorks(listOf(named, unnamedTwo), listOf(1L, 2L, 3L, 4L)).size)
+        assertTrue(resolveVisibleAlbumWorks(listOf(named, unnamedThree), listOf(1L, 2L, 3L, 4L, 5L)).isEmpty())
+    }
+
+    @Test
+    fun trackTranslationDeserializesNullAndMissingSafely() {
+        val lenJson = Json { ignoreUnknownKeys = true; coerceInputValues = true }
+        val nullTns = lenJson.decodeFromString<com.lin0721.linmusic.core.model.Track>("""{"id":1,"name":"A","tns":null}""")
+        val missingTns = lenJson.decodeFromString<com.lin0721.linmusic.core.model.Track>("""{"id":2,"name":"B"}""")
+        assertTrue(nullTns.tns.isEmpty())
+        assertNull(nullTns.translatedName)
+        assertNull(missingTns.translatedName)
+
+        val sameName = com.lin0721.linmusic.core.model.Track(id = 3L, name = "Aria", tns = listOf("  aria  "))
+        assertNull(sameName.translatedName)
+        val pickFirst = com.lin0721.linmusic.core.model.Track(id = 4L, name = "Aria", tns = listOf(" ", " 咏叹调 ", "其他"))
+        assertEquals("咏叹调", pickFirst.translatedName)
+    }
+
+    @Test
+    fun splitWorkTranslationCoversRealSamples() {
+        assertEquals(
+            "f小调第1号钢琴奏鸣曲，作品 2" to "第1乐章 快板",
+            splitWorkTranslation("f小调第1号钢琴奏鸣曲，作品 2 - 第1乐章 快板")
+        )
+        assertEquals(
+            "降E大调第18号钢琴奏鸣曲，作品 31" to "第3乐章“狩猎”",
+            splitWorkTranslation("降E大调第18号钢琴奏鸣曲，作品 31 - 第3乐章“狩猎”")
+        )
+        assertEquals(
+            "A大调第7号交响曲, 作品92" to "第二乐章.小快板",
+            splitWorkTranslation("A大调第7号交响曲, 作品92:第二乐章.小快板")
+        )
+        assertEquals(
+            "夜曲, 作品9" to "第1号 降B小调",
+            splitWorkTranslation("夜曲, 作品9:第1号 降B小调")
+        )
+        assertNull(splitWorkTranslation("降E大调第2号夜曲，作品 9"))
+        assertEquals(
+            "维瓦尔第《四季》：G小调小提琴第二协奏曲 RV 315，《夏》" to "第三乐章：急板",
+            splitWorkTranslation("维瓦尔第《四季》：G小调小提琴第二协奏曲 RV 315，《夏》第三乐章：急板")
+        )
+        assertEquals("第1乐章 快板", movementTranslation("f小调第1号钢琴奏鸣曲，作品 2 - 第1乐章 快板"))
+        assertEquals("降E大调第2号夜曲，作品 9", movementTranslation("降E大调第2号夜曲，作品 9"))
+    }
+
     private fun workInfo(composer: String?) = TrackWorkInfo(42L, "1. Allegro", "Sonata No.1", composer, emptyList())
 }

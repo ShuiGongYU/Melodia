@@ -53,8 +53,16 @@ data class Track(
     val sq: SongFileInfo? = null,
     val h: SongFileInfo? = null,
     val m: SongFileInfo? = null,
-    val l: SongFileInfo? = null
-)
+    val l: SongFileInfo? = null,
+    // 网易云下发的歌名译名，部分接口为 null 或缺失
+    val tns: List<String> = emptyList()
+) {
+    val translatedName: String?
+        get() {
+            val first = tns.firstOrNull { it.isNotBlank() }?.trim() ?: return null
+            return if (first.equals(name.trim(), ignoreCase = true)) null else first
+        }
+}
 
 @Serializable
 data class SongFileInfo(

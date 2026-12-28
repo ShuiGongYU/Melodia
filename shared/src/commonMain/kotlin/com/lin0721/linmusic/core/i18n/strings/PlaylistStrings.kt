@@ -154,6 +154,7 @@ interface PlaylistStrings {
 
     fun sortKeyLabel(key: PlaylistSortKey): String
     fun workRoleLabel(role: String): String
+    fun workMovementCount(count: Int): String
     fun totalDurationHoursMinutes(hours: Long, minutes: Long): String
     fun totalDurationMinutes(minutes: Long): String
     fun totalDurationSeconds(seconds: Long): String

@@ -139,6 +139,26 @@ class CurrentTrackWorkSourceTest {
         assertEquals("II. Largo", work.movementName)
     }
 
+    @Test
+    fun returnsNullWhenLessThanHalfTracksHaveWorkName() {
+        val repo = workRepo {
+            AlbumDetailV3Response(
+                code = 200,
+                showreels = listOf(
+                    ShowreelDto(showreelName = "作品集: Only One", songList = listOf(ShowreelSongDto("1", "M1"))),
+                    ShowreelDto(showreelName = "作曲家: X", songList = listOf(ShowreelSongDto("2", "T2"), ShowreelSongDto("3", "T3")))
+                )
+            )
+        }
+        val current = collectCurrent(listOf(track(1L, 10L)), repo)
+        scope.launch { repo.getAlbumWorks(10L) }
+        awaitReal { repo.peekWorksOfSong(1L) }
+
+        controller.play(QueueItem(1L, "Only One: M1", "Artist", ""))
+        scheduler.advanceUntilIdle()
+        assertNull(current.value)
+    }
+
     private fun collectCurrent(tracks: List<Track>, repo: AlbumWorkRepository): StateFlow<TrackWorkInfo?> {
         val current = CurrentTrackWorkSource(controller, fakePlayerRepo(tracks.associateBy { it.id }), repo, scope).current
         scope.launch { current.collect {} }

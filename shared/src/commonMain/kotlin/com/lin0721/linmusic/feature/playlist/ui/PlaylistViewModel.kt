@@ -829,7 +829,8 @@ class PlaylistViewModel(
                                     al = song.al,
                                     fee = song.fee,
                                     privilege = song.privilege,
-                                    dt = song.dt
+                                    dt = song.dt,
+                                    tns = song.tns
                                 )
                             }
                             songQualityCache?.prefetch(tracks)

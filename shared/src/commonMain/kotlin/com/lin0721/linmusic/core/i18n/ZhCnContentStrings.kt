@@ -165,6 +165,7 @@ internal val ZhCnPlaylistStrings: PlaylistStrings = object : PlaylistStrings {
 
     // 服务端下发的角色名本就是中文
     override fun workRoleLabel(role: String): String = role
+    override fun workMovementCount(count: Int): String = "$count 个乐章"
 
     override fun totalDurationHoursMinutes(hours: Long, minutes: Long) = "$hours 小时 $minutes 分钟"
     override fun totalDurationMinutes(minutes: Long) = "$minutes 分钟"

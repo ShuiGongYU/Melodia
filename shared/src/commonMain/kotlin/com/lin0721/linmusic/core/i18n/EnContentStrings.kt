@@ -193,6 +193,9 @@ internal val EnPlaylistStrings: PlaylistStrings = object : PlaylistStrings {
         else -> role
     }
 
+    override fun workMovementCount(count: Int): String =
+        if (count == 1) "1 movement" else "$count movements"
+
     override fun totalDurationHoursMinutes(hours: Long, minutes: Long) = "$hours hr $minutes min"
     override fun totalDurationMinutes(minutes: Long) = "$minutes min"
     override fun totalDurationSeconds(seconds: Long) = "$seconds sec"

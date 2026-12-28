@@ -141,8 +141,42 @@ fun resolveVisibleAlbumWorks(
         filtered.add(work.copy(movements = visibleMovements))
         visibleMovements.forEach { groupedIds.add(it.songId) }
     }
-    return if (groupedIds == visibleTrackIds) filtered else emptyList()
+    return if (groupedIds == visibleTrackIds && hasEnoughNamedWorkTracks(filtered, visibleTrackIds.size)) {
+        filtered
+    } else {
+        emptyList()
+    }
 }
+
+// 有作品名的歌曲不到全专辑一半时整张退回平铺，刚好一半仍分组
+fun hasEnoughNamedWorkTracks(works: List<AlbumWork>, totalTrackCount: Int): Boolean {
+    if (totalTrackCount <= 0 || works.isEmpty()) return false
+    val namedCount = works.sumOf { if (!it.name.isNullOrBlank()) it.movements.size else 0 }
+    return namedCount * 2 >= totalTrackCount
+}
+
+private val MOVEMENT_NUMBER_REGEX = Regex("第[0-9一二三四五六七八九十百零两〇]+乐章")
+private val TRAILING_WORK_SEPARATORS = charArrayOf(' ', '\t', ':', '：', '-', '–', '—', ',', '，', '·', '/', ';', '；')
+
+// 拆分作品译名与乐章译名：优先从“第N乐章”前切分，否则按首个中英文冒号切分
+fun splitWorkTranslation(text: String): Pair<String, String>? {
+    val trimmed = text.trim()
+    if (trimmed.isEmpty()) return null
+    val match = MOVEMENT_NUMBER_REGEX.find(trimmed)
+    if (match != null) {
+        val workPart = trimmed.substring(0, match.range.first).trimEnd(*TRAILING_WORK_SEPARATORS).trim()
+        val movementPart = trimmed.substring(match.range.first).trim()
+        return if (workPart.isNotEmpty() && movementPart.isNotEmpty()) workPart to movementPart else null
+    }
+    val idx = firstColonIndex(trimmed)
+    if (idx <= 0) return null
+    val workPart = trimmed.substring(0, idx).trim()
+    val movementPart = trimmed.substring(idx + 1).trim()
+    return if (workPart.isNotEmpty() && movementPart.isNotEmpty()) workPart to movementPart else null
+}
+
+fun movementTranslation(translatedName: String): String =
+    splitWorkTranslation(translatedName)?.second ?: translatedName
 
 fun findTrackWorkInfo(works: List<AlbumWork>, trackId: Long): TrackWorkInfo? {
     if (works.isEmpty()) return null
