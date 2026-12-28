@@ -532,4 +532,101 @@ class KugouPersonalFmSharedTest {
         advanceUntilIdle()
         assertEquals(1, vm.uiState.value.songs.size)
     }
+
+    @Test
+    fun `切模式期间保留旧预览，新歌到达后替换，失败则清空`() = runTest {
+        val store = InMemoryPreferencesStore()
+        val prefs = UserPreferences(store)
+        prefs.upsertPlatformAccount(
+            StoredAccount(1L, "酷狗1", platform = MusicPlatform.KUGOU, platformUid = "1", credentials = mapOf("token" to "t1", "userid" to "1")),
+            activate = true
+        )
+        val smallLoad = CompletableDeferred<Unit>()
+        val discover = FakeFmDiscoverRepo().apply {
+            fmLoader = { mode ->
+                when (mode) {
+                    PersonalFmMode.KUGOU_SMALL -> {
+                        smallLoad.await()
+                        Result.success(listOf(kugouTrack("SMALL")))
+                    }
+                    PersonalFmMode.KUGOU_CLIMAX -> Result.failure(IllegalStateException("失败"))
+                    else -> Result.success(listOf(kugouTrack("NORMAL")))
+                }
+            }
+        }
+        val player = FakePlaybackController()
+        val vm = PlatformPersonalFmViewModel(
+            discoverRepository = discover,
+            playbackController = player,
+            userPreferences = prefs,
+            settingsPreferences = SettingsPreferences(store),
+            resourceProvider = testResourceProvider,
+            platform = MusicPlatform.KUGOU
+        )
+        fun songNames() = vm.uiState.value.songs.map { it.title }
+
+        advanceUntilIdle()
+        vm.loadIfNeeded()
+        advanceUntilIdle()
+        assertEquals(listOf("歌_NORMAL"), songNames())
+        assertFalse(vm.uiState.value.isSwitchingMode)
+
+        vm.selectMode(PersonalFmMode.KUGOU_SMALL)
+        advanceUntilIdle()
+        assertEquals(PersonalFmMode.KUGOU_SMALL, vm.uiState.value.selectedMode)
+        assertEquals(listOf("歌_NORMAL"), songNames())
+        assertTrue(vm.uiState.value.isSwitchingMode)
+
+        smallLoad.complete(Unit)
+        advanceUntilIdle()
+        assertEquals(listOf("歌_SMALL"), songNames())
+        assertFalse(vm.uiState.value.isSwitchingMode)
+
+        vm.selectMode(PersonalFmMode.KUGOU_CLIMAX)
+        advanceUntilIdle()
+        assertTrue(songNames().isEmpty())
+        assertFalse(vm.uiState.value.isSwitchingMode)
+    }
+
+    @Test
+    fun `起播途中切模式按新模式取歌`() = runTest {
+        val store = InMemoryPreferencesStore()
+        val prefs = UserPreferences(store)
+        prefs.upsertPlatformAccount(
+            StoredAccount(1L, "酷狗1", platform = MusicPlatform.KUGOU, platformUid = "1", credentials = mapOf("token" to "t1", "userid" to "1")),
+            activate = true
+        )
+        val normalLoad = CompletableDeferred<Unit>()
+        val discover = FakeFmDiscoverRepo().apply {
+            fmLoader = { mode ->
+                if (mode == PersonalFmMode.KUGOU_NORMAL) normalLoad.await()
+                Result.success(listOf(kugouTrack(mode.name)))
+            }
+        }
+        val started = mutableListOf<String>()
+        val player = object : PlaybackController by FakePlaybackController() {
+            override fun startPersonalFm(items: List<QueueItem>, platform: MusicPlatform) {
+                started += items.map { it.title }
+            }
+        }
+        val vm = PlatformPersonalFmViewModel(
+            discoverRepository = discover,
+            playbackController = player,
+            userPreferences = prefs,
+            settingsPreferences = SettingsPreferences(store),
+            resourceProvider = testResourceProvider,
+            platform = MusicPlatform.KUGOU
+        )
+        advanceUntilIdle()
+        vm.playOrToggle()
+        advanceUntilIdle()
+        assertTrue(vm.uiState.value.isStarting)
+
+        vm.selectMode(PersonalFmMode.KUGOU_SMALL)
+        advanceUntilIdle()
+        normalLoad.complete(Unit)
+        advanceUntilIdle()
+        assertEquals(listOf("歌_KUGOU_SMALL"), started)
+        assertFalse(vm.uiState.value.isStarting)
+    }
 }

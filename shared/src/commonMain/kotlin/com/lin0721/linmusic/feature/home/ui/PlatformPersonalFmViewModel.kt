@@ -35,7 +35,9 @@ data class PlatformPersonalFmUiState(
     val isStarting: Boolean = false,
     val modes: List<PersonalFmMode> = emptyList(),
     val selectedMode: PersonalFmMode = PersonalFmMode.DEFAULT,
-    val songs: List<QueueItem> = emptyList()
+    val songs: List<QueueItem> = emptyList(),
+    // 刚切模式，songs 还是上一个模式的预览
+    val isSwitchingMode: Boolean = false
 )
 
 // 外部平台首页私人 FM 卡片 ViewModel，酷狗与 QQ 共用
@@ -90,7 +92,8 @@ class PlatformPersonalFmViewModel(
                 selectedMode = mode
                 if (accountChanged || modeChanged) {
                     if (accountChanged || !isActive) {
-                        previewSongs = emptyList()
+                        // 只换模式时旧预览留到新歌到达，避免卡片先塌下去再弹回来
+                        if (accountChanged) previewSongs = emptyList()
                         prefetchedKey = null
                         previewJob?.cancel()
                     }
@@ -214,15 +217,16 @@ class PlatformPersonalFmViewModel(
             return
         }
         selectedMode = target
-        previewSongs = emptyList()
         prefetchedKey = null
         previewJob?.cancel()
-        publish()
-        viewModelScope.launch {
-            settingsPreferences.savePersonalFmMode(target)
-            val accountId = currentAccountId ?: return@launch
-            prefetchIfNeeded(accountId, target)
+        viewModelScope.launch { settingsPreferences.savePersonalFmMode(target) }
+        if (isStarting) {
+            // 正在起播，按新模式重新取歌
+            playOrToggle()
+            return
         }
+        publish()
+        currentAccountId?.let { prefetchIfNeeded(it, target) }
     }
 
     private fun prefetchIfNeeded(accountId: AccountId, mode: PersonalFmMode) {
@@ -235,13 +239,11 @@ class PlatformPersonalFmViewModel(
             }
             if (currentAccountId != accountId || selectedMode != mode || isActive) return@launch
             // 失败不提示，下次进入页面或点播放时重新拉取
-            result.onSuccess { tracks ->
-                prefetchedKey = key
-                previewSongs = tracks.map(QueueItem::fromUnified)
-                    .filter { it.effectiveTrackId.rawId.isNotBlank() }
-                    .distinctBy { it.effectiveTrackId.canonical }
-                publish()
-            }
+            if (result.isSuccess) prefetchedKey = key
+            previewSongs = result.getOrDefault(emptyList()).map(QueueItem::fromUnified)
+                .filter { it.effectiveTrackId.rawId.isNotBlank() }
+                .distinctBy { it.effectiveTrackId.canonical }
+            publish()
         }
     }
 
@@ -256,7 +258,8 @@ class PlatformPersonalFmViewModel(
             isStarting = isStarting,
             modes = modes,
             selectedMode = selectedMode,
-            songs = if (isActive) activeSongs else previewSongs.take(PREVIEW_LIMIT)
+            songs = if (isActive) activeSongs else previewSongs.take(PREVIEW_LIMIT),
+            isSwitchingMode = !isActive && previewSongs.isNotEmpty() && prefetchedKey == null
         )
     }
 
