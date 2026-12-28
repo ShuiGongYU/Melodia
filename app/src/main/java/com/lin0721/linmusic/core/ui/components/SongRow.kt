@@ -84,13 +84,12 @@ import com.lin0721.linmusic.core.source.MusicPlatform
 import com.lin0721.linmusic.core.ui.interaction.copyOnLongClick
 import com.lin0721.linmusic.core.ui.theme.MelodiaColors
 import com.lin0721.linmusic.core.ui.theme.RadiusCompact
-import com.lin0721.linmusic.core.ui.theme.LocalMelodiaWindowSizeClass
 import com.lin0721.linmusic.core.ui.theme.MelodiaSpacing
-import com.lin0721.linmusic.core.ui.theme.MelodiaWindowSizeClass
 import com.lin0721.linmusic.core.ui.theme.densityScaled
 import com.lin0721.linmusic.core.ui.theme.themedShadow
 import com.lin0721.linmusic.core.ui.theme.uiSpring
 import com.lin0721.linmusic.core.ui.theme.uiTween
+import com.lin0721.linmusic.core.ui.theme.usesMelodiaTabletSizing
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -167,11 +166,12 @@ fun SongRow(
     bottomSlot: (@Composable ColumnScope.() -> Unit)? = null,
     // 歌手行尾部内联附加内容，保持歌曲行严格两行高度
     subtitleTrailingSlot: (@Composable RowScope.() -> Unit)? = null,
+    showCover: Boolean = true,
     onSwipeToQueue: (() -> Unit)? = null,
     trailingSlot: @Composable RowScope.() -> Unit = {}
 ) {
     // 平板 Expanded 断点下行高/封面/字号统一加码，结构不变
-    val isExpanded = LocalMelodiaWindowSizeClass.current == MelodiaWindowSizeClass.Expanded
+    val isExpanded = usesMelodiaTabletSizing
     val coverSize = when {
         compact && isExpanded -> 50.dp
         compact -> 42.dp
@@ -274,29 +274,28 @@ fun SongRow(
                 else -> rememberVerifiedDownloadRecord(downloadPreferences, qualitySongId)
             }
 
-            Box {
-                SongRowCover(
-                    coverUrl = data.coverUrl,
-                    contentDescription = data.title,
-                    modifier = Modifier
-                        .size(coverSize)
-                        .then(if (downloadBadgeRecord != null) Modifier.downloadBadgeCutout() else Modifier)
-                        .clip(coverShape)
-                )
-                if (downloadBadgeRecord != null) {
-                    val fuzzy = downloadBadgeRecord.fuzzyMatched
-                    Icon(
-                        if (fuzzy) MelodiaIcons.DownloadedFuzzy else MelodiaIcons.Downloaded,
-                        contentDescription = if (fuzzy) S.coreUi.downloadedFuzzyDesc else S.coreUi.downloadedDesc,
-                        tint = if (fuzzy) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.primary,
+            if (showCover) {
+                Box {
+                    SongRowCover(
+                        coverUrl = data.coverUrl,
+                        contentDescription = data.title,
                         modifier = Modifier
-                            .align(Alignment.BottomEnd)
-                            .offset(x = DownloadBadgeOverhang, y = DownloadBadgeOverhang)
-                            .size(DownloadBadgeIconSize)
+                            .size(coverSize)
+                            .then(if (downloadBadgeRecord != null) Modifier.downloadBadgeCutout() else Modifier)
+                            .clip(coverShape)
                     )
+                    if (downloadBadgeRecord != null) {
+                        DownloadBadgeIcon(
+                            fuzzy = downloadBadgeRecord.fuzzyMatched,
+                            modifier = Modifier
+                                .align(Alignment.BottomEnd)
+                                .offset(x = DownloadBadgeOverhang, y = DownloadBadgeOverhang)
+                                .size(DownloadBadgeIconSize)
+                        )
+                    }
                 }
+                Spacer(Modifier.width(coverSpacing))
             }
-            Spacer(Modifier.width(coverSpacing))
 
             Column(modifier = Modifier.weight(1f)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -330,6 +329,10 @@ fun SongRow(
                     localLevel = effectiveLocalLevel
                 )
                 Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (!showCover && downloadBadgeRecord != null) {
+                        DownloadBadgeIcon(downloadBadgeRecord.fuzzyMatched, Modifier.size(13.dp))
+                        Spacer(Modifier.width(MelodiaSpacing.xs))
+                    }
                     if (data.isVip && !showsPlatformBadge(data.platform) && LocalShowSongVipBadge.current) {
                         SongVipBadgeTag()
                         Spacer(Modifier.width(MelodiaSpacing.xs))
@@ -369,6 +372,16 @@ fun SongRow(
             trailingSlot()
         }
     }
+}
+
+@Composable
+private fun DownloadBadgeIcon(fuzzy: Boolean, modifier: Modifier) {
+    Icon(
+        if (fuzzy) MelodiaIcons.DownloadedFuzzy else MelodiaIcons.Downloaded,
+        contentDescription = if (fuzzy) S.coreUi.downloadedFuzzyDesc else S.coreUi.downloadedDesc,
+        tint = if (fuzzy) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.primary,
+        modifier = modifier
+    )
 }
 
 // 挖空而不是描底色边：换肤时页面背景透明，底色边会露出来

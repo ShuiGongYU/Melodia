@@ -174,6 +174,16 @@ import com.lin0721.linmusic.feature.player.ui.PlayerDockPanel
 import com.lin0721.linmusic.core.ui.theme.PanelFullscreenSpec
 import com.lin0721.linmusic.core.ui.theme.PanelRiseSpec
 import com.lin0721.linmusic.core.ui.theme.rememberMelodiaPlayerPanelWidth
+import com.lin0721.linmusic.core.ui.theme.rememberMelodiaShortHeight
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import com.lin0721.linmusic.core.ui.components.MelodiaNavigationRail
+import com.lin0721.linmusic.core.ui.components.shouldShowShortNavRail
+import com.lin0721.linmusic.core.ui.theme.LocalMelodiaShortHeight
+import com.lin0721.linmusic.core.ui.theme.uiEnter
+import com.lin0721.linmusic.core.ui.theme.uiExit
 import com.lin0721.linmusic.core.ui.theme.ProvideMelodiaContentSizeClass
 import com.lin0721.linmusic.core.ui.theme.LocalMelodiaNavigationBarConsumed
 import com.lin0721.linmusic.core.ui.theme.LocalMelodiaStatusBarConsumed
@@ -515,11 +525,12 @@ fun MelodiaApp() {
     val windowSizeClass = rememberMelodiaWindowSizeClass()
     // 方向维度，与宽度断点独立组合
     val orientationClass = rememberMelodiaOrientationClass()
+    val isShortHeight = rememberMelodiaShortHeight()
     // Expanded 断点下播放器是否展开为常驻侧栏面板；与手机端 playerSheet 完全独立的状态机。
     // 面板在任意页面都保持展开态（不局限于 Tab 根页面）
     var isPanelExpanded by remember { mutableStateOf(false) }
-    // 宽屏下是否用侧栏面板承载播放页；否则与手机一样走底部上滑的全屏播放页
-    val usePanel = windowSizeClass == MelodiaWindowSizeClass.Expanded && when (playerPageMode) {
+    // 宽屏下是否用侧栏面板承载播放页；否则与手机一样走底部上滑的全屏播放页。矮屏放不下面板，固定全屏
+    val usePanel = windowSizeClass == MelodiaWindowSizeClass.Expanded && !isShortHeight && when (playerPageMode) {
         SettingsPreferences.PLAYER_PAGE_MODE_FULLSCREEN -> false
         SettingsPreferences.PLAYER_PAGE_MODE_SIDE -> true
         else -> orientationClass == MelodiaOrientationClass.Landscape
@@ -672,7 +683,7 @@ fun MelodiaApp() {
     val shouldHideSystemBars = isTabletImmersive || if (usePanel) {
         isLyricsFullScreen
     } else {
-        isLyricsFullScreen && !isLyricsControlsVisible
+        isLyricsFullScreen && (isShortHeight || !isLyricsControlsVisible)
     }
 
     DisposableEffect(shouldHideSystemBars, insetsController) {
@@ -1057,6 +1068,7 @@ fun MelodiaApp() {
     CompositionLocalProvider(
         LocalMelodiaWindowSizeClass provides windowSizeClass,
         LocalMelodiaOrientationClass provides orientationClass,
+        LocalMelodiaShortHeight provides isShortHeight,
         LocalMelodiaPlayerPanelAtStart provides isPanelAtStart,
         LocalCoverPreview provides coverPreviewState,
         LocalShowSongVipBadge provides showSongVipBadge
@@ -1268,6 +1280,33 @@ fun MelodiaApp() {
                                     isLocalPlaylistsRootTab = navigation.activeTab == Screen.LocalPlaylists
                                 )
                             }
+                        }
+
+                        // 矮屏左侧导航浮在页面留白上，进出分栏页时页面宽度不变
+                        androidx.compose.animation.AnimatedVisibility(
+                            visible = shouldShowShortNavRail(
+                                isShortHeight = isShortHeight,
+                                isLoginScreenVisible = isLoginScreenVisible || showSidebarWebLogin,
+                                usesShortSplitLayout = navigation.currentScreen.usesShortSplitLayout
+                            ),
+                            enter = uiEnter(slideInHorizontally { -it } + fadeIn()),
+                            exit = uiExit(slideOutHorizontally { -it } + fadeOut()),
+                            modifier = Modifier.align(Alignment.CenterStart).fillMaxHeight()
+                        ) {
+                            MelodiaNavigationRail(
+                                currentScreen = navigation.currentScreen,
+                                onNavigate = { screen ->
+                                    navigation.openTab(screen)
+                                    if (screen == Screen.Library) {
+                                        libraryViewModel.loadLibraryData()
+                                    }
+                                },
+                                bottomBarLayout = bottomBarLayout,
+                                iconOnly = bottomBarIconOnly,
+                                activeTab = navigation.activeTab,
+                                isLocalMode = browsePlatform == MusicPlatform.LOCAL,
+                                onOpenSidebar = { sidebar.open() }
+                            )
                         }
 
                         // 放置在应用了平移 graphicsLayer 的主 Box 内部的底部

@@ -11,6 +11,8 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -27,8 +29,11 @@ import com.lin0721.linmusic.core.source.MusicPlatform
 import com.lin0721.linmusic.core.ui.back.PredictiveBackTransitionContainer
 import com.lin0721.linmusic.core.ui.back.predictiveContentTransform
 import com.lin0721.linmusic.core.ui.back.rememberPredictiveBackTransition
+import com.lin0721.linmusic.core.ui.components.ShortNavRailWidth
+import com.lin0721.linmusic.core.ui.theme.LocalMelodiaShortHeight
 import com.lin0721.linmusic.core.ui.theme.LocalUiMotion
 import com.lin0721.linmusic.core.ui.theme.MelodiaColors
+import com.lin0721.linmusic.core.ui.theme.MelodiaShortSideInsets
 import com.lin0721.linmusic.feature.home.ui.HomeScreen
 import com.lin0721.linmusic.feature.home.ui.HomeViewModel
 import com.lin0721.linmusic.feature.localmusic.ui.LocalMusicNavigation
@@ -154,6 +159,7 @@ fun MelodiaNavHost(
         ) {
             frameRegistry.Provide(entry) {
                 val screen = entry.screen
+            Box(modifier = Modifier.fillMaxSize().shortRailPadding(screen)) {
             when (screen) {
                 is Screen.Home -> {
                     val browsePlatform by homeViewModel.browsePlatform.collectAsStateWithLifecycle()
@@ -455,7 +461,17 @@ fun MelodiaNavHost(
                     )
                 }
             }
+            }
         }
         }
     }
 }
+
+// 矮屏下给左侧导航让位；按每一帧自己的页面判断，进出分栏详情页时旧页面宽度不变
+@Composable
+private fun Modifier.shortRailPadding(screen: Screen): Modifier =
+    if (LocalMelodiaShortHeight.current && !screen.usesShortSplitLayout) {
+        windowInsetsPadding(MelodiaShortSideInsets).padding(start = ShortNavRailWidth)
+    } else {
+        this
+    }

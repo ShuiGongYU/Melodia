@@ -116,6 +116,15 @@ sealed class Screen {
     data class FollowList(val uid: Long, val mode: FollowListMode) : Screen()
 }
 
+// 矮屏下左右分栏、铺满全屏的详情页；左侧导航在这些页面收起，迷你播放条只占右栏
+val Screen.usesShortSplitLayout: Boolean
+    get() = when (this) {
+        is Screen.Playlist, is Screen.Artist, is Screen.Radio, Screen.DailyRecommend,
+        is Screen.PlatformCategory, is Screen.PlatformScene, is Screen.Style,
+        is Screen.LocalArtist, is Screen.LocalAlbum, is Screen.LocalPlaylist -> true
+        else -> false
+    }
+
 // 回退栈栈帧：id 在整个应用生命周期内唯一，同一目标在栈里重复出现时仍可区分各自的页面现场
 data class NavEntry(val id: Long, val screen: Screen)
 

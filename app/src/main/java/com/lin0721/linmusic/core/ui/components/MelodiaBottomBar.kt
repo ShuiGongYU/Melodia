@@ -32,6 +32,7 @@ import com.lin0721.linmusic.core.i18n.strings.NavStrings
 import com.lin0721.linmusic.core.preferences.BottomBarItem
 import com.lin0721.linmusic.core.preferences.BottomBarItemSetting
 import com.lin0721.linmusic.core.preferences.BottomBarLayout
+import com.lin0721.linmusic.core.ui.theme.MelodiaShortSideInsets
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -59,6 +60,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.sp
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animate
@@ -144,6 +146,7 @@ fun MiniPlayerCard(
     onLikeClick: () -> Unit = {},
     likeMode: MiniPlayerLikeMode = MiniPlayerLikeMode.Collect,
     expanded: Boolean = false,
+    compactShort: Boolean = false,
     remoteDeviceName: String? = null,
     onDeviceClick: (() -> Unit)? = null
 ) {
@@ -262,7 +265,7 @@ fun MiniPlayerCard(
     }
     val foreground = pluginFrame.contentColor?.resolve(coverColors)
     val isLandscape = rememberMelodiaOrientationClass() == MelodiaOrientationClass.Landscape
-    val miniPlayerCornerRadius = 8.dp
+    val miniPlayerCornerRadius = if (compactShort) 9.dp else 8.dp
     val miniPlayerShape = pluginFrame.corners?.toShape() ?: RoundedCornerShape(miniPlayerCornerRadius)
     val miniPlayerShadowAlpha = if (MelodiaColors.IsDark) 0.4f else 0.16f
     // 保留外层原始强调色，避免浅色封面经沉浸对比度提亮后与列表及底部导航栏不一致
@@ -421,11 +424,20 @@ fun MiniPlayerCard(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier
                         .fillMaxWidth()
+                        .then(if (compactShort) Modifier.height(50.dp) else Modifier)
                         .padding(
-                            start = 12.dp,
+                            start = if (compactShort) 7.dp else 12.dp,
                             end = 6.dp,
-                            top = if (expanded) 10.dp else 6.dp,
-                            bottom = if (expanded) 10.dp else 6.dp
+                            top = when {
+                                compactShort -> 0.dp
+                                expanded -> 10.dp
+                                else -> 6.dp
+                            },
+                            bottom = when {
+                                compactShort -> 0.dp
+                                expanded -> 10.dp
+                                else -> 6.dp
+                            }
                         )
                 ) {
                     // 封面+歌名歌手整体跟手平移，播放/下一首按钮不参与滑动
@@ -441,9 +453,16 @@ fun MiniPlayerCard(
                         connectedDevice = connectedDevice,
                         remoteDeviceName = remoteDeviceName,
                         accentColor = hostAccent,
+                        compactShort = compactShort,
                         modifier = Modifier
                             .weight(1f)
-                            .height(if (expanded) 52.dp else 44.dp)
+                            .height(
+                                when {
+                                    compactShort -> 38.dp
+                                    expanded -> 52.dp
+                                    else -> 44.dp
+                                }
+                            )
                     )
 
                     Row(horizontalArrangement = Arrangement.spacedBy((-2).dp)) {
@@ -590,6 +609,7 @@ private fun MiniPlayerSlidingContent(
     connectedDevice: AudioDeviceInfo?,
     remoteDeviceName: String? = null,
     accentColor: Color,
+    compactShort: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     Box(
@@ -654,6 +674,7 @@ private fun MiniPlayerSlidingContent(
                     connectedDevice = layer.connectedDevice,
                     remoteDeviceName = layer.remoteDeviceName,
                     accentColor = accentColor,
+                    compactShort = compactShort,
                     translationXProvider = layer.translationXProvider
                 )
             }
@@ -670,6 +691,7 @@ private fun MiniPlayerContentRow(
     connectedDevice: AudioDeviceInfo?,
     remoteDeviceName: String?,
     accentColor: Color,
+    compactShort: Boolean = false,
     translationXProvider: () -> Float
 ) {
     val thumbUrl = remember(coverUrl) { miniThumbUrl(coverUrl) }
@@ -690,12 +712,12 @@ private fun MiniPlayerContentRow(
                 url = thumbUrl,
                 contentScale = ContentScale.Crop,
                 modifier = Modifier
-                    .size(44.dp)
-                    .clip(RoundedCornerShape(RadiusCompact))
+                    .size(if (compactShort) 38.dp else 44.dp)
+                    .clip(RoundedCornerShape(if (compactShort) 5.dp else RadiusCompact))
             )
             ListenTogetherCoverBadge(Modifier.align(Alignment.BottomEnd))
         }
-        Spacer(modifier = Modifier.width(12.dp))
+        Spacer(modifier = Modifier.width(if (compactShort) 11.dp else 12.dp))
         Column(
             modifier = Modifier.weight(1f),
             verticalArrangement = Arrangement.Center
@@ -782,6 +804,169 @@ fun MiniPlayerProgress(
     }
 }
 
+internal val ShortNavRailWidth = 64.dp
+internal val ShortMiniPlayerHeight = 52.dp
+// 播放条与左侧导航或左栏的间距
+internal val ShortMiniPlayerGap = 8.dp
+private const val ShortNavRailIconOnlyThreshold = 5
+private val NavRailItemPadding = 10.dp
+
+internal fun shouldShowShortNavRail(
+    isShortHeight: Boolean,
+    isLoginScreenVisible: Boolean,
+    usesShortSplitLayout: Boolean
+): Boolean = isShortHeight && !isLoginScreenVisible && !usesShortSplitLayout
+
+internal fun shouldShortNavRailUseIconOnly(
+    userIconOnly: Boolean,
+    visibleItemCount: Int
+): Boolean = userIconOnly || visibleItemCount > ShortNavRailIconOnlyThreshold
+
+internal fun resolveShortMiniPlayerStartPadding(
+    railTotalWidthDp: Float,
+    paneWidthDp: Float,
+    usesShortSplitLayout: Boolean
+): Float = (if (usesShortSplitLayout) paneWidthDp else railTotalWidthDp) + ShortMiniPlayerGap.value
+
+@Composable
+private fun buildNavItems(
+    isLocalMode: Boolean,
+    bottomBarLayout: List<BottomBarItemSetting>
+): List<Triple<String, ImageVector, Screen>> {
+    val navStrings = S.nav
+    return if (isLocalMode) {
+        listOf(
+            Triple(navStrings.localTabLibrary, MelodiaIcons.LocalMusic, Screen.Home),
+            Triple(navStrings.localTabPlaylists, MelodiaIcons.Library, Screen.LocalPlaylists),
+            Triple(navStrings.localTabDownloads, MelodiaIcons.Download, Screen.Downloads),
+            Triple(navStrings.localTabMe, MelodiaIcons.Person, Screen.MyProfile)
+        )
+    } else {
+        bottomBarLayout.filter { it.visible }.map { setting ->
+            val label = setting.item.localizedTitle(navStrings)
+            when (setting.item) {
+                BottomBarItem.HOME -> Triple(label, MelodiaIcons.Home, Screen.Home)
+                BottomBarItem.SEARCH -> Triple(label, MelodiaIcons.Search, Screen.Search)
+                BottomBarItem.LIBRARY -> Triple(label, MelodiaIcons.Library, Screen.Library)
+                BottomBarItem.LOCAL_MUSIC -> Triple(label, MelodiaIcons.LocalMusic, Screen.LocalMusic)
+                BottomBarItem.DOWNLOADS -> Triple(label, MelodiaIcons.Download, Screen.Downloads)
+                BottomBarItem.CLOUD -> Triple(label, MelodiaIcons.Cloud, Screen.Cloud)
+                BottomBarItem.PROFILE -> Triple(label, MelodiaIcons.Person, Screen.MyProfile)
+            }
+        }
+    }
+}
+
+@Composable
+private fun NavBarItemButton(
+    label: String,
+    icon: ImageVector,
+    targetScreen: Screen,
+    isLocalMode: Boolean,
+    currentScreen: Screen,
+    activeTab: Screen?,
+    iconOnly: Boolean,
+    onNavigate: (Screen) -> Unit,
+    onOpenSidebar: () -> Unit,
+    modifier: Modifier = Modifier,
+    // 左侧导航宽度固定，图标文字收小一号，长标签单行省略
+    inRail: Boolean = false
+) {
+    val isSidebarAction = isLocalMode && targetScreen == Screen.MyProfile
+    val isSelected = if (isSidebarAction) false else activeTab?.let { it == targetScreen } ?: (currentScreen == targetScreen)
+    val tint by animateColorAsState(
+        targetValue = if (isSelected) MelodiaColors.AccentText else MelodiaColors.TextSecondary,
+        animationSpec = uiTween(TabColorDurationMs),
+        label = "nav_item_tint"
+    )
+
+    Column(
+        modifier = modifier.pressable(MelodiaPress.Tab) {
+            if (isSidebarAction) onOpenSidebar() else onNavigate(targetScreen)
+        }.then(if (inRail) Modifier.padding(vertical = NavRailItemPadding) else Modifier),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center
+    ) {
+        // 参照 SP：无药丸底，主页选中切实心
+        Icon(
+            imageVector = if (isSelected && targetScreen == Screen.Home) MelodiaIcons.HomeFilled else icon,
+            contentDescription = label,
+            tint = tint,
+            modifier = Modifier.size(if (inRail) 23.dp else 26.dp)
+        )
+        if (!iconOnly) {
+            Spacer(modifier = Modifier.height(if (inRail) 3.dp else 2.dp))
+            Text(
+                text = label,
+                color = tint,
+                fontSize = if (inRail) 10.5.sp else 11.sp,
+                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
+                maxLines = if (inRail) 1 else Int.MAX_VALUE,
+                overflow = if (inRail) TextOverflow.Ellipsis else TextOverflow.Clip
+            )
+        }
+    }
+}
+
+// 矮屏左侧竖向导航，超过 5 项放不下文字时只显示图标
+@Composable
+fun MelodiaNavigationRail(
+    currentScreen: Screen,
+    onNavigate: (Screen) -> Unit,
+    bottomBarLayout: List<BottomBarItemSetting> = BottomBarLayout.DEFAULT,
+    iconOnly: Boolean = false,
+    activeTab: Screen? = null,
+    isLocalMode: Boolean = false,
+    onOpenSidebar: () -> Unit = {},
+    modifier: Modifier = Modifier
+) {
+    val navItems = buildNavItems(isLocalMode = isLocalMode, bottomBarLayout = bottomBarLayout)
+    val effectiveIconOnly = shouldShortNavRailUseIconOnly(
+        userIconOnly = iconOnly,
+        visibleItemCount = navItems.size
+    )
+    val hasBackdrop = MelodiaColors.HasBackdrop
+    Row(
+        modifier = modifier
+            .fillMaxHeight()
+            .then(
+                if (hasBackdrop) Modifier.paneBackdrop(MelodiaColors.PageFill)
+                else Modifier.background(MelodiaColors.PageFill)
+            )
+            .windowInsetsPadding(MelodiaShortSideInsets.only(WindowInsetsSides.Start))
+    ) {
+        Column(
+            modifier = Modifier
+                .width(ShortNavRailWidth)
+                .fillMaxHeight(),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center
+        ) {
+            navItems.forEach { (label, icon, targetScreen) ->
+                NavBarItemButton(
+                    label = label,
+                    icon = icon,
+                    targetScreen = targetScreen,
+                    isLocalMode = isLocalMode,
+                    currentScreen = currentScreen,
+                    activeTab = activeTab,
+                    iconOnly = effectiveIconOnly,
+                    onNavigate = onNavigate,
+                    onOpenSidebar = onOpenSidebar,
+                    modifier = Modifier.fillMaxWidth(),
+                    inRail = true
+                )
+            }
+        }
+        Box(
+            modifier = Modifier
+                .width(1.dp)
+                .fillMaxHeight()
+                .background(MelodiaColors.TextPrimary.copy(alpha = 0.08f))
+        )
+    }
+}
+
 //底部导航栏。expanded=true 时用于平板宽屏下的独立悬浮卡片（圆角、不贴屏幕边缘），
 //expanded=false 时是手机上贴底通栏的现状实现
 @Composable
@@ -842,64 +1027,20 @@ fun MelodiaNavigationBar(
                 ),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            val navStrings = S.nav
-            val navItems = if (isLocalMode) {
-                listOf(
-                    Triple(navStrings.localTabLibrary, MelodiaIcons.LocalMusic, Screen.Home),
-                    Triple(navStrings.localTabPlaylists, MelodiaIcons.Library, Screen.LocalPlaylists),
-                    Triple(navStrings.localTabDownloads, MelodiaIcons.Download, Screen.Downloads),
-                    Triple(navStrings.localTabMe, MelodiaIcons.Person, Screen.MyProfile)
-                )
-            } else {
-                bottomBarLayout.filter { it.visible }.map { setting ->
-                    val label = setting.item.localizedTitle(navStrings)
-                    when (setting.item) {
-                        BottomBarItem.HOME -> Triple(label, MelodiaIcons.Home, Screen.Home)
-                        BottomBarItem.SEARCH -> Triple(label, MelodiaIcons.Search, Screen.Search)
-                        BottomBarItem.LIBRARY -> Triple(label, MelodiaIcons.Library, Screen.Library)
-                        BottomBarItem.LOCAL_MUSIC -> Triple(label, MelodiaIcons.LocalMusic, Screen.LocalMusic)
-                        BottomBarItem.DOWNLOADS -> Triple(label, MelodiaIcons.Download, Screen.Downloads)
-                        BottomBarItem.CLOUD -> Triple(label, MelodiaIcons.Cloud, Screen.Cloud)
-                        BottomBarItem.PROFILE -> Triple(label, MelodiaIcons.Person, Screen.MyProfile)
-                    }
-                }
-            }
-
+            val navItems = buildNavItems(isLocalMode = isLocalMode, bottomBarLayout = bottomBarLayout)
             navItems.forEach { (label, icon, targetScreen) ->
-                val isSidebarAction = isLocalMode && targetScreen == Screen.MyProfile
-                val isSelected = if (isSidebarAction) false else activeTab?.let { it == targetScreen } ?: (currentScreen == targetScreen)
-                val tint by animateColorAsState(
-                    targetValue = if (isSelected) MelodiaColors.AccentText else MelodiaColors.TextSecondary,
-                    animationSpec = uiTween(TabColorDurationMs),
-                    label = "nav_item_tint"
+                NavBarItemButton(
+                    label = label,
+                    icon = icon,
+                    targetScreen = targetScreen,
+                    isLocalMode = isLocalMode,
+                    currentScreen = currentScreen,
+                    activeTab = activeTab,
+                    iconOnly = iconOnly,
+                    onNavigate = onNavigate,
+                    onOpenSidebar = onOpenSidebar,
+                    modifier = Modifier.weight(1f)
                 )
-
-                Column(
-                    modifier = Modifier
-                        .weight(1f)
-                        .pressable(MelodiaPress.Tab) {
-                            if (isSidebarAction) onOpenSidebar() else onNavigate(targetScreen)
-                        },
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.Center
-                ) {
-                    // 参照 SP：无药丸底，主页选中切实心
-                    Icon(
-                        imageVector = if (isSelected && targetScreen == Screen.Home) MelodiaIcons.HomeFilled else icon,
-                        contentDescription = label,
-                        tint = tint,
-                        modifier = Modifier.size(26.dp)
-                    )
-                    if (!iconOnly) Spacer(modifier = Modifier.height(2.dp))
-                    if (!iconOnly) {
-                        Text(
-                            text = label,
-                            color = tint,
-                            fontSize = 11.sp,
-                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal
-                        )
-                    }
-                }
             }
         }
     }
