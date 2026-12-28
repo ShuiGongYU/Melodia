@@ -148,6 +148,16 @@ private val DownloadBadgeIconSize = 16.dp
 private val DownloadBadgeOverhang = 3.dp
 private val DownloadBadgeGap = 1.dp
 
+@Composable
+private fun DownloadBadgeIcon(fuzzy: Boolean, modifier: Modifier = Modifier) {
+    Icon(
+        if (fuzzy) MelodiaIcons.DownloadedFuzzy else MelodiaIcons.Downloaded,
+        contentDescription = if (fuzzy) S.coreUi.downloadedFuzzyDesc else S.coreUi.downloadedDesc,
+        tint = if (fuzzy) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.primary,
+        modifier = modifier.size(DownloadBadgeIconSize)
+    )
+}
+
 // 多选复选框展开/收起时长，与多选浮层的进出动画一致
 private const val SELECTION_ANIM_MS = 250
 
@@ -282,37 +292,28 @@ fun SongRow(
                             .clip(coverShape)
                     )
                     if (downloadBadgeRecord != null) {
-                        val fuzzy = downloadBadgeRecord.fuzzyMatched
-                        Icon(
-                            if (fuzzy) MelodiaIcons.DownloadedFuzzy else MelodiaIcons.Downloaded,
-                            contentDescription = if (fuzzy) S.coreUi.downloadedFuzzyDesc else S.coreUi.downloadedDesc,
-                            tint = if (fuzzy) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.primary,
+                        DownloadBadgeIcon(
+                            fuzzy = downloadBadgeRecord.fuzzyMatched,
                             modifier = Modifier
                                 .align(Alignment.BottomEnd)
                                 .offset(x = DownloadBadgeOverhang, y = DownloadBadgeOverhang)
-                                .size(DownloadBadgeIconSize)
                         )
                     }
                 }
                 Spacer(Modifier.width(coverSpacing))
             }
 
-            val showTranslation = LocalShowSongTranslation.current
-            val inlineTranslation = data.translatedName?.takeIf { showTranslation && it.isNotBlank() }
-            val titleAnnotated = if (inlineTranslation != null) {
-                val secondaryColor = MaterialTheme.colorScheme.onSurfaceVariant
-                remember(data.title, inlineTranslation, secondaryColor) {
-                    buildAnnotatedString {
-                        append(data.title)
-                        withStyle(SpanStyle(color = secondaryColor, fontWeight = FontWeight.Normal)) {
-                            append("（")
-                            append(inlineTranslation)
-                            append("）")
+            val inlineTranslation = data.translatedName?.takeIf { LocalShowSongTranslation.current }
+            val translationColor = MaterialTheme.colorScheme.onSurfaceVariant
+            val titleText = remember(data.title, inlineTranslation, translationColor) {
+                buildAnnotatedString {
+                    append(data.title)
+                    if (inlineTranslation != null) {
+                        withStyle(SpanStyle(color = translationColor, fontWeight = FontWeight.Normal)) {
+                            append("（$inlineTranslation）")
                         }
                     }
                 }
-            } else {
-                null
             }
             val effectiveLocalLevel = if (data.platform == null) data.localQualityLevel else null
             val qualityBadge = rememberSongQualityBadge(
@@ -331,30 +332,21 @@ fun SongRow(
                         PlayingEqualizerBars(color = MaterialTheme.colorScheme.primary, animate = isPlaying)
                         Spacer(Modifier.width(6.dp))
                     }
-                    val titleModifier = Modifier
-                        .weight(1f, fill = false)
-                        .then(if (copyable && enabled) Modifier.copyOnLongClick(data.copyTitle ?: data.title, S.coreUi.copyLabelTitle, onClick) else Modifier)
-                    val titleColor = if (isActive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
-                    if (titleAnnotated != null) {
-                        Text(
-                            text = titleAnnotated,
-                            color = titleColor,
-                            fontWeight = FontWeight.Medium,
-                            fontSize = titleFontSize,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = titleModifier
-                        )
-                    } else {
-                        Text(
-                            text = data.title,
-                            color = titleColor,
-                            fontWeight = FontWeight.Medium,
-                            fontSize = titleFontSize,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = titleModifier
-                        )
+                    Text(
+                        text = titleText,
+                        color = if (isActive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                        fontWeight = FontWeight.Medium,
+                        fontSize = titleFontSize,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier
+                            .weight(1f, fill = false)
+                            .then(if (copyable && enabled) Modifier.copyOnLongClick(data.copyTitle ?: data.title, S.coreUi.copyLabelTitle, onClick) else Modifier)
+                    )
+                    // 无封面时角标没有依附处，改放歌名后
+                    if (!showCover && downloadBadgeRecord != null) {
+                        Spacer(Modifier.width(6.dp))
+                        DownloadBadgeIcon(fuzzy = downloadBadgeRecord.fuzzyMatched)
                     }
                     if (showsPlatformBadge(data.platform)) {
                         Spacer(Modifier.width(6.dp))

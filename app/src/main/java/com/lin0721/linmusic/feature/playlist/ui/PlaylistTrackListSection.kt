@@ -209,30 +209,19 @@ fun LazyListScope.playlistAlbumWorkItems(
                 val isInWork = item.workIndex != null
                 val showTranslation = LocalShowSongTranslation.current
                 val rowData = remember(track, platform, item.movementName, item.movementTranslation, item.showArtist, isInWork, showTranslation) {
+                    val base = track.toSongRowData(platform = platform, titleOverride = item.movementName)
                     if (isInWork) {
-                        val artistText = track.ar.joinToString(" • ") { it.name }
-                        val translationPart = item.movementTranslation?.takeIf { showTranslation && it.isNotBlank() }
-                        val artistPart = artistText.takeIf { item.showArtist && it.isNotBlank() }
-                        val subtitle = listOfNotNull(translationPart, artistPart).joinToString(" · ")
-                        SongRowData(
-                            id = track.id,
-                            title = item.movementName?.takeIf { it.isNotBlank() } ?: track.name,
-                            copyTitle = track.name,
-                            artist = subtitle,
-                            copyArtist = artistText,
-                            coverUrl = track.al.picUrl,
-                            isVip = track.fee == 1,
-                            platform = platform,
-                            qualitySongId = track.id.takeIf { platform == null && track.id > 0L },
-                            maxBrLevel = track.privilege?.maxBrLevel,
-                            privilegeSt = track.privilege?.st
+                        // 译名与歌手共用第二行，复制时仍只取歌手
+                        base.copy(
+                            artist = listOfNotNull(
+                                item.movementTranslation?.takeIf { showTranslation },
+                                base.artist.takeIf { item.showArtist && it.isNotBlank() }
+                            ).joinToString(" · "),
+                            copyArtist = base.artist,
+                            translatedName = null
                         )
                     } else {
-                        track.toSongRowData(
-                            platform = platform,
-                            titleOverride = null,
-                            translatedNameOverride = item.movementTranslation
-                        )
+                        base
                     }
                 }
                 val containerModifier = if (item.startsPlainSection) {
@@ -278,8 +267,7 @@ fun LazyListScope.playlistAlbumWorkItems(
 
 private fun Track.toSongRowData(
     platform: MusicPlatform?,
-    titleOverride: String?,
-    translatedNameOverride: String? = translatedName
+    titleOverride: String?
 ): SongRowData = SongRowData(
     id = id,
     title = titleOverride?.takeIf { it.isNotBlank() } ?: name,
@@ -291,7 +279,7 @@ private fun Track.toSongRowData(
     qualitySongId = id.takeIf { platform == null && id > 0L },
     maxBrLevel = privilege?.maxBrLevel,
     privilegeSt = privilege?.st,
-    translatedName = translatedNameOverride
+    translatedName = translatedName
 )
 
 @Composable

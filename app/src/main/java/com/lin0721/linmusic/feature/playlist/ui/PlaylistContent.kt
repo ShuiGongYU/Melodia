@@ -214,7 +214,7 @@ fun PlaylistContent(
         collapsibleWorkKeys(effectiveWorks)
     }
     val showOwnedActionPills = canRemoveFromPlaylist && !isDailyRecommend
-    val showWorkActionPills = !showOwnedActionPills && hasWorkGroups && collapsibleKeys.isNotEmpty()
+    val showWorkActionPills = !showOwnedActionPills && hasWorkGroups
 
     // ── 定位当前播放歌曲：目标不在已加载/未过滤出的范围内时展示悬浮按钮
     val targetTrackId = currentTrackId?.toLongOrNull()
@@ -427,7 +427,7 @@ fun PlaylistContent(
                         exit    = uiExit(fadeOut() + shrinkVertically(shrinkTowards = Alignment.Top))
                     ) {
                         val p = S.playlist
-                        val allCollapsed = collapsibleKeys.isNotEmpty() && collapsibleKeys.all { it in collapsedWorkKeys }
+                        val allCollapsed = collapsibleKeys.all { it in collapsedWorkKeys }
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()

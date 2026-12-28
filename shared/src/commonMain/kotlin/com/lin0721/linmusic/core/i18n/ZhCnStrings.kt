@@ -476,6 +476,7 @@ object ZhCnStrings : MelodiaStrings {
             SettingsSearchEntryText("quality_show_playback_source", "QUALITY_SOURCES", 1, "显示播放来源", "来源 播放页 平台 网易云 酷狗 qq"),
             SettingsSearchEntryText("quality_show_max", "QUALITY_SOURCES", 1, "显示歌曲最高音质", "徽标 列表 无损 Hi-Res 母带"),
             SettingsSearchEntryText("quality_show_vip_badge", "QUALITY_SOURCES", 1, "显示 VIP 标识", "vip 会员 图标 徽标 标识 badge"),
+            SettingsSearchEntryText("quality_show_song_translation", "QUALITY_SOURCES", 1, "显示歌名翻译", "翻译 译名 外文 歌名"),
             SettingsSearchEntryText("source_search_aggregation", "QUALITY_SOURCES", 2, "多平台聚合搜索", "酷狗 酷我 QQ 音乐"),
             SettingsSearchEntryText("source_fallback", "QUALITY_SOURCES", 2, "无版权/VIP 自动换源", "试听 灰色 解灰 换源"),
             SettingsSearchEntryText("source_community_priority", "QUALITY_SOURCES", 2, "社区源优先", "LX unm"),
