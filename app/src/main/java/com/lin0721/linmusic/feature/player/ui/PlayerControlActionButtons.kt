@@ -13,6 +13,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.lin0721.linmusic.core.i18n.S
@@ -198,7 +199,8 @@ fun ActionButtons(
     onLyricsClick: () -> Unit = {},
     isPodcast: Boolean = false,
     playbackSpeed: Float = PodcastSpeedPolicy.DEFAULT_SPEED,
-    onSpeedClick: (() -> Unit)? = null
+    onSpeedClick: (() -> Unit)? = null,
+    bottomPadding: Dp = MelodiaSpacing.md
 ) {
     val resolvedActions = remember(playerButtonLayout) {
         PlayerButtonLayout.resolveActionButtons(emptyList(), playerButtonLayout)
@@ -218,7 +220,7 @@ fun ActionButtons(
     val rowModifier = Modifier
         .fillMaxWidth()
         .padding(horizontal = MelodiaSpacing.md)
-        .padding(top = MelodiaSpacing.sm, bottom = MelodiaSpacing.md)
+        .padding(top = MelodiaSpacing.sm, bottom = bottomPadding)
 
     if (isDefaultActionLayout) {
         // 未自定义时维持经典三段式：左设备、中音质/倍速居中、右分享与队列靠右成组
