@@ -2,6 +2,7 @@ package com.lin0721.linmusic.feature.player.ui
 
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import kotlin.math.roundToInt
 
 private const val DEFAULT_LYRIC_FONT_SIZE = 22f
 private const val LANDSCAPE_FULL_COVER_LYRIC_SIZE = 32f
@@ -17,7 +18,8 @@ private const val LANDSCAPE_TOP_HORIZONTAL_DP = 44f
 private const val LANDSCAPE_RIGHT_END_DP = 44f
 private const val LANDSCAPE_COLUMN_MIN_GAP_DP = 32f
 
-private const val PORTRAIT_COVER_MAX_HEIGHT_FRACTION = 0.72f
+// 封面渐隐到这个高度时，下面的文字已经压在底色上
+private const val PORTRAIT_COVER_FADE_START_FRACTION = 0.8f
 private const val PORTRAIT_HORIZONTAL_PADDING_DP = 56f
 private const val PORTRAIT_MIN_HORIZONTAL_PADDING_DP = 24f
 private const val PORTRAIT_TOP_HORIZONTAL_DP = 48f
@@ -37,7 +39,6 @@ internal data class TabletLandscapeMetrics(
 
 // 平板竖屏整幅封面布局尺寸
 internal data class TabletPortraitMetrics(
-    val coverSize: Dp,
     val horizontalPadding: Dp,
     val topButtonInset: Dp,
     val bottomPadding: Dp
@@ -105,13 +106,15 @@ internal fun calculateTabletPortraitMetrics(
     val bottomPadding = PORTRAIT_MIN_BOTTOM_PADDING_DP +
         (PORTRAIT_BOTTOM_PADDING_DP - PORTRAIT_MIN_BOTTOM_PADDING_DP) * tallFactor
 
-    // 竖屏 800×1280 时等于屏宽 800；接近方形或较矮时按高度上限收缩
-    val coverSize = minOf(safeW, safeH * PORTRAIT_COVER_MAX_HEIGHT_FRACTION).coerceAtLeast(240f)
-
     return TabletPortraitMetrics(
-        coverSize = coverSize.dp,
         horizontalPadding = horizontalPadding.dp,
         topButtonInset = topButtonInset.dp,
         bottomPadding = bottomPadding.dp
     )
+}
+
+// 竖屏封面高度：默认等于屏宽，下方内容占得多时按内容顶边收短
+internal fun portraitCoverHeight(width: Int, height: Int, contentTop: Int): Int {
+    val byContent = (contentTop / PORTRAIT_COVER_FADE_START_FRACTION).roundToInt()
+    return minOf(width, byContent, height).coerceAtLeast(0)
 }

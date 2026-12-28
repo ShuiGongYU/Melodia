@@ -19,9 +19,8 @@ class FullPlayerTabletMetricsTest {
     }
 
     @Test
-    fun `竖屏标准平板尺寸封面等于屏宽`() {
+    fun `竖屏标准平板尺寸对齐示意图`() {
         val metrics = calculateTabletPortraitMetrics(width = 800.dp, height = 1280.dp)
-        assertEquals(800f, metrics.coverSize.value, 0.5f)
         assertEquals(56f, metrics.horizontalPadding.value, 1f)
         assertEquals(48f, metrics.topButtonInset.value, 1f)
         assertEquals(52f, metrics.bottomPadding.value, 1f)
@@ -31,12 +30,17 @@ class FullPlayerTabletMetricsTest {
     fun `窗口接近方形或变矮时先缩小封面`() {
         val square = calculateTabletLandscapeMetrics(width = 800.dp, height = 800.dp)
         val shortLand = calculateTabletLandscapeMetrics(width = 1280.dp, height = 560.dp)
-        val shortPort = calculateTabletPortraitMetrics(width = 800.dp, height = 820.dp)
 
         assertTrue(square.coverSize < 660.dp)
         assertTrue(shortLand.coverSize < 500.dp)
-        assertTrue(shortPort.coverSize < 800.dp)
         assertTrue(square.controlsWidth + square.horizontalInset < square.rightColumnStart)
+    }
+
+    @Test
+    fun `竖屏封面默认等于屏宽且不盖到下方内容`() {
+        assertEquals(1600, portraitCoverHeight(width = 1600, height = 2560, contentTop = 1380))
+        assertEquals(1000, portraitCoverHeight(width = 1600, height = 1700, contentTop = 800))
+        assertEquals(0, portraitCoverHeight(width = 1600, height = 900, contentTop = 0))
     }
 
     @Test

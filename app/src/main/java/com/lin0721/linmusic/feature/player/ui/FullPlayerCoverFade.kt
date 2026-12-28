@@ -10,9 +10,12 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.util.lerp
 
+// 封面主色已压过明度上限，按实际分布归一成 0（深）到 1（浅）
+internal fun coverLightness(base: Color): Float = ((base.luminance() - 0.05f) / 0.13f).coerceIn(0f, 1f)
+
 // 封面上直接压字时用：深色外观压暗浅封面，浅色外观提亮深封面
 internal fun coverScrim(base: Color, isDark: Boolean): Color {
-    val lightness = ((base.luminance() - 0.05f) / 0.13f).coerceIn(0f, 1f)
+    val lightness = coverLightness(base)
     return if (isDark) {
         Color.Black.copy(alpha = lerp(0.08f, 0.42f, lightness))
     } else {
@@ -22,7 +25,7 @@ internal fun coverScrim(base: Color, isDark: Boolean): Color {
 
 // 离屏合成后依次叠加可选遮罩色、横向渐隐与竖向渐隐
 internal fun Modifier.coverFadeMask(
-    verticalMask: Brush,
+    verticalMask: () -> Brush,
     horizontalMask: Brush? = null,
     scrimColor: Color = Color.Transparent
 ): Modifier = this
@@ -35,5 +38,5 @@ internal fun Modifier.coverFadeMask(
         if (horizontalMask != null) {
             drawRect(brush = horizontalMask, blendMode = BlendMode.DstIn)
         }
-        drawRect(brush = verticalMask, blendMode = BlendMode.DstIn)
+        drawRect(brush = verticalMask(), blendMode = BlendMode.DstIn)
     }

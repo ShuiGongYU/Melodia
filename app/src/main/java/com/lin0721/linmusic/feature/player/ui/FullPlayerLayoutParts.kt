@@ -96,6 +96,8 @@ class FullPlayerLayoutParts(
     val onTogglePlay: () -> Unit,
     val onPlayNext: () -> Unit,
     val onPlayPrevious: () -> Unit,
+    // 滑动直接切到上一首；按钮播过 3 秒只回到本曲开头
+    val onSwipeToPrevious: () -> Unit,
     val onCancelSkip: () -> Boolean,
     val onToggleShuffle: () -> Unit,
     val onToggleRepeat: () -> Unit,
@@ -224,7 +226,7 @@ class FullPlayerLayoutParts(
                         coverUrl = coverUrl,
                         previousCoverUrl = previousCoverUrl.takeIf { swipeEnabled },
                         nextCoverUrl = nextCoverUrl.takeIf { swipeEnabled },
-                        onConfirmPrevious = onPlayPrevious,
+                        onConfirmPrevious = onSwipeToPrevious,
                         onConfirmNext = onPlayNext,
                         currentKey = currentKey,
                         previousKey = previousKey.takeIf { swipeEnabled },

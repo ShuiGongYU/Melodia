@@ -1,5 +1,6 @@
 package com.lin0721.linmusic.feature.player.ui
 
+import androidx.compose.ui.graphics.Color
 import com.lin0721.linmusic.core.ui.theme.melodiaNumberStyle
 
 import androidx.compose.ui.unit.Dp
@@ -42,7 +43,8 @@ fun ProgressSection(
     onSeek: (Long) -> Unit,
     chorusStartMs: Long? = null,
     showTime: Boolean = true,
-    horizontalPadding: Dp = MelodiaSpacing.lg
+    horizontalPadding: Dp = MelodiaSpacing.lg,
+    trackColor: Color = MelodiaColors.SurfaceLight
 ) {
     var isSeeking by remember { mutableStateOf(false) }
     // 吸附后的拖动位置
@@ -135,7 +137,7 @@ fun ProgressSection(
                     .fillMaxWidth()
                     .height(progressScaled(4.dp))
                     .clip(RoundedCornerShape(progressScaled(2.dp)))
-                    .background(MelodiaColors.SurfaceLight)
+                    .background(trackColor)
             )
 
             // 已播放进度轨道（满宽比例）

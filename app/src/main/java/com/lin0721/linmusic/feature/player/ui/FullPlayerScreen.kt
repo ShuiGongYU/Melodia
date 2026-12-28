@@ -1,14 +1,17 @@
 package com.lin0721.linmusic.feature.player.ui
 
 import android.widget.Toast
+import androidx.compose.ui.graphics.compositeOver
 import com.lin0721.linmusic.core.aiguide.AiGuideConfig
 import com.lin0721.linmusic.core.aiguide.AiGuideConfigStore
+import com.lin0721.linmusic.core.aiguide.AiGuideTrack
 import com.lin0721.linmusic.core.aiguide.toAiGuideTrack
 import com.lin0721.linmusic.core.comment.presentation.commentViewerId
 import com.lin0721.linmusic.core.platform.PlatformMessages
 import com.lin0721.linmusic.core.preferences.FullPlayerCardSetting
 import com.lin0721.linmusic.core.preferences.PlayerCardEntry
 import com.lin0721.linmusic.core.source.MusicPlatform
+import com.lin0721.linmusic.core.auth.StoredAccount
 import com.lin0721.linmusic.core.ui.back.BackDismissState
 import com.lin0721.linmusic.feature.player.presentation.hasDisplayableLyrics
 import com.lin0721.linmusic.feature.localmusic.ui.rememberLocalLikeTarget
@@ -17,6 +20,7 @@ import com.lin0721.linmusic.core.preferences.PlayerCardEntries
 import com.lin0721.linmusic.core.plugin.LocalPluginCards
 import com.lin0721.linmusic.core.plugin.PlayerLayoutView
 import com.lin0721.linmusic.core.plugin.PlayerLayoutArea
+import com.lin0721.linmusic.core.plugin.PlayerLayoutSpec
 import com.lin0721.linmusic.core.plugin.LayoutCoverColors
 import com.lin0721.linmusic.core.plugin.LocalLayoutCoverColors
 import com.lin0721.linmusic.core.plugin.LocalLayoutEnvironment
@@ -37,6 +41,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.gestures.scrollBy
+import com.lin0721.linmusic.core.comment.domain.CommentComposerState
 import com.lin0721.linmusic.core.comment.domain.CommentFloorState
 import com.lin0721.linmusic.core.comment.ui.CommentFloorScreen
 import com.lin0721.linmusic.core.comment.ui.CommentFullScreen
@@ -56,6 +61,7 @@ import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
@@ -63,10 +69,12 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
 import com.lin0721.linmusic.core.ui.back.MelodiaDismissBackHandler
 import com.lin0721.linmusic.core.ui.back.backDismissPreview
 import com.lin0721.linmusic.core.ui.back.rememberBackDismissState
@@ -92,6 +100,8 @@ import com.lin0721.linmusic.core.i18n.AppI18n
 import com.lin0721.linmusic.core.i18n.S
 import com.lin0721.linmusic.core.lanlink.PlaybackTarget
 import com.lin0721.linmusic.core.lanlink.RoutingPlaybackController
+import com.lin0721.linmusic.core.model.CommentItem
+import com.lin0721.linmusic.core.model.Track
 import com.lin0721.linmusic.core.model.composePlaybackInfoLabel
 import com.lin0721.linmusic.core.model.playbackQualityLabel
 import com.lin0721.linmusic.core.model.playbackSourceLabel
@@ -114,9 +124,11 @@ import com.lin0721.linmusic.core.ui.components.ToastManager
 import com.lin0721.linmusic.core.ui.theme.playerBackdrop
 import com.lin0721.linmusic.core.ui.theme.themedCoverBase
 import com.lin0721.linmusic.feature.player.share.LyricShareSheet
+import com.lin0721.linmusic.feature.podcast.ui.PodcastPlayerState
 import com.lin0721.linmusic.core.ui.theme.FallbackBackdropPalette
 import com.lin0721.linmusic.core.ui.theme.MelodiaOrientationClass
 import com.lin0721.linmusic.core.ui.theme.PaletteMemoryCache
+import com.lin0721.linmusic.core.ui.theme.PlayerBackdropPalette
 import com.lin0721.linmusic.core.ui.theme.RadiusCompact
 import com.lin0721.linmusic.core.ui.theme.extractBackdropPaletteFromUrl
 import com.lin0721.linmusic.core.ui.theme.melodiaNavigationBarBottomPadding
@@ -354,8 +366,7 @@ private fun FullPlayerScreenContent(
     }
     val previousQueueItem by viewModel.playerManager.previousQueueItem.collectAsStateWithLifecycle()
     val nextQueueItem by viewModel.playerManager.nextQueueItem.collectAsStateWithLifecycle()
-    var showQueueSheet by remember { mutableStateOf(false) }
-    var showPersonalFmModeSheet by remember { mutableStateOf(false) }
+    val overlays = remember { FullPlayerOverlayState() }
     var isLyricsFullScreen by remember { mutableStateOf(false) }
     var openLyricsInAiGuide by remember { mutableStateOf(false) }
     // 模式只在打开时设定，关闭时重置会让退场动画闪回歌词
@@ -387,18 +398,13 @@ private fun FullPlayerScreenContent(
             onLyricsControlsVisibilityChange(true)
         }
     }
-    var showMoreOptionsSheet by remember { mutableStateOf(false) }
-    var showShareCard by remember { mutableStateOf(false) }
-    var showTimerSheet by remember { mutableStateOf(false) }
     val sleepTimerRequests: com.lin0721.linmusic.core.player.SleepTimerRequests = koinInject()
     val pendingOpenTimer by sleepTimerRequests.pendingOpenTimer.collectAsStateWithLifecycle()
     LaunchedEffect(pendingOpenTimer, isPlayerVisible) {
         if (pendingOpenTimer && isPlayerVisible && sleepTimerRequests.consumeOpenTimer()) {
-            showTimerSheet = true
+            overlays.showTimerSheet = true
         }
     }
-    var showCommentsSheet by remember { mutableStateOf(false) }
-    var showCommentFloor by remember { mutableStateOf(false) }
     val composerState by viewModel.composerState.collectAsStateWithLifecycle()
     val floorState by viewModel.floorState.collectAsStateWithLifecycle()
     val userProfile by viewModel.userProfile.collectAsStateWithLifecycle()
@@ -427,10 +433,6 @@ private fun FullPlayerScreenContent(
         }
     }
     CollectPromptEffect(viewModel.collectPromptEvent, openCollectSheet)
-    var showOutputDeviceSheet by remember { mutableStateOf(false) }
-    var showDownloadQualitySheet by remember { mutableStateOf(false) }
-    var showSpeedSheet by remember { mutableStateOf(false) }
-    var showCardEditorSheet by remember { mutableStateOf(false) }
     var artistPickerEntries by remember { mutableStateOf<List<ArtistPickerEntry>>(emptyList()) }
     // 歌手入口统一走这里：单歌手直接跳转，多歌手弹选择面板（头像优先取已加载的歌手卡片资料）
     // 平台曲目的艺人卡片与艺人专辑携带平台 id，转成规范 id 走平台页面
@@ -519,7 +521,7 @@ private fun FullPlayerScreenContent(
     }
     val podcast by viewModel.podcastState.collectAsStateWithLifecycle()
     val openSpeedPicker: (() -> Unit)? = if (podcast.isPodcast) {
-        { showSpeedSheet = true }
+        { overlays.showSpeedSheet = true }
     } else {
         null
     }
@@ -563,8 +565,8 @@ private fun FullPlayerScreenContent(
     val commentsBackDismissState = rememberBackDismissState()
     val commentFloorBackDismissState = rememberBackDismissState()
 
-    BackHandler(enabled = showQueueSheet) {
-        showQueueSheet = false
+    BackHandler(enabled = overlays.showQueueSheet) {
+        overlays.showQueueSheet = false
     }
 
     MelodiaDismissBackHandler(
@@ -574,57 +576,29 @@ private fun FullPlayerScreenContent(
         isLyricsFullScreen = false
     }
 
-    BackHandler(enabled = showMoreOptionsSheet) {
-        showMoreOptionsSheet = false
+    BackHandler(enabled = overlays.showMoreOptionsSheet) {
+        overlays.showMoreOptionsSheet = false
     }
 
-    BackHandler(enabled = showTimerSheet) {
-        showTimerSheet = false
+    BackHandler(enabled = overlays.showTimerSheet) {
+        overlays.showTimerSheet = false
     }
 
     MelodiaDismissBackHandler(
-        enabled = showCommentsSheet,
+        enabled = overlays.showCommentsSheet,
         state = commentsBackDismissState
     ) {
-        showCommentsSheet = false
+        overlays.showCommentsSheet = false
     }
 
     MelodiaDismissBackHandler(
-        enabled = showCommentFloor,
+        enabled = overlays.showCommentFloor,
         state = commentFloorBackDismissState
     ) {
-        showCommentFloor = false
+        overlays.showCommentFloor = false
     }
 
-    BackHandler(enabled = showOutputDeviceSheet) {
-        showOutputDeviceSheet = false
-    }
-
-    BackHandler(enabled = showCardEditorSheet) {
-        showCardEditorSheet = false
-    }
-
-    BackHandler(enabled = showDownloadQualitySheet) {
-        showDownloadQualitySheet = false
-    }
-
-    BackHandler(enabled = showSpeedSheet) {
-        showSpeedSheet = false
-    }
-
-    BackHandler(enabled = showPersonalFmModeSheet) {
-        showPersonalFmModeSheet = false
-    }
-
-    var showLyricsSettingsSheet by remember { mutableStateOf(false) }
-    BackHandler(enabled = showLyricsSettingsSheet) {
-        showLyricsSettingsSheet = false
-    }
-
-    var showQualityDetailSheet by remember { mutableStateOf(false) }
-    BackHandler(enabled = showQualityDetailSheet) {
-        showQualityDetailSheet = false
-    }
+    FullPlayerSheetBackHandlers(overlays)
 
     val fullScreenLyricSecondaryMode by settingsPreferences.fullScreenLyricSecondaryMode.collectAsStateWithLifecycle(initialValue = "translation")
     val fullScreenLyricKeepScreenOn by settingsPreferences.fullScreenLyricKeepScreenOn.collectAsStateWithLifecycle(initialValue = false)
@@ -660,7 +634,7 @@ private fun FullPlayerScreenContent(
     KeepScreenOnWhile(
         shouldKeepScreenOn(
             keepScreenOnEnabled = fullScreenLyricKeepScreenOn,
-            isPlayerVisible = isPlayerVisible && !showCommentsSheet && !showCommentFloor && !showShareCard,
+            isPlayerVisible = isPlayerVisible && !overlays.showCommentsSheet && !overlays.showCommentFloor && !overlays.showShareCard,
             isLyricsScreenVisible = isLyricsFullScreen || isWideLyricsVisible,
             isPlaying = isPlaying
         )
@@ -698,7 +672,7 @@ private fun FullPlayerScreenContent(
     val qualityDisplay = rememberPlaybackInfoDisplay(viewModel, currentTrack.mediaId, podcast.isPodcast)
     val qualityLabel = qualityDisplay?.label
     LaunchedEffect(qualityDisplay == null) {
-        if (qualityDisplay == null) showQualityDetailSheet = false
+        if (qualityDisplay == null) overlays.showQualityDetailSheet = false
     }
     val rawCoverUrl = normalizeFullPlayerCoverUrl(
         currentTrack.artworkUri.orEmpty()
@@ -773,8 +747,8 @@ private fun FullPlayerScreenContent(
 
     // 分享卡片不依赖云端 id，本地歌曲同样可用
     fun shareCurrentSong() {
-        showMoreOptionsSheet = false
-        showShareCard = true
+        overlays.showMoreOptionsSheet = false
+        overlays.showShareCard = true
     }
 
     val listState = rememberLazyListState()
@@ -1023,7 +997,7 @@ private fun FullPlayerScreenContent(
             connectedDevice = connectedDevice,
             remoteDeviceName = remoteDeviceName,
             qualityLabel = qualityLabel,
-            onQualityClick = { showQualityDetailSheet = true },
+            onQualityClick = { overlays.showQualityDetailSheet = true },
             onToggleLike = onCollectButtonClick,
             onToggleSubscribe = viewModel::toggleSubscribe,
             onArtistClick = openSongArtist,
@@ -1033,13 +1007,14 @@ private fun FullPlayerScreenContent(
             onTogglePlay = onTogglePlay,
             onPlayNext = viewModel.playerManager::playNext,
             onPlayPrevious = viewModel.playerManager::playPrevious,
+            onSwipeToPrevious = viewModel.playerManager::skipToPrevious,
             onCancelSkip = viewModel.playerManager::cancelPendingSkip,
             onToggleShuffle = viewModel.playerManager::toggleShuffle,
             onToggleRepeat = viewModel.playerManager::toggleRepeat,
-            onOutputDeviceClick = { showOutputDeviceSheet = true },
-            onQueueClick = { showQueueSheet = true },
+            onOutputDeviceClick = { overlays.showOutputDeviceSheet = true },
+            onQueueClick = { overlays.showQueueSheet = true },
             onShareClick = { shareCurrentSong() },
-            onMoreClick = { showMoreOptionsSheet = true },
+            onMoreClick = { overlays.showMoreOptionsSheet = true },
             onOpenFullScreenLyrics = { openFullScreenLyrics(false) },
             aiGuideAvailable = aiGuideAvailable,
             aiGuideViewModel = aiGuideViewModel,
@@ -1061,10 +1036,10 @@ private fun FullPlayerScreenContent(
             lyricsHighlightColor = if (MelodiaColors.IsDark) colors.textHighlight else MelodiaColors.TextTertiary,
             lyricsCoverColors = lyricsCoverColors,
             sleepTimerActive = sleepTimerRemaining > 0L,
-            onSleepTimerClick = { showTimerSheet = true },
-            onCommentsClick = { showCommentsSheet = true },
+            onSleepTimerClick = { overlays.showTimerSheet = true },
+            onCommentsClick = { overlays.showCommentsSheet = true },
             personalFmMode = personalFmMode,
-            onPersonalFmModeClick = if (canSwitchFmMode) ({ showPersonalFmModeSheet = true }) else null,
+            onPersonalFmModeClick = if (canSwitchFmMode) ({ overlays.showPersonalFmModeSheet = true }) else null,
             onTrashFm = viewModel::trashCurrentFmSong,
             onCoverLongClick = onCoverLongClick,
             playerButtonLayout = playerButtonLayout,
@@ -1077,7 +1052,7 @@ private fun FullPlayerScreenContent(
             hasTranslation = hasTranslation,
             hasRoma = hasRoma,
             onToggleSecondaryMode = handleToggleSecondaryMode,
-            onLyricsSettingsClick = { showLyricsSettingsSheet = true },
+            onLyricsSettingsClick = { overlays.showLyricsSettingsSheet = true },
             onDisableRoaming = { viewModel.playerManager.disableRoaming() },
             onDisableIntelligence = { viewModel.playerManager.disableIntelligence() },
             onSeekBack = {
@@ -1117,39 +1092,23 @@ private fun FullPlayerScreenContent(
                 }
             )
     ) {
-        val canvasScript = pluginFullLayout?.canvasScript
-        val coverBackdrop = pluginFullLayout?.frame?.backdrop
-        if (coverBackdrop != null) {
-            CoverBlurBackdrop(
-                coverUrl = coverUrl,
-                style = coverBackdrop,
-                playing = isPlaying && !isLyricsFullScreen,
-                modifier = Modifier.matchParentSize()
-            )
-        }
-        if (canvasScript != null) {
-            val canvasInfo = rememberPluginCanvasInfo(
+        val hasPluginBackdrop = pluginFullLayout != null &&
+            (pluginFullLayout.canvasScript != null || pluginFullLayout.frame.backdrop != null)
+        if (pluginFullLayout != null && hasPluginBackdrop) {
+            FullPlayerPluginBackdrop(
+                layout = pluginFullLayout,
                 trackId = currentTrack.mediaId,
                 durationMs = if (duration > 0L) duration else (songDetail?.dt ?: 0L),
                 coverUrl = coverUrl,
-                palette = colorPalette.palette,
+                base = colors.base,
+                colorPalette = colorPalette,
                 isPlaying = isPlaying,
-                positionProvider = lyricPositionProvider
+                isLyricsFullScreen = isLyricsFullScreen,
+                positionProvider = lyricPositionProvider,
+                modifier = Modifier.matchParentSize()
             )
-            CompositionLocalProvider(LocalPluginCanvasInfo provides canvasInfo) {
-                PluginCanvasBackdrop(
-                    script = canvasScript,
-                    base = if (pluginFullLayout.frame.canvasColors.isEmpty()) colors.base else colorPalette.base,
-                    playing = isPlaying && !isLyricsFullScreen,
-                    modifier = Modifier.matchParentSize(),
-                    colors = pluginFullLayout.frame.canvasColors,
-                    extended = pluginFullLayout.extendedApi,
-                    wantsCover = pluginFullLayout.frame.canvasCover,
-                    transparent = coverBackdrop != null
-                )
-            }
         }
-        if (coverBackdrop == null && canvasScript == null) {
+        if (!hasPluginBackdrop) {
             FullPlayerBackdropLayer(
                 base = colors.base,
                 outerIsDark = outerIsDark,
@@ -1177,7 +1136,7 @@ private fun FullPlayerScreenContent(
                 duration = duration,
                 currentPositionProvider = currentPositionProvider,
                 dynamicCoverProgress = dynamicCoverProgress,
-                scrollMetrics = scrollMetrics,
+                translationYProvider = { if (showTabletLayout && isLandscape) 0f else scrollMetrics.backgroundTranslationY },
                 onVideoReadyChanged = { isMvReady = it },
                 onPlaybackFailed = viewModel::onMvPlaybackFailed,
                 onVideoAspectRatioChanged = { mvVideoAspectRatio = it },
@@ -1199,7 +1158,7 @@ private fun FullPlayerScreenContent(
                 dynamicCoverEnabled = dynamicCoverEnabled,
                 dynamicCoverUrl = dynamicCoverUrl,
                 dynamicCoverCacheKey = dynamicCoverCacheKey,
-                onEditCardsClick = { showCardEditorSheet = true },
+                onEditCardsClick = { overlays.showCardEditorSheet = true },
                 onCardArtistClick = cardArtistClick,
                 onCardAlbumClick = cardAlbumClick,
                 onDragStart = { isGestureStartedAtTop = true },
@@ -1321,7 +1280,7 @@ private fun FullPlayerScreenContent(
                                 playContext = playContext,
                                 podcastRadioName = podcast.radioName,
                                 onClose = onClose,
-                                onMoreClick = { showMoreOptionsSheet = true },
+                                onMoreClick = { overlays.showMoreOptionsSheet = true },
                                 onToggleSidebarFullscreen = onToggleSidebarFullscreen,
                                 isSidebarFullscreen = isSidebarFullscreen,
                                 onPlaylistClick = openPlaylistSource,
@@ -1357,7 +1316,7 @@ private fun FullPlayerScreenContent(
                         duration = duration,
                         playMode = playMode,
                         onClose = onClose,
-                        onMoreClick = { showMoreOptionsSheet = true },
+                        onMoreClick = { overlays.showMoreOptionsSheet = true },
                         onToggleLike = onCollectButtonClick,
                         onArtistClick = openSongArtist,
                         onAlbumClick = openSongAlbum,
@@ -1372,15 +1331,15 @@ private fun FullPlayerScreenContent(
                         onDisableRoaming = { viewModel.playerManager.disableRoaming() },
                         onDisableIntelligence = { viewModel.playerManager.disableIntelligence() },
                         personalFmMode = personalFmMode,
-                        onPersonalFmModeClick = if (canSwitchFmMode) ({ showPersonalFmModeSheet = true }) else null,
+                        onPersonalFmModeClick = if (canSwitchFmMode) ({ overlays.showPersonalFmModeSheet = true }) else null,
                         onTrashFm = viewModel::trashCurrentFmSong,
-                        onOutputDeviceClick = { showOutputDeviceSheet = true },
-                        onQueueClick = { showQueueSheet = true },
+                        onOutputDeviceClick = { overlays.showOutputDeviceSheet = true },
+                        onQueueClick = { overlays.showQueueSheet = true },
                         onShareClick = { shareCurrentSong() },
                         connectedDevice = connectedDevice,
                         remoteDeviceName = remoteDeviceName,
                         qualityLabel = qualityLabel,
-                        onQualityClick = { showQualityDetailSheet = true },
+                        onQualityClick = { overlays.showQualityDetailSheet = true },
                         showMiniLyric = showMiniLyric,
                         itemGap = animatedItemGap,
                         fillGap = if (allCardsHidden) fillGap else null,
@@ -1390,8 +1349,8 @@ private fun FullPlayerScreenContent(
                         isHeartModeAvailable = isHeartModeAvailable,
                         onToggleIntelligence = viewModel.playerManager::toggleIntelligence,
                         sleepTimerActive = sleepTimerRemaining > 0L,
-                        onSleepTimerClick = { showTimerSheet = true },
-                        onCommentsClick = { showCommentsSheet = true },
+                        onSleepTimerClick = { overlays.showTimerSheet = true },
+                        onCommentsClick = { overlays.showCommentsSheet = true },
                         onLyricsClick = { openFullScreenLyrics(false) },
                         onDislikeNotSupported = onDislikeNotSupported,
                         dynamicCoverProgressProvider = { dynamicCoverProgress.value },
@@ -1437,11 +1396,11 @@ private fun FullPlayerScreenContent(
                             isLyricsFullScreen = false
                             onOpenAiGuideSettings()
                         },
-                        onCommentsClick = { showCommentsSheet = true },
+                        onCommentsClick = { overlays.showCommentsSheet = true },
                         onRetryComments = viewModel::retryComments,
                         onFollowArtistClick = { artistId -> viewModel.toggleArtistFollow(artistId) },
                         onArtistClick = cardArtistClick,
-                        onEditCardsClick = { showCardEditorSheet = true },
+                        onEditCardsClick = { overlays.showCardEditorSheet = true },
                         onAlbumClick = cardAlbumClick,
                         onSelectArtist = { index -> viewModel.selectArtist(index) }
                     )
@@ -1505,10 +1464,11 @@ private fun FullPlayerScreenContent(
                 dynamicCoverCacheKey = dynamicCoverCacheKey,
                 mvBackgroundAlphaProvider = { dynamicCoverProgress.value },
                 isStaticCoverInteractive = isStaticCoverInteractive,
+                onMvFitCenterYChange = { mvFitCenterYInViewport = it },
                 aiGuideTrack = aiGuideTrack,
                 outerIsDark = outerIsDark,
                 onLyricsVisibleChange = { isWideLyricsVisible = it },
-                onEditCardsClick = { showCardEditorSheet = true },
+                onEditCardsClick = { overlays.showCardEditorSheet = true },
                 onCardArtistClick = cardArtistClick,
                 onCardAlbumClick = cardAlbumClick,
                 onDragStart = { isGestureStartedAtTop = true },
@@ -1541,7 +1501,7 @@ private fun FullPlayerScreenContent(
                 fullscreenProgress = fullscreenProgress,
                 aiGuideTrack = aiGuideTrack,
                 onLyricsVisibleChange = { isWideLyricsVisible = it },
-                onEditCardsClick = { showCardEditorSheet = true },
+                onEditCardsClick = { overlays.showCardEditorSheet = true },
                 onCardArtistClick = cardArtistClick,
                 onCardAlbumClick = cardAlbumClick,
                 modifier = Modifier.align(if (isPanelAtStart) Alignment.TopStart else Alignment.TopEnd)
@@ -1581,7 +1541,7 @@ private fun FullPlayerScreenContent(
             onPlayPrevious = viewModel.playerManager::playPrevious,
             onToggleShuffle = viewModel.playerManager::toggleShuffle,
             onToggleRepeat = viewModel.playerManager::toggleRepeat,
-            onMoreClick = { showMoreOptionsSheet = true },
+            onMoreClick = { overlays.showMoreOptionsSheet = true },
             isPersonalFm = isPersonalFm,
             isPodcast = podcast.isPodcast,
             onTrashFm = viewModel::trashCurrentFmSong,
@@ -1590,7 +1550,7 @@ private fun FullPlayerScreenContent(
             isHeartModeAvailable = isHeartModeAvailable,
             onToggleIntelligence = viewModel.playerManager::toggleIntelligence,
             sleepTimerActive = sleepTimerRemaining > 0L,
-            onSleepTimerClick = { showTimerSheet = true },
+            onSleepTimerClick = { overlays.showTimerSheet = true },
             onDislikeNotSupported = onDislikeNotSupported,
             onNavigateToPrivateChat = { uid ->
                 isLyricsFullScreen = false
@@ -1612,7 +1572,7 @@ private fun FullPlayerScreenContent(
             modifier = Modifier.backDismissPreview(lyricsBackDismissState, TransformOrigin(0.5f, 1f))
         )
 
-        if (showShareCard) {
+        if (overlays.showShareCard) {
             LyricShareSheet(
                 lyrics = songDetailState.lyrics,
                 currentIndex = currentLyricIndex,
@@ -1623,7 +1583,7 @@ private fun FullPlayerScreenContent(
                 songLink = songLink,
                 songId = shareSongId,
                 initialKind = ShareCardKind.SONG,
-                onDismiss = { showShareCard = false },
+                onDismiss = { overlays.showShareCard = false },
                 onNavigateToPrivateChat = onNavigateToPrivateChat
             )
         }
@@ -1638,7 +1598,7 @@ private fun FullPlayerScreenContent(
             )
         }
 
-        val queuePodcastProgress = if (showQueueSheet) {
+        val queuePodcastProgress = if (overlays.showQueueSheet) {
             viewModel.podcastProgress.collectAsStateWithLifecycle().value
         } else {
             emptyMap()
@@ -1646,12 +1606,12 @@ private fun FullPlayerScreenContent(
 
         FullPlayerSheets(
             songState = effectiveSongDetailState,
-            showQueueSheet = showQueueSheet,
-            showMoreOptionsSheet = showMoreOptionsSheet,
+            showQueueSheet = overlays.showQueueSheet,
+            showMoreOptionsSheet = overlays.showMoreOptionsSheet,
             collectSongId = collectSongId,
             collectState = collectState,
-            showTimerSheet = showTimerSheet,
-            showOutputDeviceSheet = showOutputDeviceSheet,
+            showTimerSheet = overlays.showTimerSheet,
+            showOutputDeviceSheet = overlays.showOutputDeviceSheet,
             queue = queue,
             currentQueueIndex = currentQueueIndex,
             playMode = playMode,
@@ -1676,15 +1636,15 @@ private fun FullPlayerScreenContent(
             currentPositionFlow = viewModel.playerManager.currentPosition,
             currentDurationMs = duration,
             playbackSpeed = playbackSpeed,
-            showSpeedSheet = showSpeedSheet,
+            showSpeedSheet = overlays.showSpeedSheet,
             onSpeedClick = openSpeedPicker,
             onSpeedSelected = onSelectPodcastSpeed,
-            onSpeedDismiss = { showSpeedSheet = false },
+            onSpeedDismiss = { overlays.showSpeedSheet = false },
             personalFmMode = personalFmMode,
             personalFmModes = personalFmModes,
-            showPersonalFmModeSheet = showPersonalFmModeSheet,
-            qualityDetail = if (showQualityDetailSheet) qualityDisplay else null,
-            onQualityDetailDismiss = { showQualityDetailSheet = false },
+            showPersonalFmModeSheet = overlays.showPersonalFmModeSheet,
+            qualityDetail = if (overlays.showQualityDetailSheet) qualityDisplay else null,
+            onQualityDetailDismiss = { overlays.showQualityDetailSheet = false },
             onToggleMiniLyric = viewModel::toggleMiniLyric,
             onToggleLyricsCardTranslation = viewModel::setLyricsCardShowTranslation,
             onToggleMvBackground = viewModel::toggleMvBackground,
@@ -1704,26 +1664,26 @@ private fun FullPlayerScreenContent(
             onToggleShuffle = viewModel.playerManager::toggleShuffle,
             onClearQueue = {
                 viewModel.clearQueue()
-                showQueueSheet = false
+                overlays.showQueueSheet = false
             },
             onDisableRoaming = { viewModel.playerManager.disableRoaming() },
             onDisableIntelligence = { viewModel.playerManager.disableIntelligence() },
             onDisablePersonalFm = viewModel::disablePersonalFm,
-            onPersonalFmModeClick = { showPersonalFmModeSheet = true },
+            onPersonalFmModeClick = { overlays.showPersonalFmModeSheet = true },
             onSelectPersonalFmMode = viewModel::switchPersonalFmMode,
-            onPersonalFmModeDismiss = { showPersonalFmModeSheet = false },
-            onQueueDismiss = { showQueueSheet = false },
+            onPersonalFmModeDismiss = { overlays.showPersonalFmModeSheet = false },
+            onQueueDismiss = { overlays.showQueueSheet = false },
             onToggleLike = viewModel::toggleLike,
             onAlbumClick = {
-                showMoreOptionsSheet = false
+                overlays.showMoreOptionsSheet = false
                 openSongAlbum()
             },
             onArtistClick = {
-                showMoreOptionsSheet = false
+                overlays.showMoreOptionsSheet = false
                 openSongArtist()
             },
             onShowTimerClick = {
-                showTimerSheet = true
+                overlays.showTimerSheet = true
             },
             onQualitySelected = viewModel::updateQuality,
             onToggleIntelligence = { checked ->
@@ -1750,7 +1710,7 @@ private fun FullPlayerScreenContent(
                 }
             },
             onShareClick = { shareCurrentSong() },
-            onDownloadClick = { showDownloadQualitySheet = true },
+            onDownloadClick = { overlays.showDownloadQualitySheet = true },
             onDefaultDownloadClick = {
                 val songId = currentTrack.mediaId.toLongOrNull() ?: 0L
                 val artistNames = if (podcast.isPodcast) {
@@ -1775,45 +1735,37 @@ private fun FullPlayerScreenContent(
             onSaveCollection = { songId, items -> viewModel.savePlaylistCollection(songId, items, silent = true) },
             onSaveNewCollection = { name, songId -> viewModel.createPlaylistAndAddSong(name, songId) },
             onCollectDismiss = { collectSongId = null },
-            onMoreOptionsDismiss = { showMoreOptionsSheet = false },
+            onMoreOptionsDismiss = { overlays.showMoreOptionsSheet = false },
             onSetTimer = { minutes ->
                 viewModel.setSleepTimer(minutes)
-                showTimerSheet = false
+                overlays.showTimerSheet = false
             },
-            onTimerDismiss = { showTimerSheet = false },
+            onTimerDismiss = { overlays.showTimerSheet = false },
             onOutputDeviceSelected = { deviceId -> playerManager.setPreferredAudioDevice(deviceId) },
-            onOutputDeviceDismiss = { showOutputDeviceSheet = false }
+            onOutputDeviceDismiss = { overlays.showOutputDeviceSheet = false }
         )
 
-        val commentSuccess = commentsState as? CommentsState.Success
-        val commentPlatform = commentSuccess?.platform ?: MusicPlatform.NETEASE
-        val currentCommentUserId = commentViewerId(commentPlatform, userProfile?.uid, platformAccounts)
-        val requireCommentLogin = {
-            ToastManager.showToast(PlatformMessages.loginPlatformFirstHomeToast(commentPlatform))
-        }
-
         FullPlayerCommentOverlays(
-            showCommentsSheet = showCommentsSheet,
-            showCommentFloor = showCommentFloor,
+            showCommentsSheet = overlays.showCommentsSheet,
+            showCommentFloor = overlays.showCommentFloor,
             commentsState = commentsState,
-            commentSuccess = commentSuccess,
             floorState = floorState,
-            currentCommentUserId = currentCommentUserId,
+            neteaseUserId = userProfile?.uid,
+            platformAccounts = platformAccounts,
             composerState = composerState,
             commentsBackDismissState = commentsBackDismissState,
             commentFloorBackDismissState = commentFloorBackDismissState,
             viewModel = viewModel,
-            requireCommentLogin = requireCommentLogin,
             onNavigateToProfile = onNavigateToProfile,
-            onCloseComments = { showCommentsSheet = false },
+            onCloseComments = { overlays.showCommentsSheet = false },
             onOpenFloor = { comment ->
-                showCommentFloor = true
+                overlays.showCommentFloor = true
                 viewModel.openCommentFloor(comment)
             },
-            onCloseFloor = { showCommentFloor = false }
+            onCloseFloor = { overlays.showCommentFloor = false }
         )
 
-        if (showDownloadQualitySheet) {
+        if (overlays.showDownloadQualitySheet) {
             FullPlayerDownloadQualityHost(
                 currentTrackMediaId = currentTrack.mediaId,
                 songDetail = songDetail,
@@ -1822,24 +1774,24 @@ private fun FullPlayerScreenContent(
                 artist = artist,
                 coverUrl = coverUrl,
                 viewModel = viewModel,
-                onDismiss = { showDownloadQualitySheet = false }
+                onDismiss = { overlays.showDownloadQualitySheet = false }
             )
         }
 
-        if (showCardEditorSheet) {
+        if (overlays.showCardEditorSheet) {
             FullPlayerCardEditorSheet(
                 layout = cardEntries,
                 onLayoutChange = { entries -> coroutineScope.launch { pluginCards?.source?.save(entries) } },
-                onDismiss = { showCardEditorSheet = false }
+                onDismiss = { overlays.showCardEditorSheet = false }
             )
         }
 
-        if (showLyricsSettingsSheet) {
+        if (overlays.showLyricsSettingsSheet) {
             FullPlayerLyricsSettingsHost(
                 settingsPreferences = settingsPreferences,
                 hasTranslation = hasTranslation,
                 hasRoma = hasRoma,
-                onDismiss = { showLyricsSettingsSheet = false }
+                onDismiss = { overlays.showLyricsSettingsSheet = false }
             )
         }
     }
@@ -2031,7 +1983,7 @@ private fun FullPlayerTabletHost(
     commentsState: CommentsState,
     cardLayout: List<FullPlayerCardSetting>,
     cardEntries: List<PlayerCardEntry>,
-    listState: androidx.compose.foundation.lazy.LazyListState,
+    listState: LazyListState,
     scrollMetrics: FullPlayerScrollMetrics,
     statusBarTop: Dp,
     navBarBottom: Dp,
@@ -2049,7 +2001,8 @@ private fun FullPlayerTabletHost(
     dynamicCoverCacheKey: String?,
     mvBackgroundAlphaProvider: () -> Float,
     isStaticCoverInteractive: Boolean,
-    aiGuideTrack: com.lin0721.linmusic.core.aiguide.AiGuideTrack?,
+    onMvFitCenterYChange: (Float) -> Unit,
+    aiGuideTrack: AiGuideTrack?,
     outerIsDark: Boolean,
     onLyricsVisibleChange: (Boolean) -> Unit,
     onEditCardsClick: () -> Unit,
@@ -2073,6 +2026,13 @@ private fun FullPlayerTabletHost(
             }
     } else {
         modifier.fillMaxSize()
+    }
+    // 整块彩色底上卡片用同色相的浅一档，灰卡会显脏
+    val cardColor = if (isCoverBackdrop(CoverGroup.PLAYER)) {
+        null
+    } else {
+        MelodiaColors.TextPrimary.copy(alpha = 0.07f)
+            .compositeOver(tabletPlayerBaseColor(parts.colors.base, MelodiaColors.IsDark))
     }
     Box(
         modifier = tabletModifier
@@ -2099,6 +2059,7 @@ private fun FullPlayerTabletHost(
             onDynamicCoverPlaybackFailed = viewModel::onDynamicCoverPlaybackFailed,
             mvBackgroundAlphaProvider = mvBackgroundAlphaProvider,
             isStaticCoverInteractive = isStaticCoverInteractive,
+            onMvFitCenterYChange = onMvFitCenterYChange,
             aiGuideTrack = aiGuideTrack,
             onLyricsVisibleChange = onLyricsVisibleChange,
             onDragStart = onDragStart,
@@ -2117,7 +2078,8 @@ private fun FullPlayerTabletHost(
                     onArtistClick = onCardArtistClick,
                     onAlbumClick = onCardAlbumClick,
                     onSelectArtist = { index -> viewModel.selectArtist(index) },
-                    onEditCardsClick = onEditCardsClick
+                    onEditCardsClick = onEditCardsClick,
+                    cardColor = cardColor
                 )
             },
             modifier = Modifier.fillMaxSize()
@@ -2149,6 +2111,51 @@ private fun FullPlayerTabletHost(
 }
 
 @Composable
+private fun FullPlayerPluginBackdrop(
+    layout: PlayerLayoutSpec,
+    trackId: String,
+    durationMs: Long,
+    coverUrl: String,
+    base: Color,
+    colorPalette: PlayerBackdropPalette,
+    isPlaying: Boolean,
+    isLyricsFullScreen: Boolean,
+    positionProvider: () -> Long,
+    modifier: Modifier = Modifier
+) {
+    val coverBackdrop = layout.frame.backdrop
+    if (coverBackdrop != null) {
+        CoverBlurBackdrop(
+            coverUrl = coverUrl,
+            style = coverBackdrop,
+            playing = isPlaying && !isLyricsFullScreen,
+            modifier = modifier
+        )
+    }
+    val canvasScript = layout.canvasScript ?: return
+    val canvasInfo = rememberPluginCanvasInfo(
+        trackId = trackId,
+        durationMs = durationMs,
+        coverUrl = coverUrl,
+        palette = colorPalette.palette,
+        isPlaying = isPlaying,
+        positionProvider = positionProvider
+    )
+    CompositionLocalProvider(LocalPluginCanvasInfo provides canvasInfo) {
+        PluginCanvasBackdrop(
+            script = canvasScript,
+            base = if (layout.frame.canvasColors.isEmpty()) base else colorPalette.base,
+            playing = isPlaying && !isLyricsFullScreen,
+            modifier = modifier,
+            colors = layout.frame.canvasColors,
+            extended = layout.extendedApi,
+            wantsCover = layout.frame.canvasCover,
+            transparent = coverBackdrop != null
+        )
+    }
+}
+
+@Composable
 private fun FullPlayerBackdropLayer(
     base: Color,
     outerIsDark: Boolean,
@@ -2161,13 +2168,14 @@ private fun FullPlayerBackdropLayer(
     dynamicCoverProgress: Animatable<Float, AnimationVector1D>
 ) {
     val hasSkinBackdrop = isCoverBackdrop(CoverGroup.PLAYER)
-    val tabletBaseColor = tabletPlayerBaseColor(base, outerIsDark)
+    // 浅色外观播视频背景时底色随画面一起变深
+    val restColor = tabletPlayerBaseColor(base, outerIsDark)
+    val videoColor = tabletPlayerBaseColor(base, isDark = true)
+    val tabletBase = Modifier.drawBehind {
+        drawRect(lerp(restColor, videoColor, dynamicCoverProgress.value.coerceIn(0f, 1f)))
+    }
     if (!hasSkinBackdrop && canUseTabletLayout && sidebarFullscreenProgress == null) {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(tabletBaseColor)
-        )
+        Box(modifier = Modifier.fillMaxSize().then(tabletBase))
     } else {
         PlayerBackdrop(
             base = base,
@@ -2180,7 +2188,7 @@ private fun FullPlayerBackdropLayer(
                 modifier = Modifier
                     .fillMaxSize()
                     .graphicsLayer { alpha = fullscreenProgress() }
-                    .background(tabletBaseColor)
+                    .then(tabletBase)
             )
         }
     }
@@ -2194,12 +2202,12 @@ private fun FullPlayerWideHost(
     commentsState: CommentsState,
     cardLayout: List<FullPlayerCardSetting>,
     cardEntries: List<PlayerCardEntry>,
-    pluginWideLayout: com.lin0721.linmusic.core.plugin.PlayerLayoutSpec?,
+    pluginWideLayout: PlayerLayoutSpec?,
     isLandscape: Boolean,
     isPanelAtStart: Boolean,
     fullscreenContentWidth: Dp,
     fullscreenProgress: () -> Float,
-    aiGuideTrack: com.lin0721.linmusic.core.aiguide.AiGuideTrack?,
+    aiGuideTrack: AiGuideTrack?,
     onLyricsVisibleChange: (Boolean) -> Unit,
     onEditCardsClick: () -> Unit,
     onCardArtistClick: (Long) -> Unit,
@@ -2263,7 +2271,7 @@ private fun FullPlayerWideHost(
                 coverUrl = parts.coverUrl,
                 previousCoverUrl = parts.previousCoverUrl,
                 nextCoverUrl = parts.nextCoverUrl,
-                onConfirmPrevious = parts.onPlayPrevious,
+                onConfirmPrevious = parts.onSwipeToPrevious,
                 onConfirmNext = parts.onPlayNext,
                 currentKey = parts.currentKey,
                 previousKey = parts.previousKey,
@@ -2401,19 +2409,24 @@ private fun FullPlayerCommentOverlays(
     showCommentsSheet: Boolean,
     showCommentFloor: Boolean,
     commentsState: CommentsState,
-    commentSuccess: CommentsState.Success?,
     floorState: CommentFloorState,
-    currentCommentUserId: Long?,
-    composerState: com.lin0721.linmusic.core.comment.domain.CommentComposerState,
+    neteaseUserId: Long?,
+    platformAccounts: Map<MusicPlatform, StoredAccount?>,
+    composerState: CommentComposerState,
     commentsBackDismissState: BackDismissState,
     commentFloorBackDismissState: BackDismissState,
     viewModel: PlayerViewModel,
-    requireCommentLogin: () -> Unit,
     onNavigateToProfile: (Long) -> Unit,
     onCloseComments: () -> Unit,
-    onOpenFloor: (com.lin0721.linmusic.core.model.CommentItem) -> Unit,
+    onOpenFloor: (CommentItem) -> Unit,
     onCloseFloor: () -> Unit
 ) {
+    val commentSuccess = commentsState as? CommentsState.Success
+    val commentPlatform = commentSuccess?.platform ?: MusicPlatform.NETEASE
+    val currentCommentUserId = commentViewerId(commentPlatform, neteaseUserId, platformAccounts)
+    val requireCommentLogin = {
+        ToastManager.showToast(PlatformMessages.loginPlatformFirstHomeToast(commentPlatform))
+    }
     AnimatedVisibility(
         visible = showCommentsSheet,
         enter = slideInVertically(uiTween(ScreenSlideDurationMs)) { it } + fadeIn(uiTween(ScreenSlideDurationMs)),
@@ -2496,7 +2509,7 @@ private fun FullPlayerMvBackdropLayer(
     duration: Long,
     currentPositionProvider: () -> Long,
     dynamicCoverProgress: Animatable<Float, AnimationVector1D>,
-    scrollMetrics: FullPlayerScrollMetrics,
+    translationYProvider: () -> Float,
     onVideoReadyChanged: (Boolean) -> Unit,
     onPlaybackFailed: (String) -> Unit,
     onVideoAspectRatioChanged: (Float) -> Unit,
@@ -2533,9 +2546,9 @@ private fun FullPlayerMvBackdropLayer(
                         placeable.placeRelative(0, topY)
                     }
                 }
-                .graphicsLayer { translationY = scrollMetrics.backgroundTranslationY }
+                .graphicsLayer { translationY = translationYProvider() }
         } else {
-            modifier.graphicsLayer { translationY = scrollMetrics.backgroundTranslationY }
+            modifier.graphicsLayer { translationY = translationYProvider() }
         }
     )
 }
@@ -2543,8 +2556,8 @@ private fun FullPlayerMvBackdropLayer(
 @Composable
 private fun FullPlayerDownloadQualityHost(
     currentTrackMediaId: String,
-    songDetail: com.lin0721.linmusic.core.model.Track?,
-    podcast: com.lin0721.linmusic.feature.podcast.ui.PodcastPlayerState,
+    songDetail: Track?,
+    podcast: PodcastPlayerState,
     title: String,
     artist: String,
     coverUrl: String,

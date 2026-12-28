@@ -169,7 +169,7 @@ fun FullPlayerShortLayout(
                 )
                 .fillMaxHeight()
                 .coverFadeMask(
-                    verticalMask = CoverVerticalMask,
+                    verticalMask = { CoverVerticalMask },
                     horizontalMask = coverMaskBrush,
                     scrimColor = scrimColor
                 )
