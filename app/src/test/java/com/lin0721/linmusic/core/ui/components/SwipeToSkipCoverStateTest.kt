@@ -71,6 +71,20 @@ class SwipeToSkipCoverStateTest {
     }
 
     @Test
+    fun `曲目先到队列后到时不打断滑入动画`() {
+        val state = stateAt("A", "C", "B", 0)
+        assertEquals(SwipeDirection.NEXT, state.syncCurrentKey("B", "C", "B", SwipeQueueTarget(0, "A")))
+        state.syncCurrentKey("B", "C", "B", SwipeQueueTarget(0, "A"))
+        // 滑入动画进行到一半
+        state.offsetX = 60f
+
+        state.syncCurrentKey("B", "A", "C", SwipeQueueTarget(1, "B"))
+
+        assertFalse(state.isTransitioning)
+        assertEquals(60f, state.offsetX)
+    }
+
+    @Test
     fun `未提供队列位置时不冻结`() {
         val state = SwipeToSkipCoverState()
         state.syncCurrentKey("A", "B", "A")

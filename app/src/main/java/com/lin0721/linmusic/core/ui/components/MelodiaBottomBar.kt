@@ -225,6 +225,8 @@ fun MiniPlayerCard(
             animate(swipeState.offsetX, 0f, 0f, motion.spec(SwipeCoverSpringSpec)) { value, _ ->
                 swipeState.offsetX = value
             }
+            // 不清掉的话，下次切回同一首歌时动画不会再启动
+            pendingSlideInKey = null
         }
     }
 

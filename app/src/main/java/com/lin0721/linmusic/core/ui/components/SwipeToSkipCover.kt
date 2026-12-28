@@ -139,8 +139,9 @@ class SwipeToSkipCoverState {
             isTransitioning = true
             queueWasAhead = true
         } else if (isTransitioning && hasQueueSettled(queueTarget)) {
-            // key 没变但队列已落地（相邻同一首歌、或切歌失败退回），直接解冻
-            offsetX = 0f
+            // key 没变但队列已落地（相邻同一首歌、或切歌失败退回），直接解冻；
+            // 只有拖拽会把位移停在终点，按钮切歌时队列可能晚到，不能打断正在跑的滑入动画
+            if (isDragConfirmed) offsetX = 0f
             isTransitioning = false
             isDragConfirmed = false
             resetFreezeTracking()
@@ -322,15 +323,17 @@ fun SwipeToSkipCover(
         val queueSettled = queueWasAhead ||
             (confirmed != null && queueTarget != null && queueTarget.index != confirmed)
         if (queueSettled) {
-            // key 没变但队列已落地（相邻同一首歌、或切歌失败退回），下面的 key 同步不会执行，在这里解冻
-            offsetX = 0f
+            // key 没变但队列已落地（相邻同一首歌、或切歌失败退回），下面的 key 同步不会执行，在这里解冻；
+            // 按钮切歌时队列可能晚到，不能打断正在跑的滑入动画
+            if (isDragConfirmed) offsetX = 0f
             isTransitioning = false
             isDragConfirmed = false
             queueWasAhead = false
             confirmedQueueIndex = null
         }
     }
-    if (!isTransitioning) {
+    // 曲目刚换还没同步时先不刷新，下面要靠旧的邻居判断滑入方向
+    if (!isTransitioning && syncedKey == currentKey) {
         displayedPreviousCoverUrl = previousCoverUrl
         displayedNextCoverUrl = nextCoverUrl
         displayedPreviousKey = previousKey
@@ -365,6 +368,7 @@ fun SwipeToSkipCover(
             pendingSlideInKey = currentKey
         } else {
             outgoingSlideInfo = null
+            pendingSlideInKey = null
             offsetX = 0f
         }
         displayedCoverUrl = coverUrl
@@ -385,6 +389,8 @@ fun SwipeToSkipCover(
                 offsetX = value
             }
             outgoingSlideInfo = null
+            // 不清掉的话，下次切回同一首歌时动画不会再启动
+            pendingSlideInKey = null
         }
     }
 
