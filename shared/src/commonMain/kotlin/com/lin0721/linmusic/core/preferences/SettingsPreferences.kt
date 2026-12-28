@@ -154,6 +154,9 @@ class SettingsPreferences(
         private val KEY_PLAYER_PAGE_MODE = stringPreferencesKey("player_page_mode")
         private val KEY_SIDE_PLAYER_PINNED = booleanPreferencesKey("side_player_pinned")
         private val KEY_SIDE_PLAYER_POSITION = stringPreferencesKey("side_player_position")
+        // 平板全屏播放页样式，横竖屏分开记，默认都是整幅封面
+        private val KEY_TABLET_LANDSCAPE_STYLE = stringPreferencesKey("tablet_landscape_style")
+        private val KEY_TABLET_PORTRAIT_STYLE = stringPreferencesKey("tablet_portrait_style")
         // 平板全局沉浸，默认 false
         private val KEY_TABLET_IMMERSIVE_MODE = booleanPreferencesKey("tablet_immersive_mode")
         // 平板双卡片延伸至手势条，默认 false
@@ -823,6 +826,26 @@ class SettingsPreferences(
     suspend fun saveSidePlayerPosition(position: String) {
         dataStore.edit { prefs ->
             prefs[KEY_SIDE_PLAYER_POSITION] = position
+        }
+    }
+
+    val tabletLandscapeStyle: Flow<TabletLandscapeStyle> = dataStore.data.map { prefs ->
+        TabletLandscapeStyle.fromKey(prefs[KEY_TABLET_LANDSCAPE_STYLE])
+    }
+
+    suspend fun saveTabletLandscapeStyle(style: TabletLandscapeStyle) {
+        dataStore.edit { prefs ->
+            prefs[KEY_TABLET_LANDSCAPE_STYLE] = style.key
+        }
+    }
+
+    val tabletPortraitStyle: Flow<TabletPortraitStyle> = dataStore.data.map { prefs ->
+        TabletPortraitStyle.fromKey(prefs[KEY_TABLET_PORTRAIT_STYLE])
+    }
+
+    suspend fun saveTabletPortraitStyle(style: TabletPortraitStyle) {
+        dataStore.edit { prefs ->
+            prefs[KEY_TABLET_PORTRAIT_STYLE] = style.key
         }
     }
 
