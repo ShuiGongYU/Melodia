@@ -130,6 +130,8 @@ import kotlinx.coroutines.flow.map
 val LocalAlwaysShowLikedBadge = compositionLocalOf { true }
 // 控制列表行是否显示 VIP 徽标
 val LocalShowSongVipBadge = compositionLocalOf { true }
+// 控制列表行与正在播放面板是否显示歌名/作品翻译
+val LocalShowSongTranslation = compositionLocalOf { true }
 
 // 离线或无版权不可播放的歌曲行置灰程度
 internal const val DISABLED_ROW_ALPHA = 0.38f
@@ -217,6 +219,12 @@ fun TrackRow(
     columns: TrackColumnState? = null,
     // 非 null 时仅替换列表行展示标题，菜单/复制/分享仍用 track.name
     displayTitle: String? = null,
+    // 组内乐章紧凑行：隐藏封面与专辑列，按需隐藏歌手
+    compactWorkRow: Boolean = false,
+    // 组内乐章行第二行显示的译名；为空时不占位
+    movementTranslation: String? = null,
+    // 组内乐章行是否显示歌手
+    showArtist: Boolean = true,
     // 为 false 时不做版权置灰也不发补查（本地、云盘、播客、插件等非网易线上版权音源）
     checkAvailability: Boolean = true
 ) {
@@ -327,8 +335,15 @@ fun TrackRow(
                             extraSubtitle = extraSubtitle,
                             titleTrailingSlot = titleTrailingSlot,
                             displayTitle = displayTitle,
+                            compactWorkRow = compactWorkRow,
+                            movementTranslation = movementTranslation,
+                            showArtist = showArtist,
                             navigator = navigator,
-                            titleModifier = Modifier.width(layout.titleWidth).padding(start = 12.dp),
+                            titleModifier = if (compactWorkRow) {
+                                Modifier.width(56.dp + layout.titleWidth + layout.albumWidth).padding(start = 12.dp, end = 12.dp)
+                            } else {
+                                Modifier.width(layout.titleWidth).padding(start = 12.dp)
+                            },
                             albumModifier = Modifier.width(layout.albumWidth).padding(horizontal = 12.dp),
                             addedModifier = Modifier.width(layout.addedWidth)
                         )
@@ -353,8 +368,15 @@ fun TrackRow(
                     extraSubtitle = extraSubtitle,
                     titleTrailingSlot = titleTrailingSlot,
                     displayTitle = displayTitle,
+                    compactWorkRow = compactWorkRow,
+                    movementTranslation = movementTranslation,
+                    showArtist = showArtist,
                     navigator = navigator,
-                    titleModifier = Modifier.weight(0.45f).padding(start = 12.dp),
+                    titleModifier = if (compactWorkRow) {
+                        Modifier.weight(1f).padding(start = 12.dp, end = 12.dp)
+                    } else {
+                        Modifier.weight(0.45f).padding(start = 12.dp)
+                    },
                     albumModifier = Modifier.weight(0.35f).padding(horizontal = 12.dp),
                     addedModifier = Modifier.width(ADDED_COLUMN_WIDTH)
                 )
@@ -419,11 +441,32 @@ private fun TrackRowLeadingContent(
     extraSubtitle: (@Composable () -> Unit)?,
     titleTrailingSlot: (@Composable () -> Unit)?,
     displayTitle: String?,
+    compactWorkRow: Boolean,
+    movementTranslation: String?,
+    showArtist: Boolean,
     navigator: DesktopNavigator,
     titleModifier: Modifier,
     albumModifier: Modifier,
     addedModifier: Modifier
 ) {
+    val showSongTranslation = LocalShowSongTranslation.current
+    val resolvedTitle = displayTitle?.takeIf { it.isNotBlank() } ?: track.name
+    val inlineTranslation = if (!compactWorkRow && showSongTranslation) {
+        track.translatedName?.takeIf { it.isNotBlank() && it != resolvedTitle }
+    } else {
+        null
+    }
+    val titleTextColor = if (isCurrent) DesktopColors.AccentText else DesktopColors.TextPrimary
+    val titleAnnotated = buildAnnotatedString {
+        append(resolvedTitle)
+        if (inlineTranslation != null) {
+            pushStyle(SpanStyle(color = DesktopColors.TextGray))
+            append("（")
+            append(inlineTranslation)
+            append("）")
+            pop()
+        }
+    }
     if (selection != null) {
         Checkbox(
             checked = selection.checked,
@@ -456,12 +499,14 @@ private fun TrackRowLeadingContent(
             modifier = Modifier.width(32.dp)
         )
     }
-    Cover(track.al.picUrl, 40.dp, modifier = Modifier.padding(start = 16.dp))
+    if (!compactWorkRow) {
+        Cover(track.al.picUrl, 40.dp, modifier = Modifier.padding(start = 16.dp))
+    }
     Column(titleModifier) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
-                displayTitle ?: track.name,
-                color = if (isCurrent) DesktopColors.AccentText else DesktopColors.TextPrimary,
+                titleAnnotated,
+                color = titleTextColor,
                 fontSize = 15.sp,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -476,43 +521,88 @@ private fun TrackRowLeadingContent(
             exactLevel = track.privilege?.maxBrLevel,
             localLevel = localQualityLevel.takeIf { sourcePlatform == null }
         )
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            if (sourcePlatform == null && track.fee == 1 && LocalShowSongVipBadge.current) {
-                SongVipBadgeTag(Modifier.padding(end = 6.dp))
+        val showVip = sourcePlatform == null && track.fee == 1 && LocalShowSongVipBadge.current
+        if (compactWorkRow) {
+            val workTranslation = movementTranslation?.takeIf { showSongTranslation && it.isNotBlank() }
+            val hasArtists = showArtist && track.ar.isNotEmpty()
+            if (showVip || qualityBadge != null || workTranslation != null || hasArtists) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (showVip) {
+                        SongVipBadgeTag(Modifier.padding(end = 6.dp))
+                    }
+                    AnimatedSongQualityBadge(qualityBadge)
+                    val subtitle = buildAnnotatedString {
+                        if (workTranslation != null) {
+                            append(workTranslation)
+                        }
+                        if (workTranslation != null && hasArtists) {
+                            append(" · ")
+                        }
+                        if (hasArtists) {
+                            append(
+                                artistLinks(
+                                    artists = track.ar,
+                                    onClick = { id, name ->
+                                        val eid = artistEntityIds[id]
+                                        if (eid != null) navigator.openArtistEntity(eid, name) else navigator.openArtist(id, name)
+                                    },
+                                    clickableIds = artistEntityIds.keys
+                                )
+                            )
+                        }
+                    }
+                    if (subtitle.isNotEmpty()) {
+                        Text(
+                            subtitle,
+                            color = DesktopColors.TextGray,
+                            fontSize = 13.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
             }
-            AnimatedSongQualityBadge(qualityBadge)
-            Text(
-                artistLinks(
-                    artists = track.ar,
-                    onClick = { id, name ->
-                        val eid = artistEntityIds[id]
-                        if (eid != null) navigator.openArtistEntity(eid, name) else navigator.openArtist(id, name)
-                    },
-                    clickableIds = artistEntityIds.keys
-                ),
-                color = DesktopColors.TextGray,
-                fontSize = 13.sp,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
+        } else {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (showVip) {
+                    SongVipBadgeTag(Modifier.padding(end = 6.dp))
+                }
+                AnimatedSongQualityBadge(qualityBadge)
+                Text(
+                    artistLinks(
+                        artists = track.ar,
+                        onClick = { id, name ->
+                            val eid = artistEntityIds[id]
+                            if (eid != null) navigator.openArtistEntity(eid, name) else navigator.openArtist(id, name)
+                        },
+                        clickableIds = artistEntityIds.keys
+                    ),
+                    color = DesktopColors.TextGray,
+                    fontSize = 13.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
         }
         extraSubtitle?.invoke()
     }
-    Text(
-        albumLink(
-            track = track,
-            onClick = { id, name ->
-                val eid = albumEntityIds[id]
-                if (eid != null) navigator.openPlaylistEntity(eid, name, true) else navigator.openAlbum(id, name)
-            },
-            clickableIds = albumEntityIds.keys
-        ),
-        color = DesktopColors.TextGray,
-        fontSize = 13.sp,
-        maxLines = 1,
-        overflow = TextOverflow.Ellipsis,
-        modifier = albumModifier
-    )
+    if (!compactWorkRow) {
+        Text(
+            albumLink(
+                track = track,
+                onClick = { id, name ->
+                    val eid = albumEntityIds[id]
+                    if (eid != null) navigator.openPlaylistEntity(eid, name, true) else navigator.openAlbum(id, name)
+                },
+                clickableIds = albumEntityIds.keys
+            ),
+            color = DesktopColors.TextGray,
+            fontSize = 13.sp,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = albumModifier
+        )
+    }
     if (addedAtText != null) {
         Text(
             addedAtText,

@@ -1,5 +1,6 @@
 package com.lin0721.linmusic.desktop.ui.playlist
 
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.hoverable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -12,7 +13,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
@@ -24,6 +24,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerIcon
 import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.ui.text.font.FontWeight
@@ -32,7 +33,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.lin0721.linmusic.core.i18n.S
 import com.lin0721.linmusic.core.ui.icons.ChevronDown
-import com.lin0721.linmusic.core.ui.icons.ChevronRight
 import com.lin0721.linmusic.core.ui.icons.MelodiaIcons
 import com.lin0721.linmusic.core.ui.icons.MoreHoriz
 import com.lin0721.linmusic.core.ui.icons.Play
@@ -41,11 +41,15 @@ import com.lin0721.linmusic.desktop.ui.components.DesktopMenu
 import com.lin0721.linmusic.desktop.ui.components.DesktopTooltip
 import com.lin0721.linmusic.desktop.ui.components.HoverReveal
 import com.lin0721.linmusic.desktop.ui.components.MenuItem
+import com.lin0721.linmusic.desktop.ui.components.uiTween
 import com.lin0721.linmusic.desktop.ui.theme.DesktopColors
-import com.lin0721.linmusic.feature.playlist.domain.AlbumWork
+import com.lin0721.linmusic.desktop.ui.track.LocalShowSongTranslation
 import com.lin0721.linmusic.feature.playlist.domain.AlbumWorkListItem
 import com.lin0721.linmusic.feature.playlist.domain.findAlbumWorkItemIndex
 import com.lin0721.linmusic.feature.playlist.domain.formatWorkPerformers
+import com.lin0721.linmusic.feature.playlist.presentation.formatTotalDuration
+
+internal const val WORK_ANIM_MS = 220
 
 internal fun albumWorkLazyIndex(
     items: List<AlbumWorkListItem>,
@@ -58,7 +62,7 @@ internal fun albumWorkLazyIndex(
 
 @Composable
 internal fun AlbumWorkHeader(
-    work: AlbumWork,
+    item: AlbumWorkListItem.Header,
     collapsed: Boolean,
     selectionActive: Boolean,
     onToggleCollapse: () -> Unit,
@@ -66,118 +70,137 @@ internal fun AlbumWorkHeader(
     onPlayWorkNext: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val work = item.work
     val hoverSource = remember { MutableInteractionSource() }
     val hovered by hoverSource.collectIsHoveredAsState()
     var menuOpen by remember { mutableStateOf(false) }
 
-    val title = work.name?.takeIf { it.isNotBlank() } ?: work.composer.orEmpty()
-    val composer = work.composer?.takeIf { !work.name.isNullOrBlank() && it.isNotBlank() }
+    val showTranslation = LocalShowSongTranslation.current
     val playlistStrings = S.playlist
-    val performersText = remember(work.performers, playlistStrings) {
-        formatWorkPerformers(work.performers, playlistStrings::workRoleLabel)
+    val composer = work.composer?.takeIf { it.isNotBlank() }
+    val title = work.name?.takeIf { it.isNotBlank() } ?: composer.orEmpty()
+    val workTranslation = item.workTranslation?.takeIf { showTranslation && it.isNotBlank() }
+    val metaText = remember(work.performers, item.movementCount, item.totalDurationMs, playlistStrings) {
+        buildList {
+            val performers = formatWorkPerformers(work.performers, playlistStrings::workRoleLabel)
+            if (performers.isNotBlank()) add(performers)
+            add(playlistStrings.workMovementCount(item.movementCount))
+            if (item.totalDurationMs > 0L) add(formatTotalDuration(item.totalDurationMs, playlistStrings))
+        }.joinToString(" · ")
     }
     val expandDesc = if (collapsed) S.common.expand else S.common.collapse
+    val arrowRotation by animateFloatAsState(
+        targetValue = if (collapsed) -90f else 0f,
+        animationSpec = uiTween(WORK_ANIM_MS),
+        label = "workArrowRotation"
+    )
 
-    Column(modifier.fillMaxWidth()) {
-        Row(
-            Modifier.fillMaxWidth()
-                .hoverable(hoverSource)
-                .clip(RoundedCornerShape(6.dp))
-                .clickable(onClick = onToggleCollapse)
-                .pointerHoverIcon(PointerIcon.Hand)
-                .padding(start = 12.dp, end = 4.dp, top = 14.dp, bottom = 8.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Column(Modifier.weight(1f)) {
+    Row(
+        modifier.fillMaxWidth()
+            .padding(top = if (item.workIndex == 0) 8.dp else 24.dp, bottom = 6.dp)
+            .hoverable(hoverSource)
+            .clip(RoundedCornerShape(6.dp))
+            .clickable(onClick = onToggleCollapse)
+            .pointerHoverIcon(PointerIcon.Hand)
+            .padding(start = 12.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(Modifier.weight(1f)) {
+            if (composer != null) {
                 Text(
-                    title,
-                    color = DesktopColors.TextPrimary,
-                    fontSize = 15.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 2,
+                    composer,
+                    color = DesktopColors.TextGray,
+                    fontSize = 12.sp,
+                    maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
-                if (composer != null) {
-                    Text(
-                        composer,
-                        color = DesktopColors.TextGray,
-                        fontSize = 13.sp,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(top = 2.dp)
-                    )
-                }
-                if (performersText.isNotEmpty()) {
-                    Text(
-                        performersText,
-                        color = DesktopColors.TextGray,
-                        fontSize = 12.sp,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(top = 2.dp)
-                    )
-                }
             }
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(2.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.padding(start = 8.dp)
-            ) {
-                if (!selectionActive) {
-                    val actionsRevealed = hovered || menuOpen
-                    HoverReveal(revealed = actionsRevealed, reserveSpace = true) {
-                        DesktopTooltip(S.playlist.playWorkDesc) {
+            Text(
+                title,
+                color = DesktopColors.TextPrimary,
+                fontSize = 18.sp,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(top = if (composer != null) 2.dp else 0.dp)
+            )
+            if (workTranslation != null) {
+                Text(
+                    workTranslation,
+                    color = DesktopColors.TextGray,
+                    fontSize = 13.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(top = 2.dp)
+                )
+            }
+            Text(
+                metaText,
+                color = DesktopColors.TextGray,
+                fontSize = 12.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(top = 4.dp)
+            )
+        }
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(2.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.padding(start = 8.dp)
+        ) {
+            if (!selectionActive) {
+                val actionsRevealed = hovered || menuOpen
+                HoverReveal(revealed = actionsRevealed, reserveSpace = true) {
+                    DesktopTooltip(S.playlist.playWorkDesc) {
+                        IconButton(
+                            onClick = onPlayWork,
+                            enabled = actionsRevealed,
+                            modifier = Modifier.size(32.dp)
+                        ) {
+                            Icon(
+                                MelodiaIcons.Play,
+                                S.playlist.playWorkDesc,
+                                tint = DesktopColors.TextPrimary,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                    }
+                }
+                HoverReveal(revealed = actionsRevealed, reserveSpace = true) {
+                    Box {
+                        DesktopTooltip(S.playlist.moreActionsDesc) {
                             IconButton(
-                                onClick = onPlayWork,
+                                onClick = { menuOpen = true },
                                 enabled = actionsRevealed,
                                 modifier = Modifier.size(32.dp)
                             ) {
                                 Icon(
-                                    MelodiaIcons.Play,
-                                    S.playlist.playWorkDesc,
-                                    tint = DesktopColors.TextPrimary,
+                                    MelodiaIcons.MoreHoriz,
+                                    S.playlist.moreActionsDesc,
+                                    tint = DesktopColors.TextGray,
                                     modifier = Modifier.size(18.dp)
                                 )
                             }
                         }
-                    }
-                    HoverReveal(revealed = actionsRevealed, reserveSpace = true) {
-                        Box {
-                            DesktopTooltip(S.playlist.moreActionsDesc) {
-                                IconButton(
-                                    onClick = { menuOpen = true },
-                                    enabled = actionsRevealed,
-                                    modifier = Modifier.size(32.dp)
-                                ) {
-                                    Icon(
-                                        MelodiaIcons.MoreHoriz,
-                                        S.playlist.moreActionsDesc,
-                                        tint = DesktopColors.TextGray,
-                                        modifier = Modifier.size(18.dp)
-                                    )
-                                }
-                            }
-                            DesktopMenu(expanded = menuOpen, onDismiss = { menuOpen = false }) {
-                                MenuItem(S.playlist.playNext, icon = MelodiaIcons.Queue, onClick = {
-                                    menuOpen = false
-                                    onPlayWorkNext()
-                                })
-                            }
+                        DesktopMenu(expanded = menuOpen, onDismiss = { menuOpen = false }) {
+                            MenuItem(S.playlist.playNext, icon = MelodiaIcons.Queue, onClick = {
+                                menuOpen = false
+                                onPlayWorkNext()
+                            })
                         }
                     }
                 }
-                DesktopTooltip(expandDesc) {
-                    IconButton(onClick = onToggleCollapse, modifier = Modifier.size(32.dp)) {
-                        Icon(
-                            if (collapsed) MelodiaIcons.ChevronRight else MelodiaIcons.ChevronDown,
-                            expandDesc,
-                            tint = DesktopColors.TextGray,
-                            modifier = Modifier.size(18.dp)
-                        )
-                    }
+            }
+            DesktopTooltip(expandDesc) {
+                IconButton(onClick = onToggleCollapse, modifier = Modifier.size(32.dp)) {
+                    Icon(
+                        MelodiaIcons.ChevronDown,
+                        expandDesc,
+                        tint = DesktopColors.TextGray,
+                        modifier = Modifier.size(18.dp).graphicsLayer { rotationZ = arrowRotation }
+                    )
                 }
             }
         }
-        HorizontalDivider(color = DesktopColors.SurfaceLight.copy(alpha = 0.45f))
     }
 }

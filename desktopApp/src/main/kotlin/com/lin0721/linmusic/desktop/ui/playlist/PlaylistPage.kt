@@ -142,6 +142,7 @@ import com.lin0721.linmusic.desktop.ui.track.rememberTrackActions
 import com.lin0721.linmusic.desktop.ui.track.rememberTrackColumnState
 import com.lin0721.linmusic.feature.playlist.domain.AlbumWorkListItem
 import com.lin0721.linmusic.feature.playlist.domain.buildAlbumWorkList
+import com.lin0721.linmusic.feature.playlist.domain.collapsibleWorkKeys
 import com.lin0721.linmusic.feature.playlist.domain.findAlbumWorkHeaderKey
 import com.lin0721.linmusic.feature.playlist.presentation.PlaylistSortKey
 import com.lin0721.linmusic.feature.playlist.presentation.PlaylistSortOrder
@@ -573,10 +574,11 @@ private fun PlaylistContent(
         if (useWorkGrouping) buildAlbumWorkList(shown, albumWorks, collapsedWorkKeys) else emptyList()
     }
     val hasWorkGroups = remember(workItems) { workItems.any { it is AlbumWorkListItem.Header } }
-    val workHeaderKeys = remember(workItems, hasWorkGroups) {
-        if (hasWorkGroups) workItems.mapNotNullTo(HashSet()) { (it as? AlbumWorkListItem.Header)?.key } else emptySet()
+    val collapsibleKeys = remember(albumWorks, useWorkGrouping) {
+        if (useWorkGrouping) collapsibleWorkKeys(albumWorks) else emptySet()
     }
-    val allWorksCollapsed = hasWorkGroups && workHeaderKeys.all { it in collapsedWorkKeys }
+    val showWorkToggle = collapsibleKeys.isNotEmpty()
+    val allWorksCollapsed = showWorkToggle && collapsibleKeys.all { it in collapsedWorkKeys }
     val reorder = rememberQueueReorderState(
         listState = listState,
         upcomingStart = 0,
@@ -755,10 +757,10 @@ private fun PlaylistContent(
                         onQueryChange = { query = it },
                         onOrderChange = { order = it },
                         onEnterSelection = { viewModel.enterSelection() },
-                        showWorkToggle = hasWorkGroups,
+                        showWorkToggle = showWorkToggle,
                         allWorksCollapsed = allWorksCollapsed,
                         onToggleAllWorks = {
-                            collapsedWorkKeys = if (allWorksCollapsed) emptySet() else workHeaderKeys
+                            collapsedWorkKeys = if (allWorksCollapsed) emptySet() else collapsibleKeys
                         }
                     )
                     if (isOwned) {
@@ -818,10 +820,20 @@ private fun PlaylistContent(
                 }
             }
             if (hasWorkGroups) {
+                val animateWorkItems = motion.enabled && pendingLocateId == null
                 itemsIndexed(workItems, key = { _, item -> item.key }) { _, item ->
+                    val workAnimModifier = if (animateWorkItems) {
+                        Modifier.animateItem(
+                            fadeInSpec = motion.tween(WORK_ANIM_MS),
+                            placementSpec = motion.tween(WORK_ANIM_MS),
+                            fadeOutSpec = motion.tween(WORK_ANIM_MS)
+                        )
+                    } else {
+                        Modifier
+                    }
                     when (item) {
                         is AlbumWorkListItem.Header -> AlbumWorkHeader(
-                            work = item.work,
+                            item = item,
                             collapsed = item.key in collapsedWorkKeys,
                             selectionActive = selection.active,
                             onToggleCollapse = {
@@ -833,7 +845,7 @@ private fun PlaylistContent(
                             },
                             onPlayWork = { viewModel.playWork(item.work) },
                             onPlayWorkNext = { viewModel.addWorkToPlayNext(item.work) },
-                            modifier = Modifier.padding(horizontal = 16.dp)
+                            modifier = Modifier.padding(horizontal = 16.dp).then(workAnimModifier)
                         )
                         is AlbumWorkListItem.MovementRow -> {
                             val track = item.track
@@ -853,12 +865,17 @@ private fun PlaylistContent(
                                 } else {
                                     null
                                 },
-                                modifier = Modifier.padding(horizontal = 16.dp),
+                                modifier = Modifier
+                                    .padding(start = 16.dp, end = 16.dp, top = if (item.startsPlainSection) 16.dp else 0.dp)
+                                    .then(workAnimModifier),
                                 addedAtText = if (hasDates) formatAddedDate(addedAt[track.id] ?: 0L) else null,
                                 artistEntityIds = state.artistEntityIds,
                                 albumEntityIds = state.albumEntityIds,
                                 columns = columnState,
-                                displayTitle = item.movementName
+                                displayTitle = item.movementName,
+                                compactWorkRow = item.workIndex != null,
+                                movementTranslation = item.movementTranslation,
+                                showArtist = item.showArtist
                             )
                         }
                     }

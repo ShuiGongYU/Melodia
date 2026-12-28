@@ -25,6 +25,8 @@ import com.lin0721.linmusic.core.plugin.PlayerLayoutView
 import com.lin0721.linmusic.core.plugin.layoutShape
 import com.lin0721.linmusic.desktop.ui.player.PlayerBarParts
 import com.lin0721.linmusic.desktop.ui.player.rememberPlaybackParts
+import com.lin0721.linmusic.desktop.ui.track.LocalShowSongTranslation
+import com.lin0721.linmusic.feature.playlist.domain.movementTranslation
 import com.lin0721.linmusic.feature.playlist.domain.resolveTrackWork
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -125,6 +127,13 @@ fun NowPlayingPanel(
     val podcast by playerViewModel.podcastState.collectAsState()
     val currentWork by playerViewModel.currentTrackWork.collectAsState()
     val activeWork = resolveTrackWork(currentWork, track.songId)
+    val showSongTranslation = LocalShowSongTranslation.current
+    val rawDetailTranslation = detailState.songDetail?.takeIf { it.id == track.songId }?.translatedName
+    val displayTranslation = if (showSongTranslation && !rawDetailTranslation.isNullOrBlank()) {
+        if (activeWork != null) movementTranslation(rawDetailTranslation) else rawDetailTranslation
+    } else {
+        null
+    }
 
     val navigator = LocalDesktopNavigator.current
     val scope = rememberCoroutineScope()
@@ -194,6 +203,16 @@ fun NowPlayingPanel(
                     maxLines = 2,
                     modifier = Modifier.padding(top = 16.dp)
                 )
+                if (displayTranslation != null) {
+                    Text(
+                        displayTranslation,
+                        color = DesktopColors.TextGray,
+                        fontSize = 13.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(top = 2.dp)
+                    )
+                }
                 if (activeWork != null) {
                     Text(
                         activeWork.workName,
@@ -366,7 +385,24 @@ private fun PluginNowPlayingTree(
             LayoutNodeType.SONG_INFO -> Column(modifier) {
                 val currentWork by playerViewModel.currentTrackWork.collectAsState()
                 val activeWork = resolveTrackWork(currentWork, track.songId)
+                val detailState by playerViewModel.songDetailState.collectAsState()
+                val showSongTranslation = LocalShowSongTranslation.current
+                val rawDetailTranslation = detailState.songDetail?.takeIf { it.id == track.songId }?.translatedName
+                val displayTranslation = if (showSongTranslation && !rawDetailTranslation.isNullOrBlank()) {
+                    if (activeWork != null) movementTranslation(rawDetailTranslation) else rawDetailTranslation
+                } else {
+                    null
+                }
                 NowPlayingSongTitle(track, playerViewModel, fontSize = (22 * scale).sp, fontWeight = FontWeight.Bold, maxLines = node.maxLines)
+                if (displayTranslation != null) {
+                    Text(
+                        displayTranslation,
+                        color = DesktopColors.TextGray,
+                        fontSize = (13 * scale).sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
                 if (activeWork != null) {
                     Text(
                         activeWork.workName,
