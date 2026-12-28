@@ -34,10 +34,10 @@ import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.zIndex
 import com.lin0721.linmusic.core.download.ui.DownloadProgressBanner
 import com.lin0721.linmusic.core.player.NowPlaying
@@ -195,8 +195,9 @@ fun MelodiaBottomOverlay(
                 }
 
                 if (isShortHeight) {
+                    val layoutDirection = LocalLayoutDirection.current
                     val leftInsetDp = with(density) {
-                        MelodiaShortSideInsets.getLeft(density, LayoutDirection.Ltr).toDp()
+                        MelodiaShortSideInsets.getLeft(density, layoutDirection).toDp()
                     }
                     val paneWidth = rememberMelodiaShortPaneWidth()
                     val targetStartPadding = resolveShortMiniPlayerStartPadding(

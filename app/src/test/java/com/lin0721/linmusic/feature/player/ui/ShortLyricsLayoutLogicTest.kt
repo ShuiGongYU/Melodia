@@ -11,35 +11,52 @@ import kotlin.math.abs
 
 class ShortLyricsLayoutLogicTest {
 
-    // CJK 字符按 1.0 * sp 计宽，ASCII 字符按 0.56 * sp 计宽，便于稳定断言折行与字号
-    private fun fakeMeasure(text: String, fontSizeSp: Float): FloatArray =
-        text.runningFold(0f) { width, ch ->
-            width + if (isCjkBreakableChar(ch)) fontSizeSp else fontSizeSp * 0.56f
-        }.toFloatArray()
+    // CJK 字符按 1.0 倍字号计宽，ASCII 字符按 0.56 倍字号计宽，便于稳定断言折行与字号
+    private fun fakeMeasure(text: String, fontPx: Float, lineHeightFactor: Float): ShortLyricMeasure =
+        ShortLyricMeasure(
+            offsets = text.runningFold(0f) { width, ch ->
+                width + if (isCjkBreakableChar(ch)) fontPx else fontPx * 0.56f
+            }.toFloatArray(),
+            heightPx = fontPx * lineHeightFactor
+        )
+
+    private fun layout(
+        text: String,
+        maxWidthPx: Float,
+        maxHeightPx: Float,
+        density: Float = 1f,
+        maxFontSp: Float = SHORT_LYRIC_MAX_FONT_SP,
+        lineHeightFactor: Float = SHORT_LYRIC_LINE_HEIGHT_FACTOR
+    ): ShortLyricLayout = computeShortLyricLayout(
+        text = text,
+        maxWidthPx = maxWidthPx,
+        maxHeightPx = maxHeightPx,
+        minFontPx = SHORT_LYRIC_MIN_FONT_SP * density,
+        maxFontPx = maxFontSp * density,
+        measure = { line, fontPx -> fakeMeasure(line, fontPx, lineHeightFactor) }
+    )
 
     @Test
     fun shortChineseLineFitsSingleLineAtMaxSize() {
-        val result = computeShortLyricLayout(
+        val result = layout(
             text = "雨落下来",
             maxWidthPx = 760f,
-            maxHeightPx = 280f,
-            measureOffsets = ::fakeMeasure
+            maxHeightPx = 280f
         )
-        assertEquals(82f, result.fontSizeSp, 0.5f)
+        assertEquals(82f, result.fontSizePx, 0.5f)
         assertEquals(listOf("雨落下来"), result.lines)
     }
 
     @Test
     fun mediumChineseLineWrapsBalancedWithoutSingleCharLine() {
         val text = "你把伞往我这边靠了靠"
-        val result = computeShortLyricLayout(
+        val result = layout(
             text = text,
             maxWidthPx = 700f,
-            maxHeightPx = 260f,
-            measureOffsets = ::fakeMeasure
+            maxHeightPx = 260f
         )
         assertEquals(2, result.lines.size)
-        assertTrue(result.fontSizeSp > 60f)
+        assertTrue(result.fontSizePx > 60f)
         assertFalse(hasSingleCjkCharLine(result.lines))
         assertTrue(abs(result.lines[0].length - result.lines[1].length) <= 1)
     }
@@ -47,11 +64,10 @@ class ShortLyricsLayoutLogicTest {
     @Test
     fun englishLineDoesNotSplitWords() {
         val text = "Hold the umbrella a little closer tonight"
-        val result = computeShortLyricLayout(
+        val result = layout(
             text = text,
             maxWidthPx = 740f,
-            maxHeightPx = 260f,
-            measureOffsets = ::fakeMeasure
+            maxHeightPx = 260f
         )
         assertEquals(2, result.lines.size)
         assertEquals(text, result.lines.joinToString(" "))
@@ -60,14 +76,13 @@ class ShortLyricsLayoutLogicTest {
     @Test
     fun veryLongLineFallsBackToThreeLinesWhenTwoLinesCannotFitMinSize() {
         val text = "这一句歌词非常非常非常非常长两行哪怕用最小字号也根本放不下必须分成三行来显示才行"
-        val result = computeShortLyricLayout(
+        val result = layout(
             text = text,
             maxWidthPx = 600f,
-            maxHeightPx = 300f,
-            measureOffsets = ::fakeMeasure
+            maxHeightPx = 300f
         )
         assertEquals(3, result.lines.size)
-        assertTrue(result.fontSizeSp >= SHORT_LYRIC_MIN_FONT_SP)
+        assertTrue(result.fontSizePx >= SHORT_LYRIC_MIN_FONT_SP)
         assertFalse(hasSingleCjkCharLine(result.lines))
     }
 
@@ -76,26 +91,65 @@ class ShortLyricsLayoutLogicTest {
         val text = "If that means, what I think it means, we're in trouble, big trouble, " +
             "and if he is as bananas as you say, I'm not taking any chances"
         val maxHeightPx = 220f
-        val result = computeShortLyricLayout(
+        val result = layout(
             text = text,
             maxWidthPx = 740f,
-            maxHeightPx = maxHeightPx,
-            measureOffsets = ::fakeMeasure
+            maxHeightPx = maxHeightPx
         )
         assertEquals(text, result.lines.joinToString(" "))
         assertTrue(result.lines.size > 3)
-        assertTrue(result.lines.size * result.fontSizeSp * SHORT_LYRIC_LINE_HEIGHT_FACTOR <= maxHeightPx + 0.1f)
+        assertTrue(result.lines.size * result.fontSizePx * SHORT_LYRIC_LINE_HEIGHT_FACTOR <= maxHeightPx + 0.1f)
         assertTrue(result.lines.minOf { it.length } * 2 > result.lines.maxOf { it.length })
+    }
+
+    @Test
+    fun duetLineStaysWithinHeightAndUsesLargestFit() {
+        val density = 2.75f
+        val maxHeightPx = 85f * density
+        val result = layout(
+            text = "I'm beginning to feel like a Rap God, Rap God, all my people from the front to the back nod",
+            maxWidthPx = 780f * density,
+            maxHeightPx = maxHeightPx,
+            density = density,
+            maxFontSp = 60f
+        )
+        val heightPx = result.lines.size * result.fontSizePx * SHORT_LYRIC_LINE_HEIGHT_FACTOR
+        assertEquals(2, result.lines.size)
+        assertTrue(heightPx <= maxHeightPx + 0.1f)
+        assertTrue(result.fontSizePx > 28f * density)
+    }
+
+    @Test
+    fun tallerFallbackFontLinesStayWithinHeight() {
+        val maxHeightPx = 184f
+        val result = layout(
+            text = "你把伞往我这边靠了靠",
+            maxWidthPx = 600f,
+            maxHeightPx = maxHeightPx,
+            lineHeightFactor = 1.4f
+        )
+        assertEquals(2, result.lines.size)
+        assertTrue(result.lines.size * result.fontSizePx * 1.4f <= maxHeightPx + 0.1f)
+    }
+
+    @Test
+    fun lowHeightShrinksTwoLinesBeforeAddingThird() {
+        val result = layout(
+            text = "把所有没说完的话都 写进这一首唱给你听的歌里面",
+            maxWidthPx = 600f,
+            maxHeightPx = 80f
+        )
+        assertEquals(listOf("把所有没说完的话都", "写进这一首唱给你听的歌里面"), result.lines)
+        assertTrue(result.fontSizePx in 30f..SHORT_LYRIC_MIN_FONT_SP)
     }
 
     @Test
     fun chineseLineBreaksAtSpaceInsteadOfInsidePhrase() {
         val text = " 恋人从挥手 到牵手 到放手 到挥手就该足够"
-        val result = computeShortLyricLayout(
+        val result = layout(
             text = text,
             maxWidthPx = 744f,
-            maxHeightPx = 285f,
-            measureOffsets = ::fakeMeasure
+            maxHeightPx = 285f
         )
         assertEquals(listOf("恋人从挥手 到牵手", "到放手 到挥手就该足够"), result.lines)
         assertEquals(setOf(text.indexOf(" 到放手")), result.spaceBreaks)
@@ -103,11 +157,10 @@ class ShortLyricsLayoutLogicTest {
 
     @Test
     fun unevenPhraseFallsBackToBalancedBreak() {
-        val result = computeShortLyricLayout(
+        val result = layout(
             text = "啊 这一句没有别的停顿所以只能均分成两行",
             maxWidthPx = 744f,
-            maxHeightPx = 285f,
-            measureOffsets = ::fakeMeasure
+            maxHeightPx = 285f
         )
         assertEquals(2, result.lines.size)
         assertTrue(abs(result.lines[0].length - result.lines[1].length) <= 2)

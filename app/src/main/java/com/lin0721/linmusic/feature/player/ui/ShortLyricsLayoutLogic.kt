@@ -10,11 +10,14 @@ const val SHORT_LYRIC_INTERLUDE_GAP_MS = 5000L
 
 // spaceBreaks 为行尾空格在原文中的位置，渲染时换成换行符
 data class ShortLyricLayout(
-    val fontSizeSp: Float,
+    val fontSizePx: Float,
     val lines: List<String>,
     val wrapWidthPx: Float,
     val spaceBreaks: Set<Int> = emptySet()
 )
+
+// 整句不折行的量测结果，offsets 为各字符边界的横坐标，长度为字符数加一
+class ShortLyricMeasure(val offsets: FloatArray, val heightPx: Float)
 
 internal fun isCjkBreakableChar(ch: Char): Boolean {
     val code = ch.code
@@ -55,16 +58,21 @@ private fun isPhraseBreak(text: String, offset: Int): Boolean {
     return prev.isWhitespace() || prev in PHRASE_END_CHARS || text[offset] in PHRASE_START_CHARS
 }
 
-// 整句只在字号上下界各量一次，其余字号按线性换算，避免换句时反复排版掉帧
+// 整句只在最大字号和它的一半各量一次，其余字号按线性换算，避免换句时反复排版掉帧
 private class ShortLyricWrapper(
     private val text: String,
     private val maxWidthPx: Float,
-    measureOffsets: (String, Float) -> FloatArray
+    private val maxFontPx: Float,
+    measure: (String, Float) -> ShortLyricMeasure
 ) {
     val allBreaks = shortLyricBreakOffsets(text)
     val phraseBreaks = allBreaks.filter { isPhraseBreak(text, it) }
-    private val minOffsets = measureOffsets(text, SHORT_LYRIC_MIN_FONT_SP)
-    private val maxOffsets = measureOffsets(text, SHORT_LYRIC_MAX_FONT_SP)
+    private val halfOffsets = measure(text, maxFontPx / 2f).offsets
+    private val fullMeasure = measure(text, maxFontPx)
+    private val fullOffsets = fullMeasure.offsets
+
+    // 中文走后备字体时，系统会把行高撑得比设定值大
+    val lineHeightFactor = maxOf(SHORT_LYRIC_LINE_HEIGHT_FACTOR, fullMeasure.heightPx / maxFontPx)
 
     private fun trimmedEnd(end: Int): Int {
         var result = end
@@ -72,22 +80,21 @@ private class ShortLyricWrapper(
         return result
     }
 
-    private fun width(start: Int, end: Int, fontSizeSp: Float): Float {
-        val fraction = (fontSizeSp - SHORT_LYRIC_MIN_FONT_SP) / (SHORT_LYRIC_MAX_FONT_SP - SHORT_LYRIC_MIN_FONT_SP)
-        val minWidth = abs(minOffsets[end] - minOffsets[start])
-        val maxWidth = abs(maxOffsets[end] - maxOffsets[start])
-        return minWidth + (maxWidth - minWidth) * fraction
+    private fun width(start: Int, end: Int, fontSizePx: Float): Float {
+        val halfWidth = abs(halfOffsets[end] - halfOffsets[start])
+        val fullWidth = abs(fullOffsets[end] - fullOffsets[start])
+        return halfWidth + (fullWidth - halfWidth) * (fontSizePx / (maxFontPx / 2f) - 1f)
     }
 
     // 与实际渲染一致的逐行填满折行；单个片段就超宽时返回 null
-    private fun wrap(breaks: List<Int>, widthPx: Float, fontSizeSp: Float): List<IntRange>? {
+    private fun wrap(breaks: List<Int>, widthPx: Float, fontSizePx: Float): List<IntRange>? {
         val lines = mutableListOf<IntRange>()
         var start = 0
         var lastFit = 0
         for (breakAt in breaks + text.length) {
             val end = trimmedEnd(breakAt)
-            if (width(start, end, fontSizeSp) > widthPx) {
-                if (lastFit == start || width(lastFit, end, fontSizeSp) > widthPx) return null
+            if (width(start, end, fontSizePx) > widthPx) {
+                if (lastFit == start || width(lastFit, end, fontSizePx) > widthPx) return null
                 lines += start until trimmedEnd(lastFit)
                 start = lastFit
             }
@@ -96,21 +103,21 @@ private class ShortLyricWrapper(
         return lines.apply { add(start until text.length) }
     }
 
-    fun fits(breaks: List<Int>, lineCount: Int, fontSizeSp: Float): Boolean =
-        wrap(breaks, maxWidthPx, fontSizeSp).let { it != null && it.size <= lineCount }
+    fun fits(breaks: List<Int>, lineCount: Int, fontSizePx: Float): Boolean =
+        wrap(breaks, maxWidthPx, fontSizePx).let { it != null && it.size <= lineCount }
 
     // 收窄到刚好不增加行数，各行长度自然接近
-    fun balancedLayout(breaks: List<Int>, lineCount: Int, fontSizeSp: Float): ShortLyricLayout {
+    fun balancedLayout(breaks: List<Int>, lineCount: Int, fontSizePx: Float): ShortLyricLayout {
         var narrow = 0f
         var wide = maxWidthPx
         repeat(WRAP_WIDTH_SEARCH_STEPS) {
             val middle = (narrow + wide) / 2f
-            val lines = wrap(breaks, middle, fontSizeSp)
+            val lines = wrap(breaks, middle, fontSizePx)
             if (lines != null && lines.size <= lineCount) wide = middle else narrow = middle
         }
-        val lines = wrap(breaks, wide, fontSizeSp).orEmpty()
+        val lines = wrap(breaks, wide, fontSizePx).orEmpty()
         return ShortLyricLayout(
-            fontSizeSp = fontSizeSp,
+            fontSizePx = fontSizePx,
             lines = lines.map { text.substring(it) },
             wrapWidthPx = wide,
             spaceBreaks = lines.drop(1).map { it.first - 1 }.filter { text[it].isWhitespace() }.toSet()
@@ -127,32 +134,31 @@ private const val PHRASE_BREAK_MIN_SCALE = 0.75f
 /**
  * 手机横屏单句歌词排版：
  * 比较「一行较小」和「两行较大」取字号更大者，换行优先落在空格与句读处，中文尽量不留单字一行；
- * 两行放不下最小字号才退到三行，再放不下继续加行，超出高度时缩小字号。
+ * 两行放不下最小字号才逐行增加，仍超出高度时缩小字号。
  *
- * measureOffsets 返回整句不折行时每个字符边界的横坐标，长度为字符数加一
+ * 字号一律用像素计算：系统大字号下 sp 与像素不成正比
  */
 fun computeShortLyricLayout(
     text: String,
     maxWidthPx: Float,
     maxHeightPx: Float,
-    minSp: Float = SHORT_LYRIC_MIN_FONT_SP,
-    maxSp: Float = SHORT_LYRIC_MAX_FONT_SP,
-    lineHeightFactor: Float = SHORT_LYRIC_LINE_HEIGHT_FACTOR,
-    measureOffsets: (String, Float) -> FloatArray
+    minFontPx: Float,
+    maxFontPx: Float,
+    measure: (String, Float) -> ShortLyricMeasure
 ): ShortLyricLayout {
     val trimmed = text.trim()
     if (trimmed.isEmpty() || maxWidthPx <= 0f || maxHeightPx <= 0f) {
-        return ShortLyricLayout(minSp, emptyList(), maxWidthPx.coerceAtLeast(0f))
+        return ShortLyricLayout(minFontPx, emptyList(), maxWidthPx.coerceAtLeast(0f))
     }
-    val wrapper = ShortLyricWrapper(trimmed, maxWidthPx, measureOffsets)
-    fun heightCapSp(lineCount: Int) = maxHeightPx / (lineCount * lineHeightFactor)
+    val wrapper = ShortLyricWrapper(trimmed, maxWidthPx, maxFontPx, measure)
+    fun heightCapPx(lineCount: Int) = maxHeightPx / (lineCount * wrapper.lineHeightFactor)
 
-    fun largestLayout(breaks: List<Int>, lineCount: Int): ShortLyricLayout? {
-        val upperSp = minOf(maxSp, heightCapSp(lineCount))
-        if (upperSp < minSp || !wrapper.fits(breaks, lineCount, minSp)) return null
-        if (wrapper.fits(breaks, lineCount, upperSp)) return wrapper.balancedLayout(breaks, lineCount, upperSp)
-        var fitting = minSp
-        var overflowing = upperSp
+    fun largestLayout(breaks: List<Int>, lineCount: Int, floorPx: Float): ShortLyricLayout? {
+        val upperPx = minOf(maxFontPx, heightCapPx(lineCount))
+        if (upperPx < floorPx || !wrapper.fits(breaks, lineCount, floorPx)) return null
+        if (wrapper.fits(breaks, lineCount, upperPx)) return wrapper.balancedLayout(breaks, lineCount, upperPx)
+        var fitting = floorPx
+        var overflowing = upperPx
         repeat(FONT_SIZE_SEARCH_STEPS) {
             val middle = (fitting + overflowing) / 2f
             if (wrapper.fits(breaks, lineCount, middle)) fitting = middle else overflowing = middle
@@ -160,27 +166,22 @@ fun computeShortLyricLayout(
         return wrapper.balancedLayout(breaks, lineCount, fitting)
     }
 
-    fun preferredLayout(lineCount: Int): ShortLyricLayout? {
-        val even = largestLayout(wrapper.allBreaks, lineCount) ?: return null
+    fun preferredLayout(lineCount: Int, floorPx: Float = minFontPx): ShortLyricLayout? {
+        val even = largestLayout(wrapper.allBreaks, lineCount, floorPx) ?: return null
         if (wrapper.phraseBreaks.size == wrapper.allBreaks.size) return even
-        return largestLayout(wrapper.phraseBreaks, lineCount)
-            ?.takeIf { it.lines.size == even.lines.size && it.fontSizeSp >= even.fontSizeSp * PHRASE_BREAK_MIN_SCALE }
+        return largestLayout(wrapper.phraseBreaks, lineCount, floorPx)
+            ?.takeIf { it.lines.size == even.lines.size && it.fontSizePx >= even.fontSizePx * PHRASE_BREAK_MIN_SCALE }
             ?: even
     }
 
     val candidates = listOfNotNull(preferredLayout(1), preferredLayout(2))
-    val best = candidates.filterNot { hasSingleCjkCharLine(it.lines) }.maxByOrNull { it.fontSizeSp }
-        ?: candidates.maxByOrNull { it.fontSizeSp }
-        ?: preferredLayout(3)
-        ?: (3..MAX_OVERFLOW_LINES).firstNotNullOfOrNull { lineCount ->
-            val fontSizeSp = minOf(minSp, heightCapSp(lineCount))
-            if (wrapper.fits(wrapper.allBreaks, lineCount, fontSizeSp)) {
-                wrapper.balancedLayout(wrapper.allBreaks, lineCount, fontSizeSp)
-            } else {
-                null
-            }
-        }
-        ?: return ShortLyricLayout(minSp, listOf(trimmed), maxWidthPx)
+    val best = candidates.filterNot { hasSingleCjkCharLine(it.lines) }.maxByOrNull { it.fontSizePx }
+        ?: candidates.maxByOrNull { it.fontSizePx }
+        ?: (3..MAX_OVERFLOW_LINES).firstNotNullOfOrNull { preferredLayout(it) }
+        ?: (1..MAX_OVERFLOW_LINES)
+            .mapNotNull { preferredLayout(it, minOf(minFontPx, heightCapPx(MAX_OVERFLOW_LINES))) }
+            .maxByOrNull { it.fontSizePx }
+        ?: return ShortLyricLayout(minFontPx, listOf(trimmed), maxWidthPx)
 
     val leading = text.indexOfFirst { !it.isWhitespace() }
     return best.copy(spaceBreaks = best.spaceBreaks.map { it + leading }.toSet())

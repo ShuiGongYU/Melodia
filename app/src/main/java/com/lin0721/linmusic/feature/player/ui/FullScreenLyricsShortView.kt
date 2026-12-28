@@ -37,6 +37,7 @@ import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -53,6 +54,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextMotion
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -85,11 +87,13 @@ import kotlin.math.ceil
 private val ShortLeftLyricPadding = 56.dp
 private val ShortRightLyricPadding = 40.dp
 private val ShortSecondaryFontSize = 25.sp
+private val ShortDuetSecondaryFontSize = 18.sp
 private val ShortSecondaryMaxReservedHeight = 68.dp
 private val ShortDuetGap = 14.dp
 // 折行宽度留出的取整余量，避免渲染时多折一行
 private const val SHORT_LYRIC_WRAP_SLACK_PX = 6f
 private val ShortNextPreviewBottom = 26.dp
+private val ShortTopBarArtistMaxWidth = 240.dp
 
 // 手机横屏全屏歌词：一次只显示一句，字号自动 36–82sp，控件默认隐藏并盖在歌词上
 @Composable
@@ -253,13 +257,13 @@ fun FullScreenLyricsShortContent(
                 ) {
                     val density = LocalDensity.current
                     val measurer = rememberTextMeasurer()
-                    val baseTextStyle = LocalTextStyle.current
+                    // 字宽不取整才严格随字号等比变化，推算出的行宽与渲染一致
+                    val baseTextStyle = LocalTextStyle.current.copy(textMotion = TextMotion.Animated)
                     val lyricFontFamily = LocalMelodiaFonts.current.lyrics
                     val containerMaxWidth = maxWidth
                     val maxWidthPx = with(density) { containerMaxWidth.toPx() } - SHORT_LYRIC_WRAP_SLACK_PX
                     val maxHeightPx = with(density) { maxHeight.toPx() }
                     val duetGapPx = with(density) { ShortDuetGap.toPx() }
-                    val secondaryReservePx = with(density) { ShortSecondaryMaxReservedHeight.toPx() }
 
                     AnimatedContent(
                         targetState = activeKey,
@@ -290,43 +294,56 @@ fun FullScreenLyricsShortContent(
                             val secondaryColor = if (secondaryMode == "roma") romanizationColor else translationColor
                             val activeLines = indices.map { lyrics[it] }
                             val hasSecondary = activeLines.any { secondaryText(it, secondaryMode) != null }
+                            val secondaryFontSize = if (isDuet) ShortDuetSecondaryFontSize else ShortSecondaryFontSize
+                            // 副歌词随系统字号变高，预留高度同比放大
+                            val secondaryReservePx = with(density) {
+                                ShortSecondaryMaxReservedHeight.toPx() * (secondaryFontSize.toDp() / secondaryFontSize.value.dp)
+                            }
                             val availableForMainPx = when {
                                 isDuet -> ((maxHeightPx - duetGapPx - if (hasSecondary) secondaryReservePx else 0f) / 2f).coerceAtLeast(1f)
                                 hasSecondary -> (maxHeightPx - secondaryReservePx).coerceAtLeast(1f)
                                 else -> maxHeightPx
                             }
-                            val layouts = remember(activeLines, maxWidthPx, availableForMainPx, isDuet, lyricFontFamily, baseTextStyle) {
-                                val measureOffsets: (String, Float) -> FloatArray = { text, sp ->
+                            val layouts = remember(activeLines, maxWidthPx, availableForMainPx, density, isDuet, lyricFontFamily, baseTextStyle) {
+                                val minFontPx = with(density) { SHORT_LYRIC_MIN_FONT_SP.sp.toPx() }
+                                val maxFontPx = with(density) { (if (isDuet) 60f else SHORT_LYRIC_MAX_FONT_SP).sp.toPx() }
+                                val measure: (String, Float) -> ShortLyricMeasure = { text, fontPx ->
+                                    val fontSize = with(density) { fontPx.toSp() }
                                     val result = measurer.measure(
                                         text = text,
                                         style = baseTextStyle.copy(
-                                            fontSize = sp.sp,
+                                            fontSize = fontSize,
+                                            lineHeight = fontSize * SHORT_LYRIC_LINE_HEIGHT_FACTOR,
                                             fontWeight = FontWeight.ExtraBold,
                                             fontFamily = lyricFontFamily
                                         ),
                                         softWrap = false
                                     )
-                                    FloatArray(text.length + 1) { result.getHorizontalPosition(it, usePrimaryDirection = true) }
+                                    ShortLyricMeasure(
+                                        offsets = FloatArray(text.length + 1) { result.getHorizontalPosition(it, usePrimaryDirection = true) },
+                                        heightPx = result.size.height.toFloat()
+                                    )
                                 }
                                 val raw = activeLines.map { line ->
                                     computeShortLyricLayout(
                                         text = line.text,
                                         maxWidthPx = maxWidthPx,
                                         maxHeightPx = availableForMainPx,
-                                        maxSp = if (isDuet) 60f else SHORT_LYRIC_MAX_FONT_SP,
-                                        measureOffsets = measureOffsets
+                                        minFontPx = minFontPx,
+                                        maxFontPx = maxFontPx,
+                                        measure = measure
                                     )
                                 }
                                 if (isDuet) {
-                                    val sharedSp = raw.minOf { it.fontSizeSp }
+                                    val sharedFontPx = raw.minOf { it.fontSizePx }
                                     activeLines.map { line ->
                                         computeShortLyricLayout(
                                             text = line.text,
                                             maxWidthPx = maxWidthPx,
                                             maxHeightPx = availableForMainPx,
-                                            minSp = SHORT_LYRIC_MIN_FONT_SP.coerceAtMost(sharedSp),
-                                            maxSp = sharedSp,
-                                            measureOffsets = measureOffsets
+                                            minFontPx = minOf(minFontPx, sharedFontPx),
+                                            maxFontPx = sharedFontPx,
+                                            measure = measure
                                         )
                                     }
                                 } else {
@@ -362,38 +379,40 @@ fun FullScreenLyricsShortContent(
                                     } else {
                                         with(density) { (ceil(layout.wrapWidthPx) + SHORT_LYRIC_WRAP_SLACK_PX).toDp() }
                                     }
-                                    val mainFontSize = layout.fontSizeSp.sp
-                                    val mainLineHeight = (layout.fontSizeSp * SHORT_LYRIC_LINE_HEIGHT_FACTOR).sp
+                                    val mainFontSize = with(density) { layout.fontSizePx.toSp() }
+                                    val mainLineHeight = mainFontSize * SHORT_LYRIC_LINE_HEIGHT_FACTOR
 
                                     Column(
                                         modifier = Modifier.fillMaxWidth(),
                                         horizontalAlignment = horizontalAlign
                                     ) {
-                                        Box(modifier = Modifier.widthIn(max = wrapWidthDp)) {
-                                            if (line.words.isNotEmpty()) {
-                                                KaraokeLyricRow(
-                                                    line = line,
-                                                    currentPositionProvider = lyricPositionProvider,
-                                                    inactiveColor = highlightColor.copy(alpha = minOf(highlightColor.alpha, 0.45f)),
-                                                    activeColor = sungColor ?: MelodiaColors.TextPrimary,
-                                                    fontSize = mainFontSize,
-                                                    lineHeight = mainLineHeight,
-                                                    textAlign = textAlign,
-                                                    advancedEffect = advancedKaraokeEffect,
-                                                    isPlaying = isPlaying,
-                                                    isActive = true
-                                                )
-                                            } else {
-                                                Text(
-                                                    text = line.text,
-                                                    fontSize = mainFontSize,
-                                                    lineHeight = mainLineHeight,
-                                                    fontWeight = FontWeight.ExtraBold,
-                                                    fontFamily = lyricFontFamily,
-                                                    color = sungColor ?: MelodiaColors.TextPrimary,
-                                                    textAlign = textAlign,
-                                                    modifier = Modifier.fillMaxWidth()
-                                                )
+                                        CompositionLocalProvider(LocalTextStyle provides baseTextStyle) {
+                                            Box(modifier = Modifier.widthIn(max = wrapWidthDp)) {
+                                                if (line.words.isNotEmpty()) {
+                                                    KaraokeLyricRow(
+                                                        line = line,
+                                                        currentPositionProvider = lyricPositionProvider,
+                                                        inactiveColor = highlightColor.copy(alpha = minOf(highlightColor.alpha, 0.45f)),
+                                                        activeColor = sungColor ?: MelodiaColors.TextPrimary,
+                                                        fontSize = mainFontSize,
+                                                        lineHeight = mainLineHeight,
+                                                        textAlign = textAlign,
+                                                        advancedEffect = advancedKaraokeEffect,
+                                                        isPlaying = isPlaying,
+                                                        isActive = true
+                                                    )
+                                                } else {
+                                                    Text(
+                                                        text = line.text,
+                                                        fontSize = mainFontSize,
+                                                        lineHeight = mainLineHeight,
+                                                        fontWeight = FontWeight.ExtraBold,
+                                                        fontFamily = lyricFontFamily,
+                                                        color = sungColor ?: MelodiaColors.TextPrimary,
+                                                        textAlign = textAlign,
+                                                        modifier = Modifier.fillMaxWidth()
+                                                    )
+                                                }
                                             }
                                         }
 
@@ -402,13 +421,13 @@ fun FullScreenLyricsShortContent(
                                             Spacer(modifier = Modifier.height(if (isDuet) 4.dp else 10.dp))
                                             Text(
                                                 text = secondary,
-                                                fontSize = if (isDuet) 18.sp else ShortSecondaryFontSize,
+                                                fontSize = secondaryFontSize,
                                                 lineHeight = if (isDuet) 24.sp else 32.sp,
                                                 fontWeight = FontWeight.SemiBold,
                                                 fontFamily = lyricFontFamily,
                                                 color = secondaryColor ?: MelodiaColors.TextPrimary.copy(alpha = 0.78f),
                                                 textAlign = textAlign,
-                                                maxLines = 2,
+                                                maxLines = if (isDuet) 1 else 2,
                                                 overflow = TextOverflow.Ellipsis,
                                                 modifier = Modifier.fillMaxWidth()
                                             )
@@ -544,7 +563,8 @@ private fun ShortLyricsTopBar(
                 fontSize = 15.sp,
                 fontWeight = FontWeight.Bold,
                 maxLines = 1,
-                overflow = TextOverflow.Ellipsis
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f, fill = false)
             )
             if (artist.isNotBlank()) {
                 Text(
@@ -552,7 +572,8 @@ private fun ShortLyricsTopBar(
                     color = MelodiaColors.TextSecondary,
                     fontSize = 13.sp,
                     maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.widthIn(max = ShortTopBarArtistMaxWidth)
                 )
             }
         }
