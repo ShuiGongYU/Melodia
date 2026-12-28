@@ -47,11 +47,8 @@ import com.lin0721.linmusic.core.songlike.SongLikeRepository
 import com.lin0721.linmusic.core.ui.components.CollectPromptEvent
 import com.lin0721.linmusic.core.ui.components.PlaylistCollectItem
 import com.lin0721.linmusic.core.ui.components.PlaylistCollectState
-import com.lin0721.linmusic.feature.playlist.data.AlbumWorkRepository
 import com.lin0721.linmusic.feature.playlist.domain.SongCollectDelegate
 import com.lin0721.linmusic.feature.playlist.domain.TrackWorkInfo
-import com.lin0721.linmusic.feature.playlist.domain.findTrackWorkInfo
-import com.lin0721.linmusic.feature.playlist.domain.hasWorkTitleSeparator
 import com.lin0721.linmusic.feature.podcast.domain.PodcastProgressEntry
 import com.lin0721.linmusic.feature.podcast.ui.PodcastPlayerController
 import com.lin0721.linmusic.feature.podcast.ui.PodcastPlayerState
@@ -60,6 +57,7 @@ import com.lin0721.linmusic.feature.player.data.PlayerRepository
 import com.lin0721.linmusic.core.player.PersonalFmMode
 import com.lin0721.linmusic.core.player.PlaybackController
 import com.lin0721.linmusic.core.player.QueueItem
+import com.lin0721.linmusic.feature.player.domain.CurrentTrackWorkSource
 import com.lin0721.linmusic.feature.player.domain.SongWikiData
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
@@ -197,7 +195,7 @@ class PlayerViewModel(
     private val platformEnablement: PlatformEnablement = PlatformEnablement(settingsPreferences),
     private val platformArtistRouter: PlatformArtistRouter? = null,
     private val qqPlaybackService: QqPlaybackService? = null,
-    private val albumWorkRepository: AlbumWorkRepository? = null
+    trackWorkSource: CurrentTrackWorkSource? = null
 ) : ViewModel() {
 
     // 当前正在播放曲目所属的音质设置平台（非三大平台统一归到网易云）
@@ -499,8 +497,7 @@ class PlayerViewModel(
     private val _songDetailState = MutableStateFlow(PlayerSongDetailState())
     val songDetailState: StateFlow<PlayerSongDetailState> = _songDetailState.asStateFlow()
 
-    private val _currentTrackWork = MutableStateFlow<TrackWorkInfo?>(null)
-    val currentTrackWork: StateFlow<TrackWorkInfo?> = _currentTrackWork.asStateFlow()
+    val currentTrackWork: StateFlow<TrackWorkInfo?> = trackWorkSource?.current ?: MutableStateFlow(null)
 
     private val commentsController = CommentsSectionController(
         scope = viewModelScope,
@@ -905,7 +902,6 @@ class PlayerViewModel(
             isKugou = isKugou,
             albumName = albumName
         )
-        _currentTrackWork.value = null
         resetLyricPlayback()
     }
 
@@ -988,22 +984,21 @@ class PlayerViewModel(
                     )
                 }
                 val validArtists = track.ar.filter { it.id > 0 }
-                coroutineScope {
-                    launch { loadTrackWork(songId, track) }
-                    if (validArtists.isNotEmpty()) {
-                        val initialItems = validArtists.map { ar ->
-                            ArtistCardItem(
-                                artistId = ar.id,
-                                artistName = ar.name,
-                                isLoading = true
-                            )
-                        }
-                        _songDetailState.update {
-                            it.copy(
-                                artists = initialItems,
-                                selectedArtistIndex = 0
-                            )
-                        }
+                if (validArtists.isNotEmpty()) {
+                    val initialItems = validArtists.map { ar ->
+                        ArtistCardItem(
+                            artistId = ar.id,
+                            artistName = ar.name,
+                            isLoading = true
+                        )
+                    }
+                    _songDetailState.update {
+                        it.copy(
+                            artists = initialItems,
+                            selectedArtistIndex = 0
+                        )
+                    }
+                    coroutineScope {
                         // 并发异步加载全部艺人的卡片详情与关注状态
                         validArtists.forEach { ar ->
                             launch { loadSingleArtistCard(ar.id) }
@@ -1012,44 +1007,18 @@ class PlayerViewModel(
                         val firstId = validArtists.first().id
                         launch { loadArtistAlbums(firstId) }
                         launch { loadSimilarArtists(firstId) }
-                    } else {
-                        _songDetailState.update {
-                            it.copy(
-                                artists = emptyList(),
-                                selectedArtistIndex = 0,
-                                artistAlbums = emptyList(),
-                                similarArtists = emptyList()
-                            )
-                        }
+                    }
+                } else {
+                    _songDetailState.update {
+                        it.copy(
+                            artists = emptyList(),
+                            selectedArtistIndex = 0,
+                            artistAlbums = emptyList(),
+                            similarArtists = emptyList()
+                        )
                     }
                 }
             }
-        }
-    }
-
-    private suspend fun loadTrackWork(songId: Long, track: Track) {
-        val repo = albumWorkRepository ?: return
-        val detailState = _songDetailState.value
-        if (songId <= 0L || detailState.isExternal || detailState.isLocalOnly || podcastPlayer.state.value.isPodcast) {
-            return
-        }
-        val albumId = track.al.id
-        if (albumId <= 0L) {
-            if (currentSongId == songId) _currentTrackWork.value = null
-            return
-        }
-        val cached = repo.peekCached(albumId)
-        val works = if (cached != null) {
-            cached
-        } else {
-            val title = track.name.ifBlank {
-                playerManager.currentQueueItem.value?.takeIf { it.songId == songId }?.title.orEmpty()
-            }
-            if (!hasWorkTitleSeparator(title)) return
-            repo.getAlbumWorks(albumId)
-        }
-        if (currentSongId == songId) {
-            _currentTrackWork.value = findTrackWorkInfo(works, songId)
         }
     }
 

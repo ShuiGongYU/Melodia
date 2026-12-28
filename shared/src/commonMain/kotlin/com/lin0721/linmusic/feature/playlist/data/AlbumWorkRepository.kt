@@ -32,8 +32,8 @@ class AlbumWorkRepository(
     }
     private val inFlight = HashMap<Long, Deferred<Result<List<AlbumWork>>>>()
 
-    fun peekCached(albumId: Long): List<AlbumWork>? = synchronized(lock) {
-        memoryCache[albumId]
+    fun peekWorksOfSong(songId: Long): List<AlbumWork>? = synchronized(lock) {
+        memoryCache.values.firstOrNull { works -> works.any { work -> work.movements.any { it.songId == songId } } }
     }
 
     suspend fun getAlbumWorks(albumId: Long): List<AlbumWork> {

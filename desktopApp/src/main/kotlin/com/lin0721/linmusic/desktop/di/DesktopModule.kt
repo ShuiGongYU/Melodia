@@ -704,7 +704,7 @@ val desktopViewModelModule = module {
             artistAvatarResolver = getOrNull(),
             platformArtistRouter = getOrNull(),
             qqPlaybackService = getOrNull(),
-            albumWorkRepository = getOrNull()
+            trackWorkSource = getOrNull()
         )
     }
     singleOf(::ListenTogetherViewModel)

@@ -111,6 +111,8 @@ data class SongRowData(
     val durationText: String? = null,
     // 外部平台来源：品牌色圆点加灰字，与当前账号同平台时不显示
     val platform: MusicPlatform? = null,
+    // 长按复制的歌名，为空时复制展示的 title
+    val copyTitle: String? = null,
     // 长按复制的歌手文本，为空时复制展示的 artist（artist 掺了专辑等附加信息时单独指定）
     val copyArtist: String? = null,
     // 网易云歌曲 id，非空时按开关显示最高音质徽标；外部平台、播客留空
@@ -299,7 +301,7 @@ fun SongRow(
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier
                             .weight(1f, fill = false)
-                            .then(if (copyable && enabled) Modifier.copyOnLongClick(data.title, S.coreUi.copyLabelTitle, onClick) else Modifier)
+                            .then(if (copyable && enabled) Modifier.copyOnLongClick(data.copyTitle ?: data.title, S.coreUi.copyLabelTitle, onClick) else Modifier)
                     )
                     if (showsPlatformBadge(data.platform)) {
                         Spacer(Modifier.width(6.dp))

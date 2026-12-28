@@ -22,7 +22,7 @@ import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import com.lin0721.linmusic.core.i18n.AppI18n
 import com.lin0721.linmusic.core.player.NowPlaying
-import com.lin0721.linmusic.desktop.ui.playlist.resolveTrackWork
+import com.lin0721.linmusic.feature.playlist.domain.resolveTrackWork
 import com.lin0721.linmusic.desktop.ui.shell.DesktopNavigator
 import com.lin0721.linmusic.desktop.ui.shell.LocalDesktopNavigator
 import com.lin0721.linmusic.desktop.ui.theme.DesktopColors

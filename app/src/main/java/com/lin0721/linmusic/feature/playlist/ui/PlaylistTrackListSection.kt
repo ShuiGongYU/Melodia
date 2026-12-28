@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -52,6 +51,7 @@ import com.lin0721.linmusic.core.ui.theme.uiSpec
 import com.lin0721.linmusic.core.ui.theme.uiTween
 import com.lin0721.linmusic.feature.playlist.domain.AlbumWork
 import com.lin0721.linmusic.feature.playlist.domain.AlbumWorkListItem
+import com.lin0721.linmusic.feature.playlist.domain.formatWorkPerformers
 
 // 切歌单排序方式时的行位移动画：与 Library 筛选胶囊的增删动效同一套规格
 private val trackPlacementSpec = spring<IntOffset>(
@@ -235,6 +235,7 @@ private fun Track.toSongRowData(
 ): SongRowData = SongRowData(
     id = id,
     title = titleOverride?.takeIf { it.isNotBlank() } ?: name,
+    copyTitle = name,
     artist = ar.joinToString(" • ") { it.name },
     coverUrl = al.picUrl,
     isVip = fee == 1,
@@ -245,7 +246,7 @@ private fun Track.toSongRowData(
 )
 
 @Composable
-private fun RowScope.PlaylistTrackTrailingSlot(
+private fun PlaylistTrackTrailingSlot(
     track: Track,
     likedSongIds: Set<Long>,
     isLoggedIn: Boolean,

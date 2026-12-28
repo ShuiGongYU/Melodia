@@ -46,12 +46,4 @@ class TrackWorkDisplayTest {
         val resolved = resolveTrackWorkDisplay(100L, "Full Title", "Artist", noComposer)
         assertEquals("Piano Sonata No.1", resolved.miniSubtitle)
     }
-
-    @Test
-    fun fallsBackToFullTitleWhenMovementNameBlank() {
-        val blankMovement = sampleWork.copy(movementName = "")
-        val resolved = resolveTrackWorkDisplay(100L, "Full Title", "Artist", blankMovement)
-        assertEquals("Full Title", resolved.primaryTitle)
-        assertEquals("Piano Sonata No.1", resolved.workName)
-    }
 }

@@ -44,28 +44,8 @@ import com.lin0721.linmusic.desktop.ui.components.MenuItem
 import com.lin0721.linmusic.desktop.ui.theme.DesktopColors
 import com.lin0721.linmusic.feature.playlist.domain.AlbumWork
 import com.lin0721.linmusic.feature.playlist.domain.AlbumWorkListItem
-import com.lin0721.linmusic.feature.playlist.domain.TrackWorkInfo
-import com.lin0721.linmusic.feature.playlist.domain.WorkCredit
 import com.lin0721.linmusic.feature.playlist.domain.findAlbumWorkItemIndex
-
-// 核对 songId，防止切歌期间残留上一首的作品信息
-internal fun resolveTrackWork(work: TrackWorkInfo?, songId: Long?): TrackWorkInfo? =
-    work?.takeIf { songId != null && it.songId == songId }
-
-internal fun formatWorkPerformers(
-    performers: List<WorkCredit>,
-    roleLabel: (String) -> String
-): String = performers.mapNotNull { credit ->
-    val name = credit.name.trim()
-    if (name.isEmpty()) return@mapNotNull null
-    val role = roleLabel(credit.role.trim()).trim()
-    if (role.isEmpty()) name else "$role $name"
-}.joinToString(" · ")
-
-internal fun formatPlayerBarWorkSubtitle(work: TrackWorkInfo): String {
-    val composer = work.composer?.trim().orEmpty()
-    return if (composer.isNotEmpty()) "${work.workName} · $composer" else work.workName
-}
+import com.lin0721.linmusic.feature.playlist.domain.formatWorkPerformers
 
 internal fun albumWorkLazyIndex(
     items: List<AlbumWorkListItem>,

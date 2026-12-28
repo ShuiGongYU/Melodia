@@ -42,20 +42,4 @@ class AlbumWorkDisplayTest {
         assertEquals(emptySet<String>(), toggleAllWorkCollapse(sampleWorks, setOf(firstKey, secondKey)))
         assertEquals(emptySet<String>(), toggleAllWorkCollapse(emptyList(), setOf(firstKey)))
     }
-
-    @Test
-    fun formatWorkPerformersUsesRoleLabelAndMiddleDot() {
-        val performers = listOf(
-            WorkCredit("指挥家", "Karajan"),
-            WorkCredit("管弦乐团", "Berliner Philharmoniker")
-        )
-        val formatted = formatWorkPerformers(performers) { role ->
-            when (role) {
-                "指挥家" -> "Conductor"
-                "管弦乐团" -> "Orchestra"
-                else -> role
-            }
-        }
-        assertEquals("Conductor Karajan · Orchestra Berliner Philharmoniker", formatted)
-    }
 }

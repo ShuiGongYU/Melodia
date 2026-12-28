@@ -25,7 +25,7 @@ import com.lin0721.linmusic.core.plugin.PlayerLayoutView
 import com.lin0721.linmusic.core.plugin.layoutShape
 import com.lin0721.linmusic.desktop.ui.player.PlayerBarParts
 import com.lin0721.linmusic.desktop.ui.player.rememberPlaybackParts
-import com.lin0721.linmusic.desktop.ui.playlist.resolveTrackWork
+import com.lin0721.linmusic.feature.playlist.domain.resolveTrackWork
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box

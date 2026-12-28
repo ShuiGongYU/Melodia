@@ -252,7 +252,7 @@ val viewModelModule = module {
             artistAvatarResolver = getOrNull(),
             platformArtistRouter = getOrNull(),
             qqPlaybackService = getOrNull(),
-            albumWorkRepository = getOrNull()
+            trackWorkSource = getOrNull()
         )
     }
     viewModelOf(::SettingsViewModel)

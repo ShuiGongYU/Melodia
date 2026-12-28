@@ -181,4 +181,31 @@ class AlbumWorkParserTest {
         assertEquals("Part: One", raw[0].movements[0].name)
         assertTrue(raw[0].performers.isEmpty())
     }
+
+    @Test
+    fun resolveTrackWorkMatchesSongIdOnly() {
+        val info = workInfo("Beethoven")
+        assertEquals(info, resolveTrackWork(info, 42L))
+        assertNull(resolveTrackWork(info, 99L))
+        assertNull(resolveTrackWork(info, null))
+        assertNull(resolveTrackWork(null, 42L))
+    }
+
+    @Test
+    fun findTrackWorkInfoSkipsBlankMovementName() {
+        val works = listOf(AlbumWork("Sonata", null, emptyList(), listOf(AlbumMovement(1L, ""), AlbumMovement(2L, "Adagio"))))
+        assertNull(findTrackWorkInfo(works, 1L))
+        assertEquals("Adagio", findTrackWorkInfo(works, 2L)?.movementName)
+    }
+
+    @Test
+    fun formatPerformersAndPlayerBarSubtitle() {
+        val credits = listOf(WorkCredit("指挥家", "Karajan"), WorkCredit("管弦乐团", "Berliner Philharmoniker"))
+        val labels = mapOf("指挥家" to "Conductor", "管弦乐团" to "Orchestra")
+        assertEquals("Conductor Karajan · Orchestra Berliner Philharmoniker", formatWorkPerformers(credits) { labels.getValue(it) })
+        assertEquals("Sonata No.1 · Beethoven", formatPlayerBarWorkSubtitle(workInfo("Beethoven")))
+        assertEquals("Sonata No.1", formatPlayerBarWorkSubtitle(workInfo(null)))
+    }
+
+    private fun workInfo(composer: String?) = TrackWorkInfo(42L, "1. Allegro", "Sonata No.1", composer, emptyList())
 }

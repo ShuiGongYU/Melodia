@@ -123,8 +123,8 @@ import com.lin0721.linmusic.desktop.ui.icons.PlayerBarIcons
 import com.lin0721.linmusic.desktop.ui.nowplaying.NowPlayingArtists
 import com.lin0721.linmusic.desktop.ui.nowplaying.NowPlayingSongTitle
 import com.lin0721.linmusic.desktop.ui.nowplaying.SleepTimerMenuItems
-import com.lin0721.linmusic.desktop.ui.playlist.formatPlayerBarWorkSubtitle
-import com.lin0721.linmusic.desktop.ui.playlist.resolveTrackWork
+import com.lin0721.linmusic.feature.playlist.domain.formatPlayerBarWorkSubtitle
+import com.lin0721.linmusic.feature.playlist.domain.resolveTrackWork
 import com.lin0721.linmusic.desktop.ui.shell.LocalDesktopNavigator
 import com.lin0721.linmusic.desktop.ui.theme.DesktopColors
 import com.lin0721.linmusic.desktop.ui.theme.numericTextStyle

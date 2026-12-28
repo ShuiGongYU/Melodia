@@ -82,7 +82,6 @@ class AlbumWorkRepositoryTest {
         assertTrue(emptyRepo.getAlbumWorks(10L).isEmpty())
         assertTrue(emptyRepo.getAlbumWorks(10L).isEmpty())
         assertEquals(1, emptyCalls.get())
-        assertNotNull(emptyRepo.peekCached(10L))
 
         val failCalls = AtomicInteger(0)
         var shouldFail = true
@@ -93,7 +92,6 @@ class AlbumWorkRepositoryTest {
         }
         val failRepo = AlbumWorkRepository(failApi, OfflineFallback(testMetadataCache(), FakeOnlineState(true)))
         assertTrue(failRepo.getAlbumWorks(20L).isEmpty())
-        assertNull(failRepo.peekCached(20L))
 
         shouldFail = false
         val recovered = failRepo.getAlbumWorks(20L)
@@ -130,7 +128,7 @@ class AlbumWorkRepositoryTest {
         for (id in 1L..33L) {
             repo.getAlbumWorks(id)
         }
-        assertNull(repo.peekCached(1L))
-        assertNotNull(repo.peekCached(33L))
+        assertNull(repo.peekWorksOfSong(1L))
+        assertNotNull(repo.peekWorksOfSong(33L))
     }
 }

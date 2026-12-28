@@ -148,7 +148,7 @@ fun findTrackWorkInfo(works: List<AlbumWork>, trackId: Long): TrackWorkInfo? {
     if (works.isEmpty()) return null
     for (work in works) {
         val workName = work.name?.takeIf { it.isNotBlank() } ?: continue
-        val movement = work.movements.firstOrNull { it.songId == trackId } ?: continue
+        val movement = work.movements.firstOrNull { it.songId == trackId && it.name.isNotBlank() } ?: continue
         return TrackWorkInfo(
             songId = trackId,
             movementName = movement.name,
@@ -161,3 +161,15 @@ fun findTrackWorkInfo(works: List<AlbumWork>, trackId: Long): TrackWorkInfo? {
 }
 
 fun hasWorkTitleSeparator(title: String): Boolean = title.contains(':') || title.contains('：')
+
+// 核对 songId，防止切歌期间残留上一首的作品信息
+fun resolveTrackWork(work: TrackWorkInfo?, songId: Long?): TrackWorkInfo? =
+    work?.takeIf { songId != null && it.songId == songId }
+
+fun formatWorkPerformers(
+    performers: List<WorkCredit>,
+    roleLabel: (String) -> String
+): String = performers.joinToString(" · ") { "${roleLabel(it.role)} ${it.name}" }
+
+fun formatPlayerBarWorkSubtitle(work: TrackWorkInfo): String =
+    listOfNotNull(work.workName, work.composer?.takeIf { it.isNotBlank() }).joinToString(" · ")

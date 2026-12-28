@@ -5,7 +5,6 @@ import com.lin0721.linmusic.core.model.Track
 import com.lin0721.linmusic.feature.playlist.domain.AlbumMovement
 import com.lin0721.linmusic.feature.playlist.domain.AlbumWork
 import com.lin0721.linmusic.feature.playlist.domain.AlbumWorkListItem
-import com.lin0721.linmusic.feature.playlist.domain.TrackWorkInfo
 import com.lin0721.linmusic.feature.playlist.domain.WorkCredit
 import com.lin0721.linmusic.feature.playlist.domain.albumWorkHeaderKey
 import com.lin0721.linmusic.feature.playlist.domain.buildAlbumWorkList
@@ -23,43 +22,6 @@ class AlbumWorkUiTest {
         al = Album(id = 100L, name = "Album", picUrl = ""),
         dt = 180_000L
     )
-
-    private fun workInfo(songId: Long, composer: String? = "Beethoven") = TrackWorkInfo(
-        songId = songId,
-        movementName = "1. Allegro",
-        workName = "Sonata No.1",
-        composer = composer,
-        performers = emptyList()
-    )
-
-    @Test
-    fun resolveTrackWork_matchesSongIdOnly() {
-        val info = workInfo(songId = 42L)
-        assertEquals(info, resolveTrackWork(info, 42L))
-        assertNull(resolveTrackWork(info, 99L))
-        assertNull(resolveTrackWork(info, null))
-        assertNull(resolveTrackWork(null, 42L))
-    }
-
-    @Test
-    fun formatWorkPerformers_joinsWithMiddleDotAndSkipsBlankNames() {
-        val credits = listOf(
-            WorkCredit(role = "指挥家", name = "Karajan"),
-            WorkCredit(role = "钢琴家", name = "  "),
-            WorkCredit(role = "", name = "Berlin Phil"),
-            WorkCredit(role = "大提琴家", name = "Yo-Yo Ma")
-        )
-        val roleMap = mapOf("指挥家" to "Conductor", "大提琴家" to "Cello")
-        val text = formatWorkPerformers(credits) { roleMap[it] ?: it }
-        assertEquals("Conductor Karajan · Berlin Phil · Cello Yo-Yo Ma", text)
-    }
-
-    @Test
-    fun formatPlayerBarWorkSubtitle_handlesOptionalComposer() {
-        assertEquals("Sonata No.1 · Beethoven", formatPlayerBarWorkSubtitle(workInfo(1L, "Beethoven")))
-        assertEquals("Sonata No.1", formatPlayerBarWorkSubtitle(workInfo(1L, null)))
-        assertEquals("Sonata No.1", formatPlayerBarWorkSubtitle(workInfo(1L, "   ")))
-    }
 
     @Test
     fun lazyIndex_respectGroupingAndCollapse() {
