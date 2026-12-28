@@ -26,7 +26,7 @@ import com.lin0721.linmusic.core.plugin.layoutShape
 import com.lin0721.linmusic.desktop.ui.player.PlayerBarParts
 import com.lin0721.linmusic.desktop.ui.player.rememberPlaybackParts
 import com.lin0721.linmusic.desktop.ui.track.LocalShowSongTranslation
-import com.lin0721.linmusic.feature.playlist.domain.movementTranslation
+import com.lin0721.linmusic.feature.playlist.domain.playingTranslation
 import com.lin0721.linmusic.feature.playlist.domain.resolveTrackWork
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -128,12 +128,7 @@ fun NowPlayingPanel(
     val currentWork by playerViewModel.currentTrackWork.collectAsState()
     val activeWork = resolveTrackWork(currentWork, track.songId)
     val showSongTranslation = LocalShowSongTranslation.current
-    val rawDetailTranslation = detailState.songDetail?.takeIf { it.id == track.songId }?.translatedName
-    val displayTranslation = if (showSongTranslation && !rawDetailTranslation.isNullOrBlank()) {
-        if (activeWork != null) movementTranslation(rawDetailTranslation) else rawDetailTranslation
-    } else {
-        null
-    }
+    val displayTranslation = playingTranslation(detailState.songDetail, track.songId, activeWork).takeIf { showSongTranslation }
 
     val navigator = LocalDesktopNavigator.current
     val scope = rememberCoroutineScope()
@@ -387,12 +382,7 @@ private fun PluginNowPlayingTree(
                 val activeWork = resolveTrackWork(currentWork, track.songId)
                 val detailState by playerViewModel.songDetailState.collectAsState()
                 val showSongTranslation = LocalShowSongTranslation.current
-                val rawDetailTranslation = detailState.songDetail?.takeIf { it.id == track.songId }?.translatedName
-                val displayTranslation = if (showSongTranslation && !rawDetailTranslation.isNullOrBlank()) {
-                    if (activeWork != null) movementTranslation(rawDetailTranslation) else rawDetailTranslation
-                } else {
-                    null
-                }
+                val displayTranslation = playingTranslation(detailState.songDetail, track.songId, activeWork).takeIf { showSongTranslation }
                 NowPlayingSongTitle(track, playerViewModel, fontSize = (22 * scale).sp, fontWeight = FontWeight.Bold, maxLines = node.maxLines)
                 if (displayTranslation != null) {
                     Text(

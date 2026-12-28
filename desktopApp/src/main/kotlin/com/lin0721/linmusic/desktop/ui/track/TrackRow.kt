@@ -68,6 +68,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.withLink
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
@@ -452,19 +453,14 @@ private fun TrackRowLeadingContent(
     val showSongTranslation = LocalShowSongTranslation.current
     val resolvedTitle = displayTitle?.takeIf { it.isNotBlank() } ?: track.name
     val inlineTranslation = if (!compactWorkRow && showSongTranslation) {
-        track.translatedName?.takeIf { it.isNotBlank() && it != resolvedTitle }
+        track.translatedName
     } else {
         null
     }
-    val titleTextColor = if (isCurrent) DesktopColors.AccentText else DesktopColors.TextPrimary
     val titleAnnotated = buildAnnotatedString {
         append(resolvedTitle)
         if (inlineTranslation != null) {
-            pushStyle(SpanStyle(color = DesktopColors.TextGray))
-            append("（")
-            append(inlineTranslation)
-            append("）")
-            pop()
+            withStyle(SpanStyle(color = DesktopColors.TextGray)) { append("（$inlineTranslation）") }
         }
     }
     if (selection != null) {
@@ -506,7 +502,7 @@ private fun TrackRowLeadingContent(
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
                 titleAnnotated,
-                color = titleTextColor,
+                color = if (isCurrent) DesktopColors.AccentText else DesktopColors.TextPrimary,
                 fontSize = 15.sp,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -522,53 +518,12 @@ private fun TrackRowLeadingContent(
             localLevel = localQualityLevel.takeIf { sourcePlatform == null }
         )
         val showVip = sourcePlatform == null && track.fee == 1 && LocalShowSongVipBadge.current
-        if (compactWorkRow) {
-            val workTranslation = movementTranslation?.takeIf { showSongTranslation && it.isNotBlank() }
-            val hasArtists = showArtist && track.ar.isNotEmpty()
-            if (showVip || qualityBadge != null || workTranslation != null || hasArtists) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    if (showVip) {
-                        SongVipBadgeTag(Modifier.padding(end = 6.dp))
-                    }
-                    AnimatedSongQualityBadge(qualityBadge)
-                    val subtitle = buildAnnotatedString {
-                        if (workTranslation != null) {
-                            append(workTranslation)
-                        }
-                        if (workTranslation != null && hasArtists) {
-                            append(" · ")
-                        }
-                        if (hasArtists) {
-                            append(
-                                artistLinks(
-                                    artists = track.ar,
-                                    onClick = { id, name ->
-                                        val eid = artistEntityIds[id]
-                                        if (eid != null) navigator.openArtistEntity(eid, name) else navigator.openArtist(id, name)
-                                    },
-                                    clickableIds = artistEntityIds.keys
-                                )
-                            )
-                        }
-                    }
-                    if (subtitle.isNotEmpty()) {
-                        Text(
-                            subtitle,
-                            color = DesktopColors.TextGray,
-                            fontSize = 13.sp,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                }
-            }
-        } else {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                if (showVip) {
-                    SongVipBadgeTag(Modifier.padding(end = 6.dp))
-                }
-                AnimatedSongQualityBadge(qualityBadge)
-                Text(
+        val subtitle = buildAnnotatedString {
+            val translation = movementTranslation?.takeIf { compactWorkRow && showSongTranslation && it.isNotBlank() }
+            translation?.let(::append)
+            if (showArtist && track.ar.isNotEmpty()) {
+                if (translation != null) append(" · ")
+                append(
                     artistLinks(
                         artists = track.ar,
                         onClick = { id, name ->
@@ -576,7 +531,19 @@ private fun TrackRowLeadingContent(
                             if (eid != null) navigator.openArtistEntity(eid, name) else navigator.openArtist(id, name)
                         },
                         clickableIds = artistEntityIds.keys
-                    ),
+                    )
+                )
+            }
+        }
+        // 乐章行没有副标题时不占位，标题垂直居中
+        if (!compactWorkRow || showVip || qualityBadge != null || subtitle.isNotEmpty()) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (showVip) {
+                    SongVipBadgeTag(Modifier.padding(end = 6.dp))
+                }
+                AnimatedSongQualityBadge(qualityBadge)
+                Text(
+                    subtitle,
                     color = DesktopColors.TextGray,
                     fontSize = 13.sp,
                     maxLines = 1,

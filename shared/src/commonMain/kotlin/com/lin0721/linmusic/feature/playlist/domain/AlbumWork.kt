@@ -1,5 +1,6 @@
 package com.lin0721.linmusic.feature.playlist.domain
 
+import com.lin0721.linmusic.core.model.Track
 import com.lin0721.linmusic.feature.playlist.data.ShowreelDto
 import kotlinx.serialization.Serializable
 
@@ -175,8 +176,11 @@ fun splitWorkTranslation(text: String): Pair<String, String>? {
     return if (workPart.isNotEmpty() && movementPart.isNotEmpty()) workPart to movementPart else null
 }
 
-fun movementTranslation(translatedName: String): String =
-    splitWorkTranslation(translatedName)?.second ?: translatedName
+// 正在播放曲目的译名；有作品信息时作品名已单独显示，只取乐章部分
+fun playingTranslation(songDetail: Track?, songId: Long?, work: TrackWorkInfo?): String? {
+    val translated = songDetail?.takeIf { it.id == songId }?.translatedName ?: return null
+    return if (work == null) translated else splitWorkTranslation(translated)?.second ?: translated
+}
 
 fun findTrackWorkInfo(works: List<AlbumWork>, trackId: Long): TrackWorkInfo? {
     if (works.isEmpty()) return null

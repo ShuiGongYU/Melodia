@@ -256,8 +256,16 @@ class AlbumWorkParserTest {
             "维瓦尔第《四季》：G小调小提琴第二协奏曲 RV 315，《夏》" to "第三乐章：急板",
             splitWorkTranslation("维瓦尔第《四季》：G小调小提琴第二协奏曲 RV 315，《夏》第三乐章：急板")
         )
-        assertEquals("第1乐章 快板", movementTranslation("f小调第1号钢琴奏鸣曲，作品 2 - 第1乐章 快板"))
-        assertEquals("降E大调第2号夜曲，作品 9", movementTranslation("降E大调第2号夜曲，作品 9"))
+    }
+
+    @Test
+    fun playingTranslationKeepsMovementPartOnlyForWorks() {
+        val full = "f小调第1号钢琴奏鸣曲，作品 2 - 第1乐章 快板"
+        val detail = Track(id = 42L, name = "Sonata: 1. Allegro", tns = listOf(full))
+        assertEquals("第1乐章 快板", playingTranslation(detail, 42L, workInfo(null)))
+        assertEquals(full, playingTranslation(detail, 42L, null))
+        assertNull(playingTranslation(detail, 7L, null))
+        assertEquals("夜曲第2首", playingTranslation(detail.copy(tns = listOf("夜曲第2首")), 42L, workInfo(null)))
     }
 
     private fun workInfo(composer: String?) = TrackWorkInfo(42L, "1. Allegro", "Sonata No.1", composer, emptyList())
