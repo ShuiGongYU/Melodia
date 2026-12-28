@@ -411,6 +411,13 @@ object EnStrings : MelodiaStrings {
         override val playerModeAutoSubtitle = "Auto: Full screen in portrait, side panel in landscape"
         override val playerModeFullscreenSubtitle = "Full Screen: Tap to expand, Back to collapse"
         override val playerModePickerTitle = "Player Page Mode"
+        override val playerStyleTitle = "Player Style"
+        override val playerStyleLandscapeLabel = "Landscape"
+        override val playerStylePortraitLabel = "Portrait"
+        override val playerStyleCover = "Full cover"
+        override val playerStyleSleeve = "Sleeve"
+        override val playerStyleLyrics = "Lyrics first"
+        override val playerStyleFade = "Fading cover"
         override val sidePositionRight = "Right"
         override val sidePositionLeft = "Left"
         override val sidePositionPickerTitle = "Side Panel Position"
@@ -544,6 +551,7 @@ object EnStrings : MelodiaStrings {
             SettingsSearchEntryText("appearance_bottom_bar_gradient", "APPEARANCE", 1, "Gradient Bottom Bar", "bottom bar gradient transparent blur"),
             SettingsSearchEntryText("appearance_start_in_library", "APPEARANCE", 1, "Open Library on Launch", "cold start home"),
             SettingsSearchEntryText("appearance_player_mode", "APPEARANCE", 2, "Player Page Mode", "fullscreen side panel tablet landscape"),
+            SettingsSearchEntryText("appearance_player_style", "APPEARANCE", 2, "Player Style", "tablet landscape portrait full cover sleeve fading lyrics first"),
             SettingsSearchEntryText("appearance_side_position", "APPEARANCE", 2, "Side Panel Position", "left right"),
             SettingsSearchEntryText("appearance_side_pinned", "APPEARANCE", 2, "Pin Side Player", "back button"),
             SettingsSearchEntryText("appearance_home_recent_play", "APPEARANCE", 3, "Home Recently Played", "home declutter hide"),
@@ -607,6 +615,9 @@ object EnStrings : MelodiaStrings {
 
         override fun playerModeSideSubtitle(positionLabel: String) =
             "Side Panel: Docked on the ${positionLabel.lowercase()}, beside content"
+
+        override fun playerStyleSummary(landscapeLabel: String, portraitLabel: String) =
+            "Landscape: $landscapeLabel · Portrait: $portraitLabel"
 
         override fun sidePlayerPositionTitle(positionLabel: String) = "Side Panel Position: $positionLabel"
 

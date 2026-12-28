@@ -15,6 +15,8 @@ import com.lin0721.linmusic.core.preferences.NotificationButtonSetting
 import com.lin0721.linmusic.core.preferences.PlayerButtonLayout
 import com.lin0721.linmusic.core.preferences.PlayerButtonLayoutConfig
 import com.lin0721.linmusic.core.preferences.SettingsPreferences
+import com.lin0721.linmusic.core.preferences.TabletLandscapeStyle
+import com.lin0721.linmusic.core.preferences.TabletPortraitStyle
 import com.lin0721.linmusic.core.preferences.ThemeMode
 import com.lin0721.linmusic.core.preferences.ThemeSettings
 import com.lin0721.linmusic.core.preferences.UiScale
@@ -233,6 +235,10 @@ class SettingsViewModel(
     val startInLibrary = settingsPreferences.startInLibrary.asState(false)
 
     val playerPageMode = settingsPreferences.playerPageMode.asState(SettingsPreferences.PLAYER_PAGE_MODE_AUTO)
+
+    val tabletLandscapeStyle = settingsPreferences.tabletLandscapeStyle.asState(TabletLandscapeStyle.COVER)
+
+    val tabletPortraitStyle = settingsPreferences.tabletPortraitStyle.asState(TabletPortraitStyle.COVER)
 
     val sidePlayerPinned = settingsPreferences.sidePlayerPinned.asState(true)
 
@@ -594,6 +600,14 @@ class SettingsViewModel(
     fun updateStartInLibrary(enabled: Boolean) = launchSave { settingsPreferences.saveStartInLibrary(enabled) }
 
     fun updatePlayerPageMode(mode: String) = launchSave { settingsPreferences.savePlayerPageMode(mode) }
+
+    fun updateTabletLandscapeStyle(style: TabletLandscapeStyle) = launchSave {
+        settingsPreferences.saveTabletLandscapeStyle(style)
+    }
+
+    fun updateTabletPortraitStyle(style: TabletPortraitStyle) = launchSave {
+        settingsPreferences.saveTabletPortraitStyle(style)
+    }
 
     fun updateSidePlayerPinned(pinned: Boolean) = launchSave { settingsPreferences.saveSidePlayerPinned(pinned) }
 

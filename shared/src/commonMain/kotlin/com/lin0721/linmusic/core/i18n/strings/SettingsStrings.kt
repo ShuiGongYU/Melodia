@@ -163,6 +163,13 @@ interface SettingsStrings {
     val playerModeAutoSubtitle: String
     val playerModeFullscreenSubtitle: String
     val playerModePickerTitle: String
+    val playerStyleTitle: String
+    val playerStyleLandscapeLabel: String
+    val playerStylePortraitLabel: String
+    val playerStyleCover: String
+    val playerStyleSleeve: String
+    val playerStyleLyrics: String
+    val playerStyleFade: String
     val sidePositionRight: String
     val sidePositionLeft: String
     val sidePositionPickerTitle: String
@@ -214,6 +221,7 @@ interface SettingsStrings {
     fun bottomBarCustomizationSubtitle(enabledItems: String): String
     fun playerPageModeTitle(modeLabel: String): String
     fun playerModeSideSubtitle(positionLabel: String): String
+    fun playerStyleSummary(landscapeLabel: String, portraitLabel: String): String
     fun sidePlayerPositionTitle(positionLabel: String): String
     fun sidePlayerPositionSubtitle(positionLabel: String): String
 }

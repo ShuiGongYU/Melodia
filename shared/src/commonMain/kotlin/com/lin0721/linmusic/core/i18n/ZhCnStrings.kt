@@ -404,6 +404,13 @@ object ZhCnStrings : MelodiaStrings {
         override val playerModeAutoSubtitle = "自动：竖屏全屏式，横屏侧边小窗式"
         override val playerModeFullscreenSubtitle = "全屏式：点击展开，返回直接收起"
         override val playerModePickerTitle = "选择播放页模式"
+        override val playerStyleTitle = "播放页样式"
+        override val playerStyleLandscapeLabel = "横屏"
+        override val playerStylePortraitLabel = "竖屏"
+        override val playerStyleCover = "整幅封面"
+        override val playerStyleSleeve = "唱片封套"
+        override val playerStyleLyrics = "歌词主场"
+        override val playerStyleFade = "封面渐隐"
         override val sidePositionRight = "右侧"
         override val sidePositionLeft = "左侧"
         override val sidePositionPickerTitle = "选择侧边播放页位置"
@@ -537,6 +544,7 @@ object ZhCnStrings : MelodiaStrings {
             SettingsSearchEntryText("appearance_bottom_bar_gradient", "APPEARANCE", 1, "底栏渐变透明", "底栏 底部导航栏 渐变 透明 模糊"),
             SettingsSearchEntryText("appearance_start_in_library", "APPEARANCE", 1, "启动默认打开音乐库", "冷启动 首页"),
             SettingsSearchEntryText("appearance_player_mode", "APPEARANCE", 2, "播放页模式", "全屏式 侧边小窗 平板 横屏"),
+            SettingsSearchEntryText("appearance_player_style", "APPEARANCE", 2, "播放页样式", "平板 横屏 竖屏 整幅封面 唱片封套 封面渐隐 歌词主场"),
             SettingsSearchEntryText("appearance_side_position", "APPEARANCE", 2, "侧边播放页位置", "左侧 右侧"),
             SettingsSearchEntryText("appearance_side_pinned", "APPEARANCE", 2, "侧边播放页钉住", "返回键"),
             SettingsSearchEntryText("appearance_home_recent_play", "APPEARANCE", 3, "首页最近播放", "主页 精简 隐藏"),
@@ -600,6 +608,9 @@ object ZhCnStrings : MelodiaStrings {
 
         override fun playerModeSideSubtitle(positionLabel: String) =
             "侧边小窗式：播放页固定在${positionLabel}，与内容并排"
+
+        override fun playerStyleSummary(landscapeLabel: String, portraitLabel: String) =
+            "横屏：$landscapeLabel · 竖屏：$portraitLabel"
 
         override fun sidePlayerPositionTitle(positionLabel: String) = "侧边播放页位置：$positionLabel"
 
