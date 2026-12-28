@@ -49,7 +49,6 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
@@ -69,8 +68,6 @@ import com.lin0721.linmusic.core.ui.theme.LocalUiMotion
 import com.lin0721.linmusic.core.ui.theme.MelodiaColors
 import com.lin0721.linmusic.core.ui.theme.MelodiaPress
 import com.lin0721.linmusic.core.ui.theme.MelodiaSpacing
-import com.lin0721.linmusic.feature.library.ui.LibrarySpecialCover
-import com.lin0721.linmusic.feature.library.ui.SpecialCoverKind
 import com.lin0721.linmusic.feature.localmusic.domain.LocalPlaylist
 import com.lin0721.linmusic.feature.localmusic.domain.LocalTrack
 import com.lin0721.linmusic.feature.localmusic.ui.LocalLibraryStateGate
@@ -165,7 +162,7 @@ fun LocalPlaylistsScreen(
                                 .padding(horizontal = MelodiaSpacing.md, vertical = 10.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            LocalPlaylistEntryCover(playlist, 52.dp)
+                            LocalPlaylistCover(playlist.tracks, 52.dp)
                             Spacer(Modifier.width(MelodiaSpacing.md))
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
@@ -476,8 +473,8 @@ private fun PlaylistHeroInfo(playlist: LocalPlaylist, coverUrl: String?) {
     // 1~3 首显示单封面时才允许查看大图，4 首以上为拼图
     val singleCoverUrl = coverUrl?.takeIf { it.isNotBlank() && playlist.tracks.size in 1..3 }
     Row(verticalAlignment = Alignment.Bottom) {
-        LocalPlaylistEntryCover(
-            playlist = playlist,
+        LocalPlaylistCover(
+            tracks = playlist.tracks,
             size = PlaylistHeroCoverSize,
             modifier = Modifier
                 .onGloballyPositioned { coverBounds = it.toCoverPreviewBounds() }
@@ -625,15 +622,5 @@ private fun MissingPlaylist(onBack: () -> Unit) {
         Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             EmptyState(icon = MelodiaIcons.Queue, title = strings.playlistNotFoundTitle)
         }
-    }
-}
-
-// 「我喜欢的音乐」用统一的喜欢封面，其余按歌曲拼图
-@Composable
-private fun LocalPlaylistEntryCover(playlist: LocalPlaylist, size: Dp, modifier: Modifier = Modifier) {
-    if (playlist.isLiked) {
-        LibrarySpecialCover(kind = SpecialCoverKind.Liked, modifier = Modifier.size(size))
-    } else {
-        LocalPlaylistCover(tracks = playlist.tracks, size = size, modifier = modifier)
     }
 }

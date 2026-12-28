@@ -34,7 +34,6 @@ import com.lin0721.linmusic.core.ui.theme.BottomSheetShape
 import com.lin0721.linmusic.core.ui.theme.ForYouHotColor
 import com.lin0721.linmusic.core.ui.theme.ForYouRadarColor
 import com.lin0721.linmusic.core.ui.theme.ForYouRoamingColor
-import com.lin0721.linmusic.core.ui.theme.LibraryLikedCoverLight
 import com.lin0721.linmusic.core.ui.theme.LibraryRankCoverLight
 import com.lin0721.linmusic.core.ui.theme.MelodiaColors
 import com.lin0721.linmusic.core.ui.theme.MelodiaSpacing
@@ -43,11 +42,11 @@ import com.lin0721.linmusic.core.ui.icons.MelodiaIcons
 import com.lin0721.linmusic.core.ui.icons.Check
 import com.lin0721.linmusic.core.ui.icons.Delete
 
-// 7 个分类的图例色，复用主题中已有命名颜色常量，不新造颜色
+// 7 个分类的图例色，优先复用主题中已有命名颜色常量
 private val CacheAudioColor: Color @Composable @ReadOnlyComposable get() = MelodiaColors.Accent
 private val CacheVideoColor = LibraryRankCoverLight.background
 private val CacheImageColor = ForYouHotColor
-private val CacheAiGuideColor = LibraryLikedCoverLight.bottomCircle
+private val CacheAiGuideColor = Color(0xFFFFB3A8)
 private val CacheLogColor = ForYouRadarColor
 private val CacheUpdateColor = ForYouRoamingColor
 private val CacheOtherColor: Color @Composable @ReadOnlyComposable get() = MelodiaColors.TextSecondary

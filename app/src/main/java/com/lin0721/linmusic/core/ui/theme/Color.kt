@@ -88,9 +88,6 @@ val TimerWarningRed = Color(0xFFFF5252)
 // 音乐库「听歌排行」几何封面：底色、由左到右三根柱子、右上角圆
 data class RankCoverColors(val background: Color, val bars: List<Color>, val circle: Color)
 
-// 音乐库「我喜欢的音乐」几何封面：底色、左上大圆、右下小圆，心形固定白色
-data class LikedCoverColors(val background: Color, val topCircle: Color, val bottomCircle: Color)
-
 val LibraryRankCoverLight = RankCoverColors(
     background = Color(0xFF2457B0),
     bars = listOf(Color(0xFF7FD3F0), Color(0xFFFFFFFF), Color(0xFF4FB3DE)),
@@ -100,16 +97,6 @@ val LibraryRankCoverDark = RankCoverColors(
     background = Color(0xFF1B3F80),
     bars = listOf(Color(0xFF4FA9CF), Color(0xFFDDF3FB), Color(0xFF2E86B3)),
     circle = Color(0xFF1A7FA3)
-)
-val LibraryLikedCoverLight = LikedCoverColors(
-    background = Color(0xFFC2264C),
-    topCircle = Color(0xFFF0605A),
-    bottomCircle = Color(0xFFFFB3A8)
-)
-val LibraryLikedCoverDark = LikedCoverColors(
-    background = Color(0xFF821A38),
-    topCircle = Color(0xFFD63A3F),
-    bottomCircle = Color(0xFFB85A64)
 )
 
 // 首页「为你定制」卡片底色（中低饱和实色）
