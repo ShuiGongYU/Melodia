@@ -132,7 +132,10 @@ class FullPlayerLayoutParts(
     val onToggleIntelligence: () -> Unit = {},
     val onDislikeNotSupported: () -> Unit = {},
     val playbackSpeed: Float = PodcastSpeedPolicy.DEFAULT_SPEED,
-    val onSpeedClick: (() -> Unit)? = null
+    val onSpeedClick: (() -> Unit)? = null,
+    // 展示用标题（古典乐章名）与作品名；binding.title 仍保留完整曲名
+    val displayTitle: String = title,
+    val workName: String? = null
 ) {
     // $player 绑定的取值；本对象每次重组都重建，算一次即可
     val binding: PlayerBindingState by lazy {
@@ -251,10 +254,10 @@ class FullPlayerLayoutParts(
                         onClick = onPersonalFmModeClick,
                         modifier = Modifier.padding(bottom = 6.dp)
                     )
-                    SongTitleText(title, onAlbumClick, Modifier, (22 * scale).sp, node.maxLines)
+                    SongTitleText(displayTitle, onAlbumClick, Modifier, (22 * scale).sp, node.maxLines, copyText = title)
                 }
             } else {
-                SongTitleText(title, onAlbumClick, modifier, (22 * scale).sp, node.maxLines)
+                SongTitleText(displayTitle, onAlbumClick, modifier, (22 * scale).sp, node.maxLines, copyText = title)
             }
             LayoutNodeType.ARTIST -> SongArtistText(artist, onArtistClick, modifier, (15 * scale).sp)
             LayoutNodeType.SONG_INFO -> Column(modifier) {
@@ -265,7 +268,10 @@ class FullPlayerLayoutParts(
                         modifier = Modifier.padding(bottom = 6.dp)
                     )
                 }
-                SongTitleText(title, onAlbumClick, Modifier, (22 * scale).sp, node.maxLines)
+                SongTitleText(displayTitle, onAlbumClick, Modifier, (22 * scale).sp, node.maxLines, copyText = title)
+                if (!workName.isNullOrBlank()) {
+                    SongWorkText(workName, fontSize = (13 * scale).sp)
+                }
                 SongArtistText(artist, onArtistClick, Modifier, (15 * scale).sp)
             }
             LayoutNodeType.LIKE_BUTTON -> SongLikeButton(songState.isLiked, onToggleLike, podcast, onToggleSubscribe, modifier)

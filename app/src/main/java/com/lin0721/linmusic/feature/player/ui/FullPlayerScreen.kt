@@ -745,6 +745,15 @@ private fun FullPlayerScreenContent(
         displayedTitle = title
         displayedArtist = artist
     }
+    val currentTrackWork by viewModel.currentTrackWork.collectAsStateWithLifecycle()
+    val resolvedTrackWork = remember(currentTrack.mediaId, displayedTitle, displayedArtist, currentTrackWork) {
+        resolveTrackWorkDisplay(
+            songId = currentTrack.mediaId.toLongOrNull(),
+            fullTitle = displayedTitle,
+            artist = displayedArtist,
+            trackWork = currentTrackWork
+        )
+    }
 
     // 优先取当前缓存规格，打开首帧直接命中内存缓存
     val previewCoverUrl = coverUrl.ifBlank { currentTrack.artworkUri.orEmpty() }
@@ -996,6 +1005,8 @@ private fun FullPlayerScreenContent(
         FullPlayerLayoutParts(
             title = displayedTitle,
             artist = displayedArtist,
+            displayTitle = resolvedTrackWork.primaryTitle,
+            workName = resolvedTrackWork.workName,
             songState = effectiveSongDetailState,
             podcast = podcast,
             colors = colors,
@@ -1312,6 +1323,8 @@ private fun FullPlayerScreenContent(
                         isSidebarFullscreen = isSidebarFullscreen,
                         title = displayedTitle,
                         artist = displayedArtist,
+                        displayTitle = resolvedTrackWork.primaryTitle,
+                        workName = resolvedTrackWork.workName,
                         playContext = playContext,
                         podcast = podcast,
                         onToggleSubscribe = viewModel::toggleSubscribe,
@@ -1523,7 +1536,7 @@ private fun FullPlayerScreenContent(
                 },
                 playbackControls = {
                     SongInfo(
-                        title = displayedTitle,
+                        title = resolvedTrackWork.primaryTitle,
                         artist = displayedArtist,
                         isLiked = effectiveSongDetailState.isLiked,
                         onToggleLike = onCollectButtonClick,
@@ -1533,7 +1546,9 @@ private fun FullPlayerScreenContent(
                         onToggleSubscribe = viewModel::toggleSubscribe,
                         isPersonalFm = isPersonalFm,
                         personalFmMode = personalFmMode,
-                        onPersonalFmModeClick = { showPersonalFmModeSheet = true }
+                        onPersonalFmModeClick = { showPersonalFmModeSheet = true },
+                        workName = resolvedTrackWork.workName,
+                        copyTitle = displayedTitle
                     )
                     ProgressSection(
                         currentPositionProvider = currentPositionProvider,

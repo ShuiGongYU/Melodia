@@ -83,7 +83,9 @@ fun SongInfo(
     onToggleSubscribe: () -> Unit = {},
     isPersonalFm: Boolean = false,
     personalFmMode: PersonalFmMode = PersonalFmMode.DEFAULT,
-    onPersonalFmModeClick: (() -> Unit)? = null
+    onPersonalFmModeClick: (() -> Unit)? = null,
+    workName: String? = null,
+    copyTitle: String = title
 ) {
     Row(
         modifier = Modifier
@@ -101,7 +103,11 @@ fun SongInfo(
                     modifier = Modifier.padding(bottom = 6.dp)
                 )
             }
-            SongTitleText(title, onAlbumClick)
+            SongTitleText(title, onAlbumClick, copyText = copyTitle)
+            if (!workName.isNullOrBlank()) {
+                Spacer(modifier = Modifier.height(2.dp))
+                SongWorkText(workName)
+            }
             Spacer(modifier = Modifier.height(4.dp))
             SongArtistText(artist, onArtistClick)
         }
@@ -116,7 +122,8 @@ fun SongTitleText(
     onClick: (() -> Unit)?,
     modifier: Modifier = Modifier,
     fontSize: TextUnit = 22.sp,
-    lines: Int = 1
+    lines: Int = 1,
+    copyText: String = title
 ) {
     Text(
         text = title,
@@ -127,7 +134,23 @@ fun SongTitleText(
         overflow = if (lines > 1) TextOverflow.Ellipsis else TextOverflow.Clip,
         modifier = modifier
             .then(if (lines == 1) Modifier.basicMarquee() else Modifier)
-            .copyOnLongClick(title, S.player.lyrics.songCopyLabel, onClick = { onClick?.invoke() })
+            .copyOnLongClick(copyText, S.player.lyrics.songCopyLabel, onClick = { onClick?.invoke() })
+    )
+}
+
+@Composable
+fun SongWorkText(
+    workName: String,
+    modifier: Modifier = Modifier,
+    fontSize: TextUnit = 13.sp
+) {
+    Text(
+        text = workName,
+        color = MelodiaColors.TextPrimary.copy(alpha = 0.6f),
+        fontSize = fontSize,
+        maxLines = 1,
+        overflow = TextOverflow.Clip,
+        modifier = modifier.basicMarquee()
     )
 }
 

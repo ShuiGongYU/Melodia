@@ -95,7 +95,7 @@ fun PlaylistActionPillsRow(
 }
 
 @Composable
-private fun ActionPill(
+internal fun ActionPill(
     icon: ImageVector,
     label: String,
     enabled: Boolean,

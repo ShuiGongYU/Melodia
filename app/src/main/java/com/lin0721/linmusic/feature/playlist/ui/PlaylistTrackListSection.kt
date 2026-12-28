@@ -1,32 +1,57 @@
 package com.lin0721.linmusic.feature.playlist.ui
 
 import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.lin0721.linmusic.core.i18n.S
-import com.lin0721.linmusic.core.ui.components.MelodiaIconButton
 import com.lin0721.linmusic.core.model.Track
 import com.lin0721.linmusic.core.source.MusicPlatform
+import com.lin0721.linmusic.core.ui.components.CollectToggleButton
+import com.lin0721.linmusic.core.ui.components.MelodiaIconButton
 import com.lin0721.linmusic.core.ui.components.SongRow
 import com.lin0721.linmusic.core.ui.components.SongRowData
 import com.lin0721.linmusic.core.ui.components.TrackSelectionUi
+import com.lin0721.linmusic.core.ui.icons.ChevronUp
+import com.lin0721.linmusic.core.ui.icons.MelodiaIcons
+import com.lin0721.linmusic.core.ui.icons.MoreVert
+import com.lin0721.linmusic.core.ui.icons.Play
 import com.lin0721.linmusic.core.ui.theme.MelodiaSpacing
 import com.lin0721.linmusic.core.ui.theme.uiSpec
-import com.lin0721.linmusic.core.ui.icons.MelodiaIcons
-import com.lin0721.linmusic.core.ui.components.CollectToggleButton
-import com.lin0721.linmusic.core.ui.icons.MoreVert
+import com.lin0721.linmusic.core.ui.theme.uiTween
+import com.lin0721.linmusic.feature.playlist.domain.AlbumWork
+import com.lin0721.linmusic.feature.playlist.domain.AlbumWorkListItem
 
 // 切歌单排序方式时的行位移动画：与 Library 筛选胶囊的增删动效同一套规格
 private val trackPlacementSpec = spring<IntOffset>(
@@ -68,17 +93,7 @@ fun LazyListScope.playlistTrackItems(
         val selecting = selectionUi.active
         val platform = externalPlatforms[track.id]
         val rowData = remember(track, platform) {
-            SongRowData(
-                id = track.id,
-                title = track.name,
-                artist = track.ar.joinToString(" • ") { it.name },
-                coverUrl = track.al.picUrl,
-                isVip = track.fee == 1,
-                platform = platform,
-                qualitySongId = track.id.takeIf { platform == null && track.id > 0L },
-                maxBrLevel = track.privilege?.maxBrLevel,
-                privilegeSt = track.privilege?.st
-            )
+            track.toSongRowData(platform = platform, titleOverride = null)
         }
         // 仅切排序时挂载 animateItem，避免搜索清空与跨屏定位并发时动画层重叠
         val rowModifier = if (animateItems) {
@@ -99,36 +114,274 @@ fun LazyListScope.playlistTrackItems(
                 selectionChecked = if (selecting) track.id in selectionUi.selectedIds else null,
                 onClick = { if (selecting) selectionUi.onToggle(track.id) else onPlaySong(track) },
                 onSwipeToQueue = onSwipeToQueue?.let { cb -> { cb(track) } },
-                trailingSlot = trailing@{
-                    if (selecting) return@trailing
-                    val p = S.playlist
-                    val playCount = trackPlayCounts[track.id]
-                    if (playCount != null) {
-                        Text(
-                            text = p.playTimesCount(playCount),
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            fontSize = 12.sp,
-                            modifier = Modifier.padding(end = MelodiaSpacing.xs)
-                        )
-                    } else if (isLoggedIn && showLikedBadge) {
-                        val isLiked = track.id in likedSongIds
-                        CollectToggleButton(
-                            collected = isLiked,
-                            onClick = {
-                                if (isLiked) {
-                                    onOpenCollectSheet(track.id)
-                                    onLikeClick(track.id)
-                                } else {
-                                    onQuickLike(track.id)
-                                }
-                            },
-                            modifier = Modifier.size(32.dp)
+                trailingSlot = {
+                    if (!selecting) {
+                        PlaylistTrackTrailingSlot(
+                            track = track,
+                            likedSongIds = likedSongIds,
+                            isLoggedIn = isLoggedIn,
+                            showLikedBadge = showLikedBadge,
+                            trackPlayCounts = trackPlayCounts,
+                            onLikeClick = onLikeClick,
+                            onQuickLike = onQuickLike,
+                            onOpenCollectSheet = onOpenCollectSheet,
+                            onMoreClick = onMoreClick,
+                            selectionUi = selectionUi
                         )
                     }
+                }
+            )
+        }
+    }
+}
+
+// 古典专辑按作品分组渲染；未分组时调用方仍走 playlistTrackItems 保持零开销
+fun LazyListScope.playlistAlbumWorkItems(
+    items: List<AlbumWorkListItem>,
+    totalTrackCount: Int,
+    collapsedKeys: Set<String>,
+    currentTrackId: String?,
+    isPlaying: Boolean,
+    likedSongIds: Set<Long> = emptySet(),
+    isLoggedIn: Boolean = false,
+    onPlaySong: (Track) -> Unit,
+    onToggleWork: (String) -> Unit,
+    onPlayWork: (AlbumWork) -> Unit,
+    onAddWorkToPlayNext: (AlbumWork) -> Unit,
+    onLikeClick: (Long) -> Unit = {},
+    onQuickLike: (Long) -> Unit = {},
+    showLikedBadge: Boolean = true,
+    onOpenCollectSheet: (Long) -> Unit = {},
+    onMoreClick: (Track) -> Unit,
+    trackPlayCounts: Map<Long, Int> = emptyMap(),
+    unplayableIds: Set<Long> = emptySet(),
+    selectionUi: TrackSelectionUi = TrackSelectionUi(),
+    externalPlatforms: Map<Long, MusicPlatform> = emptyMap(),
+    showIndex: Boolean = false,
+    onSwipeToQueue: ((Track) -> Unit)? = null
+) {
+    val activeTrackId = currentTrackId?.toLongOrNull()
+    val indexDigits = totalTrackCount.coerceAtLeast(1).toString().length
+    items(
+        items = items,
+        key = { item ->
+            when (item) {
+                is AlbumWorkListItem.Header -> item.key
+                is AlbumWorkListItem.MovementRow -> item.track.id
+            }
+        },
+        contentType = { item ->
+            when (item) {
+                is AlbumWorkListItem.Header -> "work_header"
+                is AlbumWorkListItem.MovementRow -> "track"
+            }
+        }
+    ) { item ->
+        when (item) {
+            is AlbumWorkListItem.Header -> {
+                AlbumWorkHeaderRow(
+                    workIndex = item.workIndex,
+                    work = item.work,
+                    isCollapsed = item.key in collapsedKeys,
+                    selecting = selectionUi.active,
+                    onToggle = { onToggleWork(item.key) },
+                    onPlayWork = { onPlayWork(item.work) },
+                    onAddWorkToPlayNext = { onAddWorkToPlayNext(item.work) }
+                )
+            }
+            is AlbumWorkListItem.MovementRow -> {
+                val track = item.track
+                val selecting = selectionUi.active
+                val platform = externalPlatforms[track.id]
+                val rowData = remember(track, platform, item.movementName) {
+                    track.toSongRowData(platform = platform, titleOverride = item.movementName)
+                }
+                SongRow(
+                    data = rowData,
+                    isActive = activeTrackId == track.id,
+                    isPlaying = isPlaying,
+                    index = if (showIndex) item.trackIndex + 1 else null,
+                    indexDigits = indexDigits,
+                    enabled = selecting || track.id !in unplayableIds,
+                    copyable = !selecting,
+                    selectionChecked = if (selecting) track.id in selectionUi.selectedIds else null,
+                    onClick = { if (selecting) selectionUi.onToggle(track.id) else onPlaySong(track) },
+                    onSwipeToQueue = onSwipeToQueue?.let { cb -> { cb(track) } },
+                    trailingSlot = {
+                        if (!selecting) {
+                            PlaylistTrackTrailingSlot(
+                                track = track,
+                                likedSongIds = likedSongIds,
+                                isLoggedIn = isLoggedIn,
+                                showLikedBadge = showLikedBadge,
+                                trackPlayCounts = trackPlayCounts,
+                                onLikeClick = onLikeClick,
+                                onQuickLike = onQuickLike,
+                                onOpenCollectSheet = onOpenCollectSheet,
+                                onMoreClick = onMoreClick,
+                                selectionUi = selectionUi
+                            )
+                        }
+                    }
+                )
+            }
+        }
+    }
+}
+
+private fun Track.toSongRowData(
+    platform: MusicPlatform?,
+    titleOverride: String?
+): SongRowData = SongRowData(
+    id = id,
+    title = titleOverride?.takeIf { it.isNotBlank() } ?: name,
+    artist = ar.joinToString(" • ") { it.name },
+    coverUrl = al.picUrl,
+    isVip = fee == 1,
+    platform = platform,
+    qualitySongId = id.takeIf { platform == null && id > 0L },
+    maxBrLevel = privilege?.maxBrLevel,
+    privilegeSt = privilege?.st
+)
+
+@Composable
+private fun RowScope.PlaylistTrackTrailingSlot(
+    track: Track,
+    likedSongIds: Set<Long>,
+    isLoggedIn: Boolean,
+    showLikedBadge: Boolean,
+    trackPlayCounts: Map<Long, Int>,
+    onLikeClick: (Long) -> Unit,
+    onQuickLike: (Long) -> Unit,
+    onOpenCollectSheet: (Long) -> Unit,
+    onMoreClick: (Track) -> Unit,
+    selectionUi: TrackSelectionUi
+) {
+    val p = S.playlist
+    val playCount = trackPlayCounts[track.id]
+    if (playCount != null) {
+        Text(
+            text = p.playTimesCount(playCount),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            fontSize = 12.sp,
+            modifier = Modifier.padding(end = MelodiaSpacing.xs)
+        )
+    } else if (isLoggedIn && showLikedBadge) {
+        val isLiked = track.id in likedSongIds
+        CollectToggleButton(
+            collected = isLiked,
+            onClick = {
+                if (isLiked) {
+                    onOpenCollectSheet(track.id)
+                    onLikeClick(track.id)
+                } else {
+                    onQuickLike(track.id)
+                }
+            },
+            modifier = Modifier.size(32.dp)
+        )
+    }
+    MelodiaIconButton(
+        onClick = { onMoreClick(track) },
+        onLongClick = { selectionUi.onEnter(track.id) },
+        modifier = Modifier.size(32.dp).padding(end = MelodiaSpacing.xs)
+    ) {
+        Icon(
+            imageVector = MelodiaIcons.MoreVert,
+            contentDescription = p.moreActionsDesc,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(20.dp)
+        )
+    }
+}
+
+@Composable
+private fun AlbumWorkHeaderRow(
+    workIndex: Int,
+    work: AlbumWork,
+    isCollapsed: Boolean,
+    selecting: Boolean,
+    onToggle: () -> Unit,
+    onPlayWork: () -> Unit,
+    onAddWorkToPlayNext: () -> Unit
+) {
+    val p = S.playlist
+    val common = S.common
+    var menuExpanded by remember { mutableStateOf(false) }
+    val chevronRotation by animateFloatAsState(
+        targetValue = if (isCollapsed) 180f else 0f,
+        animationSpec = uiTween(200),
+        label = "work_chevron_rotation"
+    )
+    val workName = work.name?.takeIf { it.isNotBlank() }
+    val composer = work.composer?.takeIf { it.isNotBlank() }
+    val titleText = workName ?: composer.orEmpty()
+    val performersText = remember(work.performers, p) {
+        formatWorkPerformers(work.performers, p::workRoleLabel)
+    }
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onToggle)
+            .padding(
+                start = MelodiaSpacing.md,
+                end = MelodiaSpacing.sm,
+                top = if (workIndex > 0) MelodiaSpacing.md else MelodiaSpacing.sm,
+                bottom = MelodiaSpacing.xs
+            ),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(MelodiaSpacing.xs)
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            if (titleText.isNotEmpty()) {
+                Text(
+                    text = titleText,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            if (workName != null && composer != null) {
+                Spacer(Modifier.height(MelodiaSpacing.xxs))
+                Text(
+                    text = composer,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    fontSize = 13.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            if (performersText.isNotEmpty()) {
+                Spacer(Modifier.height(MelodiaSpacing.xxs))
+                Text(
+                    text = performersText,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f),
+                    fontSize = 12.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            if (!selecting) {
+                MelodiaIconButton(
+                    onClick = onPlayWork,
+                    modifier = Modifier.size(32.dp)
+                ) {
+                    Icon(
+                        imageVector = MelodiaIcons.Play,
+                        contentDescription = p.playWorkDesc,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+                Box {
                     MelodiaIconButton(
-                        onClick = { onMoreClick(track) },
-                        onLongClick = { selectionUi.onEnter(track.id) },
-                        modifier = Modifier.size(32.dp).padding(end = MelodiaSpacing.xs)
+                        onClick = { menuExpanded = true },
+                        modifier = Modifier.size(32.dp)
                     ) {
                         Icon(
                             imageVector = MelodiaIcons.MoreVert,
@@ -137,8 +390,33 @@ fun LazyListScope.playlistTrackItems(
                             modifier = Modifier.size(20.dp)
                         )
                     }
+                    DropdownMenu(
+                        expanded = menuExpanded,
+                        onDismissRequest = { menuExpanded = false }
+                    ) {
+                        DropdownMenuItem(
+                            text = { Text(p.playNext, fontSize = 14.sp) },
+                            onClick = {
+                                menuExpanded = false
+                                onAddWorkToPlayNext()
+                            }
+                        )
+                    }
                 }
-            )
+            }
+            MelodiaIconButton(
+                onClick = onToggle,
+                modifier = Modifier.size(32.dp)
+            ) {
+                Icon(
+                    imageVector = MelodiaIcons.ChevronUp,
+                    contentDescription = if (isCollapsed) common.expand else common.collapse,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier
+                        .size(20.dp)
+                        .graphicsLayer { rotationZ = chevronRotation }
+                )
+            }
         }
     }
 }

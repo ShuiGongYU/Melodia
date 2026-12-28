@@ -123,7 +123,9 @@ fun LazyListScope.fullPlayerPlaybackSection(
     onMiniLyricHeightChanged: (Int) -> Unit = {},
     onProgressHeightChanged: (Int) -> Unit = {},
     onControlsHeightChanged: (Int) -> Unit = {},
-    onActionsHeightChanged: (Int) -> Unit = {}
+    onActionsHeightChanged: (Int) -> Unit = {},
+    displayTitle: String = title,
+    workName: String? = null
 ) {
     fun fillGapItem(index: Int) {
         if (fillGap == null && itemGap <= 0.dp) return
@@ -187,7 +189,7 @@ fun LazyListScope.fullPlayerPlaybackSection(
     item(key = "song_info") {
         Box(modifier = Modifier.fillMaxWidth().onSizeChanged { onSongInfoHeightChanged(it.height) }) {
             SongInfo(
-                title = title,
+                title = displayTitle,
                 artist = artist,
                 isLiked = songState.isLiked,
                 onToggleLike = onToggleLike,
@@ -197,7 +199,9 @@ fun LazyListScope.fullPlayerPlaybackSection(
                 onToggleSubscribe = onToggleSubscribe,
                 isPersonalFm = playContext == PlaybackController.CONTEXT_PERSONAL_FM,
                 personalFmMode = personalFmMode,
-                onPersonalFmModeClick = onPersonalFmModeClick
+                onPersonalFmModeClick = onPersonalFmModeClick,
+                workName = workName,
+                copyTitle = title
             )
         }
     }

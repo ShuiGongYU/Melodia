@@ -99,6 +99,7 @@ import com.lin0721.linmusic.core.plugin.LayoutTimeText
 import com.lin0721.linmusic.core.plugin.PlayerBindingState
 import com.lin0721.linmusic.feature.player.ui.MiniLyricLine
 import com.lin0721.linmusic.feature.player.ui.PlayerViewModel
+import com.lin0721.linmusic.feature.player.ui.resolveTrackWorkDisplay
 import com.lin0721.linmusic.feature.player.ui.deviceIcon
 import com.lin0721.linmusic.core.player.playSourceText
 import com.lin0721.linmusic.feature.player.ui.rememberPlaybackQualityLabel
@@ -211,6 +212,22 @@ fun MiniPlayerCard(
     val canSwipeToNext = displayedNextQueueItem != null
     val displayedCleanCoverUrl = remember(displayedCurrentTrack.artworkUri) {
         displayedCurrentTrack.artworkUri.orEmpty()
+    }
+    val playerViewModel: PlayerViewModel = koinViewModel()
+    val currentTrackWork by playerViewModel.currentTrackWork.collectAsStateWithLifecycle()
+    val miniFullTitle = displayedCurrentTrack.title.ifBlank { S.common.unknownTitle }
+    val miniWorkDisplay = remember(
+        displayedCurrentTrack.mediaId,
+        miniFullTitle,
+        displayedCurrentTrack.artist,
+        currentTrackWork
+    ) {
+        resolveTrackWorkDisplay(
+            songId = displayedCurrentTrack.mediaId.toLongOrNull(),
+            fullTitle = miniFullTitle,
+            artist = displayedCurrentTrack.artist,
+            trackWork = currentTrackWork
+        )
     }
     var pendingSlideInKey by remember { mutableStateOf<Any?>(null) }
     if (swipeDirection != null) {
@@ -376,11 +393,11 @@ fun MiniPlayerCard(
                                 )
                                 ListenTogetherCoverBadge(Modifier.align(Alignment.BottomEnd))
                             }
-                            LayoutNodeType.SONG_TITLE -> MiniTitleText(title, nodeModifier, node.maxLines, scale)
+                            LayoutNodeType.SONG_TITLE -> MiniTitleText(miniWorkDisplay.primaryTitle, nodeModifier, node.maxLines, scale)
                             LayoutNodeType.ARTIST -> MiniArtistText(artist, nodeModifier, scale)
                             LayoutNodeType.SONG_INFO -> Column(nodeModifier) {
-                                MiniTitleText(title, Modifier, node.maxLines, scale)
-                                MiniArtistText(artist, Modifier, scale)
+                                MiniTitleText(miniWorkDisplay.primaryTitle, Modifier, node.maxLines, scale)
+                                MiniArtistText(miniWorkDisplay.miniSubtitle, Modifier, scale)
                             }
                             LayoutNodeType.LIKE_BUTTON -> MiniLikeButton(likeMode, isLiked, onLikeClick, hostAccent, nodeModifier)
                             LayoutNodeType.CONTROLS -> Row(nodeModifier, verticalAlignment = Alignment.CenterVertically) {
@@ -432,8 +449,8 @@ fun MiniPlayerCard(
                     MiniPlayerSlidingContent(
                         state = swipeState,
                         currentKey = displayedCurrentTrack.mediaId,
-                        currentTitle = displayedCurrentTrack.title.ifBlank { S.common.unknownTitle },
-                        currentArtist = displayedCurrentTrack.artist,
+                        currentTitle = miniWorkDisplay.primaryTitle,
+                        currentArtist = miniWorkDisplay.miniSubtitle,
                         currentCoverUrl = displayedCleanCoverUrl,
                         previousQueueItem = displayedPreviousQueueItem,
                         nextQueueItem = displayedNextQueueItem,
