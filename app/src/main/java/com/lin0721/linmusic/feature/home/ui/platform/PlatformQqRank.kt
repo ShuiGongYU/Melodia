@@ -95,7 +95,7 @@ internal fun PlatformQqRankPage(
             CompositionLocalProvider(LocalHomeLookaheadScope provides this) {
                 LazyColumn(
                     state = listState,
-                    modifier = Modifier.fillMaxSize(),
+                    modifier = Modifier.fillMaxSize().then(rememberStateFade(uiState::class)),
                     contentPadding = PaddingValues(
                         top = 8.dp,
                         bottom = LocalBottomOverlayInset.current + 24.dp
@@ -218,96 +218,103 @@ private fun QqFeaturedRankSection(
         }
 
         Box(modifier = Modifier.fillMaxWidth().padding(horizontal = HomeEdgePadding)) {
-            when (val detail = featured.detail) {
-                PlatformRankDetailState.Loading -> Box(
-                    modifier = Modifier.fillMaxWidth().height(220.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    CircularProgressIndicator(
-                        color = MelodiaColors.Accent,
-                        strokeWidth = 2.dp,
-                        modifier = Modifier.size(26.dp)
-                    )
-                }
-                is PlatformRankDetailState.Error -> Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(InfoCardRadius))
-                        .background(MelodiaColors.Overlay.copy(alpha = 0.06f))
-                        .padding(vertical = 32.dp, horizontal = 16.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    Text(text = detail.message, color = MelodiaColors.TextSecondary, fontSize = 13.sp, textAlign = TextAlign.Center)
-                    MelodiaButton(onClick = onRetryFeatured) { Text(S.common.retry) }
-                }
-                is PlatformRankDetailState.Success -> {
-                    val tracks = detail.page.tracks.take(9)
-                    if (tracks.isEmpty()) {
-                        Box(
-                            modifier = Modifier.fillMaxWidth().height(160.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(text = h.toastToplistEmpty, color = MelodiaColors.TextSecondary, fontSize = 13.sp)
-                        }
-                    } else {
-                        val firstTrack = tracks.first()
-                        val restTracks = tracks.drop(1)
-                        val trends = detail.page.trends
-                        val maxMagnitude = remember(restTracks, trends) {
-                            restTracks.maxOfOrNull { trendMagnitude(trends[it.id]) } ?: 0f
-                        }
-
-                        if (density == PlatformHomeDensity.Compact) {
-                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                QqCompactFirstCard(
-                                    track = firstTrack,
-                                    trend = trends[firstTrack.id],
-                                    onClick = { onPlayRank(selectedRank, 0) }
-                                )
-                                restTracks.forEachIndexed { idx, track ->
-                                    QqRankTrackRow(
-                                        rankNumber = idx + 2,
-                                        track = track,
-                                        trend = trends[track.id],
-                                        maxMagnitude = maxMagnitude,
-                                        onClick = { onPlayRank(selectedRank, idx + 1) }
-                                    )
-                                }
-                                if (totalSongCount > tracks.size) {
-                                    PlatformMoreRow(text = h.fullRankSongCount(totalSongCount), onClick = { onOpenRank(selectedRank) })
-                                }
+            PlatformContentSwitch(
+                targetState = featured.selectedRankId to featured.detail,
+                contentKey = { (rankId, detail) -> rankId to detail::class },
+                isLoading = { (_, detail) -> detail is PlatformRankDetailState.Loading },
+                modifier = Modifier.fillMaxWidth()
+            ) { (_, detail) ->
+                when (detail) {
+                    PlatformRankDetailState.Loading -> Box(
+                        modifier = Modifier.fillMaxWidth().height(220.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        CircularProgressIndicator(
+                            color = MelodiaColors.Accent,
+                            strokeWidth = 2.dp,
+                            modifier = Modifier.size(26.dp)
+                        )
+                    }
+                    is PlatformRankDetailState.Error -> Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(InfoCardRadius))
+                            .background(MelodiaColors.Overlay.copy(alpha = 0.06f))
+                            .padding(vertical = 32.dp, horizontal = 16.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Text(text = detail.message, color = MelodiaColors.TextSecondary, fontSize = 13.sp, textAlign = TextAlign.Center)
+                        MelodiaButton(onClick = onRetryFeatured) { Text(S.common.retry) }
+                    }
+                    is PlatformRankDetailState.Success -> {
+                        val tracks = detail.page.tracks.take(9)
+                        if (tracks.isEmpty()) {
+                            Box(
+                                modifier = Modifier.fillMaxWidth().height(160.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(text = h.toastToplistEmpty, color = MelodiaColors.TextSecondary, fontSize = 13.sp)
                             }
                         } else {
-                            val listColumns = if (density == PlatformHomeDensity.ExpandedLandscape) 2 else 1
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(16.dp),
-                                verticalAlignment = Alignment.Top
-                            ) {
-                                QqExpandedFirstCard(
-                                    track = firstTrack,
-                                    trend = trends[firstTrack.id],
-                                    onClick = { onPlayRank(selectedRank, 0) },
-                                    modifier = Modifier
-                                        .width(if (density == PlatformHomeDensity.ExpandedLandscape) 264.dp else 228.dp)
-                                        .homeReflowBounds()
-                                )
-                                PlatformColumnGrid(
-                                    items = restTracks,
-                                    columns = listColumns,
-                                    horizontalSpacing = 12.dp,
-                                    verticalSpacing = 4.dp,
-                                    modifier = Modifier.weight(1f)
-                                ) { idx, track, itemMod ->
-                                    QqRankTrackRow(
-                                        rankNumber = idx + 2,
-                                        track = track,
-                                        trend = trends[track.id],
-                                        maxMagnitude = maxMagnitude,
-                                        onClick = { onPlayRank(selectedRank, idx + 1) },
-                                        modifier = itemMod.homeReflowBounds()
+                            val firstTrack = tracks.first()
+                            val restTracks = tracks.drop(1)
+                            val trends = detail.page.trends
+                            val maxMagnitude = remember(restTracks, trends) {
+                                restTracks.maxOfOrNull { trendMagnitude(trends[it.id]) } ?: 0f
+                            }
+
+                            if (density == PlatformHomeDensity.Compact) {
+                                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    QqCompactFirstCard(
+                                        track = firstTrack,
+                                        trend = trends[firstTrack.id],
+                                        onClick = { onPlayRank(selectedRank, 0) }
                                     )
+                                    restTracks.forEachIndexed { idx, track ->
+                                        QqRankTrackRow(
+                                            rankNumber = idx + 2,
+                                            track = track,
+                                            trend = trends[track.id],
+                                            maxMagnitude = maxMagnitude,
+                                            onClick = { onPlayRank(selectedRank, idx + 1) }
+                                        )
+                                    }
+                                    if (totalSongCount > tracks.size) {
+                                        PlatformMoreRow(text = h.fullRankSongCount(totalSongCount), onClick = { onOpenRank(selectedRank) })
+                                    }
+                                }
+                            } else {
+                                val listColumns = if (density == PlatformHomeDensity.ExpandedLandscape) 2 else 1
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(16.dp),
+                                    verticalAlignment = Alignment.Top
+                                ) {
+                                    QqExpandedFirstCard(
+                                        track = firstTrack,
+                                        trend = trends[firstTrack.id],
+                                        onClick = { onPlayRank(selectedRank, 0) },
+                                        modifier = Modifier
+                                            .width(if (density == PlatformHomeDensity.ExpandedLandscape) 264.dp else 228.dp)
+                                            .homeReflowBounds()
+                                    )
+                                    PlatformColumnGrid(
+                                        items = restTracks,
+                                        columns = listColumns,
+                                        horizontalSpacing = 12.dp,
+                                        verticalSpacing = 4.dp,
+                                        modifier = Modifier.weight(1f)
+                                    ) { idx, track, itemMod ->
+                                        QqRankTrackRow(
+                                            rankNumber = idx + 2,
+                                            track = track,
+                                            trend = trends[track.id],
+                                            maxMagnitude = maxMagnitude,
+                                            onClick = { onPlayRank(selectedRank, idx + 1) },
+                                            modifier = itemMod.homeReflowBounds()
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -611,18 +618,24 @@ private fun QqOtherRankGroupsSection(
                     modifier = Modifier.padding(end = HomeEdgePadding)
                 )
             }
-            PlatformColumnGrid(
-                items = currentGroup.ranks,
-                columns = columns,
-                modifier = Modifier.padding(horizontal = HomeEdgePadding),
-                horizontalSpacing = 12.dp,
-                verticalSpacing = 8.dp
-            ) { _, rank, itemMod ->
-                QqCompactRankRow(
-                    rank = rank,
-                    onClick = { onOpenRank(rank) },
-                    modifier = itemMod.homeReflowBounds()
-                )
+            PlatformContentSwitch(
+                targetState = currentGroup,
+                contentKey = { it.key },
+                modifier = Modifier.fillMaxWidth()
+            ) { group ->
+                PlatformColumnGrid(
+                    items = group.ranks,
+                    columns = columns,
+                    modifier = Modifier.padding(horizontal = HomeEdgePadding),
+                    horizontalSpacing = 12.dp,
+                    verticalSpacing = 8.dp
+                ) { _, rank, itemMod ->
+                    QqCompactRankRow(
+                        rank = rank,
+                        onClick = { onOpenRank(rank) },
+                        modifier = itemMod.homeReflowBounds()
+                    )
+                }
             }
         }
     }

@@ -1,9 +1,6 @@
 package com.lin0721.linmusic.feature.home.ui.platform
 
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
@@ -22,7 +19,7 @@ import com.lin0721.linmusic.core.platform.repository.UnifiedPlaylistTag
 import com.lin0721.linmusic.core.platform.repository.UnifiedScene
 import com.lin0721.linmusic.core.source.MusicPlatform
 import com.lin0721.linmusic.core.ui.components.ToastManager
-import com.lin0721.linmusic.core.ui.theme.uiTween
+import com.lin0721.linmusic.core.ui.theme.LocalUiMotion
 import com.lin0721.linmusic.feature.home.domain.HomeCardTarget
 import com.lin0721.linmusic.feature.home.domain.HomeSection
 import com.lin0721.linmusic.feature.home.ui.HomeUiState
@@ -38,8 +35,6 @@ import com.lin0721.linmusic.feature.music.ui.PlatformHomePage
 import com.lin0721.linmusic.feature.music.ui.PlatformMusicUiState
 import com.lin0721.linmusic.feature.music.ui.PlatformMusicViewModel
 import com.lin0721.linmusic.feature.music.ui.PlatformNewReleaseViewModel
-import com.lin0721.linmusic.feature.music.ui.PlatformRadioStatus
-import com.lin0721.linmusic.feature.music.ui.PlatformRadioUiState
 import com.lin0721.linmusic.feature.music.ui.PlatformRadioViewModel
 import com.lin0721.linmusic.feature.music.ui.PlatformRankViewModel
 import com.lin0721.linmusic.feature.music.ui.PlatformSceneUiState
@@ -224,10 +219,10 @@ internal fun PlatformHomeContent(
         }
     }
 
-    val pageFade = uiTween<Float>(200)
+    val motion = LocalUiMotion.current
     AnimatedContent(
         targetState = externalPage,
-        transitionSpec = { fadeIn(pageFade) togetherWith fadeOut(pageFade) },
+        transitionSpec = { motion.crossfade() },
         label = "platform_home_page",
         modifier = modifier
     ) { page ->

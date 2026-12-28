@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -39,6 +38,7 @@ import com.lin0721.linmusic.core.ui.components.EmptyState
 import com.lin0721.linmusic.core.ui.icons.MelodiaIcons
 import com.lin0721.linmusic.core.ui.icons.Pause
 import com.lin0721.linmusic.core.ui.icons.Play
+import com.lin0721.linmusic.core.ui.theme.LocalUiMotion
 import com.lin0721.linmusic.core.ui.theme.MelodiaColors
 import com.lin0721.linmusic.feature.home.ui.ErrorContent
 import com.lin0721.linmusic.feature.home.ui.HomeEdgePadding
@@ -61,63 +61,76 @@ internal fun PlatformRadioGrid(
     modifier: Modifier = Modifier
 ) {
     val h = S.home
-    when (uiState) {
-        PlatformRadioUiState.Loading -> Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            LoadingIndicator()
-        }
-        PlatformRadioUiState.Disabled -> Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            EmptyState(icon = MelodiaIcons.Radio, title = PlatformMessages.searchDisabledError(platform))
-        }
-        PlatformRadioUiState.Empty -> Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            EmptyState(icon = MelodiaIcons.Radio, title = h.emptyContent)
-        }
-        is PlatformRadioUiState.Error -> Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            ErrorContent(message = uiState.message, onRetry = onRetry)
-        }
-        is PlatformRadioUiState.Success -> {
-            val safeIdx = uiState.selectedGroupIndex.coerceIn(0, uiState.groups.lastIndex)
-            val currentGroup = uiState.groups[safeIdx]
-            val columns = when (density) {
-                PlatformHomeDensity.Compact -> 4
-                PlatformHomeDensity.ExpandedPortrait -> 6
-                PlatformHomeDensity.ExpandedLandscape -> 8
+    val motion = LocalUiMotion.current
+    PlatformContentSwitch(
+        targetState = uiState,
+        contentKey = { it::class },
+        modifier = modifier.fillMaxSize()
+    ) { state ->
+        when (state) {
+            PlatformRadioUiState.Loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                LoadingIndicator()
             }
-            Column(modifier = modifier.fillMaxSize()) {
-                if (uiState.groups.size > 1) {
-                    PlatformMiniChipRow(
-                        items = uiState.groups.map { it.name.ifBlank { h.radioRecommendGroup } },
-                        selectedIndex = safeIdx,
-                        onSelected = onSelectGroup,
-                        contentPadding = PaddingValues(horizontal = HomeEdgePadding, vertical = 6.dp)
-                    )
+            PlatformRadioUiState.Disabled -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                EmptyState(icon = MelodiaIcons.Radio, title = PlatformMessages.searchDisabledError(platform))
+            }
+            PlatformRadioUiState.Empty -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                EmptyState(icon = MelodiaIcons.Radio, title = h.emptyContent)
+            }
+            is PlatformRadioUiState.Error -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                ErrorContent(message = state.message, onRetry = onRetry)
+            }
+            is PlatformRadioUiState.Success -> {
+                val safeIdx = state.selectedGroupIndex.coerceIn(0, state.groups.lastIndex)
+                val currentGroup = state.groups[safeIdx]
+                val columns = when (density) {
+                    PlatformHomeDensity.Compact -> 4
+                    PlatformHomeDensity.ExpandedPortrait -> 6
+                    PlatformHomeDensity.ExpandedLandscape -> 8
                 }
-                LazyVerticalGrid(
-                    columns = GridCells.Fixed(columns),
-                    state = gridState,
-                    modifier = Modifier.weight(1f).fillMaxWidth(),
-                    contentPadding = PaddingValues(
-                        start = HomeEdgePadding,
-                        end = HomeEdgePadding,
-                        top = 10.dp,
-                        bottom = LocalBottomOverlayInset.current + 24.dp
-                    ),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    verticalArrangement = Arrangement.spacedBy(16.dp)
-                ) {
-                    items(
-                        items = currentGroup.stations,
-                        key = { "${it.platform.name}_${it.id}" }
-                    ) { station ->
-                        val isActive = status.activeStationId == station.id
-                        val isLoading = status.loadingStationId == station.id
-                        RadioStationCell(
-                            station = station,
-                            isActive = isActive,
-                            isPlaying = isActive && status.isPlaying,
-                            isLoading = isLoading,
-                            onClick = { onTogglePlay(station) },
-                            modifier = Modifier.homeReflowBounds()
+                Column(modifier = Modifier.fillMaxSize()) {
+                    if (state.groups.size > 1) {
+                        PlatformMiniChipRow(
+                            items = state.groups.map { it.name.ifBlank { h.radioRecommendGroup } },
+                            selectedIndex = safeIdx,
+                            onSelected = onSelectGroup,
+                            contentPadding = PaddingValues(horizontal = HomeEdgePadding, vertical = 6.dp)
                         )
+                    }
+                    LazyVerticalGrid(
+                        columns = GridCells.Fixed(columns),
+                        state = gridState,
+                        modifier = Modifier.weight(1f).fillMaxWidth(),
+                        contentPadding = PaddingValues(
+                            start = HomeEdgePadding,
+                            end = HomeEdgePadding,
+                            top = 10.dp,
+                            bottom = LocalBottomOverlayInset.current + 24.dp
+                        ),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(16.dp)
+                    ) {
+                        items(
+                            items = currentGroup.stations,
+                            key = { "${it.platform.name}_${it.id}" }
+                        ) { station ->
+                            val isActive = status.activeStationId == station.id
+                            val isLoading = status.loadingStationId == station.id
+                            RadioStationCell(
+                                station = station,
+                                isActive = isActive,
+                                isPlaying = isActive && status.isPlaying,
+                                isLoading = isLoading,
+                                onClick = { onTogglePlay(station) },
+                                modifier = Modifier
+                                    .animateItem(
+                                        fadeInSpec = motion.tween(HomeContentSwitchMs),
+                                        placementSpec = null,
+                                        fadeOutSpec = motion.tween(HomeContentSwitchMs)
+                                    )
+                                    .homeReflowBounds()
+                            )
+                        }
                     }
                 }
             }

@@ -55,6 +55,7 @@ import com.lin0721.linmusic.core.platform.PlatformCapabilities
 import com.lin0721.linmusic.core.source.MusicPlatform
 import com.lin0721.linmusic.core.ui.interaction.pressable
 import com.lin0721.linmusic.core.ui.theme.LocalMelodiaWindowSizeClass
+import com.lin0721.linmusic.core.ui.theme.LocalUiMotion
 import com.lin0721.linmusic.core.ui.theme.MelodiaColors
 import com.lin0721.linmusic.core.ui.theme.MelodiaPress
 import com.lin0721.linmusic.core.ui.theme.MelodiaSpacing
@@ -358,11 +359,12 @@ private fun PlatformFilterPills(
     val isCompact = LocalMelodiaWindowSizeClass.current == MelodiaWindowSizeClass.Compact
     val chipHorizontalPadding = if (isCompact) 12.dp else 18.dp
     val chipSpacing = if (isCompact) 6.dp else 12.dp
+    val motion = LocalUiMotion.current
     val listState = rememberLazyListState()
 
     LaunchedEffect(selectedIndex) {
         if (selectedIndex in labels.indices) {
-            listState.animateScrollToItem(selectedIndex)
+            motion.scrollToItem(listState, selectedIndex)
         }
     }
 

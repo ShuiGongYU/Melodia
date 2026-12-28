@@ -79,161 +79,173 @@ internal fun PlatformArtistLibrarySection(
     modifier: Modifier = Modifier
 ) {
     val h = S.home
-    when (uiState) {
-        PlatformArtistLibraryUiState.Loading -> Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            LoadingIndicator()
-        }
-        PlatformArtistLibraryUiState.Disabled -> Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            EmptyState(icon = MelodiaIcons.Person, title = PlatformMessages.searchDisabledError(MusicPlatform.QQ))
-        }
-        PlatformArtistLibraryUiState.Empty -> Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            EmptyState(icon = MelodiaIcons.Person, title = h.emptyContent)
-        }
-        is PlatformArtistLibraryUiState.Error -> Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            ErrorContent(message = uiState.message, onRetry = onRetry)
-        }
-        is PlatformArtistLibraryUiState.Success -> {
-            val filters = uiState.filters
-            val query = uiState.query
-            val columns = when (density) {
-                PlatformHomeDensity.Compact -> 4
-                PlatformHomeDensity.ExpandedPortrait -> 6
-                PlatformHomeDensity.ExpandedLandscape -> 8
+    PlatformContentSwitch(
+        targetState = uiState,
+        contentKey = { it::class },
+        modifier = modifier.fillMaxSize()
+    ) { state ->
+        when (state) {
+            PlatformArtistLibraryUiState.Loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                LoadingIndicator()
             }
-
-            LaunchedEffect(gridState, uiState.hasMore, uiState.isLoadingMore, uiState.isLoadingList, uiState.loadMoreError, uiState.artists.size) {
-                if (!uiState.hasMore || uiState.isLoadingMore || uiState.isLoadingList || uiState.loadMoreError != null) {
-                    return@LaunchedEffect
-                }
-                snapshotFlow {
-                    val info = gridState.layoutInfo
-                    val lastVisible = info.visibleItemsInfo.lastOrNull()?.index ?: -1
-                    info.totalItemsCount > 0 && lastVisible >= info.totalItemsCount - columns * 2
-                }
-                    .distinctUntilChanged()
-                    .collect { nearEnd -> if (nearEnd) onLoadMore() }
+            PlatformArtistLibraryUiState.Disabled -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                EmptyState(icon = MelodiaIcons.Person, title = PlatformMessages.searchDisabledError(MusicPlatform.QQ))
             }
+            PlatformArtistLibraryUiState.Empty -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                EmptyState(icon = MelodiaIcons.Person, title = h.emptyContent)
+            }
+            is PlatformArtistLibraryUiState.Error -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                ErrorContent(message = state.message, onRetry = onRetry)
+            }
+            is PlatformArtistLibraryUiState.Success -> {
+                val filters = state.filters
+                val query = state.query
+                val columns = when (density) {
+                    PlatformHomeDensity.Compact -> 4
+                    PlatformHomeDensity.ExpandedPortrait -> 6
+                    PlatformHomeDensity.ExpandedLandscape -> 8
+                }
 
-            Column(modifier = modifier.fillMaxSize()) {
-                if (filters.areas.isNotEmpty()) {
-                    val areaIndex = filters.areas.indexOfFirst { it.id == query.area }.coerceAtLeast(0)
-                    PlatformMiniChipRow(
-                        items = filters.areas.map { it.name },
-                        selectedIndex = areaIndex,
-                        onSelected = { idx ->
-                            filters.areas.getOrNull(idx)?.let { opt ->
-                                onUpdateQuery { it.copy(area = opt.id) }
+                LaunchedEffect(gridState, state.hasMore, state.isLoadingMore, state.isLoadingList, state.loadMoreError, state.artists.size) {
+                    if (!state.hasMore || state.isLoadingMore || state.isLoadingList || state.loadMoreError != null) {
+                        return@LaunchedEffect
+                    }
+                    snapshotFlow {
+                        val info = gridState.layoutInfo
+                        val lastVisible = info.visibleItemsInfo.lastOrNull()?.index ?: -1
+                        info.totalItemsCount > 0 && lastVisible >= info.totalItemsCount - columns * 2
+                    }
+                        .distinctUntilChanged()
+                        .collect { nearEnd -> if (nearEnd) onLoadMore() }
+                }
+
+                Column(modifier = Modifier.fillMaxSize()) {
+                    if (filters.areas.isNotEmpty()) {
+                        val areaIndex = filters.areas.indexOfFirst { it.id == query.area }.coerceAtLeast(0)
+                        PlatformMiniChipRow(
+                            items = filters.areas.map { it.name },
+                            selectedIndex = areaIndex,
+                            onSelected = { idx ->
+                                filters.areas.getOrNull(idx)?.let { opt ->
+                                    onUpdateQuery { it.copy(area = opt.id) }
+                                }
+                            },
+                            contentPadding = PaddingValues(horizontal = HomeEdgePadding, vertical = 4.dp)
+                        )
+                    }
+
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(
+                                horizontal = HomeEdgePadding,
+                                vertical = if (density == PlatformHomeDensity.Compact) 0.dp else 6.dp
+                            ),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        if (filters.genders.isNotEmpty()) {
+                            ArtistFilterDropdown(
+                                label = h.artistFilterGender,
+                                options = filters.genders,
+                                selectedId = query.gender,
+                                onSelect = { id -> onUpdateQuery { it.copy(gender = id) } }
+                            )
+                        }
+                        if (filters.genres.isNotEmpty()) {
+                            ArtistFilterDropdown(
+                                label = h.rankGroupGenre,
+                                options = filters.genres,
+                                selectedId = query.genre,
+                                onSelect = { id -> onUpdateQuery { it.copy(genre = id) } }
+                            )
+                        }
+                        if (filters.initials.isNotEmpty()) {
+                            ArtistFilterDropdown(
+                                label = h.artistFilterInitial,
+                                options = filters.initials,
+                                selectedId = query.initial,
+                                onSelect = { id -> onUpdateQuery { it.copy(initial = id) } }
+                            )
+                        }
+                        Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) {
+                            if (state.total > 0 && density != PlatformHomeDensity.Compact) {
+                                Text(
+                                    text = h.artistCount(state.total),
+                                    color = MelodiaColors.TextSecondary,
+                                    fontSize = 12.sp,
+                                    maxLines = 1
+                                )
                             }
-                        },
-                        contentPadding = PaddingValues(horizontal = HomeEdgePadding, vertical = 4.dp)
-                    )
-                }
-
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(
-                            horizontal = HomeEdgePadding,
-                            vertical = if (density == PlatformHomeDensity.Compact) 0.dp else 6.dp
-                        ),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    if (filters.genders.isNotEmpty()) {
-                        ArtistFilterDropdown(
-                            label = h.artistFilterGender,
-                            options = filters.genders,
-                            selectedId = query.gender,
-                            onSelect = { id -> onUpdateQuery { it.copy(gender = id) } }
-                        )
-                    }
-                    if (filters.genres.isNotEmpty()) {
-                        ArtistFilterDropdown(
-                            label = h.rankGroupGenre,
-                            options = filters.genres,
-                            selectedId = query.genre,
-                            onSelect = { id -> onUpdateQuery { it.copy(genre = id) } }
-                        )
-                    }
-                    if (filters.initials.isNotEmpty()) {
-                        ArtistFilterDropdown(
-                            label = h.artistFilterInitial,
-                            options = filters.initials,
-                            selectedId = query.initial,
-                            onSelect = { id -> onUpdateQuery { it.copy(initial = id) } }
-                        )
-                    }
-                    Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) {
-                        if (uiState.total > 0 && density != PlatformHomeDensity.Compact) {
-                            Text(
-                                text = h.artistCount(uiState.total),
-                                color = MelodiaColors.TextSecondary,
-                                fontSize = 12.sp,
-                                maxLines = 1
-                            )
                         }
                     }
-                }
 
-                when {
-                    uiState.isLoadingList -> Box(
-                        modifier = Modifier.weight(1f).fillMaxWidth(),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        LoadingIndicator()
-                    }
-                    uiState.listError != null -> Box(
-                        modifier = Modifier.weight(1f).fillMaxWidth(),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        ErrorContent(message = uiState.listError.orEmpty(), onRetry = onRetry)
-                    }
-                    uiState.artists.isEmpty() -> Box(
-                        modifier = Modifier.weight(1f).fillMaxWidth(),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        EmptyState(icon = MelodiaIcons.Person, title = h.emptyContent)
-                    }
-                    else -> LazyVerticalGrid(
-                        columns = GridCells.Fixed(columns),
-                        state = gridState,
-                        modifier = Modifier.weight(1f).fillMaxWidth(),
-                        contentPadding = PaddingValues(
-                            start = HomeEdgePadding,
-                            end = HomeEdgePadding,
-                            top = 10.dp,
-                            bottom = LocalBottomOverlayInset.current + 24.dp
-                        ),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        verticalArrangement = Arrangement.spacedBy(16.dp)
-                    ) {
-                        items(
-                            items = uiState.artists,
-                            key = { artist -> artist.id?.canonical ?: artist.name }
-                        ) { artist ->
-                            ArtistAvatarCell(
-                                artist = artist,
-                                onClick = { onArtistClick(artist) },
-                                modifier = Modifier.homeReflowBounds()
-                            )
-                        }
-                        if (uiState.isLoadingMore) {
-                            item(key = "artist_loading_more", span = { GridItemSpan(maxLineSpan) }) {
-                                Box(
-                                    modifier = Modifier.fillMaxWidth().padding(vertical = 14.dp),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    CircularProgressIndicator(
-                                        color = MelodiaColors.Accent,
-                                        strokeWidth = 2.dp,
-                                        modifier = Modifier.size(22.dp)
+                    PlatformContentSwitch(
+                        targetState = state,
+                        contentKey = { it.listPane() },
+                        modifier = Modifier.weight(1f).fillMaxWidth()
+                    ) { pane ->
+                        when {
+                            pane.isLoadingList -> Box(
+                                modifier = Modifier.fillMaxSize(),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                LoadingIndicator()
+                            }
+                            pane.listError != null -> Box(
+                                modifier = Modifier.fillMaxSize(),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                ErrorContent(message = pane.listError.orEmpty(), onRetry = onRetry)
+                            }
+                            pane.artists.isEmpty() -> Box(
+                                modifier = Modifier.fillMaxSize(),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                EmptyState(icon = MelodiaIcons.Person, title = h.emptyContent)
+                            }
+                            else -> LazyVerticalGrid(
+                                columns = GridCells.Fixed(columns),
+                                state = gridState,
+                                modifier = Modifier.fillMaxSize(),
+                                contentPadding = PaddingValues(
+                                    start = HomeEdgePadding,
+                                    end = HomeEdgePadding,
+                                    top = 10.dp,
+                                    bottom = LocalBottomOverlayInset.current + 24.dp
+                                ),
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                verticalArrangement = Arrangement.spacedBy(16.dp)
+                            ) {
+                                items(
+                                    items = pane.artists,
+                                    key = { artist -> artist.id?.canonical ?: artist.name }
+                                ) { artist ->
+                                    ArtistAvatarCell(
+                                        artist = artist,
+                                        onClick = { onArtistClick(artist) },
+                                        modifier = Modifier.homeReflowBounds()
                                     )
                                 }
-                            }
-                        }
-                        uiState.loadMoreError?.let { message ->
-                            item(key = "artist_load_more_error", span = { GridItemSpan(maxLineSpan) }) {
-                                LoadMoreError(message = message, onRetry = onRetryLoadMore)
+                                if (pane.isLoadingMore) {
+                                    item(key = "artist_loading_more", span = { GridItemSpan(maxLineSpan) }) {
+                                        Box(
+                                            modifier = Modifier.fillMaxWidth().padding(vertical = 14.dp),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            CircularProgressIndicator(
+                                                color = MelodiaColors.Accent,
+                                                strokeWidth = 2.dp,
+                                                modifier = Modifier.size(22.dp)
+                                            )
+                                        }
+                                    }
+                                }
+                                pane.loadMoreError?.let { message ->
+                                    item(key = "artist_load_more_error", span = { GridItemSpan(maxLineSpan) }) {
+                                        LoadMoreError(message = message, onRetry = onRetryLoadMore)
+                                    }
+                                }
                             }
                         }
                     }
@@ -241,6 +253,14 @@ internal fun PlatformArtistLibrarySection(
             }
         }
     }
+}
+
+// 筛选行下方显示哪种内容：加载、出错、空、列表
+private fun PlatformArtistLibraryUiState.Success.listPane(): Int = when {
+    isLoadingList -> 0
+    listError != null -> 1
+    artists.isEmpty() -> 2
+    else -> 3
 }
 
 @Composable

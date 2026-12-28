@@ -109,96 +109,104 @@ internal fun PlatformKugouNewReleasePage(
     val density = rememberPlatformHomeDensity()
     val h = S.home
 
-    if (supportsFollowNew && followNewSelected) {
-        Column(
-            modifier = modifier
-                .fillMaxSize()
-        ) {
-            PlatformSectionTabRow(
-                items = listOf(h.newSongsAllTab, h.followedArtistsTab),
-                selectedIndex = 1,
-                onSelected = { idx -> onFollowNewSelectedChanged(idx == 1) },
-                modifier = Modifier.padding(top = 8.dp, bottom = 4.dp)
-            )
-            PlatformFollowNewContent(
-                platform = MusicPlatform.KUGOU,
-                uiState = followNewUiState,
-                status = followNewStatus,
-                importState = followNewImportState,
-                onRetry = onRetryFollowNew,
-                onLoadMore = onLoadMoreFollowNew,
-                onAlbumClick = onFollowAlbumClick,
-                onTogglePlay = onFollowTogglePlay,
-                onAddToPlayNext = onFollowAddToPlayNext,
-                onPrepareImportTargets = onFollowPrepareImportTargets,
-                onAddToPlaylist = onFollowAddToPlaylist,
-                onCreatePlaylistAndAdd = onFollowCreatePlaylistAndAdd,
-                modifier = Modifier.weight(1f)
-            )
-        }
-        return
-    }
-
-    PullToRefreshBox(
-        isRefreshing = isRefreshing && uiState !is PlatformNewReleaseUiState.Loading,
-        onRefresh = onRefresh,
-        modifier = modifier
-            .fillMaxSize()
-    ) {
-        LookaheadScope {
-            CompositionLocalProvider(LocalHomeLookaheadScope provides this) {
-                LazyColumn(
-                    state = listState,
-                    modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(
-                        top = 8.dp,
-                        bottom = LocalBottomOverlayInset.current + 24.dp
-                    ),
-                    verticalArrangement = Arrangement.spacedBy(HomeSectionSpacing)
-                ) {
-                    if (supportsFollowNew) {
-                        item(key = "kugou_new_tabs") {
-                            PlatformSectionTabRow(
-                                items = listOf(h.newSongsAllTab, h.followedArtistsTab),
-                                selectedIndex = 0,
-                                onSelected = { idx -> onFollowNewSelectedChanged(idx == 1) }
-                            )
-                        }
-                    }
-
-                    when (uiState) {
-                        PlatformNewReleaseUiState.Loading -> item(key = "loading") { LoadingIndicator() }
-                        PlatformNewReleaseUiState.Disabled -> item(key = "disabled") {
-                            EmptyState(icon = MelodiaIcons.Album, title = PlatformMessages.searchDisabledError(MusicPlatform.KUGOU))
-                        }
-                        PlatformNewReleaseUiState.Empty -> item(key = "empty") {
-                            EmptyState(icon = MelodiaIcons.Album, title = h.emptyContent)
-                        }
-                        is PlatformNewReleaseUiState.Error -> item(key = "error") {
-                            ErrorContent(message = uiState.message, onRetry = onRetry)
-                        }
-                        is PlatformNewReleaseUiState.Success -> {
-                            item(key = "kugou_songs") {
-                                PlatformNewSongsSection(
-                                    density = density,
-                                    title = null,
-                                    state = uiState.songs,
-                                    songRegions = emptyList(),
-                                    selectedRegion = uiState.selectedSongRegion,
-                                    onSelectRegion = {},
-                                    onRetry = onRetrySongs,
-                                    onPlaySong = onPlaySong
-                                )
+    PlatformContentSwitch(
+        targetState = supportsFollowNew && followNewSelected,
+        contentKey = { it },
+        modifier = modifier.fillMaxSize()
+    ) { followNew ->
+        if (followNew) {
+            Column(
+                modifier = Modifier.fillMaxSize()
+            ) {
+                PlatformSectionTabRow(
+                    items = listOf(h.newSongsAllTab, h.followedArtistsTab),
+                    selectedIndex = 1,
+                    onSelected = { idx -> onFollowNewSelectedChanged(idx == 1) },
+                    modifier = Modifier.padding(top = 8.dp, bottom = 4.dp)
+                )
+                PlatformFollowNewContent(
+                    platform = MusicPlatform.KUGOU,
+                    uiState = followNewUiState,
+                    status = followNewStatus,
+                    importState = followNewImportState,
+                    onRetry = onRetryFollowNew,
+                    onLoadMore = onLoadMoreFollowNew,
+                    onAlbumClick = onFollowAlbumClick,
+                    onTogglePlay = onFollowTogglePlay,
+                    onAddToPlayNext = onFollowAddToPlayNext,
+                    onPrepareImportTargets = onFollowPrepareImportTargets,
+                    onAddToPlaylist = onFollowAddToPlaylist,
+                    onCreatePlaylistAndAdd = onFollowCreatePlaylistAndAdd,
+                    modifier = Modifier.weight(1f)
+                )
+            }
+        } else {
+            PullToRefreshBox(
+                isRefreshing = isRefreshing && uiState !is PlatformNewReleaseUiState.Loading,
+                onRefresh = onRefresh,
+                modifier = Modifier.fillMaxSize()
+            ) {
+                LookaheadScope {
+                    CompositionLocalProvider(LocalHomeLookaheadScope provides this) {
+                        val stateFade = rememberStateFade(uiState::class)
+                        LazyColumn(
+                            state = listState,
+                            modifier = Modifier.fillMaxSize(),
+                            contentPadding = PaddingValues(
+                                top = 8.dp,
+                                bottom = LocalBottomOverlayInset.current + 24.dp
+                            ),
+                            verticalArrangement = Arrangement.spacedBy(HomeSectionSpacing)
+                        ) {
+                            if (supportsFollowNew) {
+                                item(key = "kugou_new_tabs") {
+                                    PlatformSectionTabRow(
+                                        items = listOf(h.newSongsAllTab, h.followedArtistsTab),
+                                        selectedIndex = 0,
+                                        onSelected = { idx -> onFollowNewSelectedChanged(idx == 1) }
+                                    )
+                                }
                             }
-                            item(key = "kugou_albums") {
-                                KugouAlbumsSection(
-                                    density = density,
-                                    state = uiState.albums,
-                                    albumStatus = albumStatus,
-                                    onRetry = onRetryAlbums,
-                                    onAlbumClick = onAlbumClick,
-                                    onTogglePlayAlbum = onTogglePlayAlbum
-                                )
+
+                            when (uiState) {
+                                PlatformNewReleaseUiState.Loading -> item(key = "loading") { LoadingIndicator() }
+                                PlatformNewReleaseUiState.Disabled -> item(key = "disabled") {
+                                    EmptyState(icon = MelodiaIcons.Album, title = PlatformMessages.searchDisabledError(MusicPlatform.KUGOU))
+                                }
+                                PlatformNewReleaseUiState.Empty -> item(key = "empty") {
+                                    EmptyState(icon = MelodiaIcons.Album, title = h.emptyContent)
+                                }
+                                is PlatformNewReleaseUiState.Error -> item(key = "error") {
+                                    ErrorContent(message = uiState.message, onRetry = onRetry)
+                                }
+                                is PlatformNewReleaseUiState.Success -> {
+                                    item(key = "kugou_songs") {
+                                        Box(stateFade) {
+                                            PlatformNewSongsSection(
+                                                density = density,
+                                                title = null,
+                                                state = uiState.songs,
+                                                songRegions = emptyList(),
+                                                selectedRegion = uiState.selectedSongRegion,
+                                                onSelectRegion = {},
+                                                onRetry = onRetrySongs,
+                                                onPlaySong = onPlaySong
+                                            )
+                                        }
+                                    }
+                                    item(key = "kugou_albums") {
+                                        Box(stateFade) {
+                                            KugouAlbumsSection(
+                                                density = density,
+                                                state = uiState.albums,
+                                                albumStatus = albumStatus,
+                                                onRetry = onRetryAlbums,
+                                                onAlbumClick = onAlbumClick,
+                                                onTogglePlayAlbum = onTogglePlayAlbum
+                                            )
+                                        }
+                                    }
+                                }
                             }
                         }
                     }
@@ -298,27 +306,58 @@ internal fun PlatformNewSongsSection(
             )
         }
         Box(modifier = Modifier.fillMaxWidth().padding(horizontal = HomeEdgePadding)) {
-            when (state) {
-                PlatformNewSongsSectionState.Loading -> NewSectionLoadingPlaceholder()
-                PlatformNewSongsSectionState.Empty -> NewSectionEmptyPlaceholder(h.emptyContent)
-                is PlatformNewSongsSectionState.Error -> NewSectionErrorPlaceholder(state.message, onRetry)
-                is PlatformNewSongsSectionState.Success -> {
-                    val visible = if (expanded) state.songs else state.songs.take(collapsedCount)
-                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        PlatformColumnGrid(
-                            items = visible,
-                            columns = columns,
-                            horizontalSpacing = 14.dp,
-                            verticalSpacing = 4.dp
-                        ) { index, song, itemMod ->
-                            PlatformNewSongRow(
-                                song = song,
-                                onClick = { onPlaySong(index) },
-                                modifier = itemMod.homeReflowBounds()
-                            )
-                        }
-                        if (state.songs.size > collapsedCount) {
-                            PlatformMoreRow(text = if (expanded) h.collapse else h.viewAllSongs(state.songs.size), onClick = { expanded = !expanded })
+            PlatformContentSwitch(
+                targetState = selectedRegion to state,
+                contentKey = { (region, section) -> region to section::class },
+                isLoading = { (_, section) -> section is PlatformNewSongsSectionState.Loading },
+                modifier = Modifier.fillMaxWidth()
+            ) { (_, currentState) ->
+                when (currentState) {
+                    PlatformNewSongsSectionState.Loading -> NewSectionLoadingPlaceholder()
+                    PlatformNewSongsSectionState.Empty -> NewSectionEmptyPlaceholder(h.emptyContent)
+                    is PlatformNewSongsSectionState.Error -> NewSectionErrorPlaceholder(currentState.message, onRetry)
+                    is PlatformNewSongsSectionState.Success -> {
+                        val expandState = rememberExpandState(expanded)
+                        val head = currentState.songs.take(collapsedCount)
+                        val tail = currentState.songs.drop(collapsedCount)
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Column(modifier = Modifier.fillMaxWidth()) {
+                                PlatformColumnGrid(
+                                    items = head,
+                                    columns = columns,
+                                    horizontalSpacing = 14.dp,
+                                    verticalSpacing = 4.dp
+                                ) { index, song, itemMod ->
+                                    PlatformNewSongRow(
+                                        song = song,
+                                        onClick = { onPlaySong(index) },
+                                        modifier = itemMod.homeReflowBounds()
+                                    )
+                                }
+                                if (tail.isNotEmpty()) {
+                                    PlatformExpandable(state = expandState) {
+                                        PlatformColumnGrid(
+                                            items = tail,
+                                            columns = columns,
+                                            horizontalSpacing = 14.dp,
+                                            verticalSpacing = 4.dp,
+                                            modifier = Modifier.padding(top = 4.dp)
+                                        ) { index, song, itemMod ->
+                                            PlatformNewSongRow(
+                                                song = song,
+                                                onClick = { onPlaySong(index + collapsedCount) },
+                                                modifier = itemMod
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                            if (currentState.songs.size > collapsedCount) {
+                                PlatformMoreRow(
+                                    text = if (expanded) h.collapse else h.viewAllSongs(currentState.songs.size),
+                                    onClick = { expanded = !expanded }
+                                )
+                            }
                         }
                     }
                 }

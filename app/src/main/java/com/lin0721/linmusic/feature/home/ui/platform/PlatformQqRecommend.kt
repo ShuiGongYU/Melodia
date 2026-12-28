@@ -25,6 +25,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -42,6 +43,7 @@ import com.lin0721.linmusic.core.platform.repository.UnifiedDailySong
 import com.lin0721.linmusic.core.source.MusicPlatform
 import com.lin0721.linmusic.core.ui.components.MelodiaButton
 import com.lin0721.linmusic.core.ui.theme.InfoCardRadius
+import com.lin0721.linmusic.core.ui.theme.LocalUiMotion
 import com.lin0721.linmusic.core.ui.theme.MelodiaColors
 import com.lin0721.linmusic.core.ui.theme.RadiusCompact
 import com.lin0721.linmusic.feature.home.domain.HomeSectionCard
@@ -54,6 +56,7 @@ import com.lin0721.linmusic.feature.home.ui.LocalHomeLookaheadScope
 import com.lin0721.linmusic.feature.home.ui.PlatformPersonalFmUiState
 import com.lin0721.linmusic.feature.home.ui.RecentPlaySection
 import com.lin0721.linmusic.feature.home.ui.homeReflowBounds
+import kotlinx.coroutines.launch
 import java.time.LocalDate
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -77,7 +80,17 @@ internal fun PlatformQqRecommendPage(
     modifier: Modifier = Modifier
 ) {
     val density = rememberPlatformHomeDensity()
+    val motion = LocalUiMotion.current
+    val scope = rememberCoroutineScope()
     var dailyExpanded by rememberSaveable("QQ") { mutableStateOf(false) }
+
+    val toggleDailyExpanded = {
+        val collapsing = dailyExpanded
+        dailyExpanded = !dailyExpanded
+        if (collapsing && (listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 0)) {
+            scope.launch { motion.scrollToItem(listState, 0) }
+        }
+    }
 
     PullToRefreshBox(
         isRefreshing = isRefreshing && uiState !is HomeUiState.Loading,
@@ -89,7 +102,7 @@ internal fun PlatformQqRecommendPage(
             CompositionLocalProvider(LocalHomeLookaheadScope provides this) {
                 LazyColumn(
                     state = listState,
-                    modifier = Modifier.fillMaxSize(),
+                    modifier = Modifier.fillMaxSize().then(rememberStateFade(uiState::class)),
                     contentPadding = PaddingValues(
                         top = 8.dp,
                         bottom = LocalBottomOverlayInset.current + 24.dp
@@ -114,7 +127,7 @@ internal fun PlatformQqRecommendPage(
                                     isLoggedIn = isLoggedIn,
                                     dailySongs = dailySongs,
                                     expanded = dailyExpanded,
-                                    onToggleExpanded = { dailyExpanded = !dailyExpanded },
+                                    onToggleExpanded = toggleDailyExpanded,
                                     onOpenDaily = onOpenDaily,
                                     onPlayAll = { onPlayDailySong(0) },
                                     onPlaySong = onPlayDailySong,
@@ -359,44 +372,77 @@ private fun QqDailyCoverWall(
         }
         return
     }
-    val visible = if (expanded) dailySongs else dailySongs.take(collapsedCount)
-    PlatformColumnGrid(
-        items = visible,
-        columns = columns,
-        horizontalSpacing = 10.dp,
-        verticalSpacing = 12.dp
-    ) { index, item, itemMod ->
-        Column(
-            modifier = itemMod
-                .clickable { onPlaySong(index) }
-                .homeReflowBounds()
-        ) {
-            PlatformCoverImage(
-                url = item.track.coverUrl,
-                contentDescription = item.track.name,
-                modifier = Modifier.fillMaxWidth().aspectRatio(1f),
-                cornerRadius = RadiusCompact,
-                sizeParam = "300y300"
+    val expandState = rememberExpandState(expanded)
+    val head = dailySongs.take(collapsedCount)
+    val tail = dailySongs.drop(collapsedCount)
+    Column(modifier = Modifier.fillMaxWidth()) {
+        PlatformColumnGrid(
+            items = head,
+            columns = columns,
+            horizontalSpacing = 10.dp,
+            verticalSpacing = 12.dp
+        ) { index, item, itemMod ->
+            QqDailySongTile(
+                item = item,
+                onClick = { onPlaySong(index) },
+                modifier = itemMod.homeReflowBounds()
             )
-            Text(
-                text = item.track.name,
-                color = MelodiaColors.TextPrimary,
-                fontSize = 13.sp,
-                fontWeight = FontWeight.Medium,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(top = 5.dp)
-            )
-            Text(
-                text = item.track.artistNames,
-                color = MelodiaColors.TextSecondary,
-                fontSize = 11.5.sp,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
+        }
+        if (tail.isNotEmpty()) {
+            PlatformExpandable(state = expandState) {
+                PlatformColumnGrid(
+                    items = tail,
+                    columns = columns,
+                    horizontalSpacing = 10.dp,
+                    verticalSpacing = 12.dp,
+                    modifier = Modifier.padding(top = 12.dp)
+                ) { index, item, itemMod ->
+                    QqDailySongTile(
+                        item = item,
+                        onClick = { onPlaySong(index + collapsedCount) },
+                        modifier = itemMod
+                    )
+                }
+            }
         }
     }
     if (dailySongs.size > collapsedCount) {
-        PlatformMoreRow(text = if (expanded) h.collapse else h.expandAllSongs(dailySongs.size), onClick = onToggleExpanded)
+        PlatformMoreRow(
+            text = if (expanded) h.collapse else h.expandAllSongs(dailySongs.size),
+            onClick = onToggleExpanded
+        )
+    }
+}
+
+@Composable
+private fun QqDailySongTile(
+    item: UnifiedDailySong,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Column(modifier = modifier.clickable(onClick = onClick)) {
+        PlatformCoverImage(
+            url = item.track.coverUrl,
+            contentDescription = item.track.name,
+            modifier = Modifier.fillMaxWidth().aspectRatio(1f),
+            cornerRadius = RadiusCompact,
+            sizeParam = "300y300"
+        )
+        Text(
+            text = item.track.name,
+            color = MelodiaColors.TextPrimary,
+            fontSize = 13.sp,
+            fontWeight = FontWeight.Medium,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(top = 5.dp)
+        )
+        Text(
+            text = item.track.artistNames,
+            color = MelodiaColors.TextSecondary,
+            fontSize = 11.5.sp,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
     }
 }

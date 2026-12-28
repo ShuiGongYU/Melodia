@@ -1,21 +1,19 @@
 package com.lin0721.linmusic.feature.home.ui.platform
 
+import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -28,17 +26,19 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.LookaheadScope
-import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -51,6 +51,7 @@ import com.lin0721.linmusic.core.player.PersonalFmMode
 import com.lin0721.linmusic.core.source.MusicPlatform
 import com.lin0721.linmusic.core.ui.components.MelodiaButton
 import com.lin0721.linmusic.core.ui.components.UnderlineTabRow
+import com.lin0721.linmusic.core.ui.theme.LocalUiMotion
 import com.lin0721.linmusic.core.ui.theme.MelodiaColors
 import com.lin0721.linmusic.feature.home.domain.HomeSectionCard
 import com.lin0721.linmusic.feature.home.ui.ErrorContent
@@ -65,6 +66,7 @@ import com.lin0721.linmusic.feature.home.ui.homeReflowBounds
 import com.lin0721.linmusic.feature.music.ui.PlatformStyleRecommendUiState
 import com.lin0721.linmusic.feature.music.ui.PlatformStyleSongsState
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.launch
 import java.time.LocalDate
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -98,7 +100,17 @@ internal fun PlatformKugouRecommendPage(
     modifier: Modifier = Modifier
 ) {
     val density = rememberPlatformHomeDensity()
+    val motion = LocalUiMotion.current
+    val scope = rememberCoroutineScope()
     var dailyExpanded by rememberSaveable("KUGOU") { mutableStateOf(false) }
+
+    val toggleDailyExpanded = {
+        val collapsing = dailyExpanded
+        dailyExpanded = !dailyExpanded
+        if (collapsing && (listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 0)) {
+            scope.launch { motion.scrollToItem(listState, 0) }
+        }
+    }
 
     PullToRefreshBox(
         isRefreshing = isRefreshing && uiState !is HomeUiState.Loading,
@@ -110,7 +122,7 @@ internal fun PlatformKugouRecommendPage(
             CompositionLocalProvider(LocalHomeLookaheadScope provides this) {
                 LazyColumn(
                     state = listState,
-                    modifier = Modifier.fillMaxSize(),
+                    modifier = Modifier.fillMaxSize().then(rememberStateFade(uiState::class)),
                     contentPadding = PaddingValues(
                         top = 8.dp,
                         bottom = LocalBottomOverlayInset.current + 24.dp
@@ -135,7 +147,7 @@ internal fun PlatformKugouRecommendPage(
                                     dailySongs = dailySongs,
                                     styleState = styleState,
                                     expanded = dailyExpanded,
-                                    onToggleExpanded = { dailyExpanded = !dailyExpanded },
+                                    onToggleExpanded = toggleDailyExpanded,
                                     fmState = fmState,
                                     isFmLiked = isFmLiked,
                                     positionFlow = positionFlow,
@@ -220,41 +232,61 @@ private fun KugouHeroSection(
     onFmSkipTo: (Int) -> Unit,
     onFmSelectMode: (PersonalFmMode) -> Unit
 ) {
+    val selectedTagId = (styleState as? PlatformStyleRecommendUiState.Success)?.selectedTagId
+    // 每个口味各用一份：切换时旧列表还在收起，新列表直接从收起态出现
+    val expandState = remember(selectedTagId) { MutableTransitionState(expanded) }.apply { targetState = expanded }
+
     if (density == PlatformHomeDensity.ExpandedLandscape) {
-        Row(
+        val heightHolder = rememberSaveable(saver = FmCardHeightSaver) { FmCardHeightHolder() }
+        Layout(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(IntrinsicSize.Min)
                 .padding(horizontal = HomeEdgePadding),
-            horizontalArrangement = Arrangement.spacedBy(24.dp)
-        ) {
-            KugouDailySection(
-                density = density,
-                dailySongs = dailySongs,
-                styleState = styleState,
-                expanded = expanded,
-                onToggleExpanded = onToggleExpanded,
-                onOpenDaily = onOpenDaily,
-                onPlayDailySong = onPlayDailySong,
-                onSelectStyleTag = onSelectStyleTag,
-                onRetryStyle = onRetryStyle,
-                onPlayStyleSong = onPlayStyleSong,
-                edgePadding = 0.dp,
-                modifier = Modifier.weight(1f)
-            )
-            KugouFmVerticalCard(
-                state = fmState,
-                isLiked = isFmLiked,
-                positionFlow = positionFlow,
-                durationFlow = durationFlow,
-                onPlayOrToggle = onFmPlayOrToggle,
-                onDislike = onFmDislike,
-                onToggleLike = onFmToggleLike,
-                onNext = onFmNext,
-                onSkipTo = onFmSkipTo,
-                onSelectMode = onFmSelectMode,
-                modifier = Modifier.width(300.dp).then(rememberFmCardHeight(expanded))
-            )
+            content = {
+                KugouDailySection(
+                    density = density,
+                    dailySongs = dailySongs,
+                    styleState = styleState,
+                    expanded = expanded,
+                    expandState = expandState,
+                    onToggleExpanded = onToggleExpanded,
+                    onOpenDaily = onOpenDaily,
+                    onPlayDailySong = onPlayDailySong,
+                    onSelectStyleTag = onSelectStyleTag,
+                    onRetryStyle = onRetryStyle,
+                    onPlayStyleSong = onPlayStyleSong,
+                    edgePadding = 0.dp
+                )
+                KugouFmVerticalCard(
+                    state = fmState,
+                    isLiked = isFmLiked,
+                    positionFlow = positionFlow,
+                    durationFlow = durationFlow,
+                    onPlayOrToggle = onFmPlayOrToggle,
+                    onDislike = onFmDislike,
+                    onToggleLike = onFmToggleLike,
+                    onNext = onFmNext,
+                    onSkipTo = onFmSkipTo,
+                    onSelectMode = onFmSelectMode
+                )
+            }
+        ) { measurables, constraints ->
+            val gapPx = 24.dp.roundToPx()
+            val fmWidthPx = 300.dp.roundToPx()
+            val dailyWidthPx = (constraints.maxWidth - fmWidthPx - gapPx).coerceAtLeast(0)
+            val dailyPlaceable = measurables[0].measure(Constraints.fixedWidth(dailyWidthPx))
+            // 仅在收起且动画完全静止时更新竖卡参考高度，避免展开/收起途中竖卡跟着拉长
+            if (expandState.isIdle && !expandState.currentState) {
+                heightHolder.height = dailyPlaceable.height
+            }
+            val minFmHeight = measurables[1].minIntrinsicHeight(fmWidthPx)
+            val fmHeight = maxOf(heightHolder.height, minFmHeight)
+            val fmPlaceable = measurables[1].measure(Constraints.fixed(fmWidthPx, fmHeight))
+            val totalHeight = maxOf(dailyPlaceable.height, fmPlaceable.height)
+            layout(constraints.maxWidth, totalHeight) {
+                dailyPlaceable.placeRelative(0, 0)
+                fmPlaceable.placeRelative(dailyWidthPx + gapPx, 0)
+            }
         }
     } else {
         Column(
@@ -266,6 +298,7 @@ private fun KugouHeroSection(
                 dailySongs = dailySongs,
                 styleState = styleState,
                 expanded = expanded,
+                expandState = expandState,
                 onToggleExpanded = onToggleExpanded,
                 onOpenDaily = onOpenDaily,
                 onPlayDailySong = onPlayDailySong,
@@ -286,16 +319,18 @@ private fun KugouHeroSection(
     }
 }
 
-// 每日推荐展开后竖卡保持收起时的高度，不跟着整张列表拉长
-@Composable
-private fun rememberFmCardHeight(isDailyExpanded: Boolean): Modifier {
-    val density = LocalDensity.current
-    var collapsedHeight by remember { mutableStateOf<Dp?>(null) }
-    if (isDailyExpanded) {
-        return collapsedHeight?.let { Modifier.height(it) } ?: Modifier.height(IntrinsicSize.Min)
-    }
-    return Modifier.fillMaxHeight().onSizeChanged { collapsedHeight = with(density) { it.height.toDp() } }
-}
+private val DailyRowHeight = 56.dp
+private val DailyRowGap = 6.dp
+
+private class FmCardHeightHolder(var height: Int = 0)
+
+private val FmCardHeightSaver = Saver<FmCardHeightHolder, Int>({ it.height }, { FmCardHeightHolder(it) })
+
+private class KugouDailyPane(
+    val tagId: String?,
+    val songsState: PlatformStyleSongsState,
+    val expandState: MutableTransitionState<Boolean>
+)
 
 // 每日推荐直接铺在页面上；edgePadding 由各行自己留，口味页签才能横滑到屏幕边缘
 @Composable
@@ -304,6 +339,7 @@ private fun KugouDailySection(
     dailySongs: List<UnifiedDailySong>,
     styleState: PlatformStyleRecommendUiState,
     expanded: Boolean,
+    expandState: MutableTransitionState<Boolean>,
     onToggleExpanded: () -> Unit,
     onOpenDaily: () -> Unit,
     onPlayDailySong: (Int) -> Unit,
@@ -328,12 +364,17 @@ private fun KugouDailySection(
         PlatformHomeDensity.ExpandedPortrait -> 6
         PlatformHomeDensity.ExpandedLandscape -> 10
     }
-    val totalCount = if (isStyleMode) {
-        (songsState as? PlatformStyleSongsState.Success)?.tracks?.size ?: 0
-    } else {
-        dailySongs.size
+    // 换口味加载期间沿用上一份的首数，展开行不会先消失再出现
+    val countHolder = remember { intArrayOf(0) }
+    if (!isStyleMode) {
+        countHolder[0] = dailySongs.size
+    } else if (songsState !is PlatformStyleSongsState.Loading) {
+        countHolder[0] = (songsState as? PlatformStyleSongsState.Success)?.tracks?.size ?: 0
     }
-    val minRowsHeight = ((collapsedCount / columns) * 60).dp
+    val totalCount = countHolder[0]
+    // 与收起时的列表等高，切口味加载期间不跳
+    val collapsedRows = collapsedCount / columns
+    val minRowsHeight = DailyRowHeight * collapsedRows + DailyRowGap * (collapsedRows - 1)
 
     Column(modifier = modifier.fillMaxWidth()) {
         Row(
@@ -385,80 +426,77 @@ private fun KugouDailySection(
         }
 
         Box(modifier = Modifier.fillMaxWidth().heightIn(min = minRowsHeight).padding(horizontal = edgePadding)) {
-            when {
-                isStyleMode && songsState is PlatformStyleSongsState.Loading -> Box(
-                    modifier = Modifier.fillMaxWidth().heightIn(min = minRowsHeight),
-                    contentAlignment = Alignment.Center
-                ) {
-                    CircularProgressIndicator(
-                        color = MelodiaColors.Accent,
-                        strokeWidth = 2.dp,
-                        modifier = Modifier.size(24.dp)
-                    )
-                }
-                isStyleMode && songsState is PlatformStyleSongsState.Error -> Column(
-                    modifier = Modifier.fillMaxWidth().heightIn(min = minRowsHeight),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.Center
-                ) {
-                    Text(
-                        text = songsState.message,
-                        color = MelodiaColors.TextSecondary,
-                        fontSize = 13.sp,
-                        textAlign = TextAlign.Center
-                    )
-                    Spacer(Modifier.height(10.dp))
-                    MelodiaButton(onClick = onRetryStyle) {
-                        Text(S.common.retry)
+            PlatformContentSwitch(
+                targetState = KugouDailyPane(selectedTagId, songsState, expandState),
+                contentKey = { if (it.tagId != null) it.tagId to it.songsState::class else null },
+                modifier = Modifier.fillMaxWidth()
+            ) { pane ->
+                val style = pane.tagId != null
+                val state = pane.songsState
+                when {
+                    style && state is PlatformStyleSongsState.Loading -> Box(
+                        modifier = Modifier.fillMaxWidth().heightIn(min = minRowsHeight),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        CircularProgressIndicator(
+                            color = MelodiaColors.Accent,
+                            strokeWidth = 2.dp,
+                            modifier = Modifier.size(24.dp)
+                        )
                     }
-                }
-                isStyleMode -> {
-                    val tracks = (songsState as? PlatformStyleSongsState.Success)?.tracks.orEmpty()
-                    val visible = if (expanded) tracks else tracks.take(collapsedCount)
-                    if (visible.isEmpty()) {
-                        Box(
-                            modifier = Modifier.fillMaxWidth().heightIn(min = minRowsHeight),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(text = h.emptyContent, color = MelodiaColors.TextSecondary, fontSize = 13.sp)
+                    style && state is PlatformStyleSongsState.Error -> Column(
+                        modifier = Modifier.fillMaxWidth().heightIn(min = minRowsHeight),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center
+                    ) {
+                        Text(
+                            text = state.message,
+                            color = MelodiaColors.TextSecondary,
+                            fontSize = 13.sp,
+                            textAlign = TextAlign.Center
+                        )
+                        Spacer(Modifier.height(10.dp))
+                        MelodiaButton(onClick = onRetryStyle) {
+                            Text(S.common.retry)
                         }
-                    } else {
-                        PlatformColumnGrid(
-                            items = visible.map { UnifiedDailySong(track = it) },
-                            columns = columns,
-                            horizontalSpacing = 12.dp,
-                            verticalSpacing = 6.dp
-                        ) { idx, item, itemMod ->
-                            KugouDailySongRow(
-                                item = item,
+                    }
+                    style -> {
+                        val tracks = (state as? PlatformStyleSongsState.Success)?.tracks.orEmpty()
+                        if (tracks.isEmpty()) {
+                            Box(
+                                modifier = Modifier.fillMaxWidth().heightIn(min = minRowsHeight),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(text = h.emptyContent, color = MelodiaColors.TextSecondary, fontSize = 13.sp)
+                            }
+                        } else {
+                            val allItems = tracks.map { UnifiedDailySong(track = it) }
+                            KugouExpandableSongGrid(
+                                items = allItems,
+                                collapsedCount = collapsedCount,
+                                columns = columns,
+                                expandState = pane.expandState,
                                 showSubReason = density != PlatformHomeDensity.Compact,
-                                onClick = { onPlayStyleSong(idx) },
-                                modifier = itemMod.homeReflowBounds()
+                                onPlay = onPlayStyleSong
                             )
                         }
                     }
-                }
-                else -> {
-                    val visible = if (expanded) dailySongs else dailySongs.take(collapsedCount)
-                    if (visible.isEmpty()) {
-                        Box(
-                            modifier = Modifier.fillMaxWidth().heightIn(min = minRowsHeight),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(text = h.toastDailyNoSongs, color = MelodiaColors.TextSecondary, fontSize = 13.sp)
-                        }
-                    } else {
-                        PlatformColumnGrid(
-                            items = visible,
-                            columns = columns,
-                            horizontalSpacing = 12.dp,
-                            verticalSpacing = 6.dp
-                        ) { idx, item, itemMod ->
-                            KugouDailySongRow(
-                                item = item,
+                    else -> {
+                        if (dailySongs.isEmpty()) {
+                            Box(
+                                modifier = Modifier.fillMaxWidth().heightIn(min = minRowsHeight),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(text = h.toastDailyNoSongs, color = MelodiaColors.TextSecondary, fontSize = 13.sp)
+                            }
+                        } else {
+                            KugouExpandableSongGrid(
+                                items = dailySongs,
+                                collapsedCount = collapsedCount,
+                                columns = columns,
+                                expandState = pane.expandState,
                                 showSubReason = density != PlatformHomeDensity.Compact,
-                                onClick = { onPlayDailySong(idx) },
-                                modifier = itemMod.homeReflowBounds()
+                                onPlay = onPlayDailySong
                             )
                         }
                     }
@@ -478,6 +516,53 @@ private fun KugouDailySection(
 }
 
 @Composable
+private fun KugouExpandableSongGrid(
+    items: List<UnifiedDailySong>,
+    collapsedCount: Int,
+    columns: Int,
+    expandState: MutableTransitionState<Boolean>,
+    showSubReason: Boolean,
+    onPlay: (Int) -> Unit
+) {
+    val head = items.take(collapsedCount)
+    val tail = items.drop(collapsedCount)
+    Column(modifier = Modifier.fillMaxWidth()) {
+        PlatformColumnGrid(
+            items = head,
+            columns = columns,
+            horizontalSpacing = 12.dp,
+            verticalSpacing = DailyRowGap
+        ) { idx, item, itemMod ->
+            KugouDailySongRow(
+                item = item,
+                showSubReason = showSubReason,
+                onClick = { onPlay(idx) },
+                modifier = itemMod.homeReflowBounds()
+            )
+        }
+        if (tail.isNotEmpty()) {
+            PlatformExpandable(state = expandState) {
+                // 间距放在折叠层内，收起后不留空隙；折叠项不挂 homeReflowBounds，避免与高度动画叠两次位移
+                PlatformColumnGrid(
+                    items = tail,
+                    columns = columns,
+                    horizontalSpacing = 12.dp,
+                    verticalSpacing = DailyRowGap,
+                    modifier = Modifier.padding(top = DailyRowGap)
+                ) { idx, item, itemMod ->
+                    KugouDailySongRow(
+                        item = item,
+                        showSubReason = showSubReason,
+                        onClick = { onPlay(idx + collapsedCount) },
+                        modifier = itemMod
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
 private fun KugouDailySongRow(
     item: UnifiedDailySong,
     showSubReason: Boolean,
@@ -488,7 +573,7 @@ private fun KugouDailySongRow(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .heightIn(min = 56.dp)
+            .heightIn(min = DailyRowHeight)
             .clip(RoundedCornerShape(8.dp))
             .clickable(onClick = onClick)
             .padding(vertical = 4.dp),

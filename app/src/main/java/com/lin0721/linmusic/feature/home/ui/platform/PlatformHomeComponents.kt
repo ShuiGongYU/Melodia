@@ -1,5 +1,6 @@
 package com.lin0721.linmusic.feature.home.ui.platform
 
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -28,6 +29,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.snapshotFlow
@@ -58,11 +60,14 @@ import com.lin0721.linmusic.core.ui.icons.Play
 import com.lin0721.linmusic.core.ui.interaction.pressable
 import com.lin0721.linmusic.core.ui.theme.LocalMelodiaOrientationClass
 import com.lin0721.linmusic.core.ui.theme.LocalMelodiaWindowSizeClass
+import com.lin0721.linmusic.core.ui.theme.LocalUiMotion
 import com.lin0721.linmusic.core.ui.theme.MelodiaColors
 import com.lin0721.linmusic.core.ui.theme.MelodiaOrientationClass
 import com.lin0721.linmusic.core.ui.theme.MelodiaPress
 import com.lin0721.linmusic.core.ui.theme.MelodiaWindowSizeClass
 import com.lin0721.linmusic.core.ui.theme.RadiusCompact
+import com.lin0721.linmusic.core.ui.theme.TabColorDurationMs
+import com.lin0721.linmusic.core.ui.theme.uiTween
 import com.lin0721.linmusic.feature.home.ui.HomeCardGap
 import com.lin0721.linmusic.feature.home.ui.HomeEdgePadding
 import com.lin0721.linmusic.feature.home.ui.HomeSectionTitle
@@ -160,10 +165,11 @@ internal fun PlatformSectionTabRow(
 ) {
     if (items.isEmpty()) return
     val isCompact = LocalMelodiaWindowSizeClass.current == MelodiaWindowSizeClass.Compact
+    val motion = LocalUiMotion.current
     val listState = rememberLazyListState()
     LaunchedEffect(selectedIndex) {
         if (selectedIndex in items.indices) {
-            listState.animateScrollToItem(selectedIndex)
+            motion.scrollToItem(listState, selectedIndex)
         }
     }
     LazyRow(
@@ -175,6 +181,11 @@ internal fun PlatformSectionTabRow(
     ) {
         itemsIndexed(items, key = { index, label -> "${index}_$label" }) { index, label ->
             val selected = index == selectedIndex
+            val textColor by animateColorAsState(
+                targetValue = if (selected) MelodiaColors.TextPrimary else MelodiaColors.TextSecondary,
+                animationSpec = uiTween(TabColorDurationMs),
+                label = "section_tab_color"
+            )
             Box(
                 modifier = Modifier
                     .heightIn(min = if (isCompact) 40.dp else 36.dp)
@@ -183,7 +194,7 @@ internal fun PlatformSectionTabRow(
             ) {
                 Text(
                     text = label,
-                    color = if (selected) MelodiaColors.TextPrimary else MelodiaColors.TextSecondary,
+                    color = textColor,
                     fontSize = fontSizeSp.sp,
                     fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
                     maxLines = 1
@@ -204,13 +215,15 @@ internal fun PlatformMiniChipRow(
 ) {
     if (items.isEmpty()) return
     val isCompact = LocalMelodiaWindowSizeClass.current == MelodiaWindowSizeClass.Compact
+    val motion = LocalUiMotion.current
     val scrollState = rememberScrollState()
     val chipCenters = remember(items) { mutableStateMapOf<Int, Int>() }
     val selectedCenter = chipCenters[selectedIndex]
     // 只滚这一行；bringIntoView 会连外层列表一起滚
     LaunchedEffect(selectedCenter) {
         if (selectedCenter != null) {
-            scrollState.animateScrollTo((selectedCenter - scrollState.viewportSize / 2).coerceAtLeast(0))
+            val delta = (selectedCenter - scrollState.viewportSize / 2 - scrollState.value).toFloat()
+            motion.scrollBy(scrollState, delta)
         }
     }
     Row(
@@ -223,6 +236,16 @@ internal fun PlatformMiniChipRow(
     ) {
         items.forEachIndexed { index, label ->
             val selected = index == selectedIndex
+            val bgColor by animateColorAsState(
+                targetValue = if (selected) MelodiaColors.Accent else MelodiaColors.Overlay.copy(alpha = 0.12f),
+                animationSpec = uiTween(TabColorDurationMs),
+                label = "mini_chip_bg"
+            )
+            val textColor by animateColorAsState(
+                targetValue = if (selected) MelodiaColors.OnAccent else MelodiaColors.TextPrimary.copy(alpha = 0.88f),
+                animationSpec = uiTween(TabColorDurationMs),
+                label = "mini_chip_text"
+            )
             Box(
                 modifier = Modifier
                     .onPlaced { chipCenters[index] = it.positionInParent().x.toInt() + it.size.width / 2 }
@@ -234,13 +257,13 @@ internal fun PlatformMiniChipRow(
                     modifier = Modifier
                         .height(30.dp)
                         .clip(RoundedCornerShape(15.dp))
-                        .background(if (selected) MelodiaColors.Accent else MelodiaColors.Overlay.copy(alpha = 0.12f))
+                        .background(bgColor)
                         .padding(horizontal = 13.dp),
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
                         text = label,
-                        color = if (selected) MelodiaColors.OnAccent else MelodiaColors.TextPrimary.copy(alpha = 0.88f),
+                        color = textColor,
                         fontSize = 12.5.sp,
                         fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
                         maxLines = 1
@@ -433,11 +456,18 @@ internal fun PlatformMoreRow(
             .clickable(onClick = onClick),
         contentAlignment = contentAlignment
     ) {
-        Text(
-            text = text,
-            color = MelodiaColors.TextSecondary,
-            fontSize = 13.sp,
-            fontWeight = FontWeight.Medium
-        )
+        PlatformContentSwitch(
+            targetState = text,
+            contentKey = { it },
+            contentAlignment = contentAlignment
+        ) { label ->
+            Text(
+                text = label,
+                color = MelodiaColors.TextSecondary,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.Medium,
+                maxLines = 1
+            )
+        }
     }
 }

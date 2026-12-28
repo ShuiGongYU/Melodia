@@ -77,7 +77,7 @@ internal fun PlatformKugouRankPage(
             CompositionLocalProvider(LocalHomeLookaheadScope provides this) {
                 LazyColumn(
                     state = listState,
-                    modifier = Modifier.fillMaxSize(),
+                    modifier = Modifier.fillMaxSize().then(rememberStateFade(uiState::class)),
                     contentPadding = PaddingValues(
                         top = 8.dp,
                         bottom = LocalBottomOverlayInset.current + 24.dp
@@ -142,19 +142,25 @@ private fun KugouRankGroupsSection(
             onSelected = { idx -> groups.getOrNull(idx)?.let { onSelectGroup(it.key) } }
         )
 
-        PlatformColumnGrid(
-            items = currentGroup.ranks,
-            columns = columns,
-            modifier = Modifier.padding(horizontal = HomeEdgePadding),
-            horizontalSpacing = 12.dp,
-            verticalSpacing = 12.dp
-        ) { _, rank, itemMod ->
-            KugouRankCard(
-                rank = rank,
-                onClick = { onOpenRank(rank) },
-                onPlay = { onPlayRank(rank) },
-                modifier = itemMod.homeReflowBounds()
-            )
+        PlatformContentSwitch(
+            targetState = currentGroup,
+            contentKey = { it.key },
+            modifier = Modifier.fillMaxWidth()
+        ) { group ->
+            PlatformColumnGrid(
+                items = group.ranks,
+                columns = columns,
+                modifier = Modifier.padding(horizontal = HomeEdgePadding),
+                horizontalSpacing = 12.dp,
+                verticalSpacing = 12.dp
+            ) { _, rank, itemMod ->
+                KugouRankCard(
+                    rank = rank,
+                    onClick = { onOpenRank(rank) },
+                    onPlay = { onPlayRank(rank) },
+                    modifier = itemMod.homeReflowBounds()
+                )
+            }
         }
     }
 }

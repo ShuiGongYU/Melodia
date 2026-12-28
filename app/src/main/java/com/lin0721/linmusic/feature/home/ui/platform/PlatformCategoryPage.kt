@@ -1,6 +1,7 @@
 package com.lin0721.linmusic.feature.home.ui.platform
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
@@ -27,7 +28,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.LookaheadScope
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.lin0721.linmusic.LocalBottomOverlayInset
@@ -41,9 +41,9 @@ import com.lin0721.linmusic.core.platform.repository.UnifiedScene
 import com.lin0721.linmusic.core.source.MusicPlatform
 import com.lin0721.linmusic.core.ui.components.EmptyState
 import com.lin0721.linmusic.core.ui.icons.MelodiaIcons
+import com.lin0721.linmusic.core.ui.theme.LocalUiMotion
 import com.lin0721.linmusic.core.ui.theme.MelodiaColors
 import com.lin0721.linmusic.core.ui.theme.MelodiaSpacing
-import com.lin0721.linmusic.core.ui.theme.uiTween
 import com.lin0721.linmusic.feature.home.ui.ErrorContent
 import com.lin0721.linmusic.feature.home.ui.HomeEdgePadding
 import com.lin0721.linmusic.feature.home.ui.LoadingIndicator
@@ -125,21 +125,27 @@ internal fun PlatformCategoryPage(
                             onSelected = onQqCategoryTabSelected,
                             modifier = tabModifier
                         )
-                        when (qqCategoryTab) {
-                            QQ_CAT_TAB_ARTIST -> PlatformArtistLibrarySection(
-                                density = density,
-                                uiState = artistLibraryUiState,
-                                gridState = artistGridState,
-                                onUpdateQuery = onArtistUpdateQuery,
-                                onArtistClick = onArtistClick,
-                                onLoadMore = onArtistLoadMore,
-                                onRetryLoadMore = onArtistRetryLoadMore,
-                                onRetry = onArtistRetry,
-                                modifier = Modifier.weight(1f)
-                            )
-                            QQ_CAT_TAB_RADIO -> radioGrid(Modifier.weight(1f))
-                            else -> CategoryStateContent(platform, uiState, onRetry, Modifier.weight(1f)) { state ->
-                                QqCategoryGroups(state, density, listState, onLoadCovers, onCategoryClick)
+                        PlatformContentSwitch(
+                            targetState = qqCategoryTab,
+                            contentKey = { it },
+                            modifier = Modifier.weight(1f).fillMaxWidth()
+                        ) { tab ->
+                            when (tab) {
+                                QQ_CAT_TAB_ARTIST -> PlatformArtistLibrarySection(
+                                    density = density,
+                                    uiState = artistLibraryUiState,
+                                    gridState = artistGridState,
+                                    onUpdateQuery = onArtistUpdateQuery,
+                                    onArtistClick = onArtistClick,
+                                    onLoadMore = onArtistLoadMore,
+                                    onRetryLoadMore = onArtistRetryLoadMore,
+                                    onRetry = onArtistRetry,
+                                    modifier = Modifier.fillMaxSize()
+                                )
+                                QQ_CAT_TAB_RADIO -> radioGrid(Modifier.fillMaxSize())
+                                else -> CategoryStateContent(platform, uiState, onRetry, Modifier.fillMaxSize()) { state ->
+                                    QqCategoryGroups(state, density, listState, onLoadCovers, onCategoryClick)
+                                }
                             }
                         }
                     } else {
@@ -160,20 +166,26 @@ internal fun PlatformCategoryPage(
                                 modifier = tabModifier
                             )
                         }
-                        if (kugouRadioSelected) {
-                            radioGrid(Modifier.weight(1f))
-                        } else {
-                            CategoryStateContent(platform, uiState, onRetry, Modifier.weight(1f)) { state ->
-                                KugouCategoryContent(
-                                    state = state,
-                                    sceneState = sceneUiState,
-                                    remainingSceneTags = remainingSceneTags,
-                                    density = density,
-                                    listState = listState,
-                                    onLoadCovers = onLoadCovers,
-                                    onOpenScene = onOpenScene,
-                                    onCategoryClick = onCategoryClick
-                                )
+                        PlatformContentSwitch(
+                            targetState = kugouRadioSelected,
+                            contentKey = { it },
+                            modifier = Modifier.weight(1f).fillMaxWidth()
+                        ) { radio ->
+                            if (radio) {
+                                radioGrid(Modifier.fillMaxSize())
+                            } else {
+                                CategoryStateContent(platform, uiState, onRetry, Modifier.fillMaxSize()) { state ->
+                                    KugouCategoryContent(
+                                        state = state,
+                                        sceneState = sceneUiState,
+                                        remainingSceneTags = remainingSceneTags,
+                                        density = density,
+                                        listState = listState,
+                                        onLoadCovers = onLoadCovers,
+                                        onOpenScene = onOpenScene,
+                                        onCategoryClick = onCategoryClick
+                                    )
+                                }
                             }
                         }
                     }
@@ -191,15 +203,19 @@ private fun CategoryStateContent(
     modifier: Modifier = Modifier,
     content: @Composable (PlatformMusicUiState.Success) -> Unit
 ) {
-    val fade = uiTween<Float>(200)
-    val slide = uiTween<IntOffset>(220)
+    val motion = LocalUiMotion.current
     AnimatedContent(
         targetState = uiState,
         contentKey = { it::class },
-        transitionSpec = { (fadeIn(fade) + slideInVertically(slide) { 16 }) togetherWith fadeOut(fade) },
+        transitionSpec = {
+            motion.transform(
+                (fadeIn(tween(HomeContentSwitchMs)) + slideInVertically(tween(HomeContentSwitchMs)) { 16 }) togetherWith
+                    fadeOut(tween(HomeContentSwitchMs))
+            )
+        },
         contentAlignment = Alignment.Center,
         label = "platform_category_state",
-        modifier = modifier.fillMaxWidth()
+        modifier = modifier
     ) { state ->
         when (state) {
             is PlatformMusicUiState.Success -> content(state)
@@ -312,7 +328,15 @@ private fun LazyListScope.tagEntryRows(keyPrefix: Int, entries: List<TagEntry>, 
     }
     val rows = entries.chunked(3).chunked(groupsPerRow)
     itemsIndexed(rows, key = { index, _ -> "tags_${keyPrefix}_$index" }) { rowIndex, groups ->
-        Row(horizontalArrangement = Arrangement.spacedBy(MelodiaSpacing.sm)) {
+        val motion = LocalUiMotion.current
+        Row(
+            modifier = Modifier.animateItem(
+                fadeInSpec = motion.tween(HomeContentSwitchMs),
+                placementSpec = null,
+                fadeOutSpec = motion.tween(HomeContentSwitchMs)
+            ),
+            horizontalArrangement = Arrangement.spacedBy(MelodiaSpacing.sm)
+        ) {
             groups.forEachIndexed { index, group ->
                 PlaylistTagGroup(
                     tags = group.map { it.tag },
