@@ -200,7 +200,9 @@ fun ActionButtons(
     isPodcast: Boolean = false,
     playbackSpeed: Float = PodcastSpeedPolicy.DEFAULT_SPEED,
     onSpeedClick: (() -> Unit)? = null,
-    bottomPadding: Dp = MelodiaSpacing.md
+    bottomPadding: Dp = MelodiaSpacing.md,
+    horizontalPadding: Dp = MelodiaSpacing.md,
+    useTextColorAccent: Boolean = false
 ) {
     val resolvedActions = remember(playerButtonLayout) {
         PlayerButtonLayout.resolveActionButtons(emptyList(), playerButtonLayout)
@@ -219,7 +221,7 @@ fun ActionButtons(
     // 外层水平边距取 md (16dp)，配合 40dp 按钮内 24dp 图标自带的 8dp 留白，视觉边缘与上方 lg (24dp) 对齐且不破坏相邻间距
     val rowModifier = Modifier
         .fillMaxWidth()
-        .padding(horizontal = MelodiaSpacing.md)
+        .padding(horizontal = horizontalPadding)
         .padding(top = MelodiaSpacing.sm, bottom = bottomPadding)
 
     if (isDefaultActionLayout) {
@@ -253,7 +255,8 @@ fun ActionButtons(
                         hasTranslation = hasTranslation,
                         hasRoma = hasRoma,
                         onToggleSecondaryMode = onToggleSecondaryMode,
-                        onLyricsSettingsClick = onLyricsSettingsClick
+                        onLyricsSettingsClick = onLyricsSettingsClick,
+                        useTextColorAccent = useTextColorAccent
                     )
                 }
                 MelodiaIconButton(onClick = onShareClick) {
@@ -342,7 +345,8 @@ fun ActionButtons(
                 hasTranslation = hasTranslation,
                 hasRoma = hasRoma,
                 onToggleSecondaryMode = onToggleSecondaryMode,
-                onLyricsSettingsClick = onLyricsSettingsClick
+                onLyricsSettingsClick = onLyricsSettingsClick,
+                useTextColorAccent = useTextColorAccent
             )
         }
     }
@@ -355,7 +359,8 @@ private fun WideLyricsControlButtons(
     hasTranslation: Boolean,
     hasRoma: Boolean,
     onToggleSecondaryMode: (() -> Unit)?,
-    onLyricsSettingsClick: (() -> Unit)?
+    onLyricsSettingsClick: (() -> Unit)?,
+    useTextColorAccent: Boolean = false
 ) {
     val lyricsStrings = S.player.lyrics
     val hasAnySecondary = hasTranslation || hasRoma
@@ -366,6 +371,7 @@ private fun WideLyricsControlButtons(
     val badgeTint = when {
         !hasAnySecondary -> MelodiaColors.TextSecondary.copy(alpha = 0.35f)
         secondaryMode == "none" -> MelodiaColors.TextSecondary.copy(alpha = 0.65f)
+        useTextColorAccent -> MelodiaColors.TextPrimary
         else -> MaterialTheme.colorScheme.primary
     }
     Box(

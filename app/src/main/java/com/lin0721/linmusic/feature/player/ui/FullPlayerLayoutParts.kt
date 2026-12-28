@@ -132,7 +132,16 @@ class FullPlayerLayoutParts(
     val onToggleIntelligence: () -> Unit = {},
     val onDislikeNotSupported: () -> Unit = {},
     val playbackSpeed: Float = PodcastSpeedPolicy.DEFAULT_SPEED,
-    val onSpeedClick: (() -> Unit)? = null
+    val onSpeedClick: (() -> Unit)? = null,
+    val secondaryMode: String = "translation",
+    val hasTranslation: Boolean = false,
+    val hasRoma: Boolean = false,
+    val onToggleSecondaryMode: (() -> Unit)? = null,
+    val onLyricsSettingsClick: (() -> Unit)? = null,
+    val onDisableRoaming: () -> Unit = {},
+    val onDisableIntelligence: () -> Unit = {},
+    val onSeekBack: () -> Unit = {},
+    val onSeekForward: () -> Unit = {}
 ) {
     // $player 绑定的取值；本对象每次重组都重建，算一次即可
     val binding: PlayerBindingState by lazy {

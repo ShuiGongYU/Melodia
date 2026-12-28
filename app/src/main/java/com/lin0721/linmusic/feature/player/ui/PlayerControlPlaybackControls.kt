@@ -87,7 +87,9 @@ fun PlaybackControls(
     onSeekForward: () -> Unit = {},
     sleepTimerActive: Boolean = false,
     onSleepTimerClick: () -> Unit = {},
-    onDislikeNotSupported: () -> Unit = {}
+    onDislikeNotSupported: () -> Unit = {},
+    playButtonSize: Dp = PlayFabBaseSize,
+    horizontalPadding: Dp = MelodiaSpacing.lg
 ) {
     val resolvedButtons = remember(playerButtonLayout, isPersonalFm, showModeButtons) {
         PlayerButtonLayout.resolveControlButtons(
@@ -105,7 +107,7 @@ fun PlaybackControls(
     BoxWithConstraints(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = MelodiaSpacing.lg)
+            .padding(horizontal = horizontalPadding)
             .padding(top = MelodiaSpacing.xs)
     ) {
         val metrics = calculatePlaybackControlsMetrics(maxWidth + MelodiaSpacing.lg * 2)
@@ -180,7 +182,12 @@ fun PlaybackControls(
                         modifier = Modifier.size(metrics.transportIconSize)
                     )
                 }
-                PlayPauseFab(isPlaying, onTogglePlay, scale = metrics.scale)
+                PlayPauseFab(
+                    isPlaying = isPlaying,
+                    onTogglePlay = onTogglePlay,
+                    scale = metrics.scale,
+                    baseSize = playButtonSize
+                )
                 MelodiaIconButton(onClick = onPlayNext, style = MelodiaPress.Transport, modifier = transportModifier) {
                     Icon(
                         MelodiaIcons.SkipNext,
@@ -366,7 +373,13 @@ internal fun PlayerSlotButton(
 
 // 大播放键：按下变淡，松手或点击后恢复
 @Composable
-internal fun PlayPauseFab(isPlaying: Boolean, onTogglePlay: () -> Unit, scale: Float = 1f, outlined: Boolean = outlinedControls) {
+internal fun PlayPauseFab(
+    isPlaying: Boolean,
+    onTogglePlay: () -> Unit,
+    scale: Float = 1f,
+    outlined: Boolean = outlinedControls,
+    baseSize: Dp = 72.dp
+) {
     val motion = LocalUiMotion.current
     val playInteraction = remember { MutableInteractionSource() }
     val isPressed by playInteraction.collectIsPressedAsState()
@@ -388,6 +401,7 @@ internal fun PlayPauseFab(isPlaying: Boolean, onTogglePlay: () -> Unit, scale: F
         }
     }
 
+    val iconRatio = 42f / 72f
     FloatingActionButton(
         onClick = {
             clickTrigger++
@@ -398,13 +412,13 @@ internal fun PlayPauseFab(isPlaying: Boolean, onTogglePlay: () -> Unit, scale: F
         elevation = if (outlined) FloatingActionButtonDefaults.elevation(0.dp, 0.dp, 0.dp, 0.dp) else FloatingActionButtonDefaults.elevation(),
         interactionSource = playInteraction,
         modifier = Modifier
-            .size(72.dp * scale)
+            .size(baseSize * scale)
             .then(if (outlined) Modifier.border(2.dp, MelodiaColors.TextPrimary, styledButtonShape(CircleShape)) else Modifier)
             .graphicsLayer {
                 alpha = buttonAlpha.value
             }
     ) {
-        PlayPauseIcon(isPlaying, if (outlined) MelodiaColors.TextPrimary else MelodiaColors.InverseText, size = 42.dp * scale)
+        PlayPauseIcon(isPlaying, if (outlined) MelodiaColors.TextPrimary else MelodiaColors.InverseText, size = baseSize * iconRatio * scale)
     }
 }
 
