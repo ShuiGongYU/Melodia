@@ -319,7 +319,7 @@ object EnStrings : MelodiaStrings {
         override val colorBrightness = "Brightness"
         override val invalidHexHint = "Enter a valid color in #RRGGBB format"
         override val lowContrastHint = "Low contrast with background; buttons and icons may be hard to read"
-        override val accentNeteaseRed = "NetEase Red"
+        override val accentFollowPlatform = "Match Platform"
         override val accentCoral = "Coral"
         override val accentAmber = "Amber"
         override val accentGreen = "Emerald"

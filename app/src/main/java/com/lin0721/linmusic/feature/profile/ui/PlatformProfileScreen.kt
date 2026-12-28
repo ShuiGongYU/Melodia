@@ -37,7 +37,6 @@ import com.lin0721.linmusic.core.ui.theme.MelodiaSpacing
 import com.lin0721.linmusic.core.ui.theme.melodiaNumberStyle
 import com.lin0721.linmusic.core.ui.theme.rememberMelodiaGridColumns
 import com.lin0721.linmusic.feature.home.ui.platform.PlatformHomeDensity
-import com.lin0721.linmusic.feature.home.ui.platform.PlatformHomeTheme
 import com.lin0721.linmusic.feature.home.ui.platform.rememberPlatformHomeDensity
 import org.koin.androidx.compose.koinViewModel
 import org.koin.compose.koinInject
@@ -60,34 +59,32 @@ fun PlatformProfileScreen(
     val nowPlaying by controller.nowPlaying.collectAsStateWithLifecycle()
     val isPlaying by controller.playWhenReady.collectAsStateWithLifecycle()
 
-    PlatformHomeTheme(platform = platform) {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(MelodiaColors.PageFill)
-                .statusBarsPadding()
-        ) {
-            TopNavigationBar(isSelf = true, onBack = onBack, onMoreClick = {})
-            when (val state = uiState) {
-                PlatformProfileUiState.Loading -> Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    CircularProgressIndicator(color = MelodiaColors.Accent, modifier = Modifier.size(36.dp))
-                }
-                PlatformProfileUiState.NoAccount -> Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    EmptyState(icon = MelodiaIcons.Person, title = PlatformMessages.platformNoAccountTitle(platform))
-                }
-                is PlatformProfileUiState.Success -> PlatformProfileContent(
-                    state = state,
-                    currentSongId = nowPlaying?.songId,
-                    isPlaying = isPlaying,
-                    onSelectTab = viewModel::selectTab,
-                    onSelectRecordPeriod = viewModel::selectRecordPeriod,
-                    onRetryTab = viewModel::retryTab,
-                    onPlayRecord = viewModel::playListenRankTrack,
-                    onPlaylistClick = onPlaylistEntityClick,
-                    onAlbumClick = onAlbumEntityClick,
-                    onArtistClick = onArtistEntityClick
-                )
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(MelodiaColors.PageFill)
+            .statusBarsPadding()
+    ) {
+        TopNavigationBar(isSelf = true, onBack = onBack, onMoreClick = {})
+        when (val state = uiState) {
+            PlatformProfileUiState.Loading -> Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                CircularProgressIndicator(color = MelodiaColors.Accent, modifier = Modifier.size(36.dp))
             }
+            PlatformProfileUiState.NoAccount -> Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                EmptyState(icon = MelodiaIcons.Person, title = PlatformMessages.platformNoAccountTitle(platform))
+            }
+            is PlatformProfileUiState.Success -> PlatformProfileContent(
+                state = state,
+                currentSongId = nowPlaying?.songId,
+                isPlaying = isPlaying,
+                onSelectTab = viewModel::selectTab,
+                onSelectRecordPeriod = viewModel::selectRecordPeriod,
+                onRetryTab = viewModel::retryTab,
+                onPlayRecord = viewModel::playListenRankTrack,
+                onPlaylistClick = onPlaylistEntityClick,
+                onAlbumClick = onAlbumEntityClick,
+                onArtistClick = onArtistEntityClick
+            )
         }
     }
 }

@@ -3,6 +3,7 @@ package com.lin0721.linmusic
 import com.lin0721.linmusic.feature.settings.ui.PluginConfirmDialog
 import com.lin0721.linmusic.core.plugin.LocalPluginCommands
 import com.lin0721.linmusic.core.plugin.PluginCommands
+import com.lin0721.linmusic.core.platform.PlatformEnablement
 import com.lin0721.linmusic.core.source.MusicPlatform
 import com.lin0721.linmusic.core.captcha.PlatformCaptchaBroker
 import com.lin0721.linmusic.core.ui.components.PlatformCaptchaHost
@@ -190,6 +191,8 @@ class MainActivity : ComponentActivity() {
         applySystemBarStyle(isDark = initialDark)
         skinRepository.updateSystemDark(initialSystemDark)
         val initialSkin = runCatching { runBlocking { skinRepository.load(initialThemeSettings.skinId(initialDark), initialDark) } }.getOrNull()
+        val accentPlatformFlow = PlatformEnablement(settingsPreferences).observeEffectivePlatform(userPreferences.currentPlatform)
+        val initialAccentPlatform = runCatching { runBlocking { accentPlatformFlow.first() } }.getOrDefault(MusicPlatform.NETEASE)
 
         setContent {
             val currentStrings by AppI18n.stringsFlow.collectAsState()
@@ -206,6 +209,7 @@ class MainActivity : ComponentActivity() {
             val isPredictiveBackEnabled = predictiveBackEnabled && uiAnimationsEnabled && Build.VERSION.SDK_INT >= 34
             val uiMotion = remember { UiMotion() }
             LaunchedEffect(uiAnimationsEnabled) { uiMotion.enabled = uiAnimationsEnabled }
+            val accentPlatform by accentPlatformFlow.collectAsState(initial = initialAccentPlatform)
             val currentAccountPlatform by userPreferences.currentPlatform.collectAsState(initial = MusicPlatform.NETEASE)
             val pluginLayouts by pluginRepository.layouts.collectAsState()
             val resolvedFonts by fontRepository.resolvedFonts.collectAsState()
@@ -244,7 +248,7 @@ class MainActivity : ComponentActivity() {
                 LocalPluginCards provides pluginCards,
                 LocalPluginCommands provides pluginCommands
             ) {
-                MelodiaTheme(themeSettings, activeSkin.skin, activeSkin.backdrop, resolvedFonts) {
+                MelodiaTheme(themeSettings, accentPlatform, activeSkin.skin, activeSkin.backdrop, resolvedFonts) {
                     val palette = LocalMelodiaPalette.current
                     // 引导页固定黑底。播放页与歌词页可能同时覆盖状态栏，均不影响导航栏。
                     val darkBackground = palette.isDark || onboardingCompleted == false

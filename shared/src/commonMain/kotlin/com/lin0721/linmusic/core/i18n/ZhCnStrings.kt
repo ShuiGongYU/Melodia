@@ -312,7 +312,7 @@ object ZhCnStrings : MelodiaStrings {
         override val colorBrightness = "明度"
         override val invalidHexHint = "请输入 #RRGGBB 格式的颜色"
         override val lowContrastHint = "该颜色与背景对比度较低，按钮和图标可能不易看清"
-        override val accentNeteaseRed = "网易红"
+        override val accentFollowPlatform = "跟随平台"
         override val accentCoral = "珊瑚橙"
         override val accentAmber = "琥珀"
         override val accentGreen = "翠绿"

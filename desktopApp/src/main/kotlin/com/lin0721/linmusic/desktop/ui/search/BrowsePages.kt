@@ -45,7 +45,6 @@ import com.lin0721.linmusic.core.source.MusicPlatform
 import com.lin0721.linmusic.desktop.ui.components.HoverScrollbarBox
 import com.lin0721.linmusic.desktop.ui.components.sizedCoverUrl
 import com.lin0721.linmusic.desktop.ui.theme.DesktopColors
-import com.lin0721.linmusic.desktop.ui.theme.PlatformHomeTheme
 import com.lin0721.linmusic.feature.search.domain.HotSearch
 import com.lin0721.linmusic.feature.search.domain.PlaylistTag
 import com.lin0721.linmusic.feature.search.ui.DiscoveryUiState
@@ -124,14 +123,12 @@ fun BrowsePage(
             }
             is DiscoveryUiState.Success -> {
                 if (activePlatform.usesPlatformRepository) {
-                    PlatformHomeTheme(platform = activePlatform) {
-                        PlatformBrowseContent(
-                            platform = activePlatform,
-                            state = s,
-                            onHotSearchClick = onHotSearchClick,
-                            modifier = Modifier.weight(1f).fillMaxWidth()
-                        )
-                    }
+                    PlatformBrowseContent(
+                        platform = activePlatform,
+                        state = s,
+                        onHotSearchClick = onHotSearchClick,
+                        modifier = Modifier.weight(1f).fillMaxWidth()
+                    )
                 } else {
                     HoverScrollbarBox(discoveryGridState) {
                         LazyVerticalGrid(

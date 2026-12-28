@@ -43,7 +43,6 @@ import com.lin0721.linmusic.desktop.ui.playlist.DAILY_RECOMMEND_NAME
 import com.lin0721.linmusic.desktop.ui.shell.LocalDesktopNavigator
 import com.lin0721.linmusic.desktop.ui.shell.SongActionSources
 import com.lin0721.linmusic.desktop.ui.theme.DesktopColors
-import com.lin0721.linmusic.desktop.ui.theme.PlatformHomeTheme
 import com.lin0721.linmusic.feature.home.domain.HomeCardKind
 import com.lin0721.linmusic.feature.home.domain.HomeCardTarget
 import com.lin0721.linmusic.feature.home.domain.HomeSection
@@ -203,199 +202,197 @@ fun PlatformHomeContent(
     }
     val gradientColor by rememberHomeGradientColor(slot = "desktop_home_hero_${platform.name}", coverUrl = heroCoverUrl)
 
-    PlatformHomeTheme(platform = platform) {
-        CompositionLocalProvider(LocalPlatformSongMenuActions provides songMenuActions) {
-            Column(modifier.fillMaxSize()) {
-                HomeTabPills(
-                    selectedTab = pageIndex,
-                    onSelect = onTabSelected,
-                    newWorksSelected = false,
-                    onNewWorksSelect = {},
-                    modifier = Modifier.fillMaxWidth().background(gradientColor),
-                    browsePlatform = platform
+    CompositionLocalProvider(LocalPlatformSongMenuActions provides songMenuActions) {
+        Column(modifier.fillMaxSize()) {
+            HomeTabPills(
+                selectedTab = pageIndex,
+                onSelect = onTabSelected,
+                newWorksSelected = false,
+                onNewWorksSelect = {},
+                modifier = Modifier.fillMaxWidth().background(gradientColor),
+                browsePlatform = platform
+            )
+            Box(Modifier.weight(1f).clipToBounds()) {
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .height(PlatformGradientHeight)
+                        .graphicsLayer { translationY = -scrollOffset }
+                        .background(Brush.verticalGradient(listOf(gradientColor, DesktopColors.PageFill)))
                 )
-                Box(Modifier.weight(1f).clipToBounds()) {
-                    Box(
-                        Modifier
-                            .fillMaxWidth()
-                            .height(PlatformGradientHeight)
-                            .graphicsLayer { translationY = -scrollOffset }
-                            .background(Brush.verticalGradient(listOf(gradientColor, DesktopColors.PageFill)))
-                    )
-                    val fade = uiTween<Float>(PAGE_FADE_MS)
-                    AnimatedContent(
-                        targetState = currentPage,
-                        transitionSpec = { fadeIn(fade) togetherWith fadeOut(fade) },
-                        label = "platform_home_page"
-                    ) { page ->
-                        when (page) {
-                            PlatformHomePage.RECOMMEND -> {
-                                when (val state = homeUiState) {
-                                    HomeUiState.Loading -> HomeTabLoading()
-                                    is HomeUiState.Error -> HomeTabError(state.message, homeViewModel::refreshHomeData)
-                                    is HomeUiState.Success -> {
-                                        val platformState = state.data.platformState(platform)
-                                        val recentCards = remember(sections) {
-                                            sections.filterIsInstance<HomeSection.Quick>().firstOrNull()?.items.orEmpty()
-                                        }
-                                        val recommendCards = remember(platformState?.playlists) {
-                                            platformState?.playlists.orEmpty().map { pl ->
-                                                HomeSectionCard(
-                                                    platform = pl.id.platform,
-                                                    kind = HomeCardKind.PLAYLIST,
-                                                    entityId = pl.id.canonical,
-                                                    title = pl.name,
-                                                    caption = if (pl.playCount > 0L) {
-                                                        formatCompactPlayCount(pl.playCount)
-                                                    } else {
-                                                        pl.creator?.nickname.orEmpty()
-                                                    },
-                                                    coverUrl = pl.coverUrl
-                                                )
-                                            }
-                                        }
-                                        PlatformRecommendPage(
-                                            state = PlatformRecommendState(
-                                                platform = platform,
-                                                isLoggedIn = isLoggedIn,
-                                                dailySongs = platformState?.dailySongs.orEmpty(),
-                                                recommendCards = recommendCards,
-                                                recentCards = recentCards,
-                                                styleState = styleState,
-                                                fmState = fmState,
-                                                isFmLiked = isFmLiked,
-                                                positionFlow = homeViewModel.playerManager.currentPosition,
-                                                durationFlow = homeViewModel.playerManager.duration,
-                                                hasMorePlaylists = state.data.hasMore,
-                                                isLoadingMorePlaylists = state.data.isLoadingMore,
-                                                loadMoreError = state.data.loadMoreError
-                                            ),
-                                            listState = recommendListState,
-                                            onOpenDaily = {
-                                                val dailyId = PlatformSpecialIds.dailyRecommendId(platform)
-                                                if (dailyId != null) {
-                                                    navigator.openPlaylistEntity(dailyId, DAILY_RECOMMEND_NAME, false)
-                                                }
-                                            },
-                                            onPlayDaily = { idx -> homeViewModel.playDailySong(idx) },
-                                            onSelectStyleTag = styleRecommendViewModel::select,
-                                            onRetryStyle = styleRecommendViewModel::retry,
-                                            onPlayStyleSong = styleRecommendViewModel::play,
-                                            onPlayOrToggleFm = personalFmViewModel::playOrToggle,
-                                            onDislikeFm = personalFmViewModel::dislike,
-                                            onToggleLikeFm = { playerViewModel?.toggleLike() },
-                                            onNextFm = personalFmViewModel::next,
-                                            onSkipFmTo = personalFmViewModel::skipTo,
-                                            onSelectFmMode = { mode: PersonalFmMode -> personalFmViewModel.selectMode(mode) },
-                                            onLoginClick = { navigator.openPlatformLogin(platform) },
-                                            onRetryHome = homeViewModel::refreshHomeData,
-                                            onCardClick = { card ->
-                                                val target = homeViewModel.openTargetOf(card)
-                                                when (target) {
-                                                    is HomeCardTarget.PlaylistEntity -> {
-                                                        val num = target.entityId.toLongOrNull()
-                                                        if (num != null && !target.isAlbum) onPlaylistClick(num, target.title)
-                                                        else navigator.openPlaylistEntity(target.entityId, target.title, target.isAlbum)
-                                                    }
-                                                    HomeCardTarget.Cloud -> navigator.openCloud()
-                                                    else -> homeViewModel.playCard(card, listOf(card), card.title)
-                                                }
-                                            },
-                                            onCardPlay = { card, all, title -> homeViewModel.playCard(card, all, title) },
-                                            onLoadMorePlaylists = homeViewModel::loadMoreShelves
-                                        )
+                val fade = uiTween<Float>(PAGE_FADE_MS)
+                AnimatedContent(
+                    targetState = currentPage,
+                    transitionSpec = { fadeIn(fade) togetherWith fadeOut(fade) },
+                    label = "platform_home_page"
+                ) { page ->
+                    when (page) {
+                        PlatformHomePage.RECOMMEND -> {
+                            when (val state = homeUiState) {
+                                HomeUiState.Loading -> HomeTabLoading()
+                                is HomeUiState.Error -> HomeTabError(state.message, homeViewModel::refreshHomeData)
+                                is HomeUiState.Success -> {
+                                    val platformState = state.data.platformState(platform)
+                                    val recentCards = remember(sections) {
+                                        sections.filterIsInstance<HomeSection.Quick>().firstOrNull()?.items.orEmpty()
                                     }
+                                    val recommendCards = remember(platformState?.playlists) {
+                                        platformState?.playlists.orEmpty().map { pl ->
+                                            HomeSectionCard(
+                                                platform = pl.id.platform,
+                                                kind = HomeCardKind.PLAYLIST,
+                                                entityId = pl.id.canonical,
+                                                title = pl.name,
+                                                caption = if (pl.playCount > 0L) {
+                                                    formatCompactPlayCount(pl.playCount)
+                                                } else {
+                                                    pl.creator?.nickname.orEmpty()
+                                                },
+                                                coverUrl = pl.coverUrl
+                                            )
+                                        }
+                                    }
+                                    PlatformRecommendPage(
+                                        state = PlatformRecommendState(
+                                            platform = platform,
+                                            isLoggedIn = isLoggedIn,
+                                            dailySongs = platformState?.dailySongs.orEmpty(),
+                                            recommendCards = recommendCards,
+                                            recentCards = recentCards,
+                                            styleState = styleState,
+                                            fmState = fmState,
+                                            isFmLiked = isFmLiked,
+                                            positionFlow = homeViewModel.playerManager.currentPosition,
+                                            durationFlow = homeViewModel.playerManager.duration,
+                                            hasMorePlaylists = state.data.hasMore,
+                                            isLoadingMorePlaylists = state.data.isLoadingMore,
+                                            loadMoreError = state.data.loadMoreError
+                                        ),
+                                        listState = recommendListState,
+                                        onOpenDaily = {
+                                            val dailyId = PlatformSpecialIds.dailyRecommendId(platform)
+                                            if (dailyId != null) {
+                                                navigator.openPlaylistEntity(dailyId, DAILY_RECOMMEND_NAME, false)
+                                            }
+                                        },
+                                        onPlayDaily = { idx -> homeViewModel.playDailySong(idx) },
+                                        onSelectStyleTag = styleRecommendViewModel::select,
+                                        onRetryStyle = styleRecommendViewModel::retry,
+                                        onPlayStyleSong = styleRecommendViewModel::play,
+                                        onPlayOrToggleFm = personalFmViewModel::playOrToggle,
+                                        onDislikeFm = personalFmViewModel::dislike,
+                                        onToggleLikeFm = { playerViewModel?.toggleLike() },
+                                        onNextFm = personalFmViewModel::next,
+                                        onSkipFmTo = personalFmViewModel::skipTo,
+                                        onSelectFmMode = { mode: PersonalFmMode -> personalFmViewModel.selectMode(mode) },
+                                        onLoginClick = { navigator.openPlatformLogin(platform) },
+                                        onRetryHome = homeViewModel::refreshHomeData,
+                                        onCardClick = { card ->
+                                            val target = homeViewModel.openTargetOf(card)
+                                            when (target) {
+                                                is HomeCardTarget.PlaylistEntity -> {
+                                                    val num = target.entityId.toLongOrNull()
+                                                    if (num != null && !target.isAlbum) onPlaylistClick(num, target.title)
+                                                    else navigator.openPlaylistEntity(target.entityId, target.title, target.isAlbum)
+                                                }
+                                                HomeCardTarget.Cloud -> navigator.openCloud()
+                                                else -> homeViewModel.playCard(card, listOf(card), card.title)
+                                            }
+                                        },
+                                        onCardPlay = { card, all, title -> homeViewModel.playCard(card, all, title) },
+                                        onLoadMorePlaylists = homeViewModel::loadMoreShelves
+                                    )
                                 }
                             }
-
-                            PlatformHomePage.RANK -> PlatformRankPage(
-                                platform = platform,
-                                uiState = rankState,
-                                listState = rankListState,
-                                onRetry = rankViewModel::load,
-                                onSelectGroup = rankViewModel::selectGroup,
-                                onSelectFeatured = rankViewModel::selectFeatured,
-                                onRetryFeatured = rankViewModel::retryFeatured,
-                                onOpenRank = { rank ->
-                                    navigator.openPlaylistEntity(rankViewModel.entityIdOf(rank), rank.name, false)
-                                },
-                                onPlayRank = rankViewModel::playRank
-                            )
-
-                            PlatformHomePage.NEW -> PlatformNewReleasePage(
-                                platform = platform,
-                                uiState = newReleaseState,
-                                albumStatus = newReleaseAlbumStatus,
-                                listState = newListState,
-                                selectedSubTab = newSubTab,
-                                onSelectSubTab = { newSubTab = it },
-                                onRetry = newReleaseViewModel::load,
-                                onRetrySongs = newReleaseViewModel::retrySongs,
-                                onRetryAlbums = newReleaseViewModel::retryAlbums,
-                                onSelectSongRegion = newReleaseViewModel::selectSongRegion,
-                                onSelectAlbumRegion = newReleaseViewModel::selectAlbumRegion,
-                                onPlaySong = newReleaseViewModel::playSong,
-                                onOpenAlbum = { album ->
-                                    album.id?.let { navigator.openPlaylistEntity(it.canonical, album.name, true) }
-                                },
-                                onTogglePlayAlbum = newReleaseViewModel::togglePlayAlbum,
-                                followNewState = followNewState,
-                                followNewStatus = followNewStatus,
-                                followNewImportState = followNewImportState,
-                                followNewGridState = followNewGridState,
-                                onFollowNewRetry = { platformFollowNewViewModel?.load() },
-                                onFollowNewLoadMore = { platformFollowNewViewModel?.loadMore() },
-                                onFollowNewAlbumClick = { album ->
-                                    navigator.openPlaylistEntity(album.id.canonical, album.name, true)
-                                },
-                                onFollowNewTogglePlay = { platformFollowNewViewModel?.togglePlayAlbum(it) },
-                                onFollowNewAddToPlayNext = { platformFollowNewViewModel?.addToPlayNext(it) },
-                                onFollowNewPrepareImportTargets = { cb -> platformFollowNewViewModel?.prepareImportTargets(cb) },
-                                onFollowNewAddToPlaylist = { album, pid -> platformFollowNewViewModel?.addToPlaylist(album, pid) },
-                                onFollowNewCreatePlaylistAndAdd = { album, name, isPrivate ->
-                                    platformFollowNewViewModel?.createPlaylistAndAdd(album, name, isPrivate)
-                                }
-                            )
-
-                            PlatformHomePage.CATEGORY -> PlatformCategoryTab(
-                                platform = platform,
-                                uiState = categoryState,
-                                sceneState = sceneState,
-                                radioState = radioState,
-                                radioStatus = radioStatus,
-                                artistState = artistState,
-                                selectedTab = categorySubTab,
-                                gridStateOf = gridStateOf,
-                                radioGridState = radioGridState,
-                                artistGridState = artistGridState,
-                                remainingSceneTags = { children -> sceneViewModel?.remainingTags(children) ?: children },
-                                onSelectTab = { categorySubTab = it },
-                                onSelectCategory = platformMusicViewModel::selectCategory,
-                                onLoadCovers = platformMusicViewModel::loadCovers,
-                                onCategoryClick = { onPlatformCategoryClick(platform, it) },
-                                onRetryCategories = platformMusicViewModel::loadCategories,
-                                onOpenScene = onOpenScene,
-                                onLoadScenesIfNeeded = { sceneViewModel?.loadIfNeeded() },
-                                onLoadRadioIfNeeded = { radioViewModel?.loadIfNeeded() },
-                                onSelectRadioGroup = {
-                                    radioGridState.requestScrollToItem(0)
-                                    radioViewModel?.selectGroup(it)
-                                },
-                                onToggleRadioPlay = { radioViewModel?.togglePlay(it) },
-                                onRetryRadio = { radioViewModel?.load() },
-                                onLoadArtistsIfNeeded = { artistLibraryViewModel?.loadIfNeeded() },
-                                onUpdateArtistQuery = {
-                                    artistGridState.requestScrollToItem(0)
-                                    artistLibraryViewModel?.updateQuery(it)
-                                },
-                                onLoadMoreArtists = { artistLibraryViewModel?.loadMore() },
-                                onRetryLoadMoreArtists = { artistLibraryViewModel?.retryLoadMore() },
-                                onRetryArtists = { artistLibraryViewModel?.refresh() },
-                                onArtistClick = { artist ->
-                                    artist.id?.let { navigator.openArtistEntity(it.canonical, artist.name) }
-                                }
-                            )
                         }
+
+                        PlatformHomePage.RANK -> PlatformRankPage(
+                            platform = platform,
+                            uiState = rankState,
+                            listState = rankListState,
+                            onRetry = rankViewModel::load,
+                            onSelectGroup = rankViewModel::selectGroup,
+                            onSelectFeatured = rankViewModel::selectFeatured,
+                            onRetryFeatured = rankViewModel::retryFeatured,
+                            onOpenRank = { rank ->
+                                navigator.openPlaylistEntity(rankViewModel.entityIdOf(rank), rank.name, false)
+                            },
+                            onPlayRank = rankViewModel::playRank
+                        )
+
+                        PlatformHomePage.NEW -> PlatformNewReleasePage(
+                            platform = platform,
+                            uiState = newReleaseState,
+                            albumStatus = newReleaseAlbumStatus,
+                            listState = newListState,
+                            selectedSubTab = newSubTab,
+                            onSelectSubTab = { newSubTab = it },
+                            onRetry = newReleaseViewModel::load,
+                            onRetrySongs = newReleaseViewModel::retrySongs,
+                            onRetryAlbums = newReleaseViewModel::retryAlbums,
+                            onSelectSongRegion = newReleaseViewModel::selectSongRegion,
+                            onSelectAlbumRegion = newReleaseViewModel::selectAlbumRegion,
+                            onPlaySong = newReleaseViewModel::playSong,
+                            onOpenAlbum = { album ->
+                                album.id?.let { navigator.openPlaylistEntity(it.canonical, album.name, true) }
+                            },
+                            onTogglePlayAlbum = newReleaseViewModel::togglePlayAlbum,
+                            followNewState = followNewState,
+                            followNewStatus = followNewStatus,
+                            followNewImportState = followNewImportState,
+                            followNewGridState = followNewGridState,
+                            onFollowNewRetry = { platformFollowNewViewModel?.load() },
+                            onFollowNewLoadMore = { platformFollowNewViewModel?.loadMore() },
+                            onFollowNewAlbumClick = { album ->
+                                navigator.openPlaylistEntity(album.id.canonical, album.name, true)
+                            },
+                            onFollowNewTogglePlay = { platformFollowNewViewModel?.togglePlayAlbum(it) },
+                            onFollowNewAddToPlayNext = { platformFollowNewViewModel?.addToPlayNext(it) },
+                            onFollowNewPrepareImportTargets = { cb -> platformFollowNewViewModel?.prepareImportTargets(cb) },
+                            onFollowNewAddToPlaylist = { album, pid -> platformFollowNewViewModel?.addToPlaylist(album, pid) },
+                            onFollowNewCreatePlaylistAndAdd = { album, name, isPrivate ->
+                                platformFollowNewViewModel?.createPlaylistAndAdd(album, name, isPrivate)
+                            }
+                        )
+
+                        PlatformHomePage.CATEGORY -> PlatformCategoryTab(
+                            platform = platform,
+                            uiState = categoryState,
+                            sceneState = sceneState,
+                            radioState = radioState,
+                            radioStatus = radioStatus,
+                            artistState = artistState,
+                            selectedTab = categorySubTab,
+                            gridStateOf = gridStateOf,
+                            radioGridState = radioGridState,
+                            artistGridState = artistGridState,
+                            remainingSceneTags = { children -> sceneViewModel?.remainingTags(children) ?: children },
+                            onSelectTab = { categorySubTab = it },
+                            onSelectCategory = platformMusicViewModel::selectCategory,
+                            onLoadCovers = platformMusicViewModel::loadCovers,
+                            onCategoryClick = { onPlatformCategoryClick(platform, it) },
+                            onRetryCategories = platformMusicViewModel::loadCategories,
+                            onOpenScene = onOpenScene,
+                            onLoadScenesIfNeeded = { sceneViewModel?.loadIfNeeded() },
+                            onLoadRadioIfNeeded = { radioViewModel?.loadIfNeeded() },
+                            onSelectRadioGroup = {
+                                radioGridState.requestScrollToItem(0)
+                                radioViewModel?.selectGroup(it)
+                            },
+                            onToggleRadioPlay = { radioViewModel?.togglePlay(it) },
+                            onRetryRadio = { radioViewModel?.load() },
+                            onLoadArtistsIfNeeded = { artistLibraryViewModel?.loadIfNeeded() },
+                            onUpdateArtistQuery = {
+                                artistGridState.requestScrollToItem(0)
+                                artistLibraryViewModel?.updateQuery(it)
+                            },
+                            onLoadMoreArtists = { artistLibraryViewModel?.loadMore() },
+                            onRetryLoadMoreArtists = { artistLibraryViewModel?.retryLoadMore() },
+                            onRetryArtists = { artistLibraryViewModel?.refresh() },
+                            onArtistClick = { artist ->
+                                artist.id?.let { navigator.openArtistEntity(it.canonical, artist.name) }
+                            }
+                        )
                     }
                 }
             }

@@ -95,7 +95,6 @@ import com.lin0721.linmusic.core.ui.components.SongRowData
 import com.lin0721.linmusic.core.ui.components.TrackSelectionUi
 import com.lin0721.linmusic.core.ui.theme.melodiaStatusBarTopPadding
 import com.lin0721.linmusic.core.ui.theme.uiTween
-import com.lin0721.linmusic.feature.home.ui.platform.PlatformHomeTheme
 import java.util.Collections
 import kotlin.math.max
 import kotlin.math.min
@@ -645,175 +644,172 @@ fun PlaylistScreen(
                         }
                     }
                 } else {
-                    // 只有榜单页套平台色
-                    PlatformHomeTheme(platform = if (state.rank != null) state.platform else MusicPlatform.NETEASE) {
-                        PlaylistContent(
-                            playlist       = state.playlist,
-                            totalTrackCount = state.totalTrackCount,
-                            trackPlayCounts = state.trackPlayCounts,
-                            canRemoveFromPlaylist = isOwnedPlaylist,
-                            onRemoveFromPlaylist = { songId ->
-                                viewModel.removeTrackFromPlaylist(state.playlist.id, songId)
-                            },
-                            onAddMusicClick = { showAddMusicSheet = true },
-                            onEditOrderClick = {
-                                // 排序保存是全量覆盖，必须先补全未加载的曲目，否则会把服务端剩余部分删掉
-                                viewModel.ensureAllTracksLoaded { allTracks ->
-                                    reorderedTracks.clear()
-                                    val currentUnified = viewModel.unifiedTracks.value
-                                    // 外部混排歌曲的位置跟随加入时间，不参与手动排序
-                                    reorderedTracks.addAll(
-                                        allTracks.filter { track ->
-                                            if (isExternalRepo) {
-                                                currentUnified[track.id]?.platform == state.platform
-                                            } else {
-                                                track.id > 0L
-                                            }
+                    PlaylistContent(
+                        playlist       = state.playlist,
+                        totalTrackCount = state.totalTrackCount,
+                        trackPlayCounts = state.trackPlayCounts,
+                        canRemoveFromPlaylist = isOwnedPlaylist,
+                        onRemoveFromPlaylist = { songId ->
+                            viewModel.removeTrackFromPlaylist(state.playlist.id, songId)
+                        },
+                        onAddMusicClick = { showAddMusicSheet = true },
+                        onEditOrderClick = {
+                            // 排序保存是全量覆盖，必须先补全未加载的曲目，否则会把服务端剩余部分删掉
+                            viewModel.ensureAllTracksLoaded { allTracks ->
+                                reorderedTracks.clear()
+                                val currentUnified = viewModel.unifiedTracks.value
+                                // 外部混排歌曲的位置跟随加入时间，不参与手动排序
+                                reorderedTracks.addAll(
+                                    allTracks.filter { track ->
+                                        if (isExternalRepo) {
+                                            currentUnified[track.id]?.platform == state.platform
+                                        } else {
+                                            track.id > 0L
                                         }
-                                    )
-                                    isReorderMode = true
-                                }
-                            },
-                            onEditInfoClick = { showEditInfoDialog = true },
-                            hasMoreTracks = state.hasMoreTracks,
-                            isLoadingMoreTracks = state.isLoadingMoreTracks,
-                            loadMoreTracksError = state.loadMoreTracksError,
-                            onLoadMoreTracks = { viewModel.loadMoreTracks() },
-                            onLocateTrack = { trackId -> viewModel.ensureTrackLoaded(trackId) },
-                            currentTrackId = currentTrack?.mediaId,
-                            isPlaying      = isPlaying,
-                            likedSongIds   = likedSongIds,
-                            unplayableIds  = unplayableIds,
-                            externalPlatforms = externalPlatforms,
-                            showTrackIndex = showTrackIndex,
-                            collectState   = collectState,
-                            isLoggedIn     = hasCloudAccount,
-                            recommendedSongs = state.recommendedSongs,
-                            onBack         = onBack,
-                            onArtistClick  = onArtistClick,
-                            onAlbumClick   = onAlbumClick,
-                            onToggleLike   = viewModel::toggleLikeSong,
-                            onPlaySong     = { track ->
-                                // 队列需包含歌单全部曲目，超过1000首时会先补全未加载的部分
-                                viewModel.playTrackInPlaylist(track)
-                            },
-                            onPlayRecommendedSong = viewModel::playRecommendedTrack,
-                            onAddToPlayNext = { track ->
-                                viewModel.addTrackToPlayNext(track)
-                            },
-                            onPlayAll = {
-                                if (isThisPlaylistContext) {
-                                    // 已经是当前播放队列，播放键只做暂停/继续切换
-                                    viewModel.playerManager.togglePlayPause()
-                                } else {
-                                    // 随机开关是全局播放模式，起播时按当前开关状态决定顺序播放还是打乱播放；
-                                    // 超过1000首的歌单会先补全未加载的曲目再起播
-                                    viewModel.playAll(shuffle = isShuffleActive)
-                                }
-                            },
-                            isShuffleActive = isShuffleActive,
-                            isCurrentlyPlayingThis = isCurrentlyPlayingThis,
-                            onShuffleToggle = {
-                                // 纯开关，不直接触发播放；复用全局播放模式，跟全屏播放器的随机按钮保持一致
-                                viewModel.playerManager.toggleShuffle()
-                            },
-                            onLikeClick = { songId ->
-                                viewModel.prepareCollectDialog(songId)
-                            },
-                            onQuickLike = viewModel::quickLike,
-                            collectPromptEvents = viewModel.collectPromptEvent,
-                            onSaveCollection = { songId, items ->
-                                viewModel.savePlaylistCollection(songId, items, silent = true)
-                            },
-                            onSaveNewCollection = { name, songId ->
-                                viewModel.createPlaylistAndAddSong(name, songId)
-                            },
-                            onRequireLogin = {
+                                    }
+                                )
+                                isReorderMode = true
+                            }
+                        },
+                        onEditInfoClick = { showEditInfoDialog = true },
+                        hasMoreTracks = state.hasMoreTracks,
+                        isLoadingMoreTracks = state.isLoadingMoreTracks,
+                        loadMoreTracksError = state.loadMoreTracksError,
+                        onLoadMoreTracks = { viewModel.loadMoreTracks() },
+                        onLocateTrack = { trackId -> viewModel.ensureTrackLoaded(trackId) },
+                        currentTrackId = currentTrack?.mediaId,
+                        isPlaying      = isPlaying,
+                        likedSongIds   = likedSongIds,
+                        unplayableIds  = unplayableIds,
+                        externalPlatforms = externalPlatforms,
+                        showTrackIndex = showTrackIndex,
+                        collectState   = collectState,
+                        isLoggedIn     = hasCloudAccount,
+                        recommendedSongs = state.recommendedSongs,
+                        onBack         = onBack,
+                        onArtistClick  = onArtistClick,
+                        onAlbumClick   = onAlbumClick,
+                        onToggleLike   = viewModel::toggleLikeSong,
+                        onPlaySong     = { track ->
+                            // 队列需包含歌单全部曲目，超过1000首时会先补全未加载的部分
+                            viewModel.playTrackInPlaylist(track)
+                        },
+                        onPlayRecommendedSong = viewModel::playRecommendedTrack,
+                        onAddToPlayNext = { track ->
+                            viewModel.addTrackToPlayNext(track)
+                        },
+                        onPlayAll = {
+                            if (isThisPlaylistContext) {
+                                // 已经是当前播放队列，播放键只做暂停/继续切换
+                                viewModel.playerManager.togglePlayPause()
+                            } else {
+                                // 随机开关是全局播放模式，起播时按当前开关状态决定顺序播放还是打乱播放；
+                                // 超过1000首的歌单会先补全未加载的曲目再起播
+                                viewModel.playAll(shuffle = isShuffleActive)
+                            }
+                        },
+                        isShuffleActive = isShuffleActive,
+                        isCurrentlyPlayingThis = isCurrentlyPlayingThis,
+                        onShuffleToggle = {
+                            // 纯开关，不直接触发播放；复用全局播放模式，跟全屏播放器的随机按钮保持一致
+                            viewModel.playerManager.toggleShuffle()
+                        },
+                        onLikeClick = { songId ->
+                            viewModel.prepareCollectDialog(songId)
+                        },
+                        onQuickLike = viewModel::quickLike,
+                        collectPromptEvents = viewModel.collectPromptEvent,
+                        onSaveCollection = { songId, items ->
+                            viewModel.savePlaylistCollection(songId, items, silent = true)
+                        },
+                        onSaveNewCollection = { name, songId ->
+                            viewModel.createPlaylistAndAddSong(name, songId)
+                        },
+                        onRequireLogin = {
+                            showLoginSheet = true
+                        },
+                        onRefreshRecommendations = {
+                            viewModel.refreshRecommendations()
+                        },
+                        onAddRecommendSong = { track ->
+                            viewModel.addRecommendSongToPlaylist(state.playlist.id, track)
+                        },
+                        isSubscribed = state.isSubscribed,
+                        onSubscribeClick = {
+                            if (!hasCloudAccount) {
                                 showLoginSheet = true
-                            },
-                            onRefreshRecommendations = {
-                                viewModel.refreshRecommendations()
-                            },
-                            onAddRecommendSong = { track ->
-                                viewModel.addRecommendSongToPlaylist(state.playlist.id, track)
-                            },
-                            isSubscribed = state.isSubscribed,
-                            onSubscribeClick = {
+                            } else {
+                                viewModel.toggleSubscribePlaylist()
+                            }
+                        },
+                        onCommentsClick = {
+                            showCommentsSheet = true
+                            if (isExternalRepo) viewModel.loadEntityComments() else viewModel.loadPlaylistComments(playlistId)
+                        },
+                        onMoreClick = {
+                            showMoreMenuSheet = true
+                        },
+                        isLikedSongsPlaylistView = isLikedSongsPlaylistView,
+                        onShareClick = { openShare(state) },
+                        onDownloadClick = { showDownloadQualitySheet = true },
+                        onDownloadSongClick = { pendingDownloadTrack = it },
+                        onHistoryClick = {},
+                        historyDates = historyRecommendState.dates,
+                        historySongsLoading = historyRecommendState.songsLoading,
+                        showHistoryDatePicker = true,
+                        selectedHistoryDate = selectedHistoryDate,
+                        onSelectedHistoryDateChange = { selectedHistoryDate = it },
+                        onLoadHistoryDetail = { viewModel.loadHistoryDetail(it) },
+                        onLoadDailyRecommend = { viewModel.loadPlaylist(-1L) },
+                        onReduceRecommend = viewModel::reduceDailyRecommend,
+                        onCreatorClick = onNavigateToProfile,
+                        selectionUi = TrackSelectionUi(
+                            active = selection.active,
+                            selectedIds = selection.selectedIds,
+                            onEnter = viewModel::enterSelection,
+                            onToggle = viewModel::toggleSelected
+                        ),
+                        selectionActions = buildList {
+                            add(SelectionAction(p.playNext, MelodiaIcons.Queue) { viewModel.batchPlayNext() })
+                            add(SelectionAction(p.addToPlaylistTitle, MelodiaIcons.PlaylistAdd) {
                                 if (!hasCloudAccount) {
                                     showLoginSheet = true
                                 } else {
-                                    viewModel.toggleSubscribePlaylist()
+                                    viewModel.prepareImportTargets(state.playlist.id, state.entityId)
+                                    showBatchTargetSheet = true
                                 }
-                            },
-                            onCommentsClick = {
-                                showCommentsSheet = true
-                                if (isExternalRepo) viewModel.loadEntityComments() else viewModel.loadPlaylistComments(playlistId)
-                            },
-                            onMoreClick = {
-                                showMoreMenuSheet = true
-                            },
-                            isLikedSongsPlaylistView = isLikedSongsPlaylistView,
-                            onShareClick = { openShare(state) },
-                            onDownloadClick = { showDownloadQualitySheet = true },
-                            onDownloadSongClick = { pendingDownloadTrack = it },
-                            onHistoryClick = {},
-                            historyDates = historyRecommendState.dates,
-                            historySongsLoading = historyRecommendState.songsLoading,
-                            showHistoryDatePicker = true,
-                            selectedHistoryDate = selectedHistoryDate,
-                            onSelectedHistoryDateChange = { selectedHistoryDate = it },
-                            onLoadHistoryDetail = { viewModel.loadHistoryDetail(it) },
-                            onLoadDailyRecommend = { viewModel.loadPlaylist(-1L) },
-                            onReduceRecommend = viewModel::reduceDailyRecommend,
-                            onCreatorClick = onNavigateToProfile,
-                            selectionUi = TrackSelectionUi(
-                                active = selection.active,
-                                selectedIds = selection.selectedIds,
-                                onEnter = viewModel::enterSelection,
-                                onToggle = viewModel::toggleSelected
-                            ),
-                            selectionActions = buildList {
-                                add(SelectionAction(p.playNext, MelodiaIcons.Queue) { viewModel.batchPlayNext() })
-                                add(SelectionAction(p.addToPlaylistTitle, MelodiaIcons.PlaylistAdd) {
-                                    if (!hasCloudAccount) {
-                                        showLoginSheet = true
-                                    } else {
-                                        viewModel.prepareImportTargets(state.playlist.id, state.entityId)
-                                        showBatchTargetSheet = true
-                                    }
-                                })
-                                add(SelectionAction(p.likeAction, MelodiaIcons.Favorite) {
-                                    if (!hasCloudAccount) showLoginSheet = true else viewModel.batchLike()
-                                })
-                                add(SelectionAction(common.download, MelodiaIcons.Download) { showBatchDownloadSheet = true })
-                                if (isOwnedPlaylist) {
-                                    add(SelectionAction(common.delete, MelodiaIcons.Delete) { showBatchRemoveConfirm = true })
-                                }
-                            },
-                            onToggleSelectAll = viewModel::toggleSelectAll,
-                            onExitSelection = viewModel::exitSelection,
-                            onNavigateToPrivateChat = onNavigateToPrivateChat,
-                            artistEntityIds = state.artistEntityIds,
-                            albumEntityIds = state.albumEntityIds,
-                            onArtistEntityClick = onArtistEntityClick,
-                            onAlbumEntityClick = onAlbumEntityClick,
-                            canSubscribe = canSubscribe,
-                            canComment = canComment,
-                            canShare = canShare,
-                            isKugou = isExternalRepo,
-                            platform = state.platform,
-                            overlayLikedHeart = state.overlayLikedHeart,
-                            resolveSongLink = { track ->
-                                unifiedTracks[track.id]?.let(SongShareLink::from)
-                                    ?: externalTracks[track.id]?.let(SongShareLink::from)
-                                    ?: track.id.takeIf { it > 0L && !isExternalRepo && it !in externalPlatforms }?.let(SongShareLink::netease)
-                            },
-                            rank = state.rank,
-                            onSelectRankPeriod = viewModel::selectRankPeriod,
-                            onSelectRankFilter = viewModel::selectRankFilter,
-                            onRetryRankSwitch = viewModel::retryRankSwitch
-                        )
-                    }
+                            })
+                            add(SelectionAction(p.likeAction, MelodiaIcons.Favorite) {
+                                if (!hasCloudAccount) showLoginSheet = true else viewModel.batchLike()
+                            })
+                            add(SelectionAction(common.download, MelodiaIcons.Download) { showBatchDownloadSheet = true })
+                            if (isOwnedPlaylist) {
+                                add(SelectionAction(common.delete, MelodiaIcons.Delete) { showBatchRemoveConfirm = true })
+                            }
+                        },
+                        onToggleSelectAll = viewModel::toggleSelectAll,
+                        onExitSelection = viewModel::exitSelection,
+                        onNavigateToPrivateChat = onNavigateToPrivateChat,
+                        artistEntityIds = state.artistEntityIds,
+                        albumEntityIds = state.albumEntityIds,
+                        onArtistEntityClick = onArtistEntityClick,
+                        onAlbumEntityClick = onAlbumEntityClick,
+                        canSubscribe = canSubscribe,
+                        canComment = canComment,
+                        canShare = canShare,
+                        isKugou = isExternalRepo,
+                        platform = state.platform,
+                        overlayLikedHeart = state.overlayLikedHeart,
+                        resolveSongLink = { track ->
+                            unifiedTracks[track.id]?.let(SongShareLink::from)
+                                ?: externalTracks[track.id]?.let(SongShareLink::from)
+                                ?: track.id.takeIf { it > 0L && !isExternalRepo && it !in externalPlatforms }?.let(SongShareLink::netease)
+                        },
+                        rank = state.rank,
+                        onSelectRankPeriod = viewModel::selectRankPeriod,
+                        onSelectRankFilter = viewModel::selectRankFilter,
+                        onRetryRankSwitch = viewModel::retryRankSwitch
+                    )
                 }
                 }
                 }

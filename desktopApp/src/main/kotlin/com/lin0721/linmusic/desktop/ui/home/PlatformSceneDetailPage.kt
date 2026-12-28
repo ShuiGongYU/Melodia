@@ -30,7 +30,6 @@ import com.lin0721.linmusic.desktop.ui.components.HoverScrollbarBox
 import com.lin0721.linmusic.desktop.ui.components.LoadMoreError
 import com.lin0721.linmusic.desktop.ui.components.TabBar
 import com.lin0721.linmusic.desktop.ui.theme.DesktopColors
-import com.lin0721.linmusic.desktop.ui.theme.PlatformHomeTheme
 import com.lin0721.linmusic.desktop.ui.track.TrackRow
 import com.lin0721.linmusic.feature.music.ui.PlatformSceneDetailViewModel
 
@@ -66,79 +65,77 @@ fun PlatformSceneDetailPage(
         }
     }
 
-    PlatformHomeTheme(scene.platform) {
-        if (state.disabled) {
-            Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                Text(PlatformMessages.searchDisabledError(scene.platform), color = DesktopColors.TextGray)
-            }
-            return@PlatformHomeTheme
+    if (state.disabled) {
+        Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            Text(PlatformMessages.searchDisabledError(scene.platform), color = DesktopColors.TextGray)
         }
-        HoverScrollbarBox(listState) {
-            LazyColumn(state = listState, modifier = modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 28.dp)) {
-                item(key = "header") {
-                    val count = scene.songCount.takeIf { it > 0 }
-                        ?.let { S.home.sceneSongCount(S.playlist.formatCompactPlayCount(it.toLong())) }
-                    FeaturedDetailHero(
-                        hero = FeaturedHero(
-                            key = "scene_${scene.id}",
-                            coverUrl = scene.coverUrl,
-                            overline = S.player.queue.fmGroupScene,
-                            title = scene.displayName,
-                            subtitle = listOfNotNull(scene.subtitle.takeIf { it.isNotBlank() }, count).joinToString(" · ")
-                        ),
-                        isPlaying = isPlaying,
-                        isLoading = false,
-                        onPlay = viewModel::togglePlay,
-                        onShuffle = { viewModel.playAll(shuffle = true) }
+        return
+    }
+    HoverScrollbarBox(listState) {
+        LazyColumn(state = listState, modifier = modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 28.dp)) {
+            item(key = "header") {
+                val count = scene.songCount.takeIf { it > 0 }
+                    ?.let { S.home.sceneSongCount(S.playlist.formatCompactPlayCount(it.toLong())) }
+                FeaturedDetailHero(
+                    hero = FeaturedHero(
+                        key = "scene_${scene.id}",
+                        coverUrl = scene.coverUrl,
+                        overline = S.player.queue.fmGroupScene,
+                        title = scene.displayName,
+                        subtitle = listOfNotNull(scene.subtitle.takeIf { it.isNotBlank() }, count).joinToString(" · ")
+                    ),
+                    isPlaying = isPlaying,
+                    isLoading = false,
+                    onPlay = viewModel::togglePlay,
+                    onShuffle = { viewModel.playAll(shuffle = true) }
+                )
+            }
+            if (scene.tags.size > 1) {
+                item(key = "tags") {
+                    TabBar(
+                        tabs = scene.tags,
+                        selected = scene.tags.firstOrNull { it.id == state.selectedTagId } ?: scene.tags.first(),
+                        label = { it.name },
+                        onSelect = { viewModel.selectTag(it.id) },
+                        modifier = Modifier
+                            .horizontalScroll(rememberScrollState())
+                            .padding(start = 24.dp, end = 24.dp, bottom = 12.dp)
                     )
                 }
-                if (scene.tags.size > 1) {
-                    item(key = "tags") {
-                        TabBar(
-                            tabs = scene.tags,
-                            selected = scene.tags.firstOrNull { it.id == state.selectedTagId } ?: scene.tags.first(),
-                            label = { it.name },
-                            onSelect = { viewModel.selectTag(it.id) },
-                            modifier = Modifier
-                                .horizontalScroll(rememberScrollState())
-                                .padding(start = 24.dp, end = 24.dp, bottom = 12.dp)
+            }
+            val error = tab.error
+            when {
+                tab.tracks.isNotEmpty() -> {
+                    itemsIndexed(displayTracks, key = { _, track -> "${state.selectedTagId}_${track.id}" }) { index, track ->
+                        TrackRow(
+                            index = index,
+                            track = track,
+                            isCurrent = nowPlaying?.songId == track.id,
+                            onPlay = { viewModel.playSong(index) },
+                            checkAvailability = false,
+                            modifier = Modifier.padding(horizontal = 16.dp)
                         )
                     }
-                }
-                val error = tab.error
-                when {
-                    tab.tracks.isNotEmpty() -> {
-                        itemsIndexed(displayTracks, key = { _, track -> "${state.selectedTagId}_${track.id}" }) { index, track ->
-                            TrackRow(
-                                index = index,
-                                track = track,
-                                isCurrent = nowPlaying?.songId == track.id,
-                                onPlay = { viewModel.playSong(index) },
-                                checkAvailability = false,
-                                modifier = Modifier.padding(horizontal = 16.dp)
-                            )
-                        }
-                        if (tab.isLoadingMore) {
-                            item(key = "loading_more") {
-                                Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) {
-                                    CircularProgressIndicator(color = DesktopColors.Accent)
-                                }
+                    if (tab.isLoadingMore) {
+                        item(key = "loading_more") {
+                            Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) {
+                                CircularProgressIndicator(color = DesktopColors.Accent)
                             }
                         }
-                        tab.loadMoreError?.let { message ->
-                            item(key = "load_more_error") { LoadMoreError(message, viewModel::retryLoadMore) }
-                        }
                     }
-                    error != null -> item(key = "error") {
-                        HomeTabError(error, viewModel::refresh, Modifier.fillMaxWidth().height(220.dp))
+                    tab.loadMoreError?.let { message ->
+                        item(key = "load_more_error") { LoadMoreError(message, viewModel::retryLoadMore) }
                     }
-                    tab.isLoading || tab.hasMore -> item(key = "loading") {
-                        HomeTabLoading(Modifier.fillMaxWidth().height(220.dp))
-                    }
-                    else -> item(key = "empty") {
-                        Box(Modifier.fillMaxWidth().height(220.dp), contentAlignment = Alignment.Center) {
-                            Text(S.home.emptyContent, color = DesktopColors.TextGray)
-                        }
+                }
+                error != null -> item(key = "error") {
+                    HomeTabError(error, viewModel::refresh, Modifier.fillMaxWidth().height(220.dp))
+                }
+                tab.isLoading || tab.hasMore -> item(key = "loading") {
+                    HomeTabLoading(Modifier.fillMaxWidth().height(220.dp))
+                }
+                else -> item(key = "empty") {
+                    Box(Modifier.fillMaxWidth().height(220.dp), contentAlignment = Alignment.Center) {
+                        Text(S.home.emptyContent, color = DesktopColors.TextGray)
                     }
                 }
             }

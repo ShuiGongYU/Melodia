@@ -42,7 +42,6 @@ import com.lin0721.linmusic.core.ui.icons.MelodiaIcons
 import com.lin0721.linmusic.core.ui.theme.MelodiaSpacing
 import com.lin0721.linmusic.core.ui.theme.rememberMelodiaGridColumns
 import com.lin0721.linmusic.feature.home.ui.LoadingIndicator
-import com.lin0721.linmusic.feature.home.ui.platform.PlatformHomeTheme
 import com.lin0721.linmusic.feature.home.ui.withCoverParam
 import org.koin.androidx.compose.koinViewModel
 import org.koin.core.qualifier.named
@@ -67,26 +66,24 @@ fun PlatformCategoryScreen(
     LaunchedEffect(viewModel) { viewModel.load(category) }
     LaunchedEffect(viewModel) { viewModel.toastEvent.collect { ToastManager.showToast(it) } }
 
-    PlatformHomeTheme(platform = platform) {
-        CategoryDetailScaffold(title = category.name, coverUrl = uiState.featured?.coverUrl.orEmpty(), onBack = onBack) {
-            if (uiState.disabled) {
-                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    EmptyState(icon = MelodiaIcons.Library, title = PlatformMessages.searchDisabledError(platform))
-                }
-            } else {
-                CategoryPlaylistsGrid(
-                    platform = platform,
-                    categoryName = category.name,
-                    uiState = uiState,
-                    isFeaturedPlaying = isFeaturedPlaying,
-                    onSelectSort = viewModel::selectSort,
-                    onToggleFeatured = viewModel::toggleFeatured,
-                    onShuffleFeatured = { viewModel.playFeatured(shuffle = true) },
-                    onPlaylistClick = onPlaylistClick,
-                    onRetry = viewModel::retry,
-                    onLoadMore = viewModel::loadMore
-                )
+    CategoryDetailScaffold(title = category.name, coverUrl = uiState.featured?.coverUrl.orEmpty(), onBack = onBack) {
+        if (uiState.disabled) {
+            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                EmptyState(icon = MelodiaIcons.Library, title = PlatformMessages.searchDisabledError(platform))
             }
+        } else {
+            CategoryPlaylistsGrid(
+                platform = platform,
+                categoryName = category.name,
+                uiState = uiState,
+                isFeaturedPlaying = isFeaturedPlaying,
+                onSelectSort = viewModel::selectSort,
+                onToggleFeatured = viewModel::toggleFeatured,
+                onShuffleFeatured = { viewModel.playFeatured(shuffle = true) },
+                onPlaylistClick = onPlaylistClick,
+                onRetry = viewModel::retry,
+                onLoadMore = viewModel::loadMore
+            )
         }
     }
 }

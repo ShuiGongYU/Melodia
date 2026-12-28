@@ -34,7 +34,6 @@ import com.lin0721.linmusic.core.ui.icons.MelodiaIcons
 import com.lin0721.linmusic.core.ui.theme.MelodiaSpacing
 import com.lin0721.linmusic.feature.home.ui.LoadingIndicator
 import com.lin0721.linmusic.feature.home.ui.platform.PlatformHomeDensity
-import com.lin0721.linmusic.feature.home.ui.platform.PlatformHomeTheme
 import com.lin0721.linmusic.feature.home.ui.platform.PlatformMiniChipRow
 import com.lin0721.linmusic.feature.home.ui.platform.rememberPlatformHomeDensity
 import org.koin.androidx.compose.koinViewModel
@@ -61,27 +60,25 @@ fun PlatformSceneDetailScreen(
 
     LaunchedEffect(viewModel) { viewModel.loadIfNeeded() }
 
-    PlatformHomeTheme(platform = scene.platform) {
-        CategoryDetailScaffold(title = scene.displayName, coverUrl = scene.coverUrl, onBack = onBack) {
-            if (uiState.disabled) {
-                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    EmptyState(icon = MelodiaIcons.Library, title = PlatformMessages.searchDisabledError(scene.platform))
-                }
-            } else {
-                SceneTrackList(
-                    uiState = uiState,
-                    isPlaying = isPlaying,
-                    currentSongId = nowPlaying?.songId,
-                    isSongPlaying = playWhenReady,
-                    onTogglePlay = viewModel::togglePlay,
-                    onShuffle = { viewModel.playAll(shuffle = true) },
-                    onSelectTag = viewModel::selectTag,
-                    onPlaySong = viewModel::playSong,
-                    onRetry = viewModel::refresh,
-                    onLoadMore = viewModel::loadMore,
-                    onRetryLoadMore = viewModel::retryLoadMore
-                )
+    CategoryDetailScaffold(title = scene.displayName, coverUrl = scene.coverUrl, onBack = onBack) {
+        if (uiState.disabled) {
+            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                EmptyState(icon = MelodiaIcons.Library, title = PlatformMessages.searchDisabledError(scene.platform))
             }
+        } else {
+            SceneTrackList(
+                uiState = uiState,
+                isPlaying = isPlaying,
+                currentSongId = nowPlaying?.songId,
+                isSongPlaying = playWhenReady,
+                onTogglePlay = viewModel::togglePlay,
+                onShuffle = { viewModel.playAll(shuffle = true) },
+                onSelectTag = viewModel::selectTag,
+                onPlaySong = viewModel::playSong,
+                onRetry = viewModel::refresh,
+                onLoadMore = viewModel::loadMore,
+                onRetryLoadMore = viewModel::retryLoadMore
+            )
         }
     }
 }

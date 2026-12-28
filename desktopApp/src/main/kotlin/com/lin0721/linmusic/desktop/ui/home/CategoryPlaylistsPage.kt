@@ -38,7 +38,6 @@ import com.lin0721.linmusic.desktop.ui.home.platform.PlatformTabHeading
 import com.lin0721.linmusic.desktop.ui.home.platform.formatCompactPlayCount
 import com.lin0721.linmusic.desktop.ui.search.PageTitle
 import com.lin0721.linmusic.desktop.ui.theme.DesktopColors
-import com.lin0721.linmusic.desktop.ui.theme.PlatformHomeTheme
 import com.lin0721.linmusic.feature.music.ui.CategoryPlaylistsListState
 import com.lin0721.linmusic.feature.music.ui.CategoryPlaylistsUiState
 import com.lin0721.linmusic.feature.music.ui.PlatformCategoryPlaylistsViewModel
@@ -63,78 +62,76 @@ fun CategoryPlaylistsPage(
     val state by viewModel.uiState.collectAsState()
     val isFeaturedPlaying by viewModel.isFeaturedPlaying.collectAsState()
 
-    PlatformHomeTheme(platform) {
-        if (state.disabled) {
-            Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                Text(PlatformMessages.searchDisabledError(platform), color = DesktopColors.TextGray)
-            }
-            return@PlatformHomeTheme
+    if (state.disabled) {
+        Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            Text(PlatformMessages.searchDisabledError(platform), color = DesktopColors.TextGray)
         }
-        val scrollState = rememberLazyListState()
-        val loaded = state.list as? CategoryPlaylistsListState.Success
-        val nearEnd by remember(scrollState) {
-            derivedStateOf {
-                val info = scrollState.layoutInfo
-                val lastVisible = info.visibleItemsInfo.lastOrNull()?.index ?: 0
-                info.totalItemsCount > 0 && lastVisible >= info.totalItemsCount - LOAD_MORE_ROW_THRESHOLD
-            }
+        return
+    }
+    val scrollState = rememberLazyListState()
+    val loaded = state.list as? CategoryPlaylistsListState.Success
+    val nearEnd by remember(scrollState) {
+        derivedStateOf {
+            val info = scrollState.layoutInfo
+            val lastVisible = info.visibleItemsInfo.lastOrNull()?.index ?: 0
+            info.totalItemsCount > 0 && lastVisible >= info.totalItemsCount - LOAD_MORE_ROW_THRESHOLD
         }
-        LaunchedEffect(nearEnd, loaded) {
-            if (nearEnd && loaded != null && loaded.hasMore && !loaded.isLoadingMore && loaded.loadMoreError == null) {
-                viewModel.loadMore()
-            }
+    }
+    LaunchedEffect(nearEnd, loaded) {
+        if (nearEnd && loaded != null && loaded.hasMore && !loaded.isLoadingMore && loaded.loadMoreError == null) {
+            viewModel.loadMore()
         }
+    }
 
-        // 头部底色要铺满左右，网格只能按行排进列表
-        BoxWithConstraints(modifier.fillMaxSize()) {
-            val columns = ((maxWidth - CardRowPadding * 2 + GridSpacing) / (CardWidth + GridSpacing)).toInt().coerceAtLeast(1)
-            HoverScrollbarBox(scrollState) {
-                LazyColumn(
-                    state = scrollState,
-                    modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(bottom = 28.dp),
-                    verticalArrangement = Arrangement.spacedBy(16.dp)
-                ) {
-                    item(key = "header") {
-                        val featured = state.featured
-                        if (featured == null) {
-                            Box(Modifier.padding(start = GridPadding, end = GridPadding, top = GridPadding)) { PageTitle(category.name) }
-                        } else {
-                            FeaturedDetailHero(
-                                hero = FeaturedHero(
-                                    key = featured.id.canonical,
-                                    coverUrl = featured.coverUrl,
-                                    overline = category.name,
-                                    title = featured.name,
-                                    subtitle = featured.blurb() ?: playCountText(featured)
-                                ),
-                                isPlaying = isFeaturedPlaying,
-                                isLoading = state.isFeaturedLoading,
-                                onPlay = viewModel::toggleFeatured,
-                                onShuffle = { viewModel.playFeatured(shuffle = true) },
-                                onOpen = { onPlaylistClick(featured) }
-                            )
-                        }
+    // 头部底色要铺满左右，网格只能按行排进列表
+    BoxWithConstraints(modifier.fillMaxSize()) {
+        val columns = ((maxWidth - CardRowPadding * 2 + GridSpacing) / (CardWidth + GridSpacing)).toInt().coerceAtLeast(1)
+        HoverScrollbarBox(scrollState) {
+            LazyColumn(
+                state = scrollState,
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(bottom = 28.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp)
+            ) {
+                item(key = "header") {
+                    val featured = state.featured
+                    if (featured == null) {
+                        Box(Modifier.padding(start = GridPadding, end = GridPadding, top = GridPadding)) { PageTitle(category.name) }
+                    } else {
+                        FeaturedDetailHero(
+                            hero = FeaturedHero(
+                                key = featured.id.canonical,
+                                coverUrl = featured.coverUrl,
+                                overline = category.name,
+                                title = featured.name,
+                                subtitle = featured.blurb() ?: playCountText(featured)
+                            ),
+                            isPlaying = isFeaturedPlaying,
+                            isLoading = state.isFeaturedLoading,
+                            onPlay = viewModel::toggleFeatured,
+                            onShuffle = { viewModel.playFeatured(shuffle = true) },
+                            onOpen = { onPlaylistClick(featured) }
+                        )
                     }
-                    if (state.sorts.size > 1) {
-                        item(key = "sorts") {
-                            Row(
-                                Modifier.padding(horizontal = GridPadding),
-                                horizontalArrangement = Arrangement.spacedBy(20.dp)
-                            ) {
-                                state.sorts.forEach { sort ->
-                                    PlatformTabHeading(
-                                        text = sort.label(platform, S),
-                                        selected = sort == state.selectedSort,
-                                        onClick = { viewModel.selectSort(sort) },
-                                        fontSize = 16.sp
-                                    )
-                                }
+                }
+                if (state.sorts.size > 1) {
+                    item(key = "sorts") {
+                        Row(
+                            Modifier.padding(horizontal = GridPadding),
+                            horizontalArrangement = Arrangement.spacedBy(20.dp)
+                        ) {
+                            state.sorts.forEach { sort ->
+                                PlatformTabHeading(
+                                    text = sort.label(platform, S),
+                                    selected = sort == state.selectedSort,
+                                    onClick = { viewModel.selectSort(sort) },
+                                    fontSize = 16.sp
+                                )
                             }
                         }
                     }
-                    playlistItems(state, columns, onPlaylistClick, viewModel::retry, viewModel::loadMore)
                 }
+                playlistItems(state, columns, onPlaylistClick, viewModel::retry, viewModel::loadMore)
             }
         }
     }

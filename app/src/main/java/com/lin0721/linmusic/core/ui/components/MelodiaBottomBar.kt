@@ -93,6 +93,7 @@ import com.lin0721.linmusic.core.ui.theme.FallbackBackdropPalette
 import com.lin0721.linmusic.core.ui.theme.InfoCardRadius
 import com.lin0721.linmusic.core.ui.theme.RadiusCompact
 import com.lin0721.linmusic.core.ui.theme.SwipeCoverSpringSpec
+import com.lin0721.linmusic.core.ui.theme.TabColorDurationMs
 import com.lin0721.linmusic.core.ui.theme.darken
 import com.lin0721.linmusic.core.player.domain.LyricLine
 import com.lin0721.linmusic.core.plugin.LayoutTimeText
@@ -265,7 +266,7 @@ fun MiniPlayerCard(
     val miniPlayerShape = pluginFrame.corners?.toShape() ?: RoundedCornerShape(miniPlayerCornerRadius)
     val miniPlayerShadowAlpha = if (MelodiaColors.IsDark) 0.4f else 0.16f
     // 保留外层原始强调色，避免浅色封面经沉浸对比度提亮后与列表及底部导航栏不一致
-    val hostAccent = MelodiaColors.Accent
+    val hostAccent by animateColorAsState(MelodiaColors.Accent, animationSpec = uiTween(TabColorDurationMs), label = "mini_player_accent")
     Box(
         modifier = modifier
             .fillMaxWidth()
@@ -867,6 +868,11 @@ fun MelodiaNavigationBar(
             navItems.forEach { (label, icon, targetScreen) ->
                 val isSidebarAction = isLocalMode && targetScreen == Screen.MyProfile
                 val isSelected = if (isSidebarAction) false else activeTab?.let { it == targetScreen } ?: (currentScreen == targetScreen)
+                val tint by animateColorAsState(
+                    targetValue = if (isSelected) MelodiaColors.AccentText else MelodiaColors.TextSecondary,
+                    animationSpec = uiTween(TabColorDurationMs),
+                    label = "nav_item_tint"
+                )
 
                 Column(
                     modifier = Modifier
@@ -881,14 +887,14 @@ fun MelodiaNavigationBar(
                     Icon(
                         imageVector = if (isSelected && targetScreen == Screen.Home) MelodiaIcons.HomeFilled else icon,
                         contentDescription = label,
-                        tint = if (isSelected) MelodiaColors.Accent else MelodiaColors.TextSecondary,
+                        tint = tint,
                         modifier = Modifier.size(26.dp)
                     )
                     if (!iconOnly) Spacer(modifier = Modifier.height(2.dp))
                     if (!iconOnly) {
                         Text(
                             text = label,
-                            color = if (isSelected) MelodiaColors.AccentText else MelodiaColors.TextSecondary,
+                            color = tint,
                             fontSize = 11.sp,
                             fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal
                         )

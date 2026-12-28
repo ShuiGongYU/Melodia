@@ -48,7 +48,6 @@ import com.lin0721.linmusic.core.i18n.strings.SearchStrings
 import com.lin0721.linmusic.core.model.Track
 import com.lin0721.linmusic.core.platform.usesPlatformRepository
 import com.lin0721.linmusic.core.source.MusicPlatform
-import com.lin0721.linmusic.feature.home.ui.platform.PlatformHomeTheme
 import com.lin0721.linmusic.core.ui.components.AdaptiveContentWidth
 import com.lin0721.linmusic.core.ui.components.CoverPlaceholder
 import com.lin0721.linmusic.core.ui.components.DiscoverySectionSkeleton
@@ -127,13 +126,11 @@ internal fun SearchDiscoveryContent(
             }
             is DiscoveryUiState.Success -> {
                 if (selectedDiscoveryPlatform.usesPlatformRepository) {
-                    PlatformHomeTheme(platform = selectedDiscoveryPlatform) {
-                        PlatformSearchDiscoveryBody(
-                            platform = selectedDiscoveryPlatform,
-                            state = state,
-                            onHotSearchClick = onHotSearchClick
-                        )
-                    }
+                    PlatformSearchDiscoveryBody(
+                        platform = selectedDiscoveryPlatform,
+                        state = state,
+                        onHotSearchClick = onHotSearchClick
+                    )
                     return@Column
                 }
                 val hotSearches = state.hotSearches.take(HOT_LIST_SIZE)

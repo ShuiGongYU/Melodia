@@ -124,7 +124,6 @@ import com.lin0721.linmusic.desktop.ui.palette.headerCoverBackground
 import com.lin0721.linmusic.desktop.ui.player.rememberQueueReorderState
 import com.lin0721.linmusic.desktop.ui.shell.LocalDesktopNavigator
 import com.lin0721.linmusic.desktop.ui.theme.DesktopColors
-import com.lin0721.linmusic.desktop.ui.theme.PlatformHomeTheme
 import com.lin0721.linmusic.desktop.ui.track.ADDED_COLUMN_WIDTH
 import com.lin0721.linmusic.desktop.ui.track.COLUMN_RESIZE_HANDLE_WIDTH
 import com.lin0721.linmusic.desktop.ui.track.ImportSubmenuContent
@@ -255,10 +254,6 @@ fun PlaylistPage(
             if (stale) {
                 Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     CircularProgressIndicator(color = DesktopColors.Accent)
-                }
-            } else if (state.rank != null) {
-                PlatformHomeTheme(platform = state.platform) {
-                    PlaylistContent(state, isAlbum, viewModel, controller, modifier)
                 }
             } else {
                 PlaylistContent(state, isAlbum, viewModel, controller, modifier)

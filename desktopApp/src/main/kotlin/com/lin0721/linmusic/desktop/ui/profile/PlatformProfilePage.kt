@@ -52,7 +52,6 @@ import com.lin0721.linmusic.desktop.ui.components.TabBar
 import com.lin0721.linmusic.desktop.ui.shell.DesktopNavigator
 import com.lin0721.linmusic.desktop.ui.shell.LocalDesktopNavigator
 import com.lin0721.linmusic.desktop.ui.theme.DesktopColors
-import com.lin0721.linmusic.desktop.ui.theme.PlatformHomeTheme
 import com.lin0721.linmusic.feature.profile.ui.PlatformProfileTab
 import com.lin0721.linmusic.feature.profile.ui.PlatformProfileUiState
 import com.lin0721.linmusic.feature.profile.ui.PlatformProfileViewModel
@@ -69,22 +68,20 @@ fun PlatformProfilePage(
 ) {
     val uiState by viewModel.uiState.collectAsState()
 
-    PlatformHomeTheme(platform = platform) {
-        when (val state = uiState) {
-            PlatformProfileUiState.Loading -> Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                CircularProgressIndicator(color = DesktopColors.Accent)
-            }
-            PlatformProfileUiState.NoAccount -> Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                Text(PlatformMessages.platformNoAccountTitle(platform), color = DesktopColors.TextGray, fontSize = 14.sp)
-            }
-            is PlatformProfileUiState.Success -> PlatformProfileContent(
-                state = state,
-                platform = platform,
-                viewModel = viewModel,
-                controller = controller,
-                modifier = modifier
-            )
+    when (val state = uiState) {
+        PlatformProfileUiState.Loading -> Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            CircularProgressIndicator(color = DesktopColors.Accent)
         }
+        PlatformProfileUiState.NoAccount -> Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            Text(PlatformMessages.platformNoAccountTitle(platform), color = DesktopColors.TextGray, fontSize = 14.sp)
+        }
+        is PlatformProfileUiState.Success -> PlatformProfileContent(
+            state = state,
+            platform = platform,
+            viewModel = viewModel,
+            controller = controller,
+            modifier = modifier
+        )
     }
 }
 

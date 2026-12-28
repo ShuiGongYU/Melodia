@@ -34,7 +34,6 @@ import com.lin0721.linmusic.core.ui.theme.ScreenSlideDurationMs
 import com.lin0721.linmusic.core.ui.theme.uiTween
 import com.lin0721.linmusic.feature.home.domain.HomeCardTarget
 import com.lin0721.linmusic.feature.home.ui.platform.PlatformHomeContent
-import com.lin0721.linmusic.feature.home.ui.platform.PlatformHomeTheme
 import com.lin0721.linmusic.feature.music.ui.MusicContent
 import com.lin0721.linmusic.feature.music.ui.MusicViewModel
 import com.lin0721.linmusic.feature.newworks.ui.NewWorksFeedActions
@@ -206,7 +205,6 @@ fun HomeScreen(
     // 未登录也打开侧栏，侧栏里提供登录与设置入口
     val onAvatarClick: () -> Unit = onOpenSidebar
 
-    PlatformHomeTheme(platform = browsePlatform) {
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -403,6 +401,5 @@ fun HomeScreen(
                 }
             )
         }
-    }
     }
 }

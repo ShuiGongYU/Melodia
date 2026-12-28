@@ -68,7 +68,7 @@ interface SettingsStrings {
     val colorBrightness: String
     val invalidHexHint: String
     val lowContrastHint: String
-    val accentNeteaseRed: String
+    val accentFollowPlatform: String
     val accentCoral: String
     val accentAmber: String
     val accentGreen: String

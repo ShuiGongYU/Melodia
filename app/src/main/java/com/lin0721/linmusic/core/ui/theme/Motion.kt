@@ -20,6 +20,9 @@ val DataEnterSpec = tween<Float>(DataEnterDurationMs, easing = FastOutSlowInEasi
 // 弹窗内容态横向切换（如登录方式选择 二维码/Cookie 子内容）
 const val ContentSwitchDurationMs = 300
 
+// 页签、胶囊、底栏选中色与主色切换
+const val TabColorDurationMs = 200
+
 // 全屏页滑入滑出（如网页登录页覆盖/退出）
 const val ScreenSlideDurationMs = 320
 

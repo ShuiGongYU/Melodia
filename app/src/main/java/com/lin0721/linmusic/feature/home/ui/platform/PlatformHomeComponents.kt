@@ -1,6 +1,5 @@
 package com.lin0721.linmusic.feature.home.ui.platform
 
-import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -25,13 +24,9 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LocalRippleConfiguration
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.remember
@@ -39,7 +34,6 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.positionInParent
@@ -56,24 +50,19 @@ import com.lin0721.linmusic.core.i18n.S
 import com.lin0721.linmusic.core.platform.UnifiedPlaylist
 import com.lin0721.linmusic.core.platform.repository.MusicRegion
 import com.lin0721.linmusic.core.platform.repository.UnifiedRankSong
-import com.lin0721.linmusic.core.source.MusicPlatform
 import com.lin0721.linmusic.core.ui.components.AntiFlickerCoverImage
 import com.lin0721.linmusic.core.ui.components.LoadMoreError
 import com.lin0721.linmusic.core.ui.icons.MelodiaIcons
 import com.lin0721.linmusic.core.ui.icons.Pause
 import com.lin0721.linmusic.core.ui.icons.Play
-import com.lin0721.linmusic.core.ui.interaction.MelodiaPressIndication
 import com.lin0721.linmusic.core.ui.interaction.pressable
 import com.lin0721.linmusic.core.ui.theme.LocalMelodiaOrientationClass
-import com.lin0721.linmusic.core.ui.theme.LocalMelodiaPalette
 import com.lin0721.linmusic.core.ui.theme.LocalMelodiaWindowSizeClass
 import com.lin0721.linmusic.core.ui.theme.MelodiaColors
 import com.lin0721.linmusic.core.ui.theme.MelodiaOrientationClass
 import com.lin0721.linmusic.core.ui.theme.MelodiaPress
 import com.lin0721.linmusic.core.ui.theme.MelodiaWindowSizeClass
-import com.lin0721.linmusic.core.ui.theme.PlatformHomeColors
 import com.lin0721.linmusic.core.ui.theme.RadiusCompact
-import com.lin0721.linmusic.core.ui.theme.melodiaColorScheme
 import com.lin0721.linmusic.feature.home.ui.HomeCardGap
 import com.lin0721.linmusic.feature.home.ui.HomeEdgePadding
 import com.lin0721.linmusic.feature.home.ui.HomeSectionTitle
@@ -97,38 +86,6 @@ internal fun rememberPlatformHomeDensity(): PlatformHomeDensity {
             PlatformHomeDensity.ExpandedLandscape
         windowSizeClass == MelodiaWindowSizeClass.Expanded -> PlatformHomeDensity.ExpandedPortrait
         else -> PlatformHomeDensity.Compact
-    }
-}
-
-// 仅在外部平台首页内容区替换强调色与色板，不影响底栏、播放条和侧栏
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-internal fun PlatformHomeTheme(
-    platform: MusicPlatform,
-    content: @Composable () -> Unit
-) {
-    val basePalette = LocalMelodiaPalette.current
-    val platformColors = remember(platform, basePalette.isDark) {
-        PlatformHomeColors.of(platform, basePalette.isDark)
-    }
-    if (platformColors == null) {
-        content()
-        return
-    }
-    val platformPalette = remember(basePalette, platformColors) {
-        platformColors.applyTo(basePalette)
-    }
-    val platformColorScheme = remember(platformPalette) {
-        melodiaColorScheme(platformPalette)
-    }
-    MaterialTheme(colorScheme = platformColorScheme) {
-        // 嵌套 MaterialTheme 会重置 LocalIndication，必须按 Theme.kt 重新提供
-        CompositionLocalProvider(
-            LocalMelodiaPalette provides platformPalette,
-            LocalIndication provides MelodiaPressIndication.Default,
-            LocalRippleConfiguration provides null,
-            content = content
-        )
     }
 }
 

@@ -24,15 +24,15 @@ import com.lin0721.linmusic.core.ui.skin.LocalImmersiveBasePalette
 import com.lin0721.linmusic.core.ui.skin.Skin
 import com.lin0721.linmusic.core.ui.skin.coverPolicy
 import com.lin0721.linmusic.core.ui.skin.immersiveBasePalette
+import com.lin0721.linmusic.core.source.MusicPlatform
+import com.lin0721.linmusic.core.ui.theme.LocalAccentPlatform
 import com.lin0721.linmusic.core.ui.theme.LocalMelodiaPalette
 import com.lin0721.linmusic.core.ui.theme.LocalMelodiaStyle
 import com.lin0721.linmusic.core.ui.theme.LocalSkinBackdrop
 import com.lin0721.linmusic.core.ui.theme.MelodiaPalette
 import com.lin0721.linmusic.core.ui.theme.MelodiaPalettes
 import com.lin0721.linmusic.core.ui.theme.MelodiaStyle
-import com.lin0721.linmusic.core.ui.theme.PlatformHomeColors
 import com.lin0721.linmusic.core.ui.theme.SkinBackdropHost
-import com.lin0721.linmusic.core.source.MusicPlatform
 
 // 色值来自当前主题的 MelodiaPalette，语义见 MelodiaPalette；仅能在组合作用域内读取
 object DesktopColors {
@@ -107,6 +107,7 @@ fun numericTextStyle(base: TextStyle = LocalTextStyle.current): TextStyle {
 fun MelodiaDesktopTheme(
     uiScale: Float = 1f,
     palette: MelodiaPalette = MelodiaPalettes.dark,
+    accentPlatform: MusicPlatform = MusicPlatform.NETEASE,
     style: MelodiaStyle = MelodiaStyle.Default,
     fonts: ResolvedFonts = ResolvedFonts(),
     backdrop: SkinBackdropHost? = null,
@@ -123,6 +124,7 @@ fun MelodiaDesktopTheme(
     CompositionLocalProvider(
         LocalDensity provides scaledDensity,
         LocalMelodiaPalette provides palette,
+        LocalAccentPlatform provides accentPlatform,
         LocalMelodiaStyle provides style,
         LocalMelodiaFonts provides fonts,
         LocalSkinBackdrop provides backdrop?.takeIf { palette.backdrop != null },
@@ -150,30 +152,6 @@ fun ImmersiveTheme(content: @Composable () -> Unit) {
     val colorScheme = remember(palette) { melodiaColorScheme(palette) }
     CompositionLocalProvider(LocalMelodiaPalette provides palette) {
         MaterialTheme(colorScheme = colorScheme, typography = MaterialTheme.typography, shapes = MaterialTheme.shapes, content = content)
-    }
-}
-
-// 仅包外部平台首页内容区，不改变侧栏、底栏与播放条
-@Composable
-fun PlatformHomeTheme(
-    platform: MusicPlatform,
-    content: @Composable () -> Unit
-) {
-    val current = LocalMelodiaPalette.current
-    val homeColors = PlatformHomeColors.of(platform, current.isDark)
-    if (homeColors == null) {
-        content()
-        return
-    }
-    val palette = remember(current, homeColors) { homeColors.applyTo(current) }
-    val colorScheme = remember(palette) { melodiaColorScheme(palette) }
-    CompositionLocalProvider(LocalMelodiaPalette provides palette) {
-        MaterialTheme(
-            colorScheme = colorScheme,
-            typography = MaterialTheme.typography,
-            shapes = MaterialTheme.shapes,
-            content = content
-        )
     }
 }
 

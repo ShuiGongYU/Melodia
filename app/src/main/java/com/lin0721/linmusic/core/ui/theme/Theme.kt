@@ -29,6 +29,7 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import com.lin0721.linmusic.core.preferences.ThemeSettings
+import com.lin0721.linmusic.core.source.MusicPlatform
 import com.lin0721.linmusic.core.ui.font.LocalMelodiaFonts
 import com.lin0721.linmusic.core.ui.font.ResolvedFonts
 import com.lin0721.linmusic.core.ui.interaction.MelodiaPressIndication
@@ -49,12 +50,13 @@ private val ErrorRed = Color(0xFFC20C0C)
 @Composable
 fun MelodiaTheme(
     themeSettings: ThemeSettings = ThemeSettings(),
+    platform: MusicPlatform = MusicPlatform.NETEASE,
     skin: Skin? = null,
     backdropImage: ImageBitmap? = null,
     resolvedFonts: ResolvedFonts = ResolvedFonts(),
     content: @Composable () -> Unit
 ) {
-    val basePalette = rememberMelodiaPalette(themeSettings, skin)
+    val basePalette = rememberMelodiaPalette(themeSettings, skin, platform)
     val backdropHost = remember(backdropImage) { backdropImage?.let(::SkinBackdropHost) }
     val palette = remember(basePalette, backdropHost, skin) {
         if (backdropHost == null) basePalette else basePalette.withBackdrop(skin?.background)
@@ -70,6 +72,7 @@ fun MelodiaTheme(
         CompositionLocalProvider(
             LocalMelodiaPalette provides palette,
             LocalContentColor provides palette.textPrimary,
+            LocalAccentPlatform provides platform,
             LocalMelodiaStyle provides style,
             LocalMelodiaFonts provides resolvedFonts,
             LocalSkinBackdrop provides backdropHost?.takeIf { palette.backdrop != null },
@@ -231,7 +234,7 @@ private fun ColorScheme.withLightContainers(palette: MelodiaPalette): ColorSchem
 )
 
 @Composable
-fun rememberMelodiaPalette(themeSettings: ThemeSettings, skin: Skin?): MelodiaPalette {
+fun rememberMelodiaPalette(themeSettings: ThemeSettings, skin: Skin?, platform: MusicPlatform): MelodiaPalette {
     val isDark = themeSettings.mode.isDark(isSystemInDarkTheme())
     val accentId = themeSettings.accentId(isDark)
     val customHex = themeSettings.customHex(isDark)
@@ -245,8 +248,8 @@ fun rememberMelodiaPalette(themeSettings: ThemeSettings, skin: Skin?): MelodiaPa
             dynamicLightColorScheme(context).primary
         }
     }
-    return remember(isDark, accentId, customHex, dynamicAccent, skin) {
-        resolveSkinPalette(isDark, accentId, customHex, skin, dynamicAccent)
+    return remember(isDark, accentId, customHex, dynamicAccent, skin, platform) {
+        resolveSkinPalette(isDark, accentId, customHex, skin, dynamicAccent, platform)
     }
 }
 
