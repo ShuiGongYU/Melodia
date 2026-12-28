@@ -7,7 +7,6 @@ import com.lin0721.linmusic.feature.player.data.PlayerRepository
 import com.lin0721.linmusic.feature.playlist.data.AlbumWorkRepository
 import com.lin0721.linmusic.feature.playlist.domain.TrackWorkInfo
 import com.lin0721.linmusic.feature.playlist.domain.findTrackWorkInfo
-import com.lin0721.linmusic.feature.playlist.domain.hasEnoughNamedWorkTracks
 import com.lin0721.linmusic.feature.playlist.domain.hasWorkTitleSeparator
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -52,8 +51,6 @@ class CurrentTrackWorkSource(
             val albumId = playerRepository.getSongDetail(target.songId).firstOrNull()?.getOrNull()?.al?.id ?: return null
             albumWorkRepository.getAlbumWorks(albumId)
         }
-        val totalTrackCount = works.sumOf { it.movements.size }
-        if (!hasEnoughNamedWorkTracks(works, totalTrackCount)) return null
         return findTrackWorkInfo(works, target.songId)
     }
 

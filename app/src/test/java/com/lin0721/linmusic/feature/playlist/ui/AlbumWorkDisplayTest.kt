@@ -19,7 +19,7 @@ class AlbumWorkDisplayTest {
         ),
         AlbumWork(
             name = null,
-            composer = "Beethoven",
+            composer = null,
             performers = emptyList(),
             movements = listOf(AlbumMovement(2L, "Bagatelle"))
         ),

@@ -29,10 +29,10 @@ sealed interface AlbumWorkListItem {
 fun albumWorkHeaderKey(workIndex: Int, work: AlbumWork): String =
     "work_${workIndex}_${work.movements.firstOrNull()?.songId ?: 0L}"
 
-// 可折叠的作品，不含没有作品名的组
+// 可折叠的作品，不含没有标题的组
 fun collapsibleWorkKeys(works: List<AlbumWork>): Set<String> =
     works.mapIndexedNotNullTo(LinkedHashSet()) { index, work ->
-        albumWorkHeaderKey(index, work).takeUnless { work.name.isNullOrBlank() }
+        albumWorkHeaderKey(index, work).takeIf { work.heading != null }
     }
 
 private fun extractGroupTranslation(groupTracks: List<Track>): Pair<String?, List<String?>> {
@@ -76,11 +76,10 @@ fun buildAlbumWorkList(
 
     val items = ArrayList<AlbumWorkListItem>(tracks.size + effectiveWorks.size)
     var trackIndex = 0
-    var previousWasNamed = false
+    var previousHadHeader = false
     effectiveWorks.forEachIndexed { workIndex, work ->
-        val isNamed = !work.name.isNullOrBlank()
         val groupTracks = tracks.subList(trackIndex, trackIndex + work.movements.size)
-        if (!isNamed) {
+        if (work.heading == null) {
             for (i in groupTracks.indices) {
                 val track = groupTracks[i]
                 items.add(
@@ -90,21 +89,26 @@ fun buildAlbumWorkList(
                         trackIndex = trackIndex + i,
                         movementName = null,
                         workIndex = null,
-                        startsPlainSection = previousWasNamed && i == 0,
+                        startsPlainSection = previousHadHeader && i == 0,
                         movementTranslation = track.translatedName,
                         showArtist = true
                     )
                 )
             }
             trackIndex += groupTracks.size
-            previousWasNamed = false
+            previousHadHeader = false
             return@forEachIndexed
         }
 
         val headerKey = albumWorkHeaderKey(workIndex, work)
-        val (workTranslation, movementTranslations) = extractGroupTranslation(groupTracks)
+        // 作曲家分组的标题不含作品名，歌曲须用完整曲名与译名
+        val (workTranslation, movementTranslations) = if (work.hasWorkName) {
+            extractGroupTranslation(groupTracks)
+        } else {
+            null to groupTracks.map { it.translatedName }
+        }
         // 组标题没有演出者时保留歌手，否则整组看不到是谁演奏
-        val showArtist = work.performers.isEmpty() || !hasUniformArtists(groupTracks)
+        val showArtist = !work.hasWorkName || work.performers.isEmpty() || !hasUniformArtists(groupTracks)
         items.add(
             AlbumWorkListItem.Header(
                 key = headerKey,
@@ -124,7 +128,7 @@ fun buildAlbumWorkList(
                         key = "track_${track.id}",
                         track = track,
                         trackIndex = trackIndex + i,
-                        movementName = work.movements[i].name,
+                        movementName = work.movements[i].name.takeIf { work.hasWorkName },
                         workIndex = workIndex,
                         startsPlainSection = false,
                         movementTranslation = movementTranslations[i],
@@ -134,7 +138,7 @@ fun buildAlbumWorkList(
             }
         }
         trackIndex += groupTracks.size
-        previousWasNamed = true
+        previousHadHeader = true
     }
     return items
 }
@@ -144,7 +148,7 @@ fun findAlbumWorkItemIndex(items: List<AlbumWorkListItem>, songId: Long): Int =
 
 fun findAlbumWorkHeaderKey(works: List<AlbumWork>, songId: Long): String? {
     works.forEachIndexed { workIndex, work ->
-        if (work.name.isNullOrBlank()) return@forEachIndexed
+        if (work.heading == null) return@forEachIndexed
         if (work.movements.any { it.songId == songId }) {
             return albumWorkHeaderKey(workIndex, work)
         }

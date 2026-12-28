@@ -25,7 +25,12 @@ data class AlbumWork(
     val composer: String?,
     val performers: List<WorkCredit>,
     val movements: List<AlbumMovement>
-)
+) {
+    val hasWorkName: Boolean get() = !name.isNullOrBlank()
+
+    // 组标题，没有作品名时用作曲家
+    val heading: String? get() = name?.takeIf { it.isNotBlank() } ?: composer?.takeIf { it.isNotBlank() }
+}
 
 data class TrackWorkInfo(
     val songId: Long,
@@ -142,18 +147,11 @@ fun resolveVisibleAlbumWorks(
         filtered.add(work.copy(movements = visibleMovements))
         visibleMovements.forEach { groupedIds.add(it.songId) }
     }
-    return if (groupedIds == visibleTrackIds && hasEnoughNamedWorkTracks(filtered, visibleTrackIds.size)) {
+    return if (groupedIds == visibleTrackIds && filtered.any { it.heading != null }) {
         filtered
     } else {
         emptyList()
     }
-}
-
-// 有作品名的歌曲不到全专辑一半时整张退回平铺，刚好一半仍分组
-fun hasEnoughNamedWorkTracks(works: List<AlbumWork>, totalTrackCount: Int): Boolean {
-    if (totalTrackCount <= 0 || works.isEmpty()) return false
-    val namedCount = works.sumOf { if (!it.name.isNullOrBlank()) it.movements.size else 0 }
-    return namedCount * 2 >= totalTrackCount
 }
 
 private val MOVEMENT_NUMBER_REGEX = Regex("第[0-9一二三四五六七八九十百零两〇]+乐章")

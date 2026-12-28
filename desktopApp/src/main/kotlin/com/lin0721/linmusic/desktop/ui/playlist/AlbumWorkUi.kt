@@ -77,14 +77,19 @@ internal fun AlbumWorkHeader(
 
     val showTranslation = LocalShowSongTranslation.current
     val playlistStrings = S.playlist
-    val composer = work.composer?.takeIf { it.isNotBlank() }
-    val title = work.name?.takeIf { it.isNotBlank() } ?: composer.orEmpty()
+    val composer = work.composer?.takeIf { work.hasWorkName && it.isNotBlank() }
+    val title = work.heading.orEmpty()
     val workTranslation = item.workTranslation?.takeIf { showTranslation && it.isNotBlank() }
-    val metaText = remember(work.performers, item.movementCount, item.totalDurationMs, playlistStrings) {
+    val metaText = remember(work, item.movementCount, item.totalDurationMs, playlistStrings) {
         buildList {
             val performers = formatWorkPerformers(work.performers, playlistStrings::workRoleLabel)
             if (performers.isNotBlank()) add(performers)
-            add(playlistStrings.workMovementCount(item.movementCount))
+            // 单曲的作曲家分组不重复歌曲行已有的时长
+            if (!work.hasWorkName && item.movementCount == 1) return@buildList
+            add(
+                if (work.hasWorkName) playlistStrings.workMovementCount(item.movementCount)
+                else playlistStrings.songCountShort(item.movementCount)
+            )
             if (item.totalDurationMs > 0L) add(formatTotalDuration(item.totalDurationMs, playlistStrings))
         }.joinToString(" · ")
     }
@@ -134,14 +139,16 @@ internal fun AlbumWorkHeader(
                     modifier = Modifier.padding(top = 2.dp)
                 )
             }
-            Text(
-                metaText,
-                color = DesktopColors.TextGray,
-                fontSize = 12.sp,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(top = 4.dp)
-            )
+            if (metaText.isNotEmpty()) {
+                Text(
+                    metaText,
+                    color = DesktopColors.TextGray,
+                    fontSize = 12.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(top = 4.dp)
+                )
+            }
         }
         Row(
             horizontalArrangement = Arrangement.spacedBy(2.dp),

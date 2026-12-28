@@ -71,7 +71,7 @@ class AlbumWorkListTest {
     }
 
     @Test
-    fun unnamedGroupRendersPlainRowCannotCollapseAndSetsSpacingFlag() {
+    fun groupWithoutHeadingRendersPlainRowAndCannotCollapse() {
         val artistA = listOf(Artist(id = 1L, name = "A"))
         val artistB = listOf(Artist(id = 2L, name = "B"))
         val albumTracks = listOf(
@@ -83,7 +83,7 @@ class AlbumWorkListTest {
         )
         val albumWorks = listOf(
             AlbumWork("Sonata", "Beethoven", listOf(WorkCredit("钢琴家", "Barenboim")), listOf(AlbumMovement(1L, "M1"), AlbumMovement(2L, "M2"))),
-            AlbumWork(null, "Mozart", emptyList(), listOf(AlbumMovement(3L, "Plain"))),
+            AlbumWork(null, null, emptyList(), listOf(AlbumMovement(3L, "Plain"))),
             AlbumWork("Nocturnes", "Chopin", emptyList(), listOf(AlbumMovement(4L, "No.1"), AlbumMovement(5L, "No.2")))
         )
 
@@ -120,5 +120,35 @@ class AlbumWorkListTest {
         assertEquals("夜曲, 作品9:第1号 降B小调", nocturne1.movementTranslation)
         val nocturne2 = items[6] as AlbumWorkListItem.MovementRow
         assertEquals("降E大调第2号夜曲，作品 9", nocturne2.movementTranslation)
+    }
+
+    @Test
+    fun composerOnlyGroupKeepsHeaderAndFullTrackTitles() {
+        val artist = listOf(Artist(id = 1L, name = "Yo-Yo Ma"))
+        val albumTracks = listOf(
+            Track(id = 1L, name = "Cello Suite No. 1: I. Prélude", ar = artist, dt = 60_000L, tns = listOf("第1号大提琴组曲：前奏曲")),
+            Track(id = 2L, name = "Cello Suite No. 1: II. Allemande", ar = artist, dt = 60_000L, tns = listOf("第1号大提琴组曲：阿勒曼德"))
+        )
+        val group = AlbumWork(
+            null,
+            "Bach",
+            listOf(WorkCredit("大提琴家", "Yo-Yo Ma")),
+            listOf(AlbumMovement(1L, "I. Prélude"), AlbumMovement(2L, "II. Allemande"))
+        )
+        val key = albumWorkHeaderKey(0, group)
+
+        assertEquals("Bach", group.heading)
+        assertEquals(setOf(key), collapsibleWorkKeys(listOf(group)))
+        assertEquals(key, findAlbumWorkHeaderKey(listOf(group), 2L))
+
+        val items = buildAlbumWorkList(albumTracks, listOf(group), emptySet())
+        assertNull((items[0] as AlbumWorkListItem.Header).workTranslation)
+        val row = items[1] as AlbumWorkListItem.MovementRow
+        assertNull(row.movementName)
+        assertEquals(0, row.workIndex)
+        assertEquals("第1号大提琴组曲：前奏曲", row.movementTranslation)
+        assertTrue(row.showArtist)
+
+        assertEquals(1, buildAlbumWorkList(albumTracks, listOf(group), setOf(key)).size)
     }
 }

@@ -355,14 +355,18 @@ private fun AlbumWorkHeaderRow(
         animationSpec = uiTween(200),
         label = "work_chevron_rotation"
     )
-    val workName = work.name?.takeIf { it.isNotBlank() }
-    val composer = work.composer?.takeIf { it.isNotBlank() }
+    val heading = work.heading
+    val composer = work.composer?.takeIf { work.hasWorkName && it.isNotBlank() }
     val visibleWorkTranslation = workTranslation?.takeIf { showTranslation && it.isNotBlank() }
-    val metaText = remember(work.performers, movementCount, totalDurationMs, p) {
+    val metaText = remember(work, movementCount, totalDurationMs, p) {
         buildList {
             val performers = formatWorkPerformers(work.performers, p::workRoleLabel)
             if (performers.isNotEmpty()) add(performers)
-            if (movementCount > 0) add(p.workMovementCount(movementCount))
+            // 单曲的作曲家分组不重复歌曲行已有的时长
+            if (!work.hasWorkName && movementCount == 1) return@buildList
+            if (movementCount > 0) {
+                add(if (work.hasWorkName) p.workMovementCount(movementCount) else p.songCountShort(movementCount))
+            }
             if (totalDurationMs > 0L) add(formatTotalDuration(totalDurationMs, p))
         }.joinToString(" · ")
     }
@@ -391,9 +395,9 @@ private fun AlbumWorkHeaderRow(
                 )
                 Spacer(Modifier.height(MelodiaSpacing.xxs))
             }
-            if (workName != null) {
+            if (heading != null) {
                 Text(
-                    text = workName,
+                    text = heading,
                     color = MaterialTheme.colorScheme.onSurface,
                     fontSize = 17.sp,
                     fontWeight = FontWeight.SemiBold,

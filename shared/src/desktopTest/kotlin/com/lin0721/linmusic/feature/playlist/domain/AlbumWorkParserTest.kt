@@ -209,13 +209,14 @@ class AlbumWorkParserTest {
     }
 
     @Test
-    fun namedWorkThresholdHalfStillGroupsAndBelowHalfFlattens() {
-        val named = AlbumWork("Work A", "Composer", emptyList(), listOf(AlbumMovement(1L, "M1"), AlbumMovement(2L, "M2")))
-        val unnamedTwo = AlbumWork(null, "Composer", emptyList(), listOf(AlbumMovement(3L, "T3"), AlbumMovement(4L, "T4")))
-        val unnamedThree = AlbumWork(null, "Composer", emptyList(), listOf(AlbumMovement(3L, "T3"), AlbumMovement(4L, "T4"), AlbumMovement(5L, "T5")))
+    fun composerOnlyWorksStillGroupAndHeadinglessAlbumFlattens() {
+        val named = AlbumWork("Work A", "Composer", emptyList(), listOf(AlbumMovement(1L, "M1")))
+        val composerOnly = AlbumWork(null, "Composer", emptyList(), listOf(AlbumMovement(2L, "T2"), AlbumMovement(3L, "T3")))
+        val headingless = AlbumWork(null, null, emptyList(), listOf(AlbumMovement(4L, "T4")))
 
-        assertEquals(2, resolveVisibleAlbumWorks(listOf(named, unnamedTwo), listOf(1L, 2L, 3L, 4L)).size)
-        assertTrue(resolveVisibleAlbumWorks(listOf(named, unnamedThree), listOf(1L, 2L, 3L, 4L, 5L)).isEmpty())
+        assertEquals(2, resolveVisibleAlbumWorks(listOf(named, composerOnly), listOf(1L, 2L, 3L)).size)
+        assertEquals(1, resolveVisibleAlbumWorks(listOf(composerOnly), listOf(2L, 3L)).size)
+        assertTrue(resolveVisibleAlbumWorks(listOf(headingless), listOf(4L)).isEmpty())
     }
 
     @Test

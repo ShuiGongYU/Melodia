@@ -140,7 +140,7 @@ class CurrentTrackWorkSourceTest {
     }
 
     @Test
-    fun returnsNullWhenLessThanHalfTracksHaveWorkName() {
+    fun showsNamedWorkOnlyInMostlyComposerGroupedAlbum() {
         val repo = workRepo {
             AlbumDetailV3Response(
                 code = 200,
@@ -154,9 +154,12 @@ class CurrentTrackWorkSourceTest {
         scope.launch { repo.getAlbumWorks(10L) }
         awaitReal { repo.peekWorksOfSong(1L) }
 
-        controller.play(QueueItem(1L, "Only One: M1", "Artist", ""))
+        controller.play(QueueItem(2L, "T2", "Artist", ""))
         scheduler.advanceUntilIdle()
         assertNull(current.value)
+
+        controller.play(QueueItem(1L, "Only One: M1", "Artist", ""))
+        assertEquals("Only One", awaitReal { current.value }.workName)
     }
 
     private fun collectCurrent(tracks: List<Track>, repo: AlbumWorkRepository): StateFlow<TrackWorkInfo?> {
