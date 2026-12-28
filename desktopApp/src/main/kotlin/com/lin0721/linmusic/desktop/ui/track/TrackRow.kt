@@ -215,6 +215,8 @@ fun TrackRow(
     titleTrailingSlot: (@Composable () -> Unit)? = null,
     // 非 null 时接入表头列宽联动与横向滚动
     columns: TrackColumnState? = null,
+    // 非 null 时仅替换列表行展示标题，菜单/复制/分享仍用 track.name
+    displayTitle: String? = null,
     // 为 false 时不做版权置灰也不发补查（本地、云盘、播客、插件等非网易线上版权音源）
     checkAvailability: Boolean = true
 ) {
@@ -324,6 +326,7 @@ fun TrackRow(
                             albumEntityIds = albumEntityIds,
                             extraSubtitle = extraSubtitle,
                             titleTrailingSlot = titleTrailingSlot,
+                            displayTitle = displayTitle,
                             navigator = navigator,
                             titleModifier = Modifier.width(layout.titleWidth).padding(start = 12.dp),
                             albumModifier = Modifier.width(layout.albumWidth).padding(horizontal = 12.dp),
@@ -349,6 +352,7 @@ fun TrackRow(
                     albumEntityIds = albumEntityIds,
                     extraSubtitle = extraSubtitle,
                     titleTrailingSlot = titleTrailingSlot,
+                    displayTitle = displayTitle,
                     navigator = navigator,
                     titleModifier = Modifier.weight(0.45f).padding(start = 12.dp),
                     albumModifier = Modifier.weight(0.35f).padding(horizontal = 12.dp),
@@ -414,6 +418,7 @@ private fun TrackRowLeadingContent(
     albumEntityIds: Map<Long, String>,
     extraSubtitle: (@Composable () -> Unit)?,
     titleTrailingSlot: (@Composable () -> Unit)?,
+    displayTitle: String?,
     navigator: DesktopNavigator,
     titleModifier: Modifier,
     albumModifier: Modifier,
@@ -455,7 +460,7 @@ private fun TrackRowLeadingContent(
     Column(titleModifier) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
-                track.name,
+                displayTitle ?: track.name,
                 color = if (isCurrent) DesktopColors.AccentText else DesktopColors.TextPrimary,
                 fontSize = 15.sp,
                 maxLines = 1,

@@ -156,6 +156,7 @@ class AlbumWorkParserTest {
 
         assertTrue(resolveVisibleAlbumWorks(raw, ids + 999999L).isEmpty())
         assertTrue(resolveVisibleAlbumWorks(raw, ids.reversed()).isEmpty())
+        assertTrue(resolveVisibleAlbumWorks(raw + raw, ids + ids).isEmpty())
     }
 
     @Test

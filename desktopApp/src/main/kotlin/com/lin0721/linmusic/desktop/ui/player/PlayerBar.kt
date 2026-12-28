@@ -123,6 +123,8 @@ import com.lin0721.linmusic.desktop.ui.icons.PlayerBarIcons
 import com.lin0721.linmusic.desktop.ui.nowplaying.NowPlayingArtists
 import com.lin0721.linmusic.desktop.ui.nowplaying.NowPlayingSongTitle
 import com.lin0721.linmusic.desktop.ui.nowplaying.SleepTimerMenuItems
+import com.lin0721.linmusic.desktop.ui.playlist.formatPlayerBarWorkSubtitle
+import com.lin0721.linmusic.desktop.ui.playlist.resolveTrackWork
 import com.lin0721.linmusic.desktop.ui.shell.LocalDesktopNavigator
 import com.lin0721.linmusic.desktop.ui.theme.DesktopColors
 import com.lin0721.linmusic.desktop.ui.theme.numericTextStyle
@@ -639,7 +641,19 @@ internal class PlayerBarParts(
     @Composable
     fun Artists(fontSize: TextUnit) {
         val track = nowPlaying ?: return
-        NowPlayingArtists(track, playerViewModel, fontSize)
+        val currentWork by playerViewModel.currentTrackWork.collectAsState()
+        val activeWork = resolveTrackWork(currentWork, track.songId)
+        if (activeWork != null) {
+            Text(
+                formatPlayerBarWorkSubtitle(activeWork),
+                color = DesktopColors.TextGray,
+                fontSize = fontSize,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        } else {
+            NowPlayingArtists(track, playerViewModel, fontSize)
+        }
     }
 
     // 歌曲为收藏到歌单，播客为订阅所属电台

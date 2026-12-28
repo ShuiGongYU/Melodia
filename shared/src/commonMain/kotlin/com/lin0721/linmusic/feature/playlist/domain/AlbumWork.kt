@@ -131,6 +131,8 @@ fun resolveVisibleAlbumWorks(
 ): List<AlbumWork> {
     if (rawWorks.isEmpty() || visibleTrackIds.isEmpty()) return emptyList()
     val visibleSet = visibleTrackIds.toHashSet()
+    // 重复曲目会让列表 key 冲突
+    if (visibleSet.size != visibleTrackIds.size) return emptyList()
     val filtered = ArrayList<AlbumWork>(rawWorks.size)
     val groupedIds = ArrayList<Long>(visibleTrackIds.size)
     for (work in rawWorks) {

@@ -25,6 +25,7 @@ import com.lin0721.linmusic.core.plugin.PlayerLayoutView
 import com.lin0721.linmusic.core.plugin.layoutShape
 import com.lin0721.linmusic.desktop.ui.player.PlayerBarParts
 import com.lin0721.linmusic.desktop.ui.player.rememberPlaybackParts
+import com.lin0721.linmusic.desktop.ui.playlist.resolveTrackWork
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -122,6 +123,8 @@ fun NowPlayingPanel(
     val currentLyricIndex by playerViewModel.currentLyricIndex.collectAsState()
     val isPlaying by controller.isPlaying.collectAsState()
     val podcast by playerViewModel.podcastState.collectAsState()
+    val currentWork by playerViewModel.currentTrackWork.collectAsState()
+    val activeWork = resolveTrackWork(currentWork, track.songId)
 
     val navigator = LocalDesktopNavigator.current
     val scope = rememberCoroutineScope()
@@ -191,6 +194,16 @@ fun NowPlayingPanel(
                     maxLines = 2,
                     modifier = Modifier.padding(top = 16.dp)
                 )
+                if (activeWork != null) {
+                    Text(
+                        activeWork.workName,
+                        color = DesktopColors.TextGray,
+                        fontSize = 13.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(top = 2.dp)
+                    )
+                }
                 NowPlayingArtists(track, playerViewModel, 14.sp)
             }
             if (!podcast.isPodcast) {
@@ -351,7 +364,18 @@ private fun PluginNowPlayingTree(
             )
             LayoutNodeType.ARTIST -> Box(modifier) { NowPlayingArtists(track, playerViewModel, (14 * scale).sp) }
             LayoutNodeType.SONG_INFO -> Column(modifier) {
+                val currentWork by playerViewModel.currentTrackWork.collectAsState()
+                val activeWork = resolveTrackWork(currentWork, track.songId)
                 NowPlayingSongTitle(track, playerViewModel, fontSize = (22 * scale).sp, fontWeight = FontWeight.Bold, maxLines = node.maxLines)
+                if (activeWork != null) {
+                    Text(
+                        activeWork.workName,
+                        color = DesktopColors.TextGray,
+                        fontSize = (13 * scale).sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
                 NowPlayingArtists(track, playerViewModel, (14 * scale).sp)
             }
             else -> parts.Component(node, modifier)
