@@ -1397,40 +1397,40 @@ fun MelodiaApp() {
                         .align(if (isPanelAtStart) Alignment.TopStart else Alignment.TopEnd)
                         // 首次展开后保留组合，收起时不测量也不摆放（不绘制、不接收触摸），再次展开无需重建整个播放器
                         .then(if (isPanelShown) Modifier else Modifier.layout { _, _ -> layout(0, 0) {} })
-                        .padding(
-                            start = if (isPanelAtStart) panelEdgePadding else 0.dp,
-                            top = if (isLyricsFullScreen) 0.dp else statusBarTop,
-                            end = if (isPanelAtStart) 0.dp else panelEdgePadding,
-                            bottom = if (isLyricsFullScreen || panelEdgeToEdge) 0.dp else navigationBarBottom
-                        )
                         .layout { measurable, constraints ->
-                            val sidebarWidthPx = panelWidth.roundToPx()
-                            val fullscreenWidthPx = if (isLyricsFullScreen) {
-                                constraints.maxWidth
-                            } else {
-                                constraints.maxWidth - MelodiaSpacing.sm.roundToPx()
-                            }
                             val progress = if (isLyricsFullScreen) 1f else panelFullscreen.value.coerceIn(0f, 1f)
-                            val width = (sidebarWidthPx + (fullscreenWidthPx - sidebarWidthPx) * progress)
+                            val inv = 1f - progress
+                            val edgePx = (panelEdgePadding.toPx() * inv).roundToInt()
+                            val topPx = if (isLyricsFullScreen) 0 else (statusBarTop.toPx() * inv).roundToInt()
+                            val bottomPx = if (isLyricsFullScreen || panelEdgeToEdge) 0 else (navigationBarBottom.toPx() * inv).roundToInt()
+                            val sidebarWidthPx = panelWidth.roundToPx()
+                            val maxInnerWidth = (constraints.maxWidth - edgePx).coerceAtLeast(sidebarWidthPx)
+                            val width = (sidebarWidthPx + (maxInnerWidth - sidebarWidthPx) * progress)
                                 .roundToInt()
                                 .coerceAtLeast(sidebarWidthPx)
-                            val placeable = measurable.measure(Constraints.fixed(width, constraints.maxHeight))
-                            layout(width, constraints.maxHeight) { placeable.place(0, 0) }
+                            val height = (constraints.maxHeight - topPx - bottomPx).coerceAtLeast(0)
+                            val placeable = measurable.measure(Constraints.fixed(width, height))
+                            val x = if (isPanelAtStart) edgePx else 0
+                            layout(width + edgePx, constraints.maxHeight) {
+                                placeable.place(x, topPx)
+                            }
                         }
-                        .fillMaxHeight()
                         .graphicsLayer {
                             if (isLyricsFullScreen) {
                                 clip = false
                                 alpha = 1f
                             } else {
                                 val progress = panelRise.value.coerceIn(0f, 1f)
+                                val fsProgress = panelFullscreen.value.coerceIn(0f, 1f)
+                                val invFs = 1f - fsProgress
                                 val miniBottomInset = if (panelEdgeToEdge) navigationBarBottom.toPx() else 0f
                                 val miniBottom = size.height - miniBottomInset - MelodiaSpacing.sm.toPx()
                                 val miniTop = miniBottom - ExpandedBottomBarHeight.toPx()
+                                val targetTopRadius = panelRadius.toPx() * invFs
                                 val topRadius = PanelRiseStartRadius.toPx() +
-                                    (panelRadius.toPx() - PanelRiseStartRadius.toPx()) * progress
+                                    (targetTopRadius - PanelRiseStartRadius.toPx()) * progress
                                 val bottomRadius = if (panelEdgeToEdge) {
-                                    PanelRiseStartRadius.toPx() * (1f - progress)
+                                    PanelRiseStartRadius.toPx() * (1f - progress) * invFs
                                 } else {
                                     topRadius
                                 }
@@ -1502,8 +1502,8 @@ fun MelodiaApp() {
                         isFullscreen = isPanelFullscreen,
                         onToggleFullscreen = { isPanelFullscreen = !isPanelFullscreen },
                         fullscreenProgress = { panelFullscreen.value },
-                        // 与上面铺开宽度的计算一致：左右各留 sm
-                        fullscreenWidth = contentLayerWidth - MelodiaSpacing.sm * 2,
+                        // 全屏态四周留边随动画收到 0，直接取容器全宽
+                        fullscreenWidth = contentLayerWidth,
                         isPlayerVisible = isPanelVisible && !showRecognition && !showSidebarWebLogin,
                         edgeToEdgeCards = panelEdgeToEdge,
                         onLyricsFullScreenChange = { isLyricsFullScreen = it }
