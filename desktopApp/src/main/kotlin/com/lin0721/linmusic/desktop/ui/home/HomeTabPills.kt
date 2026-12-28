@@ -160,10 +160,20 @@ internal fun HomePill(
 ) {
     val interaction = remember { MutableInteractionSource() }
     val hovered by interaction.collectIsHoveredAsState()
+    val targetContainer = when {
+        selected -> selectedContainerColor
+        hovered -> DesktopColors.Overlay.copy(alpha = 0.2f)
+        else -> DesktopColors.Overlay.copy(alpha = 0.1f)
+    }
     val containerColor by animateColorAsState(
-        if (hovered) DesktopColors.Overlay.copy(alpha = 0.2f) else DesktopColors.Overlay.copy(alpha = 0.1f),
-        uiTween(150),
+        targetValue = targetContainer,
+        animationSpec = uiTween(200),
         label = "homePillBg"
+    )
+    val labelColor by animateColorAsState(
+        targetValue = if (selected) DesktopColors.Pane else DesktopColors.TextPrimary,
+        animationSpec = uiTween(200),
+        label = "homePillFg"
     )
     FilterChip(
         selected = selected,
@@ -174,9 +184,9 @@ internal fun HomePill(
         interactionSource = interaction,
         colors = FilterChipDefaults.filterChipColors(
             containerColor = containerColor,
-            labelColor = DesktopColors.TextPrimary,
-            selectedContainerColor = selectedContainerColor,
-            selectedLabelColor = DesktopColors.Pane
+            labelColor = labelColor,
+            selectedContainerColor = containerColor,
+            selectedLabelColor = labelColor
         ),
         border = null
     )

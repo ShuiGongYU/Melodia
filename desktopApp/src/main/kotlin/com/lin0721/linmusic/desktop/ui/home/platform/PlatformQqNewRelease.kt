@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
@@ -104,54 +105,65 @@ internal fun QqNewReleaseContent(
                             }
                         }
 
-                        when (val albums = state.albums) {
-                            PlatformNewAlbumsSectionState.Loading -> SectionLoadingBox()
-                            PlatformNewAlbumsSectionState.Empty -> PlatformInlineEmpty(S.home.emptyContent)
-                            is PlatformNewAlbumsSectionState.Error -> PlatformInlineError(albums.message, onRetryAlbums)
-                            is PlatformNewAlbumsSectionState.Success -> {
-                                val days = albums.days.take(5)
-                                if (days.isEmpty()) {
-                                    PlatformInlineEmpty(S.home.emptyContent)
-                                } else if (isWide) {
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                                        verticalAlignment = Alignment.Top
-                                    ) {
-                                        days.forEachIndexed { idx, day ->
-                                            AlbumDayColumn(
-                                                day = day,
-                                                isLatest = idx == 0,
-                                                albumStatus = albumStatus,
-                                                onOpenAlbum = onOpenAlbum,
-                                                onTogglePlayAlbum = onTogglePlayAlbum,
-                                                modifier = Modifier.weight(1f)
-                                            )
-                                        }
-                                        repeat(5 - days.size) { Spacer(Modifier.weight(1f)) }
-                                    }
-                                } else {
-                                    val safeIdx = selectedDayIndex.coerceIn(0, days.lastIndex)
-                                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        PlatformContentSwitch(
+                            targetState = state.selectedAlbumRegion to state.albums,
+                            contentKey = { (region, albums) -> region to albums::class },
+                            isLoading = { (_, albums) -> albums is PlatformNewAlbumsSectionState.Loading }
+                        ) { (_, albums) ->
+                            when (albums) {
+                                PlatformNewAlbumsSectionState.Loading -> SectionLoadingBox()
+                                PlatformNewAlbumsSectionState.Empty -> PlatformInlineEmpty(S.home.emptyContent)
+                                is PlatformNewAlbumsSectionState.Error -> PlatformInlineError(albums.message, onRetryAlbums)
+                                is PlatformNewAlbumsSectionState.Success -> {
+                                    val days = albums.days.take(5)
+                                    if (days.isEmpty()) {
+                                        PlatformInlineEmpty(S.home.emptyContent)
+                                    } else if (isWide) {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                            verticalAlignment = Alignment.Top
+                                        ) {
                                             days.forEachIndexed { idx, day ->
-                                                val date = parseIsoDateOrNull(day.date)
-                                                val label = date?.dayOfMonth?.toString() ?: day.date
-                                                PlatformFilterChip(
-                                                    text = label,
-                                                    selected = idx == safeIdx,
-                                                    onClick = { selectedDayIndex = idx }
+                                                AlbumDayColumn(
+                                                    day = day,
+                                                    isLatest = idx == 0,
+                                                    albumStatus = albumStatus,
+                                                    onOpenAlbum = onOpenAlbum,
+                                                    onTogglePlayAlbum = onTogglePlayAlbum,
+                                                    modifier = Modifier.weight(1f)
+                                                )
+                                            }
+                                            repeat(5 - days.size) { Spacer(Modifier.weight(1f)) }
+                                        }
+                                    } else {
+                                        val safeIdx = selectedDayIndex.coerceIn(0, days.lastIndex)
+                                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                                days.forEachIndexed { idx, day ->
+                                                    val date = parseIsoDateOrNull(day.date)
+                                                    val label = date?.dayOfMonth?.toString() ?: day.date
+                                                    PlatformFilterChip(
+                                                        text = label,
+                                                        selected = idx == safeIdx,
+                                                        onClick = { selectedDayIndex = idx }
+                                                    )
+                                                }
+                                            }
+                                            PlatformContentSwitch(
+                                                targetState = days[safeIdx],
+                                                contentKey = { it.date }
+                                            ) { activeDay ->
+                                                AlbumDayGrid(
+                                                    day = activeDay,
+                                                    isLatest = activeDay.date == days.first().date,
+                                                    albumStatus = albumStatus,
+                                                    onOpenAlbum = onOpenAlbum,
+                                                    onTogglePlayAlbum = onTogglePlayAlbum,
+                                                    modifier = Modifier.fillMaxWidth()
                                                 )
                                             }
                                         }
-                                        AlbumDayGrid(
-                                            day = days[safeIdx],
-                                            isLatest = safeIdx == 0,
-                                            albumStatus = albumStatus,
-                                            onOpenAlbum = onOpenAlbum,
-                                            onTogglePlayAlbum = onTogglePlayAlbum,
-                                            modifier = Modifier.fillMaxWidth()
-                                        )
                                     }
                                 }
                             }
@@ -187,7 +199,8 @@ internal fun QqNewReleaseContent(
                             columns = songCols,
                             isWide = isWide,
                             onRetry = onRetrySongs,
-                            onPlaySong = onPlaySong
+                            onPlaySong = onPlaySong,
+                            region = state.selectedSongRegion
                         )
                     }
                 }
@@ -211,67 +224,86 @@ private fun AlbumDayColumn(
     val dayText = parsed?.dayOfMonth?.toString() ?: day.date
     val weekdayText = parsed?.let { weekdayLabel(it) }.orEmpty()
     var expanded by rememberSaveable(day.date) { mutableStateOf(false) }
-    val visibleAlbums = if (expanded) day.albums else day.albums.take(DAY_ALBUMS_COLLAPSED)
+    val expandState = rememberExpandState(expanded)
+    val headAlbums = day.albums.take(DAY_ALBUMS_COLLAPSED)
+    val extraAlbums = day.albums.drop(DAY_ALBUMS_COLLAPSED)
 
-    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Row(
-            verticalAlignment = Alignment.Bottom,
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-            NumericBadgeText(
-                text = dayText,
-                color = if (isLatest) DesktopColors.Accent else DesktopColors.TextPrimary,
-                fontSize = 26.sp,
-                fontWeight = FontWeight.Black
-            )
-            Column(Modifier.padding(bottom = 2.dp)) {
-                if (weekdayText.isNotBlank()) {
-                    Text(weekdayText, color = DesktopColors.TextGray, fontSize = 10.sp, maxLines = 1)
-                }
-                Text(S.home.newAlbumCount(day.albums.size), color = DesktopColors.TextGray, fontSize = 10.sp, maxLines = 1)
-            }
-        }
-        val first = visibleAlbums.firstOrNull()
-        if (first != null) {
-            NewAlbumGridCard(
-                album = first,
-                playing = albumStatus.isAlbumPlaying(first),
-                onOpen = { onOpenAlbum(first) },
-                onTogglePlay = { onTogglePlayAlbum(first) },
-                modifier = Modifier.fillMaxWidth()
-            )
-        }
-        visibleAlbums.drop(1).forEach { album ->
+    Column(modifier = modifier) {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(6.dp))
-                    .clickable { onOpenAlbum(album) }
-                    .padding(vertical = 3.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically
+                verticalAlignment = Alignment.Bottom,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                Cover(album.coverUrl, 34.dp, shape = RoundedCornerShape(4.dp))
-                Column(Modifier.weight(1f)) {
-                    Text(
-                        text = album.name,
-                        color = DesktopColors.TextPrimary,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Medium,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    Text(
-                        text = album.artists.joinToString(" / ") { it.name },
-                        color = DesktopColors.TextGray,
-                        fontSize = 11.sp,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
+                NumericBadgeText(
+                    text = dayText,
+                    color = if (isLatest) DesktopColors.Accent else DesktopColors.TextPrimary,
+                    fontSize = 26.sp,
+                    fontWeight = FontWeight.Black
+                )
+                Column(Modifier.padding(bottom = 2.dp)) {
+                    if (weekdayText.isNotBlank()) {
+                        Text(weekdayText, color = DesktopColors.TextGray, fontSize = 10.sp, maxLines = 1)
+                    }
+                    Text(S.home.newAlbumCount(day.albums.size), color = DesktopColors.TextGray, fontSize = 10.sp, maxLines = 1)
                 }
             }
+            val first = headAlbums.firstOrNull()
+            if (first != null) {
+                NewAlbumGridCard(
+                    album = first,
+                    playing = albumStatus.isAlbumPlaying(first),
+                    onOpen = { onOpenAlbum(first) },
+                    onTogglePlay = { onTogglePlayAlbum(first) },
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+            headAlbums.drop(1).forEach { album ->
+                AlbumCompactRow(album, onOpenAlbum)
+            }
         }
-        DayExpandToggle(day.albums.size, expanded) { expanded = !expanded }
+        if (extraAlbums.isNotEmpty()) {
+            PlatformExpandable(expandState) {
+                Column(Modifier.padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    extraAlbums.forEach { album ->
+                        AlbumCompactRow(album, onOpenAlbum)
+                    }
+                }
+            }
+            Spacer(Modifier.height(8.dp))
+            DayExpandToggle(day.albums.size, expanded) { expanded = !expanded }
+        }
+    }
+}
+
+@Composable
+private fun AlbumCompactRow(album: UnifiedAlbum, onOpenAlbum: (UnifiedAlbum) -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(6.dp))
+            .clickable { onOpenAlbum(album) }
+            .padding(vertical = 3.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Cover(album.coverUrl, 34.dp, shape = RoundedCornerShape(4.dp))
+        Column(Modifier.weight(1f)) {
+            Text(
+                text = album.name,
+                color = DesktopColors.TextPrimary,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Medium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                text = album.artists.joinToString(" / ") { it.name },
+                color = DesktopColors.TextGray,
+                fontSize = 11.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
     }
 }
 
@@ -288,25 +320,51 @@ private fun AlbumDayGrid(
     val dayText = parsed?.dayOfMonth?.toString() ?: day.date
     val weekdayText = parsed?.let { weekdayLabel(it) }.orEmpty()
     var expanded by rememberSaveable(day.date) { mutableStateOf(false) }
-    val visibleAlbums = if (expanded) day.albums else day.albums.take(DAY_ALBUMS_COLLAPSED)
+    val expandState = rememberExpandState(expanded)
+    val headAlbums = day.albums.take(DAY_ALBUMS_COLLAPSED)
+    val extraAlbums = day.albums.drop(DAY_ALBUMS_COLLAPSED)
 
-    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Row(
-            verticalAlignment = Alignment.Bottom,
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-            NumericBadgeText(
-                text = dayText,
-                color = if (isLatest) DesktopColors.Accent else DesktopColors.TextPrimary,
-                fontSize = 24.sp,
-                fontWeight = FontWeight.Black
-            )
-            if (weekdayText.isNotBlank()) {
-                Text(weekdayText, color = DesktopColors.TextGray, fontSize = 11.sp, maxLines = 1, modifier = Modifier.padding(bottom = 3.dp))
+    Column(modifier = modifier) {
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(
+                verticalAlignment = Alignment.Bottom,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                NumericBadgeText(
+                    text = dayText,
+                    color = if (isLatest) DesktopColors.Accent else DesktopColors.TextPrimary,
+                    fontSize = 24.sp,
+                    fontWeight = FontWeight.Black
+                )
+                if (weekdayText.isNotBlank()) {
+                    Text(weekdayText, color = DesktopColors.TextGray, fontSize = 11.sp, maxLines = 1, modifier = Modifier.padding(bottom = 3.dp))
+                }
+                Text(S.home.newAlbumCount(day.albums.size), color = DesktopColors.TextGray, fontSize = 11.sp, maxLines = 1, modifier = Modifier.padding(bottom = 3.dp))
             }
-            Text(S.home.newAlbumCount(day.albums.size), color = DesktopColors.TextGray, fontSize = 11.sp, maxLines = 1, modifier = Modifier.padding(bottom = 3.dp))
+            AlbumDayGridRows(headAlbums, albumStatus, onOpenAlbum, onTogglePlayAlbum)
         }
-        visibleAlbums.chunked(2).forEach { row ->
+        if (extraAlbums.isNotEmpty()) {
+            PlatformExpandable(expandState) {
+                Column {
+                    Spacer(Modifier.height(10.dp))
+                    AlbumDayGridRows(extraAlbums, albumStatus, onOpenAlbum, onTogglePlayAlbum)
+                }
+            }
+            Spacer(Modifier.height(10.dp))
+            DayExpandToggle(day.albums.size, expanded) { expanded = !expanded }
+        }
+    }
+}
+
+@Composable
+private fun AlbumDayGridRows(
+    albums: List<UnifiedAlbum>,
+    albumStatus: PlatformNewReleaseAlbumStatus,
+    onOpenAlbum: (UnifiedAlbum) -> Unit,
+    onTogglePlayAlbum: (UnifiedAlbum) -> Unit
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        albums.chunked(2).forEach { row ->
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 row.forEach { album ->
                     NewAlbumGridCard(
@@ -320,19 +378,19 @@ private fun AlbumDayGrid(
                 repeat(2 - row.size) { Spacer(Modifier.weight(1f)) }
             }
         }
-        DayExpandToggle(day.albums.size, expanded) { expanded = !expanded }
     }
 }
 
 @Composable
 private fun DayExpandToggle(count: Int, expanded: Boolean, onToggle: () -> Unit) {
-    if (count <= DAY_ALBUMS_COLLAPSED) return
     TextButton(onClick = onToggle) {
-        Text(
-            text = if (expanded) S.home.collapse else S.home.viewAllAlbums(count),
-            color = DesktopColors.TextGray,
-            fontSize = 12.sp
-        )
+        PlatformContentSwitch(targetState = expanded) { isExp ->
+            Text(
+                text = if (isExp) S.home.collapse else S.home.viewAllAlbums(count),
+                color = DesktopColors.TextGray,
+                fontSize = 12.sp
+            )
+        }
     }
 }
 

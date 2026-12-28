@@ -99,7 +99,7 @@ internal fun QqRankContent(
                 }
 
                 if (activeRank != null) {
-                    item(key = "qq_featured_detail_${activeRank.rawRankId}") {
+                    item(key = "qq_featured_detail") {
                         QqFeaturedRankSection(
                             rank = activeRank,
                             detail = featured.detail,
@@ -183,41 +183,76 @@ private fun QqFeaturedRankSection(
             PlatformActionPillButton(text = S.home.playAll, onClick = onPlayAll)
         }
 
-        when (detail) {
-            PlatformRankDetailState.Loading -> Box(
-                Modifier.fillMaxWidth().height(240.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                CircularProgressIndicator(color = DesktopColors.Accent)
-            }
-            is PlatformRankDetailState.Error -> PlatformInlineError(detail.message, onRetry)
-            is PlatformRankDetailState.Success -> {
-                val tracks = detail.page.tracks
-                if (tracks.isEmpty()) {
-                    PlatformInlineEmpty(S.home.emptyContent)
-                } else {
-                    val first = tracks.first()
-                    val rest = remember(tracks) { tracks.drop(1).take(8) }
-                    val trends = detail.page.trends
-                    val maxSurge = remember(rest, trends) {
-                        rest.mapNotNull { track -> parseTrendMagnitude(trends[track.id]) }.maxOrNull()?.coerceAtLeast(1f) ?: 1f
-                    }
-                    if (isWide) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(18.dp),
-                            verticalAlignment = Alignment.Top
-                        ) {
-                            QqTopOneWideCard(
-                                track = first,
-                                trend = trends[first.id],
-                                onPlay = { onPlayTrack(0) },
-                                modifier = Modifier.width(220.dp)
-                            )
-                            val col1 = rest.take(4)
-                            val col2 = rest.drop(4)
-                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                col1.forEachIndexed { idx, track ->
+        PlatformContentSwitch(
+            targetState = rank.rawRankId to detail,
+            contentKey = { (rankId, state) -> rankId to state::class },
+            isLoading = { (_, state) -> state is PlatformRankDetailState.Loading }
+        ) { (_, detailState) ->
+            when (detailState) {
+                PlatformRankDetailState.Loading -> Box(
+                    Modifier.fillMaxWidth().height(240.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    CircularProgressIndicator(color = DesktopColors.Accent)
+                }
+                is PlatformRankDetailState.Error -> PlatformInlineError(detailState.message, onRetry)
+                is PlatformRankDetailState.Success -> {
+                    val tracks = detailState.page.tracks
+                    if (tracks.isEmpty()) {
+                        PlatformInlineEmpty(S.home.emptyContent)
+                    } else {
+                        val first = tracks.first()
+                        val rest = remember(tracks) { tracks.drop(1).take(8) }
+                        val trends = detailState.page.trends
+                        val maxSurge = remember(rest, trends) {
+                            rest.mapNotNull { track -> parseTrendMagnitude(trends[track.id]) }.maxOrNull()?.coerceAtLeast(1f) ?: 1f
+                        }
+                        if (isWide) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(18.dp),
+                                verticalAlignment = Alignment.Top
+                            ) {
+                                QqTopOneWideCard(
+                                    track = first,
+                                    trend = trends[first.id],
+                                    onPlay = { onPlayTrack(0) },
+                                    modifier = Modifier.width(220.dp)
+                                )
+                                val col1 = rest.take(4)
+                                val col2 = rest.drop(4)
+                                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    col1.forEachIndexed { idx, track ->
+                                        QqRankTrackRow(
+                                            rankNumber = idx + 2,
+                                            track = track,
+                                            trend = trends[track.id],
+                                            maxSurge = maxSurge,
+                                            onPlay = { onPlayTrack(idx + 1) }
+                                        )
+                                    }
+                                }
+                                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    col2.forEachIndexed { idx, track ->
+                                        QqRankTrackRow(
+                                            rankNumber = idx + 6,
+                                            track = track,
+                                            trend = trends[track.id],
+                                            maxSurge = maxSurge,
+                                            onPlay = { onPlayTrack(idx + 5) }
+                                        )
+                                    }
+                                }
+                            }
+                        } else {
+                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                QqTopOneNarrowCard(
+                                    track = first,
+                                    trend = trends[first.id],
+                                    onPlay = { onPlayTrack(0) },
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                                rest.forEachIndexed { idx, track ->
                                     QqRankTrackRow(
                                         rankNumber = idx + 2,
                                         track = track,
@@ -226,35 +261,6 @@ private fun QqFeaturedRankSection(
                                         onPlay = { onPlayTrack(idx + 1) }
                                     )
                                 }
-                            }
-                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                col2.forEachIndexed { idx, track ->
-                                    QqRankTrackRow(
-                                        rankNumber = idx + 6,
-                                        track = track,
-                                        trend = trends[track.id],
-                                        maxSurge = maxSurge,
-                                        onPlay = { onPlayTrack(idx + 5) }
-                                    )
-                                }
-                            }
-                        }
-                    } else {
-                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            QqTopOneNarrowCard(
-                                track = first,
-                                trend = trends[first.id],
-                                onPlay = { onPlayTrack(0) },
-                                modifier = Modifier.fillMaxWidth()
-                            )
-                            rest.forEachIndexed { idx, track ->
-                                QqRankTrackRow(
-                                    rankNumber = idx + 2,
-                                    track = track,
-                                    trend = trends[track.id],
-                                    maxSurge = maxSurge,
-                                    onPlay = { onPlayTrack(idx + 1) }
-                                )
                             }
                         }
                     }

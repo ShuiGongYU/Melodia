@@ -29,7 +29,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.lin0721.linmusic.core.i18n.S
@@ -41,7 +40,7 @@ import com.lin0721.linmusic.core.platform.repository.UnifiedRadioStation
 import com.lin0721.linmusic.core.platform.repository.UnifiedScene
 import com.lin0721.linmusic.core.source.MusicPlatform
 import com.lin0721.linmusic.desktop.ui.components.HoverScrollbarBox
-import com.lin0721.linmusic.desktop.ui.components.uiTween
+import com.lin0721.linmusic.desktop.ui.components.LocalUiMotion
 import com.lin0721.linmusic.desktop.ui.home.HomeTabError
 import com.lin0721.linmusic.desktop.ui.home.HomeTabLoading
 import com.lin0721.linmusic.desktop.ui.search.TagColors
@@ -55,8 +54,6 @@ import com.lin0721.linmusic.feature.music.ui.PlatformRadioUiState
 import com.lin0721.linmusic.feature.music.ui.PlatformSceneUiState
 import com.lin0721.linmusic.feature.search.domain.PlaylistTag
 
-private const val CATEGORY_FADE_MS = 200
-private const val CATEGORY_SLIDE_MS = 220
 internal const val CATEGORY_TAB_PLAYLIST = 0
 internal const val CATEGORY_TAB_ARTIST = 1
 internal const val CATEGORY_TAB_RADIO = 2
@@ -109,10 +106,10 @@ fun PlatformCategoryTab(
             KugouCategoryTabs(uiState, selectedTab, onSelectTab, onSelectCategory)
         }
 
-        val fade = uiTween<Float>(CATEGORY_FADE_MS)
+        val motion = LocalUiMotion.current
         AnimatedContent(
             targetState = selectedTab,
-            transitionSpec = { fadeIn(fade) togetherWith fadeOut(fade) },
+            transitionSpec = { motion.crossfade() },
             label = "platform_category_subtab",
             modifier = Modifier.weight(1f).fillMaxWidth()
         ) { tab ->
@@ -235,12 +232,16 @@ private fun KugouCategoryContent(
     LaunchedEffect(state.selectedCategoryId) { onLoadCovers(state.selectedCategoryId) }
     LaunchedEffect(isScene) { if (isScene) onLoadScenesIfNeeded() }
 
-    val fade = uiTween<Float>(CATEGORY_FADE_MS)
-    val slide = uiTween<IntOffset>(CATEGORY_SLIDE_MS)
+    val motion = LocalUiMotion.current
     AnimatedContent(
         targetState = state,
         contentKey = { it.selectedCategoryId },
-        transitionSpec = { (fadeIn(fade) + slideInVertically(slide) { 16 }) togetherWith fadeOut(fade) },
+        transitionSpec = {
+            motion.transform(
+                (fadeIn(motion.tween(CONTENT_SWITCH_MS)) + slideInVertically(motion.tween(CONTENT_SWITCH_MS)) { 16 }) togetherWith
+                    fadeOut(motion.tween(CONTENT_SWITCH_MS))
+            )
+        },
         label = "kugou_category",
         modifier = Modifier.fillMaxSize()
     ) { target ->

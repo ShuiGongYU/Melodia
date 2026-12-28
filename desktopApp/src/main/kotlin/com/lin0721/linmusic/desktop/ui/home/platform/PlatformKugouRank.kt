@@ -50,6 +50,7 @@ import com.lin0721.linmusic.desktop.ui.components.Cover
 import com.lin0721.linmusic.desktop.ui.components.DesktopMenu
 import com.lin0721.linmusic.desktop.ui.components.HoverReveal
 import com.lin0721.linmusic.desktop.ui.components.HoverScrollbarBox
+import com.lin0721.linmusic.desktop.ui.components.LocalUiMotion
 import com.lin0721.linmusic.desktop.ui.components.MenuItem
 import com.lin0721.linmusic.desktop.ui.components.uiTween
 import com.lin0721.linmusic.desktop.ui.theme.DesktopColors
@@ -71,6 +72,8 @@ internal fun KugouRankContent(
         groups.firstOrNull { it.key == selectedGroupKey } ?: groups.firstOrNull()
     }
     val ranks = selectedGroup?.ranks.orEmpty()
+    val motion = LocalUiMotion.current
+    val fadeSpec = motion.tween<Float>(CONTENT_SWITCH_MS)
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val isWide = maxWidth >= PlatformWideBreakpoint
         val columns = if (maxWidth >= RankThreeColumnMinWidth) 3 else 2
@@ -101,9 +104,14 @@ internal fun KugouRankContent(
                         }
                     }
                 }
-                items(rows, key = { row -> row.joinToString("_") { it.id } }) { row ->
+                items(
+                    items = rows,
+                    key = { row -> "${selectedGroup?.key}_${row.joinToString("_") { it.id }}" }
+                ) { row ->
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .animateItem(fadeInSpec = fadeSpec, placementSpec = null, fadeOutSpec = fadeSpec),
                         horizontalArrangement = Arrangement.spacedBy(14.dp)
                     ) {
                         row.forEach { rank ->

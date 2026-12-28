@@ -140,10 +140,14 @@ internal fun PlatformFilterChip(
             hovered -> DesktopColors.Overlay.copy(alpha = 0.18f)
             else -> containerColor
         },
-        animationSpec = uiTween(HOVER_ANIM_MS),
+        animationSpec = uiTween(SELECT_COLOR_MS),
         label = "platformChipBg"
     )
-    val fg = if (selected) selectedTextColor else DesktopColors.TextPrimary.copy(alpha = 0.88f)
+    val fg by animateColorAsState(
+        targetValue = if (selected) selectedTextColor else DesktopColors.TextPrimary.copy(alpha = 0.88f),
+        animationSpec = uiTween(SELECT_COLOR_MS),
+        label = "platformChipFg"
+    )
     Box(
         modifier = modifier
             .clip(CircleShape)
@@ -174,11 +178,15 @@ internal fun PlatformTabHeading(
 ) {
     val interaction = remember { MutableInteractionSource() }
     val hovered by interaction.collectIsHoveredAsState()
-    val color = when {
-        selected -> DesktopColors.TextPrimary
-        hovered -> DesktopColors.TextPrimary.copy(alpha = 0.82f)
-        else -> DesktopColors.TextGray
-    }
+    val color by animateColorAsState(
+        targetValue = when {
+            selected -> DesktopColors.TextPrimary
+            hovered -> DesktopColors.TextPrimary.copy(alpha = 0.82f)
+            else -> DesktopColors.TextGray
+        },
+        animationSpec = uiTween(SELECT_COLOR_MS),
+        label = "platformTabHeadingColor"
+    )
     Text(
         text = text,
         color = color,

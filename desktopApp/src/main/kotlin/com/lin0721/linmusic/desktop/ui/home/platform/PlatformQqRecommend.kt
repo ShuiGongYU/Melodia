@@ -10,7 +10,9 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -18,6 +20,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -31,7 +34,9 @@ import com.lin0721.linmusic.core.platform.repository.UnifiedDailySong
 import com.lin0721.linmusic.core.ui.icons.MelodiaIcons
 import com.lin0721.linmusic.core.ui.icons.Play
 import com.lin0721.linmusic.desktop.ui.components.Cover
+import com.lin0721.linmusic.desktop.ui.components.LocalUiMotion
 import com.lin0721.linmusic.desktop.ui.theme.DesktopColors
+import kotlinx.coroutines.launch
 import java.time.LocalDate
 
 private const val QQ_DAILY_COLLAPSED = 12
@@ -45,9 +50,13 @@ internal fun QqDailySection(
     onRetry: () -> Unit,
     onOpenDaily: () -> Unit,
     onPlayDaily: (Int) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    listState: LazyListState? = null
 ) {
     var expanded by remember { mutableStateOf(false) }
+    val expandState = rememberExpandState(expanded)
+    val scope = rememberCoroutineScope()
+    val motion = LocalUiMotion.current
     val today = remember(dailySongs) { LocalDate.now() }
     val columns = if (isWide) 6 else 4
 
@@ -116,56 +125,32 @@ internal fun QqDailySection(
                 PlatformInlineEmpty(S.home.emptyContent, onRetry = onRetry, modifier = m)
             }
             else -> {
-                val visible = if (expanded) dailySongs else dailySongs.take(QQ_DAILY_COLLAPSED)
-                Column(m, verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    visible.chunked(columns).forEachIndexed { rowIdx, row ->
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            row.forEachIndexed { colIdx, item ->
-                                val idx = rowIdx * columns + colIdx
-                                Column(
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .clip(RoundedCornerShape(PlatformInnerRadius))
-                                        .clickable { onPlayDaily(idx) },
-                                    verticalArrangement = Arrangement.spacedBy(4.dp)
-                                ) {
-                                    Cover(
-                                        url = item.track.coverUrl,
-                                        size = 120.dp,
-                                        shape = RoundedCornerShape(PlatformInnerRadius),
-                                        modifier = Modifier.fillMaxWidth().aspectRatio(1f)
-                                    )
+                val head = dailySongs.take(QQ_DAILY_COLLAPSED)
+                val extra = dailySongs.drop(QQ_DAILY_COLLAPSED)
+                Column(m) {
+                    QqDailyWallRows(head, columns, indexOffset = 0, onPlayDaily = onPlayDaily)
+                    if (extra.isNotEmpty()) {
+                        PlatformExpandable(expandState) {
+                            Column {
+                                Spacer(Modifier.height(10.dp))
+                                QqDailyWallRows(extra, columns, indexOffset = QQ_DAILY_COLLAPSED, onPlayDaily = onPlayDaily)
+                            }
+                        }
+                        Box(Modifier.fillMaxWidth().padding(top = 10.dp), contentAlignment = Alignment.Center) {
+                            TextButton(onClick = {
+                                val next = !expanded
+                                expanded = next
+                                if (!next && listState != null && (listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 0)) {
+                                    scope.launch { motion.scrollToItem(listState, 0) }
+                                }
+                            }) {
+                                PlatformContentSwitch(targetState = expanded) { isExp ->
                                     Text(
-                                        text = item.track.name,
-                                        color = DesktopColors.TextPrimary,
-                                        fontSize = 12.sp,
-                                        fontWeight = FontWeight.Medium,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                    Text(
-                                        text = item.track.artistNames,
+                                        text = if (isExp) S.home.collapse else S.home.expandAllSongs(dailySongs.size),
                                         color = DesktopColors.TextGray,
-                                        fontSize = 11.sp,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
+                                        fontSize = 12.sp
                                     )
                                 }
-                            }
-                            repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
-                        }
-                    }
-                    if (dailySongs.size > QQ_DAILY_COLLAPSED) {
-                        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                            TextButton(onClick = { expanded = !expanded }) {
-                                Text(
-                                    text = if (expanded) S.home.collapse else S.home.expandAllSongs(dailySongs.size),
-                                    color = DesktopColors.TextGray,
-                                    fontSize = 12.sp
-                                )
                             }
                         }
                     }
@@ -187,6 +172,57 @@ internal fun QqDailySection(
         Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             dateBlock(Modifier.fillMaxWidth())
             wallContent(Modifier.fillMaxWidth())
+        }
+    }
+}
+
+@Composable
+private fun QqDailyWallRows(
+    songs: List<UnifiedDailySong>,
+    columns: Int,
+    indexOffset: Int,
+    onPlayDaily: (Int) -> Unit
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        songs.chunked(columns).forEachIndexed { rowIdx, row ->
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                row.forEachIndexed { colIdx, item ->
+                    val idx = indexOffset + rowIdx * columns + colIdx
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(PlatformInnerRadius))
+                            .clickable { onPlayDaily(idx) },
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Cover(
+                            url = item.track.coverUrl,
+                            size = 120.dp,
+                            shape = RoundedCornerShape(PlatformInnerRadius),
+                            modifier = Modifier.fillMaxWidth().aspectRatio(1f)
+                        )
+                        Text(
+                            text = item.track.name,
+                            color = DesktopColors.TextPrimary,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Medium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = item.track.artistNames,
+                            color = DesktopColors.TextGray,
+                            fontSize = 11.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+                repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
+            }
         }
     }
 }

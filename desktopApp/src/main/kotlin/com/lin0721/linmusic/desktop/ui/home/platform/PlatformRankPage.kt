@@ -1,9 +1,6 @@
 package com.lin0721.linmusic.desktop.ui.home.platform
 
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.lazy.LazyListState
@@ -15,13 +12,11 @@ import com.lin0721.linmusic.core.i18n.S
 import com.lin0721.linmusic.core.platform.PlatformMessages
 import com.lin0721.linmusic.core.platform.repository.UnifiedRank
 import com.lin0721.linmusic.core.source.MusicPlatform
-import com.lin0721.linmusic.desktop.ui.components.uiTween
+import com.lin0721.linmusic.desktop.ui.components.LocalUiMotion
 import com.lin0721.linmusic.desktop.ui.home.HomeTabError
 import com.lin0721.linmusic.desktop.ui.home.HomeTabLoading
 import com.lin0721.linmusic.desktop.ui.theme.DesktopColors
 import com.lin0721.linmusic.feature.music.ui.PlatformRankUiState
-
-private const val RANK_STATE_FADE_MS = 180
 
 @Composable
 fun PlatformRankPage(
@@ -36,11 +31,11 @@ fun PlatformRankPage(
     onPlayRank: (rank: UnifiedRank, startIndex: Int) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val fade = uiTween<Float>(RANK_STATE_FADE_MS)
+    val motion = LocalUiMotion.current
     AnimatedContent(
         targetState = uiState,
         contentKey = { it::class },
-        transitionSpec = { fadeIn(fade) togetherWith fadeOut(fade) },
+        transitionSpec = { motion.crossfade() },
         label = "platform_rank_state",
         modifier = modifier.fillMaxSize()
     ) { state ->

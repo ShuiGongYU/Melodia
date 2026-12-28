@@ -1,7 +1,14 @@
 package com.lin0721.linmusic.desktop.ui.home.platform
 
 import androidx.compose.foundation.layout.width
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.ExperimentalComposeUiApi
+import androidx.compose.animation.core.MutableTransitionState
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.onSizeChanged
@@ -18,6 +25,7 @@ import com.lin0721.linmusic.core.source.MusicPlatform
 import com.lin0721.linmusic.feature.home.ui.PlatformPersonalFmUiState
 import com.lin0721.linmusic.feature.music.ui.PlatformStyleRecommendUiState
 import kotlinx.coroutines.flow.MutableStateFlow
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -86,5 +94,40 @@ class KugouHeroSectionTest {
     fun `窄屏横条正常布局`() {
         val songs = List(3) { QueueItem.fromUnified(track(it)) }
         assertTrue(render(isWide = false, dailyColumns = 1, width = 600, songs = songs).height > 0)
+    }
+
+    @Test
+    fun `每日推荐展开收起途中竖卡高度不变`() {
+        val expandState = MutableTransitionState(false)
+        val fmHeights = mutableSetOf<Int>()
+        var heroHeight = 0
+        val scene = ImageComposeScene(1100, 1600, Density(1f)) {
+            KugouHeroLayout(
+                expandState = expandState,
+                daily = {
+                    Column {
+                        Box(Modifier.height(400.dp))
+                        PlatformExpandable(expandState) { Box(Modifier.height(800.dp)) }
+                    }
+                },
+                fmCard = { Box(Modifier.onSizeChanged { fmHeights += it.height }) },
+                modifier = Modifier.fillMaxWidth().onSizeChanged { heroHeight = it.height }
+            )
+        }
+        try {
+            var frame = 0L
+            fun renderFor(millis: Int) = repeat(millis / 16) { scene.render(frame++ * 16_000_000L) }
+            renderFor(100)
+            assertEquals(400, heroHeight)
+            expandState.targetState = true
+            renderFor(600)
+            assertEquals(1200, heroHeight)
+            expandState.targetState = false
+            renderFor(600)
+            assertEquals(400, heroHeight)
+        } finally {
+            scene.close()
+        }
+        assertEquals(setOf(400), fmHeights)
     }
 }

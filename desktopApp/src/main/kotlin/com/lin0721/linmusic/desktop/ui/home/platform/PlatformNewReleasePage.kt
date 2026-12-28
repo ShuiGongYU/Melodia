@@ -1,10 +1,6 @@
 package com.lin0721.linmusic.desktop.ui.home.platform
 
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.hoverable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -50,7 +46,7 @@ import com.lin0721.linmusic.core.ui.icons.Pause
 import com.lin0721.linmusic.core.ui.icons.Play
 import com.lin0721.linmusic.desktop.ui.components.Cover
 import com.lin0721.linmusic.desktop.ui.components.HoverReveal
-import com.lin0721.linmusic.desktop.ui.components.uiTween
+import com.lin0721.linmusic.desktop.ui.components.LocalUiMotion
 import com.lin0721.linmusic.desktop.ui.home.HomeTabError
 import com.lin0721.linmusic.desktop.ui.home.HomeTabLoading
 import com.lin0721.linmusic.desktop.ui.home.PlatformFollowNewTab
@@ -62,7 +58,6 @@ import com.lin0721.linmusic.feature.music.ui.PlatformNewReleaseUiState
 import com.lin0721.linmusic.feature.music.ui.PlatformNewSongsSectionState
 import com.lin0721.linmusic.feature.playlist.ui.PlaylistImportState
 
-private const val NEW_FADE_MS = 180
 private const val NEW_SONGS_COLLAPSED_WIDE = 12
 private const val NEW_SONGS_COLLAPSED_NARROW = 8
 
@@ -118,40 +113,45 @@ fun PlatformNewReleasePage(
                     fontSize = 18.sp
                 )
             }
-            if (selectedSubTab == 1) {
-                PlatformFollowNewTab(
-                    platform = platform,
-                    uiState = followNewState,
-                    status = followNewStatus,
-                    importState = followNewImportState,
-                    gridState = followNewGridState,
-                    onRetry = onFollowNewRetry,
-                    onLoadMore = onFollowNewLoadMore,
-                    onAlbumClick = onFollowNewAlbumClick,
-                    onTogglePlay = onFollowNewTogglePlay,
-                    onAddToPlayNext = onFollowNewAddToPlayNext,
-                    onPrepareImportTargets = onFollowNewPrepareImportTargets,
-                    onAddToPlaylist = onFollowNewAddToPlaylist,
-                    onCreatePlaylistAndAdd = onFollowNewCreatePlaylistAndAdd,
-                    modifier = Modifier.weight(1f)
-                )
-                return@Column
-            }
-            NewReleaseBody(
-                platform = platform,
-                uiState = uiState,
-                albumStatus = albumStatus,
-                listState = listState,
-                onRetry = onRetry,
-                onRetrySongs = onRetrySongs,
-                onRetryAlbums = onRetryAlbums,
-                onSelectSongRegion = onSelectSongRegion,
-                onSelectAlbumRegion = onSelectAlbumRegion,
-                onPlaySong = onPlaySong,
-                onOpenAlbum = onOpenAlbum,
-                onTogglePlayAlbum = onTogglePlayAlbum,
+            PlatformContentSwitch(
+                targetState = selectedSubTab,
                 modifier = Modifier.weight(1f)
-            )
+            ) { tab ->
+                if (tab == 1) {
+                    PlatformFollowNewTab(
+                        platform = platform,
+                        uiState = followNewState,
+                        status = followNewStatus,
+                        importState = followNewImportState,
+                        gridState = followNewGridState,
+                        onRetry = onFollowNewRetry,
+                        onLoadMore = onFollowNewLoadMore,
+                        onAlbumClick = onFollowNewAlbumClick,
+                        onTogglePlay = onFollowNewTogglePlay,
+                        onAddToPlayNext = onFollowNewAddToPlayNext,
+                        onPrepareImportTargets = onFollowNewPrepareImportTargets,
+                        onAddToPlaylist = onFollowNewAddToPlaylist,
+                        onCreatePlaylistAndAdd = onFollowNewCreatePlaylistAndAdd,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                } else {
+                    NewReleaseBody(
+                        platform = platform,
+                        uiState = uiState,
+                        albumStatus = albumStatus,
+                        listState = listState,
+                        onRetry = onRetry,
+                        onRetrySongs = onRetrySongs,
+                        onRetryAlbums = onRetryAlbums,
+                        onSelectSongRegion = onSelectSongRegion,
+                        onSelectAlbumRegion = onSelectAlbumRegion,
+                        onPlaySong = onPlaySong,
+                        onOpenAlbum = onOpenAlbum,
+                        onTogglePlayAlbum = onTogglePlayAlbum,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                }
+            }
         }
     } else {
         NewReleaseBody(
@@ -188,11 +188,11 @@ private fun NewReleaseBody(
     onTogglePlayAlbum: (UnifiedAlbum) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val fade = uiTween<Float>(NEW_FADE_MS)
+    val motion = LocalUiMotion.current
     AnimatedContent(
         targetState = uiState,
         contentKey = { it::class },
-        transitionSpec = { fadeIn(fade) togetherWith fadeOut(fade) },
+        transitionSpec = { motion.crossfade() },
         label = "platform_new_release_state",
         modifier = modifier
     ) { state ->
@@ -242,45 +242,74 @@ internal fun NewSongsSection(
     columns: Int,
     isWide: Boolean,
     onRetry: () -> Unit,
-    onPlaySong: (Int) -> Unit
+    onPlaySong: (Int) -> Unit,
+    region: MusicRegion? = null
 ) {
     var expanded by remember { mutableStateOf(false) }
+    val expandState = rememberExpandState(expanded)
     val collapsedLimit = if (isWide) NEW_SONGS_COLLAPSED_WIDE else NEW_SONGS_COLLAPSED_NARROW
-    when (songsState) {
-        PlatformNewSongsSectionState.Loading -> SectionLoadingBox()
-        PlatformNewSongsSectionState.Empty -> PlatformInlineEmpty(S.home.emptyContent)
-        is PlatformNewSongsSectionState.Error -> PlatformInlineError(songsState.message, onRetry)
-        is PlatformNewSongsSectionState.Success -> {
-            val allSongs = songsState.songs
-            val visibleSongs = if (expanded) allSongs else allSongs.take(collapsedLimit)
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                visibleSongs.chunked(columns).forEachIndexed { rowIdx, row ->
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        row.forEachIndexed { colIdx, item ->
-                            val idx = rowIdx * columns + colIdx
-                            NewSongRow(
-                                song = item,
-                                onPlay = { onPlaySong(idx) },
-                                modifier = Modifier.weight(1f)
-                            )
+    PlatformContentSwitch(
+        targetState = region to songsState,
+        contentKey = { (region, state) -> region to state::class },
+        isLoading = { (_, state) -> state is PlatformNewSongsSectionState.Loading }
+    ) { (_, target) ->
+        when (target) {
+            PlatformNewSongsSectionState.Loading -> SectionLoadingBox()
+            PlatformNewSongsSectionState.Empty -> PlatformInlineEmpty(S.home.emptyContent)
+            is PlatformNewSongsSectionState.Error -> PlatformInlineError(target.message, onRetry)
+            is PlatformNewSongsSectionState.Success -> {
+                val allSongs = target.songs
+                val headSongs = allSongs.take(collapsedLimit)
+                val extraSongs = allSongs.drop(collapsedLimit)
+                Column {
+                    NewSongRows(headSongs, columns, indexOffset = 0, onPlaySong = onPlaySong)
+                    if (extraSongs.isNotEmpty()) {
+                        PlatformExpandable(expandState) {
+                            Column {
+                                Spacer(Modifier.height(4.dp))
+                                NewSongRows(extraSongs, columns, indexOffset = collapsedLimit, onPlaySong = onPlaySong)
+                            }
                         }
-                        repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
+                        Box(Modifier.fillMaxWidth().padding(top = 4.dp), contentAlignment = Alignment.Center) {
+                            TextButton(onClick = { expanded = !expanded }) {
+                                PlatformContentSwitch(targetState = expanded) { isExp ->
+                                    Text(
+                                        text = if (isExp) S.home.collapse else S.home.viewAllSongs(allSongs.size),
+                                        color = DesktopColors.TextGray,
+                                        fontSize = 12.sp
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
-                if (allSongs.size > collapsedLimit) {
-                    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                        TextButton(onClick = { expanded = !expanded }) {
-                            Text(
-                                text = if (expanded) S.home.collapse else S.home.viewAllSongs(allSongs.size),
-                                color = DesktopColors.TextGray,
-                                fontSize = 12.sp
-                            )
-                        }
-                    }
+            }
+        }
+    }
+}
+
+@Composable
+private fun NewSongRows(
+    songs: List<UnifiedNewSong>,
+    columns: Int,
+    indexOffset: Int,
+    onPlaySong: (Int) -> Unit
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        songs.chunked(columns).forEachIndexed { rowIdx, row ->
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                row.forEachIndexed { colIdx, item ->
+                    val idx = indexOffset + rowIdx * columns + colIdx
+                    NewSongRow(
+                        song = item,
+                        onPlay = { onPlaySong(idx) },
+                        modifier = Modifier.weight(1f)
+                    )
                 }
+                repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
             }
         }
     }

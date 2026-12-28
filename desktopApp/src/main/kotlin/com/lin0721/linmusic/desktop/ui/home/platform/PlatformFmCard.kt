@@ -1,9 +1,7 @@
 package com.lin0721.linmusic.desktop.ui.home.platform
 
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.togetherWith
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -13,6 +11,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
@@ -38,6 +37,7 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.text.font.FontWeight
@@ -57,14 +57,17 @@ import com.lin0721.linmusic.core.ui.icons.Pause
 import com.lin0721.linmusic.core.ui.icons.Play
 import com.lin0721.linmusic.core.ui.icons.SkipNext
 import com.lin0721.linmusic.desktop.ui.components.Cover
+import com.lin0721.linmusic.desktop.ui.components.LocalUiMotion
 import com.lin0721.linmusic.desktop.ui.components.uiTween
 import com.lin0721.linmusic.desktop.ui.theme.DesktopColors
 import com.lin0721.linmusic.feature.home.ui.PlatformPersonalFmUiState
 import kotlinx.coroutines.flow.StateFlow
 import kotlin.math.roundToInt
 
-private const val FM_SWITCH_ANIM_MS = 200
 private const val DISABLED_ALPHA = 0.4f
+private const val SWITCHING_ALPHA = 0.45f
+
+private enum class FmPlayButtonState { LOADING, PLAYING, PAUSED }
 
 // 酷狗私人 FM 竖卡，宽屏置于每日推荐右侧；播放中和预取态使用同一套版式
 @Composable
@@ -81,9 +84,13 @@ internal fun PlatformFmVerticalCard(
     onSelectMode: (PersonalFmMode) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val current = state.songs.firstOrNull()
-    val nextSongs = remember(state.songs) { state.songs.drop(1).take(2) }
     val showModes = state.modes.isNotEmpty() && (state.isLoggedIn || state.songs.isNotEmpty())
+    val contentAlpha by animateFloatAsState(
+        targetValue = if (state.isSwitchingMode) SWITCHING_ALPHA else 1f,
+        animationSpec = uiTween(FM_DIM_MS),
+        label = "fm_vertical_dim"
+    )
+    val motion = LocalUiMotion.current
 
     Column(
         modifier = modifier
@@ -106,136 +113,154 @@ internal fun PlatformFmVerticalCard(
             )
         }
 
-        if (current != null) {
-            val fade = uiTween<Float>(FM_SWITCH_ANIM_MS)
-            Box(
-                modifier = Modifier.fillMaxWidth().weight(1f),
-                contentAlignment = Alignment.Center
-            ) {
-                FmStackedCovers(
-                    current = current,
-                    nextSongs = nextSongs,
-                    isActive = state.isActive,
-                    coverSize = 228.dp,
-                    peek = 18.dp,
-                    radius = 10.dp,
-                    onPlayOrToggle = onPlayOrToggle,
-                    onSkipTo = onSkipTo
-                )
-            }
-            AnimatedContent(
-                targetState = current,
-                contentKey = { it.effectiveTrackId.canonical },
-                transitionSpec = { fadeIn(fade) togetherWith fadeOut(fade) },
-                label = "fm_track_meta"
-            ) { item ->
-                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text(
-                        text = item.title,
-                        color = DesktopColors.TextPrimary,
-                        fontSize = 16.sp,
-                        fontWeight = FontWeight.Bold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    Text(
-                        text = item.artist,
-                        color = DesktopColors.TextGray,
-                        fontSize = 13.sp,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-            }
-
-            FmClimaxProgressBar(
-                track = current,
-                isActive = state.isActive,
-                positionFlow = positionFlow,
-                durationFlow = durationFlow
-            )
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                FmRoundIconButton(
-                    icon = MelodiaIcons.Close,
-                    description = S.player.core.dislikeActionDesc,
-                    enabled = state.isActive,
-                    onClick = onDislike
-                )
-                FmPrimaryPlayButton(
-                    isPlaying = state.isActive && state.isPlaying,
-                    isStarting = state.isStarting,
-                    onClick = onPlayOrToggle,
-                    modifier = Modifier.weight(1f).height(42.dp)
-                )
-                FmRoundIconButton(
-                    icon = if (state.isActive && isLiked) MelodiaIcons.FavoriteFilled else MelodiaIcons.Favorite,
-                    description = if (state.isActive && isLiked) S.player.core.unlikeActionDesc else S.player.core.likeActionDesc,
-                    tint = if (state.isActive && isLiked) DesktopColors.AccentText else DesktopColors.TextPrimary,
-                    enabled = state.isActive,
-                    onClick = onToggleLike
-                )
-                FmRoundIconButton(
-                    icon = MelodiaIcons.SkipNext,
-                    description = S.player.core.nextDesc,
-                    enabled = state.isActive,
-                    onClick = onNext
-                )
-            }
-
-            val upNext = nextSongs.firstOrNull()
-            if (upNext != null) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(PlatformInnerRadius))
-                        .background(DesktopColors.Overlay.copy(alpha = 0.08f))
-                        .clickable { if (state.isActive) onSkipTo(1) else onPlayOrToggle() }
-                        .padding(8.dp),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    verticalAlignment = Alignment.CenterVertically
+        PlatformContentSwitch(
+            targetState = state,
+            contentKey = { it.songs.isNotEmpty() },
+            modifier = Modifier.fillMaxWidth().weight(1f)
+        ) { target ->
+            val current = target.songs.firstOrNull()
+            val nextSongs = remember(target.songs) { target.songs.drop(1).take(2) }
+            if (current != null) {
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    Cover(upNext.coverUrl, 34.dp, shape = RoundedCornerShape(6.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text(
-                            text = upNext.title,
-                            color = DesktopColors.TextPrimary,
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Medium,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        Text(
-                            text = S.home.fmUpNext,
-                            color = DesktopColors.TextGray,
-                            fontSize = 11.sp,
-                            maxLines = 1
+                    Box(
+                        modifier = Modifier.fillMaxWidth().weight(1f).graphicsLayer { alpha = contentAlpha },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        FmStackedCovers(
+                            current = current,
+                            nextSongs = nextSongs,
+                            isActive = target.isActive,
+                            coverSize = 228.dp,
+                            peek = 18.dp,
+                            radius = 10.dp,
+                            onPlayOrToggle = onPlayOrToggle,
+                            onSkipTo = onSkipTo
                         )
                     }
+                    AnimatedContent(
+                        targetState = current,
+                        contentKey = { it.effectiveTrackId.canonical },
+                        transitionSpec = { motion.fadeThrough() },
+                        label = "fm_track_meta",
+                        modifier = Modifier.graphicsLayer { alpha = contentAlpha }
+                    ) { item ->
+                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(
+                                text = item.title,
+                                color = DesktopColors.TextPrimary,
+                                fontSize = 16.sp,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = item.artist,
+                                color = DesktopColors.TextGray,
+                                fontSize = 13.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+
+                    FmClimaxProgressBar(
+                        track = current,
+                        isActive = target.isActive,
+                        positionFlow = positionFlow,
+                        durationFlow = durationFlow
+                    )
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        FmRoundIconButton(
+                            icon = MelodiaIcons.Close,
+                            description = S.player.core.dislikeActionDesc,
+                            enabled = target.isActive,
+                            onClick = onDislike
+                        )
+                        FmPrimaryPlayButton(
+                            isPlaying = target.isActive && target.isPlaying,
+                            isStarting = target.isStarting,
+                            onClick = onPlayOrToggle,
+                            modifier = Modifier.weight(1f).height(42.dp)
+                        )
+                        FmRoundIconButton(
+                            icon = if (target.isActive && isLiked) MelodiaIcons.FavoriteFilled else MelodiaIcons.Favorite,
+                            description = if (target.isActive && isLiked) S.player.core.unlikeActionDesc else S.player.core.likeActionDesc,
+                            tint = if (target.isActive && isLiked) DesktopColors.AccentText else DesktopColors.TextPrimary,
+                            enabled = target.isActive,
+                            onClick = onToggleLike
+                        )
+                        FmRoundIconButton(
+                            icon = MelodiaIcons.SkipNext,
+                            description = S.player.core.nextDesc,
+                            enabled = target.isActive,
+                            onClick = onNext
+                        )
+                    }
+
+                    PlatformContentSwitch(
+                        targetState = nextSongs.firstOrNull(),
+                        contentKey = { it?.effectiveTrackId?.canonical },
+                        modifier = Modifier.fillMaxWidth()
+                    ) { upNext ->
+                        if (upNext != null) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(PlatformInnerRadius))
+                                    .background(DesktopColors.Overlay.copy(alpha = 0.08f))
+                                    .clickable { if (target.isActive) onSkipTo(1) else onPlayOrToggle() }
+                                    .padding(8.dp),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Cover(upNext.coverUrl, 34.dp, shape = RoundedCornerShape(6.dp))
+                                Column(Modifier.weight(1f)) {
+                                    Text(
+                                        text = upNext.title,
+                                        color = DesktopColors.TextPrimary,
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.Medium,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Text(
+                                        text = S.home.fmUpNext,
+                                        color = DesktopColors.TextGray,
+                                        fontSize = 11.sp,
+                                        maxLines = 1
+                                    )
+                                }
+                            }
+                        }
+                    }
                 }
-            }
-        } else {
-            Column(
-                modifier = Modifier.fillMaxWidth().weight(1f),
-                verticalArrangement = Arrangement.Center,
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
-                Text(
-                    text = S.home.guessYouLikeSubtitle,
-                    color = DesktopColors.TextGray,
-                    fontSize = 13.sp
-                )
-                Spacer(Modifier.height(18.dp))
-                FmPrimaryPlayButton(
-                    isPlaying = false,
-                    isStarting = state.isStarting,
-                    onClick = onPlayOrToggle,
-                    modifier = Modifier.height(40.dp)
-                )
+            } else {
+                Column(
+                    modifier = Modifier.fillMaxSize(),
+                    verticalArrangement = Arrangement.Center,
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Text(
+                        text = S.home.guessYouLikeSubtitle,
+                        color = DesktopColors.TextGray,
+                        fontSize = 13.sp
+                    )
+                    Spacer(Modifier.height(18.dp))
+                    FmPrimaryPlayButton(
+                        isPlaying = false,
+                        isStarting = target.isStarting,
+                        onClick = onPlayOrToggle,
+                        modifier = Modifier.height(40.dp)
+                    )
+                }
             }
         }
     }
@@ -254,8 +279,14 @@ internal fun PlatformFmCompactBanner(
     onSelectMode: (PersonalFmMode) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val current = state.songs.firstOrNull()
     val hasModes = showModes && state.modes.isNotEmpty() && (state.isLoggedIn || state.songs.isNotEmpty())
+    val contentAlpha by animateFloatAsState(
+        targetValue = if (state.isSwitchingMode) SWITCHING_ALPHA else 1f,
+        animationSpec = uiTween(FM_DIM_MS),
+        label = "fm_banner_dim"
+    )
+    val motion = LocalUiMotion.current
+
     Column(
         modifier = modifier
             .fillMaxWidth()
@@ -283,91 +314,124 @@ internal fun PlatformFmCompactBanner(
                 )
             }
         }
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clickable(onClick = onPlayOrToggle),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            if (current != null) {
-                FmStackedCovers(
-                    current = current,
-                    nextSongs = state.songs.drop(1),
-                    isActive = state.isActive,
-                    coverSize = 48.dp,
-                    peek = 9.dp,
-                    radius = 6.dp,
-                    onPlayOrToggle = onPlayOrToggle,
-                    onSkipTo = onSkipTo
-                )
-            } else {
-                Box(
-                    Modifier
-                        .size(48.dp)
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(DesktopColors.Accent.copy(alpha = 0.22f)),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        MelodiaIcons.Play,
-                        contentDescription = title,
-                        tint = DesktopColors.AccentText,
-                        modifier = Modifier.size(22.dp)
-                    )
+        PlatformContentSwitch(
+            targetState = state,
+            contentKey = { it.songs.isNotEmpty() }
+        ) { target ->
+            val current = target.songs.firstOrNull()
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable(onClick = onPlayOrToggle),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Box(Modifier.graphicsLayer { alpha = contentAlpha }) {
+                    if (current != null) {
+                        FmStackedCovers(
+                            current = current,
+                            nextSongs = target.songs.drop(1),
+                            isActive = target.isActive,
+                            coverSize = 48.dp,
+                            peek = 9.dp,
+                            radius = 6.dp,
+                            onPlayOrToggle = onPlayOrToggle,
+                            onSkipTo = onSkipTo
+                        )
+                    } else {
+                        Box(
+                            Modifier
+                                .size(48.dp)
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(DesktopColors.Accent.copy(alpha = 0.22f)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                MelodiaIcons.Play,
+                                contentDescription = title,
+                                tint = DesktopColors.AccentText,
+                                modifier = Modifier.size(22.dp)
+                            )
+                        }
+                    }
                 }
-            }
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(
-                    text = current?.title ?: title,
-                    color = DesktopColors.TextPrimary,
-                    fontSize = 15.sp,
-                    fontWeight = FontWeight.Bold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Text(
-                    text = current?.artist ?: subtitle,
-                    color = DesktopColors.TextGray,
-                    fontSize = 12.sp,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-            if (current != null) {
-                IconButton(
-                    onClick = onNext,
-                    enabled = state.isActive,
-                    modifier = Modifier.alpha(if (state.isActive) 1f else DISABLED_ALPHA)
-                ) {
-                    Icon(
-                        MelodiaIcons.SkipNext,
-                        contentDescription = S.player.core.nextDesc,
-                        tint = DesktopColors.TextPrimary
-                    )
+                AnimatedContent(
+                    targetState = current,
+                    contentKey = { it?.effectiveTrackId?.canonical ?: "empty" },
+                    transitionSpec = { motion.fadeThrough() },
+                    label = "fm_banner_meta",
+                    modifier = Modifier.weight(1f).graphicsLayer { alpha = contentAlpha }
+                ) { item ->
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(
+                            text = item?.title ?: title,
+                            color = DesktopColors.TextPrimary,
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = item?.artist ?: subtitle,
+                            color = DesktopColors.TextGray,
+                            fontSize = 12.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
                 }
-            }
-            if (state.isStarting) {
+                if (current != null) {
+                    IconButton(
+                        onClick = onNext,
+                        enabled = target.isActive,
+                        modifier = Modifier.alpha(if (target.isActive) 1f else DISABLED_ALPHA)
+                    ) {
+                        Icon(
+                            MelodiaIcons.SkipNext,
+                            contentDescription = S.player.core.nextDesc,
+                            tint = DesktopColors.TextPrimary
+                        )
+                    }
+                }
+                val btnState = when {
+                    target.isStarting -> FmPlayButtonState.LOADING
+                    target.isActive && target.isPlaying -> FmPlayButtonState.PLAYING
+                    else -> FmPlayButtonState.PAUSED
+                }
                 Box(
                     Modifier
                         .size(40.dp)
                         .clip(CircleShape)
-                        .background(DesktopColors.Accent),
+                        .background(DesktopColors.Accent)
+                        .clickable(enabled = !target.isStarting, onClick = onPlayOrToggle),
                     contentAlignment = Alignment.Center
                 ) {
-                    CircularProgressIndicator(
-                        color = DesktopColors.OnAccent,
-                        strokeWidth = 2.dp,
-                        modifier = Modifier.size(18.dp)
-                    )
+                    AnimatedContent(
+                        targetState = btnState,
+                        transitionSpec = { motion.crossfade(ICON_SWITCH_MS) },
+                        label = "fm_banner_play_btn"
+                    ) { stateValue ->
+                        when (stateValue) {
+                            FmPlayButtonState.LOADING -> CircularProgressIndicator(
+                                color = DesktopColors.OnAccent,
+                                strokeWidth = 2.dp,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            FmPlayButtonState.PLAYING -> Icon(
+                                MelodiaIcons.Pause,
+                                contentDescription = S.playlist.pauseDesc,
+                                tint = DesktopColors.OnAccent,
+                                modifier = Modifier.size(20.dp)
+                            )
+                            FmPlayButtonState.PAUSED -> Icon(
+                                MelodiaIcons.Play,
+                                contentDescription = S.playlist.playDesc,
+                                tint = DesktopColors.OnAccent,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                    }
                 }
-            } else {
-                PlatformAccentPlayButton(
-                    size = 40.dp,
-                    description = if (state.isActive && state.isPlaying) S.playlist.pauseDesc else S.playlist.playDesc,
-                    icon = if (state.isActive && state.isPlaying) MelodiaIcons.Pause else MelodiaIcons.Play,
-                    onClick = onPlayOrToggle
-                )
             }
         }
     }
@@ -482,6 +546,12 @@ private fun FmPrimaryPlayButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val motion = LocalUiMotion.current
+    val btnState = when {
+        isStarting -> FmPlayButtonState.LOADING
+        isPlaying -> FmPlayButtonState.PLAYING
+        else -> FmPlayButtonState.PAUSED
+    }
     Button(
         onClick = onClick,
         enabled = !isStarting,
@@ -495,25 +565,25 @@ private fun FmPrimaryPlayButton(
             disabledContentColor = DesktopColors.OnAccent
         )
     ) {
-        if (isStarting) {
-            CircularProgressIndicator(
-                color = DesktopColors.OnAccent,
-                strokeWidth = 2.dp,
-                modifier = Modifier.size(18.dp)
-            )
-        } else {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Icon(
-                    imageVector = if (isPlaying) MelodiaIcons.Pause else MelodiaIcons.Play,
-                    contentDescription = null,
-                    modifier = Modifier.size(16.dp)
+        AnimatedContent(
+            targetState = btnState,
+            transitionSpec = { motion.crossfade(ICON_SWITCH_MS) },
+            label = "fm_primary_play_btn"
+        ) { stateValue ->
+            when (stateValue) {
+                FmPlayButtonState.LOADING -> CircularProgressIndicator(
+                    color = DesktopColors.OnAccent,
+                    strokeWidth = 2.dp,
+                    modifier = Modifier.size(18.dp)
                 )
-                Text(
-                    text = if (isPlaying) S.playlist.pauseDesc else S.playlist.playDesc,
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 1
-                )
+                FmPlayButtonState.PLAYING -> Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Icon(MelodiaIcons.Pause, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Text(S.playlist.pauseDesc, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                }
+                FmPlayButtonState.PAUSED -> Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Icon(MelodiaIcons.Play, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Text(S.playlist.playDesc, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                }
             }
         }
     }
@@ -531,7 +601,7 @@ private fun FmStackedCovers(
     onPlayOrToggle: () -> Unit,
     onSkipTo: (Int) -> Unit
 ) {
-    val fade = uiTween<Float>(FM_SWITCH_ANIM_MS)
+    val motion = LocalUiMotion.current
     Box(Modifier.size(width = coverSize + peek * 2, height = coverSize)) {
         nextSongs.getOrNull(1)?.let { item ->
             FmBackCover(item, coverSize * 0.72f, radius, dimAlpha = 0.5f, Modifier.align(Alignment.CenterEnd)) {
@@ -546,7 +616,7 @@ private fun FmStackedCovers(
         AnimatedContent(
             targetState = current,
             contentKey = { it.effectiveTrackId.canonical },
-            transitionSpec = { fadeIn(fade) togetherWith fadeOut(fade) },
+            transitionSpec = { motion.crossfade() },
             label = "fm_main_cover"
         ) { item ->
             Cover(

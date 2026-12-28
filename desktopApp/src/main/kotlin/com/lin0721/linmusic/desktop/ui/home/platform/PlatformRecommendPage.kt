@@ -123,7 +123,8 @@ fun PlatformRecommendPage(
                             onRetry = onRetryHome,
                             onOpenDaily = onOpenDaily,
                             onPlayDaily = onPlayDaily,
-                            modifier = Modifier.padding(horizontal = PlatformHorizontalPadding)
+                            modifier = Modifier.padding(horizontal = PlatformHorizontalPadding),
+                            listState = listState
                         )
                     } else {
                         KugouHeroSection(
@@ -146,7 +147,8 @@ fun PlatformRecommendPage(
                             onNextFm = onNextFm,
                             onSkipFmTo = onSkipFmTo,
                             onSelectFmMode = onSelectFmMode,
-                            modifier = Modifier.padding(horizontal = PlatformHorizontalPadding)
+                            modifier = Modifier.padding(horizontal = PlatformHorizontalPadding),
+                            listState = listState
                         )
                     }
                 }

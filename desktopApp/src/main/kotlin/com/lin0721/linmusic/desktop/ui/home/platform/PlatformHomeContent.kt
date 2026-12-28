@@ -1,9 +1,6 @@
 package com.lin0721.linmusic.desktop.ui.home.platform
 
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -34,7 +31,7 @@ import com.lin0721.linmusic.core.platform.repository.UnifiedPlaylistTag
 import com.lin0721.linmusic.core.platform.repository.UnifiedScene
 import com.lin0721.linmusic.core.player.PersonalFmMode
 import com.lin0721.linmusic.core.source.MusicPlatform
-import com.lin0721.linmusic.desktop.ui.components.uiTween
+import com.lin0721.linmusic.desktop.ui.components.LocalUiMotion
 import com.lin0721.linmusic.desktop.ui.home.HomeTabError
 import com.lin0721.linmusic.desktop.ui.home.HomeTabLoading
 import com.lin0721.linmusic.desktop.ui.home.HomeTabPills
@@ -70,7 +67,6 @@ import com.lin0721.linmusic.feature.player.ui.PlayerViewModel
 import com.lin0721.linmusic.feature.playlist.ui.PlaylistImportState
 
 private val PlatformGradientHeight = 300.dp
-private const val PAGE_FADE_MS = 180
 
 // 首项已滚出，页顶渐变整个移到屏外
 private const val SCROLLED_AWAY = 10000f
@@ -220,10 +216,10 @@ fun PlatformHomeContent(
                         .graphicsLayer { translationY = -scrollOffset }
                         .background(Brush.verticalGradient(listOf(gradientColor, DesktopColors.PageFill)))
                 )
-                val fade = uiTween<Float>(PAGE_FADE_MS)
+                val motion = LocalUiMotion.current
                 AnimatedContent(
                     targetState = currentPage,
-                    transitionSpec = { fadeIn(fade) togetherWith fadeOut(fade) },
+                    transitionSpec = { motion.crossfade() },
                     label = "platform_home_page"
                 ) { page ->
                     when (page) {

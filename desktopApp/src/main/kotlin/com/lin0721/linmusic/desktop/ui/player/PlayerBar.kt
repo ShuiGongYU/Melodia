@@ -160,6 +160,7 @@ import com.lin0721.linmusic.core.ui.icons.Tune
 internal const val DESKTOP_CONTROL_FM_MODE = "fmMode"
 internal const val DESKTOP_CONTROL_FM_DISLIKE = "fmDislike"
 private const val HEART_MODE_ANIM_MS = 200
+private const val ACCENT_COLOR_ANIM_MS = 200
 private const val PREVIEW_ICON_ANIM_MS = 180
 private const val PREVIEW_HIGHLIGHT_ANIM_MS = 200
 
@@ -377,12 +378,13 @@ fun PlayerBar(
 @Composable
 private fun RemotePlaybackStrip(deviceName: String, onClick: (() -> Unit)?) {
     val shape = RoundedCornerShape(8.dp)
+    val accentBg by animateColorAsState(DesktopColors.Accent, uiTween(ACCENT_COLOR_ANIM_MS), label = "remoteStripBg")
     Row(
         Modifier
             .fillMaxWidth()
             .padding(start = 8.dp, end = 8.dp, bottom = 8.dp)
             .shadow(6.dp, shape)
-            .background(DesktopColors.Accent, shape)
+            .background(accentBg, shape)
             .height(28.dp)
             .padding(horizontal = 3.dp),
         horizontalArrangement = Arrangement.End,
@@ -1056,9 +1058,10 @@ private fun OutputDeviceButton(
                 label = "outputDeviceName"
             ) { target ->
                 if (target != null) {
+                    val accentText by animateColorAsState(DesktopColors.AccentText, uiTween(ACCENT_COLOR_ANIM_MS), label = "outputDeviceTextColor")
                     Text(
                         target,
-                        color = DesktopColors.AccentText,
+                        color = accentText,
                         fontSize = 12.sp,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -1142,6 +1145,11 @@ internal fun BarIconButton(
         if (animateTint) uiTween(tintAnimMs) else snap(),
         label = "barIconTint"
     )
+    val dotColor by animateColorAsState(
+        DesktopColors.Accent,
+        uiTween(ACCENT_COLOR_ANIM_MS),
+        label = "barIconDotColor"
+    )
     DesktopTooltip(description) {
         Box(modifier.size(size), contentAlignment = Alignment.Center) {
             IconButton(
@@ -1159,7 +1167,7 @@ internal fun BarIconButton(
                 }
             }
             if (showDot && active && enabled) {
-                Box(Modifier.align(Alignment.BottomCenter).size(4.dp).clip(CircleShape).background(DesktopColors.Accent))
+                Box(Modifier.align(Alignment.BottomCenter).size(4.dp).clip(CircleShape).background(dotColor))
             }
         }
     }
