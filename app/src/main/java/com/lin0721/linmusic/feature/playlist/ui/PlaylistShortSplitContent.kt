@@ -204,9 +204,7 @@ internal fun PlaylistShortSplitContent(
         backdrop = backdrop,
         initialColor = dominantColor,
         onColorCalculated = onColorCalculated,
-        onBack = {
-            if (searchBarRevealState.isOpen) searchBarRevealState.close() else onBack()
-        },
+        onBack = onBack,
         onSearchClick = if (isDailyRecommend) {
             null
         } else {

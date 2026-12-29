@@ -6,7 +6,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -58,9 +57,6 @@ import com.lin0721.linmusic.core.ui.theme.extractBaseColorFromUrl
 import com.lin0721.linmusic.core.ui.theme.headerCoverBase
 import com.lin0721.linmusic.core.ui.theme.smoothVerticalGradient
 import com.lin0721.linmusic.core.ui.theme.uiTween
-import com.lin0721.linmusic.feature.home.ui.platform.PlatformHomeDensity
-import com.lin0721.linmusic.feature.home.ui.platform.PlatformMiniChipRow
-import com.lin0721.linmusic.feature.home.ui.platform.rememberPlatformHomeDensity
 
 // 往期菜单最多露出 7 行
 private val PeriodMenuMaxHeight = 48.dp * 7
@@ -89,9 +85,7 @@ internal fun PlaylistRankHeader(
         animationSpec = uiTween(800),
         label = "rank_header_color"
     )
-    val wide = rememberPlatformHomeDensity() == PlatformHomeDensity.ExpandedLandscape
     val summary = remember(playlist.description, rank.updateNote) { rankIntroSummary(playlist.description, rank.updateNote) }
-    val strings = S
 
     Column(
         modifier = Modifier
@@ -107,8 +101,8 @@ internal fun PlaylistRankHeader(
         Text(
             text = playlist.name,
             color = MaterialTheme.colorScheme.onSurface,
-            fontSize = if (wide) 48.sp else 34.sp,
-            lineHeight = if (wide) 54.sp else 40.sp,
+            fontSize = 34.sp,
+            lineHeight = 40.sp,
             fontWeight = FontWeight.Black,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
@@ -131,25 +125,8 @@ internal fun PlaylistRankHeader(
             horizontalArrangement = Arrangement.spacedBy(MelodiaSpacing.xs),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            if (wide) {
+            Box(modifier = Modifier.weight(1f)) {
                 RankPeriodPicker(rank = rank, onSelect = onSelectPeriod)
-                Box(modifier = Modifier.weight(1f)) {
-                    if (rank.filters.size > 1) {
-                        PlatformMiniChipRow(
-                            items = rank.filters.map { filter ->
-                                val count = rank.filterCounts[filter] ?: 0
-                                if (count > 0) "${filter.label(strings)} $count" else filter.label(strings)
-                            },
-                            selectedIndex = rank.filters.indexOf(rank.selectedFilter),
-                            onSelected = { onSelectFilter(rank.filters[it]) },
-                            contentPadding = PaddingValues(start = MelodiaSpacing.md)
-                        )
-                    }
-                }
-            } else {
-                Box(modifier = Modifier.weight(1f)) {
-                    RankPeriodPicker(rank = rank, onSelect = onSelectPeriod)
-                }
             }
             MelodiaIconButton(onClick = onMoreClick) {
                 Icon(
@@ -170,9 +147,9 @@ internal fun PlaylistRankHeader(
             // 占位并上报位置，看得见的播放键是顶层的 PlaylistDockedPlayButton
             Spacer(modifier = Modifier.size(56.dp).onGloballyPositioned(onPlayButtonPositioned))
         }
-        if (!wide && rank.filters.size > 1) {
+        if (rank.filters.size > 1) {
             UnderlineTabRow(
-                items = rank.filters.map { it.label(strings) },
+                items = rank.filters.map { it.label(S) },
                 selectedIndex = rank.filters.indexOf(rank.selectedFilter),
                 onSelected = { onSelectFilter(rank.filters[it]) },
                 counts = rank.filters.map { rank.filterCounts[it] ?: 0 }

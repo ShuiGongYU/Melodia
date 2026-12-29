@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyListScope
@@ -372,29 +373,27 @@ internal fun LazyListScope.playlistBodyItems(
 ) {
     if (showOwnedActionPills) {
         item(key = "action_pills") {
-            AnimatedVisibility(
-                visible = !searchFullyRevealed,
-                enter = uiEnter(fadeIn() + expandVertically(expandFrom = Alignment.Top)),
-                exit = uiExit(fadeOut() + shrinkVertically(shrinkTowards = Alignment.Top))
-            ) {
-                PlaylistActionPillsRow(
-                    isOwnedPlaylist = true,
-                    isTracksEmpty = playlist.tracks.isEmpty(),
-                    currentSortOption = sortOption,
-                    onAddMusicClick = onAddMusicClick,
-                    onEditOrderClick = {
-                        // 拖拽排的是歌单真实顺序，进入前先把本地排序视图切回默认
-                        onSortOptionReset()
-                        onEditOrderClick()
-                    },
-                    onSortClick = onOpenSortSheet,
-                    onEditInfoClick = onEditInfoClick,
-                    modifier = if (actionPillsTopPadding > 0.dp) {
-                        Modifier.padding(top = actionPillsTopPadding)
-                    } else {
-                        Modifier
-                    }
-                )
+            // 分栏时它是第 0 项，收到零高会被算作已滚过，再展开就停在视口上方
+            Box(modifier = Modifier.heightIn(min = 1.dp)) {
+                AnimatedVisibility(
+                    visible = !searchFullyRevealed,
+                    enter = uiEnter(fadeIn() + expandVertically(expandFrom = Alignment.Top)),
+                    exit = uiExit(fadeOut() + shrinkVertically(shrinkTowards = Alignment.Top))
+                ) {
+                    PlaylistActionPillsRow(
+                        isTracksEmpty = playlist.tracks.isEmpty(),
+                        currentSortOption = sortOption,
+                        onAddMusicClick = onAddMusicClick,
+                        onEditOrderClick = {
+                            // 拖拽排的是歌单真实顺序，进入前先把本地排序视图切回默认
+                            onSortOptionReset()
+                            onEditOrderClick()
+                        },
+                        onSortClick = onOpenSortSheet,
+                        onEditInfoClick = onEditInfoClick,
+                        modifier = Modifier.padding(top = actionPillsTopPadding)
+                    )
+                }
             }
         }
     }

@@ -314,8 +314,10 @@ fun PlaylistContent(
     }
 
     // 折叠进度 0f→1f（从封面完整显示到完全折叠）；header 恒为 item 0，两种歌单共用同一套计算
-    // 榜单头部没有封面，折叠得更早
-    val collapseThresholdPx = with(density) { (if (rank != null) 120.dp else 300.dp).toPx() }
+    // 手机榜单头部没有封面，折叠得更早
+    val collapseThresholdPx = with(density) {
+        (if (rank != null && layout == PlaylistLayout.PHONE) 120.dp else 300.dp).toPx()
+    }
     val progress by remember(collapseThresholdPx) {
         derivedStateOf {
             if (listState.firstVisibleItemIndex == 0) {
@@ -334,7 +336,8 @@ fun PlaylistContent(
     // 只在滚到顶部时才接受更新，滚动过程中不重新测量）
     // 用listState.firstVisibleItemScrollOffset 做数学换算得到实时位置
     // 已知问题：切换播放/暂停图标会让按钮跳一下，根因还没查清楚，先放着
-    var playButtonBaselineYPx by remember { mutableFloatStateOf(Float.MAX_VALUE) }
+    // 各布局头部高度不同，换布局后重新测
+    var playButtonBaselineYPx by remember(layout) { mutableFloatStateOf(Float.MAX_VALUE) }
 
     var collectSongId by remember { mutableStateOf<Long?>(null) }
     CollectPromptEffect(collectPromptEvents) { songId ->
@@ -370,6 +373,18 @@ fun PlaylistContent(
     )
     BackHandler(enabled = selectionUi.active) {
         onExitSelection()
+    }
+
+    // 页内返回键与系统返回一致：先退多选、再关搜索，最后才离开
+    val onHeaderBack: () -> Unit = {
+        when {
+            selectionUi.active -> onExitSelection()
+            searchBarRevealState.isOpen -> searchBarRevealState.close()
+            else -> onBack()
+        }
+    }
+    val scrollToTop: () -> Unit = {
+        coroutineScope.launch { motion.scrollToItem(listState, 0) }
     }
 
     val locateCurrentTrack: () -> Unit = {
@@ -470,7 +485,7 @@ fun PlaylistContent(
             sortOption = sortOption,
             onSortOptionReset = { sortOption = PlaylistSortOption.DEFAULT },
             onOpenSortSheet = { showSortSheet = true },
-            onBack = onBack,
+            onBack = onHeaderBack,
             onPlayRecommendedSong = onPlayRecommendedSong,
             onAddToPlayNext = onAddToPlayNext,
             onPlayAll = onPlayAll,
@@ -543,7 +558,7 @@ fun PlaylistContent(
             sortOption = sortOption,
             onSortOptionReset = { sortOption = PlaylistSortOption.DEFAULT },
             onOpenSortSheet = { showSortSheet = true },
-            onBack = onBack,
+            onBack = onHeaderBack,
             onPlayRecommendedSong = onPlayRecommendedSong,
             onAddToPlayNext = onAddToPlayNext,
             onPlayAll = onPlayAll,
@@ -576,6 +591,7 @@ fun PlaylistContent(
             onLoadMoreTracks = onLoadMoreTracks,
             showLocateButton = showLocateButton,
             onLocateClick = locateCurrentTrack,
+            onScrollToTop = scrollToTop,
             selectionUi = selectionUi,
             selectionActions = selectionActions,
             onToggleSelectAll = onToggleSelectAll,
@@ -776,15 +792,8 @@ fun PlaylistContent(
             overlayHeight    = overlayHeight,
             statusBarHeight  = statusBarHeight,
             dominantColor    = dominantColor,
-            // 搜索展开中：返回箭头先关搜索，不直接退出歌单页
-            onBack           = {
-                if (searchBarRevealState.isOpen) searchBarRevealState.close() else onBack()
-            },
-            onScrollToTop    = {
-                coroutineScope.launch {
-                    motion.scrollToItem(listState, 0)
-                }
-            }
+            onBack           = onHeaderBack,
+            onScrollToTop    = scrollToTop
         )
 
         val visibleTrackIds = remember(filteredTracks) { filteredTracks.map { it.id } }

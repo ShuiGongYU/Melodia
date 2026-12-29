@@ -2,6 +2,7 @@ package com.lin0721.linmusic.feature.playlist.ui
 
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -18,9 +19,12 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -33,6 +37,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.layoutId
@@ -41,6 +46,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.max
 import androidx.compose.ui.unit.sp
 import com.lin0721.linmusic.LocalBottomOverlayInset
 import com.lin0721.linmusic.core.i18n.S
@@ -131,6 +137,7 @@ internal fun PlaylistTabletLandscapeContent(
     onLoadMoreTracks: () -> Unit,
     showLocateButton: Boolean,
     onLocateClick: () -> Unit,
+    onScrollToTop: () -> Unit,
     selectionUi: TrackSelectionUi,
     selectionActions: List<SelectionAction>,
     onToggleSelectAll: (List<Long>) -> Unit,
@@ -169,6 +176,9 @@ internal fun PlaylistTabletLandscapeContent(
             .background(bgDark)
     ) {
         val metrics = computePlaylistTabletMetrics(maxWidth.value)
+        // 底栏随多选和横幅伸缩，封面按出现过的最大高度让位，免得跟着忽大忽小
+        var maxBottomInset by remember(metrics) { mutableStateOf(bottomOverlayInset) }
+        SideEffect { maxBottomInset = max(maxBottomInset, bottomOverlayInset) }
         // 整页一层固定不滚的封面取色渐隐
         Box(
             modifier = Modifier
@@ -188,11 +198,7 @@ internal fun PlaylistTabletLandscapeContent(
                         .padding(top = statusBarHeight, start = 12.dp),
                     contentAlignment = Alignment.CenterStart
                 ) {
-                    MelodiaIconButton(
-                        onClick = {
-                            if (searchBarRevealState.isOpen) searchBarRevealState.close() else onBack()
-                        }
-                    ) {
+                    MelodiaIconButton(onClick = onBack) {
                         Icon(
                             imageVector = MelodiaIcons.ChevronLeft,
                             contentDescription = S.common.back,
@@ -211,8 +217,12 @@ internal fun PlaylistTabletLandscapeContent(
                     modifier = Modifier.layoutId("cover")
                 )
 
-                // 左栏信息块
-                Column(modifier = Modifier.layoutId("info")) {
+                // 左栏信息块，封面缩到下限仍放不下时自身滚动
+                Column(
+                    modifier = Modifier
+                        .layoutId("info")
+                        .verticalScroll(rememberScrollState())
+                ) {
                     PlaylistMetaBlock(
                         playlist = displayPlaylist,
                         totalTrackCount = totalTrackCount,
@@ -238,6 +248,12 @@ internal fun PlaylistTabletLandscapeContent(
 
                 // 右栏容器（从顶部 0 开始，方便多选顶栏落在按钮行上方的空白处）
                 Box(modifier = Modifier.layoutId("right")) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(overlayHeight)
+                            .pointerInput(onScrollToTop) { detectTapGestures { onScrollToTop() } }
+                    )
                     Column(
                         modifier = Modifier
                             .fillMaxSize()
@@ -401,7 +417,7 @@ internal fun PlaylistTabletLandscapeContent(
             val rightPaddingPx = with(density) { metrics.rightPaddingDp.dp.roundToPx() }
             val coverTopPx = with(density) { (overlayHeight + TabletContentTopOffset).roundToPx() }
             val gapPx = with(density) { TabletCoverTextGap.roundToPx() }
-            val bottomInsetPx = with(density) { (bottomOverlayInset + 16.dp).roundToPx() }
+            val bottomInsetPx = with(density) { (max(maxBottomInset, bottomOverlayInset) + 16.dp).roundToPx() }
 
             val backMeasurable = measurables.first { it.layoutId == "back" }
             val coverMeasurable = measurables.first { it.layoutId == "cover" }
@@ -411,16 +427,19 @@ internal fun PlaylistTabletLandscapeContent(
             val backPlaceable = backMeasurable.measure(Constraints())
             // 先按目标封面宽量文字高度，再扣掉底栏高度反推封面最大高度，防止矮平板遮挡
             val desiredCoverPx = with(density) { metrics.coverSizeDp.dp.roundToPx() }
+            val availableLeftHeightPx = (pageHeightPx - coverTopPx - bottomInsetPx).coerceAtLeast(0)
+            val minCoverPx = with(density) { TABLET_MIN_COVER_DP.dp.roundToPx() }
             val infoPlaceable = infoMeasurable.measure(
-                Constraints(minWidth = desiredCoverPx, maxWidth = desiredCoverPx)
+                Constraints(
+                    minWidth = desiredCoverPx,
+                    maxWidth = desiredCoverPx,
+                    maxHeight = (availableLeftHeightPx - minCoverPx - gapPx).coerceAtLeast(0)
+                )
             )
-            val availableLeftHeightDp = with(density) {
-                (pageHeightPx - coverTopPx - bottomInsetPx).coerceAtLeast(0).toDp().value
-            }
             val textHeightDp = with(density) { infoPlaceable.height.toDp().value }
             val clampedCoverDp = clampTabletCoverSizeForHeight(
                 desiredCoverDp = metrics.coverSizeDp,
-                availableHeightDp = availableLeftHeightDp,
+                availableHeightDp = with(density) { availableLeftHeightPx.toDp().value },
                 textHeightDp = textHeightDp,
                 textGapDp = TabletCoverTextGap.value
             )
