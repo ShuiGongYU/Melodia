@@ -31,7 +31,6 @@ internal val EnPlaylistStrings: PlaylistStrings = object : PlaylistStrings {
     override val typePlaylist = "Playlist"
     override val typeAlbum = "Album"
     override val loadFailed = "Failed to load"
-    override val madeForYouLabel = "Made for You"
     override val recordStatsSubtitle = "Personal listening stats"
     override val expandDescriptionDesc = "Show full description"
     override val subscribeDesc = "Save"

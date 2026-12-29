@@ -10,7 +10,6 @@ interface PlaylistStrings {
     val typePlaylist: String
     val typeAlbum: String
     val loadFailed: String
-    val madeForYouLabel: String
     val recordStatsSubtitle: String
     val expandDescriptionDesc: String
     val subscribeDesc: String

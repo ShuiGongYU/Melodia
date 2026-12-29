@@ -156,6 +156,7 @@ fun PlaylistContent(
     platform: MusicPlatform = if (isKugou) MusicPlatform.KUGOU else MusicPlatform.NETEASE,
     overlayLikedHeart: Boolean = false,
     resolveSongLink: ((Track) -> String?)? = null,
+    isAlbum: Boolean = false,
     albumWorks: List<AlbumWork> = emptyList(),
     onPlayWork: (AlbumWork) -> Unit = {},
     onAddWorkToPlayNext: (AlbumWork) -> Unit = {}
@@ -379,7 +380,17 @@ fun PlaylistContent(
                             canShare = canShare ?: !com.lin0721.linmusic.core.plugin.isPluginCollectionId(playlist.id),
                             isKugou = isKugou,
                             platform = platform,
-                            overlayLikedHeart = overlayLikedHeart
+                            overlayLikedHeart = overlayLikedHeart,
+                            isAlbum = isAlbum,
+                            artistEntityIds = artistEntityIds,
+                            onArtistClick = { artistId ->
+                                val entityId = artistEntityIds[artistId]
+                                if (entityId != null && onArtistEntityClick != null) {
+                                    onArtistEntityClick(entityId)
+                                } else {
+                                    onArtistClick(artistId)
+                                }
+                            }
                         )
                     }
                 }

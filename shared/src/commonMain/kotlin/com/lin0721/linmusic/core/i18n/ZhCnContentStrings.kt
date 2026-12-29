@@ -19,7 +19,6 @@ internal val ZhCnPlaylistStrings: PlaylistStrings = object : PlaylistStrings {
     override val typePlaylist = "歌单"
     override val typeAlbum = "专辑"
     override val loadFailed = "加载失败"
-    override val madeForYouLabel = "为你打造"
     override val recordStatsSubtitle = "个人听歌记录统计"
     override val expandDescriptionDesc = "展开完整介绍"
     override val subscribeDesc = "收藏"

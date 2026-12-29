@@ -132,6 +132,7 @@ fun UnifiedAlbumDetail.toDisplayPlaylistDetail(legacyIdOverride: Long? = null): 
                 img1v1Url = it.avatarUrl
             )
         },
+        albumPublishTime = publishTimeMs,
         privacy = 0
     )
 }

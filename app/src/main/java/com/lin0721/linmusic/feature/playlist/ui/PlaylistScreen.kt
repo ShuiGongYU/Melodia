@@ -700,6 +700,7 @@ fun PlaylistScreen(
                         onAddToPlayNext = { track ->
                             viewModel.addTrackToPlayNext(track)
                         },
+                        isAlbum = isAlbum,
                         albumWorks = if (isAlbum) albumWorks else emptyList(),
                         onPlayWork = viewModel::playWork,
                         onAddWorkToPlayNext = viewModel::addWorkToPlayNext,

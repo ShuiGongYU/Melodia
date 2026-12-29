@@ -130,6 +130,8 @@ data class PlaylistDetail(
     val trackIds: List<PlaylistTrackId> = emptyList(),
     // 仅专辑详情填充：专辑署名歌手
     val artists: List<Artist> = emptyList(),
+    // 仅专辑详情填充：发行时间戳（毫秒），0 为未知
+    val albumPublishTime: Long = 0,
     // 歌单可见性：0 公开，10 隐私；专辑无此字段
     val privacy: Int = 0
 )
