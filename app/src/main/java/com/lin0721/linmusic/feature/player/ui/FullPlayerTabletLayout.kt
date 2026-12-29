@@ -1,5 +1,9 @@
 package com.lin0721.linmusic.feature.player.ui
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.Composable
@@ -16,6 +20,7 @@ import com.lin0721.linmusic.core.aiguide.AiGuideTrack
 import com.lin0721.linmusic.core.preferences.TabletLandscapeStyle
 import com.lin0721.linmusic.core.preferences.TabletPortraitStyle
 import com.lin0721.linmusic.core.ui.theme.ImmersiveTheme
+import com.lin0721.linmusic.core.ui.theme.LocalUiMotion
 import com.lin0721.linmusic.core.ui.theme.MelodiaColors
 import com.lin0721.linmusic.core.ui.theme.coverHeaderTint
 import com.lin0721.linmusic.core.ui.theme.immersiveMidFill
@@ -69,7 +74,8 @@ fun FullPlayerTabletLayout(
     onDragDelta: (Float) -> Unit,
     onDragRelease: (Float) -> Unit,
     infoCards: LazyListScope.() -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    centeredNoContent: Boolean = false
 ) {
     // 竖屏歌词主场不使用外层 listState，切过来时归顶避免 MV/背景层按旧滚动位置偏移
     LaunchedEffect(isLandscape, portraitStyle) {
@@ -108,31 +114,47 @@ fun FullPlayerTabletLayout(
         val mvAlpha = mvBackgroundAlphaProvider().coerceIn(0f, 1f)
         if (mvVeil != null && mvAlpha > 0f) drawRect(brush = mvVeil, alpha = mvAlpha)
     }
+    val motion = LocalUiMotion.current
     // 深色下次要文字和图标按整块底色调亮
     ImmersiveTheme(
         backgrounds = listOf(tabletPlayerBaseColor(parts.colors.base, isDark = true)),
         fraction = if (isDark) 1f else 0f
     ) {
         if (isLandscape) {
-            when (landscapeStyle) {
-                TabletLandscapeStyle.COVER -> FullPlayerTabletLandscapeCover(
+            if (landscapeStyle == TabletLandscapeStyle.SLEEVE) {
+                FullPlayerTabletLandscapeSleeve(
                     parts = parts,
                     env = env,
                     infoCards = infoCards,
+                    centeredNoContent = centeredNoContent,
                     modifier = styleModifier
                 )
-                TabletLandscapeStyle.SLEEVE -> FullPlayerTabletLandscapeSleeve(
-                    parts = parts,
-                    env = env,
-                    infoCards = infoCards,
+            } else {
+                AnimatedContent(
+                    targetState = centeredNoContent,
+                    transitionSpec = { fadeIn(motion.tween(LYRICS_AREA_MS)) togetherWith fadeOut(motion.tween(LYRICS_AREA_MS)) },
+                    label = "tablet_landscape_empty_switch",
                     modifier = styleModifier
-                )
-                TabletLandscapeStyle.LYRICS -> FullPlayerTabletLandscapeLyrics(
-                    parts = parts,
-                    env = env,
-                    infoCards = infoCards,
-                    modifier = styleModifier
-                )
+                ) { empty ->
+                    when {
+                        empty -> FullPlayerTabletLandscapeSleeve(
+                            parts = parts,
+                            env = env,
+                            infoCards = infoCards,
+                            centeredNoContent = true
+                        )
+                        landscapeStyle == TabletLandscapeStyle.COVER -> FullPlayerTabletLandscapeCover(
+                            parts = parts,
+                            env = env,
+                            infoCards = infoCards
+                        )
+                        else -> FullPlayerTabletLandscapeLyrics(
+                            parts = parts,
+                            env = env,
+                            infoCards = infoCards
+                        )
+                    }
+                }
             }
         } else {
             when (portraitStyle) {
@@ -150,12 +172,27 @@ fun FullPlayerTabletLayout(
                     infoCards = infoCards,
                     modifier = styleModifier
                 )
-                TabletPortraitStyle.LYRICS -> FullPlayerTabletPortraitLyrics(
-                    parts = parts,
-                    env = env,
-                    infoCards = infoCards,
+                TabletPortraitStyle.LYRICS -> AnimatedContent(
+                    targetState = centeredNoContent,
+                    transitionSpec = { fadeIn(motion.tween(LYRICS_AREA_MS)) togetherWith fadeOut(motion.tween(LYRICS_AREA_MS)) },
+                    label = "tablet_portrait_empty_switch",
                     modifier = styleModifier
-                )
+                ) { empty ->
+                    if (empty) {
+                        FullPlayerTabletPortraitCover(
+                            parts = parts,
+                            env = env,
+                            listState = listState,
+                            infoCards = infoCards
+                        )
+                    } else {
+                        FullPlayerTabletPortraitLyrics(
+                            parts = parts,
+                            env = env,
+                            infoCards = infoCards
+                        )
+                    }
+                }
             }
         }
     }

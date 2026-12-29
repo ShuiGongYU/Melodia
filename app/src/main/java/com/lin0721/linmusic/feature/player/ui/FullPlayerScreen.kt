@@ -2044,6 +2044,22 @@ private fun FullPlayerTabletHost(
     val portraitStyle by viewModel.tabletPortraitStyle.collectAsStateWithLifecycle()
     val currentLandscapeStyle = landscapeStyle
     val currentPortraitStyle = portraitStyle
+    val isLyricsAreaVisible = rememberLyricsAreaVisible(songDetailState, parts.podcast.isPodcast)
+    val showsCards = showInfoCards && !allCardsHidden
+    val visibleCards = remember(songDetailState, commentsState, cardLayout) {
+        visibleInfoCards(songDetailState, commentsState, cardLayout)
+    }
+    // 平板页不排歌词卡，插件卡片也算内容
+    val hasAnyCard = showsCards && PlayerCardEntries.ordered(cardEntries, visibleCards.cards, visibleCards.allSettled)
+        .any { it.card != FullPlayerCard.LYRICS }
+    val isLyricsSettled = parts.podcast.isPodcast || songDetailState.lyrics.isNotEmpty() ||
+        (!songDetailState.isLyricsLoading && !songDetailState.isMiniLyricLoading)
+    // 数据还没出结论时沿用上一首排版，避免先闪一下居中
+    val centeredNoContent = rememberSettled(
+        value = !isLyricsAreaVisible && !hasAnyCard,
+        isSettled = isLyricsSettled && (hasAnyCard || !showsCards || visibleCards.allSettled),
+        initial = false
+    )
     Box(
         modifier = tabletModifier
             .then(if (isCoverBackdrop(CoverGroup.PLAYER)) Modifier else Modifier.haze(hazeState))
@@ -2097,6 +2113,7 @@ private fun FullPlayerTabletHost(
                         onDragStart = onDragStart,
                         onDragDelta = onDragDelta,
                         onDragRelease = onDragRelease,
+                        centeredNoContent = centeredNoContent,
                         infoCards = {
                             fullPlayerInfoGrid(
                                 songState = songDetailState,

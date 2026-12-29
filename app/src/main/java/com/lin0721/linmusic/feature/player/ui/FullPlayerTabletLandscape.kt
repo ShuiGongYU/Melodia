@@ -1,5 +1,6 @@
 package com.lin0721.linmusic.feature.player.ui
 
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -17,14 +18,19 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.BiasAlignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.lerp
 import androidx.compose.ui.unit.sp
 import com.lin0721.linmusic.core.ui.skin.CoverGroup
 import com.lin0721.linmusic.core.ui.skin.isCoverBackdrop
+import com.lin0721.linmusic.core.ui.theme.LocalUiMotion
 import com.lin0721.linmusic.core.ui.theme.MelodiaColors
 import com.lin0721.linmusic.core.ui.theme.MelodiaSpacing
 
@@ -144,18 +150,25 @@ internal fun FullPlayerTabletLandscapeCover(
     }
 }
 
-// 横屏「唱片封套」：完整圆角封面在左，歌词在右，底部通栏放进度与三段播控
+// 横屏「唱片封套」：完整圆角封面在左，歌词在右，底部通栏放进度与三段播控；无内容时封面平移居中
 @Composable
 internal fun FullPlayerTabletLandscapeSleeve(
     parts: FullPlayerLayoutParts,
     env: TabletPlayerEnv,
     infoCards: LazyListScope.() -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    centeredNoContent: Boolean = false
 ) {
     val isDark = MelodiaColors.IsDark
+    val motion = LocalUiMotion.current
     val baseColor = remember(parts.colors.base, isDark) { tabletPlayerBaseColor(parts.colors.base, isDark) }
     val lyricsState = rememberTabletLandscapeLyricsState(parts, SLEEVE_LYRIC_DEFAULT_SIZE)
     val dragModifier = rememberTabletDragModifier(env)
+    val centerProgress by animateFloatAsState(
+        targetValue = if (centeredNoContent) 1f else 0f,
+        animationSpec = motion.tween(LYRICS_AREA_MS),
+        label = "sleeve_center_progress"
+    )
 
     BoxWithConstraints(modifier = modifier.fillMaxSize()) {
         val metrics = calculateTabletSleeveMetrics(maxWidth, maxHeight)
@@ -171,6 +184,8 @@ internal fun FullPlayerTabletLandscapeSleeve(
             ) {
                 val availableCoverHeight = (maxHeight - coverTopY - 30.dp).coerceAtLeast(160.dp)
                 val coverSize = minOf(metrics.coverSize, availableCoverHeight)
+                val centeredStart = ((maxWidth - coverSize) / 2f).coerceAtLeast(metrics.horizontalPadding)
+                val coverStart = lerp(metrics.horizontalPadding, centeredStart, centerProgress)
 
                 TabletRoundedCover(
                     parts = parts,
@@ -178,32 +193,35 @@ internal fun FullPlayerTabletLandscapeSleeve(
                     cornerRadius = 10.dp,
                     modifier = Modifier
                         .align(Alignment.TopStart)
-                        .padding(start = metrics.horizontalPadding, top = coverTopY)
+                        .padding(start = coverStart, top = coverTopY)
                         .size(coverSize)
                         .then(dragModifier)
                 )
 
-                TabletLyricsCardsColumn(
-                    parts = parts,
-                    env = env,
-                    baseColor = baseColor,
-                    showLyricsArea = lyricsState.showLyricsArea,
-                    showInfoCards = env.showInfoCards && !env.allCardsHidden,
-                    showAiGuide = lyricsState.showAiGuide,
-                    fontSizeOverride = lyricsState.fontSize,
-                    infoCards = infoCards,
-                    bottomFadeHeight = 32.dp,
-                    bottomSpacer = 16.dp,
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(
-                            start = metrics.rightColumnStart - MelodiaSpacing.md,
-                            end = metrics.horizontalPadding - MelodiaSpacing.md,
-                            // 卡片自带 8dp 上边距，扣掉后首张卡片与封面上沿对齐
-                            top = (coverTopY - MelodiaSpacing.sm).coerceAtLeast(topButtonY + 38.dp),
-                            bottom = 30.dp
-                        )
-                )
+                if (centerProgress < 1f) {
+                    TabletLyricsCardsColumn(
+                        parts = parts,
+                        env = env,
+                        baseColor = baseColor,
+                        showLyricsArea = lyricsState.showLyricsArea,
+                        showInfoCards = env.showInfoCards && !env.allCardsHidden,
+                        showAiGuide = lyricsState.showAiGuide,
+                        fontSizeOverride = lyricsState.fontSize,
+                        infoCards = infoCards,
+                        bottomFadeHeight = 32.dp,
+                        bottomSpacer = 16.dp,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .graphicsLayer { alpha = 1f - centerProgress }
+                            .padding(
+                                start = metrics.rightColumnStart - MelodiaSpacing.md,
+                                end = metrics.horizontalPadding - MelodiaSpacing.md,
+                                // 卡片自带 8dp 上边距，扣掉后首张卡片与封面上沿对齐
+                                top = (coverTopY - MelodiaSpacing.sm).coerceAtLeast(topButtonY + 38.dp),
+                                bottom = 30.dp
+                            )
+                    )
+                }
             }
 
             // 底部通栏按内容自然高度排布
@@ -273,18 +291,23 @@ internal fun FullPlayerTabletLandscapeSleeve(
             }
         }
 
-        TabletSourceText(
-            playContext = parts.playContext,
-            podcastRadioName = parts.podcastRadioName,
-            onClick = parts.onPlaylistClick,
+        val sourceReserve = metrics.horizontalPadding + TopEndButtonsReserveWidth
+        Box(
+            contentAlignment = BiasAlignment(horizontalBias = centerProgress - 1f, verticalBias = -1f),
             modifier = Modifier
-                .align(Alignment.TopStart)
+                .fillMaxWidth()
                 .padding(
-                    start = metrics.rightColumnStart,
-                    end = metrics.horizontalPadding + TopEndButtonsReserveWidth,
+                    start = lerp(metrics.rightColumnStart, sourceReserve, centerProgress),
+                    end = sourceReserve,
                     top = topButtonY + 6.dp
                 )
-        )
+        ) {
+            TabletSourceText(
+                playContext = parts.playContext,
+                podcastRadioName = parts.podcastRadioName,
+                onClick = parts.onPlaylistClick
+            )
+        }
 
         FullPlayerCollapseButtons(
             onClose = parts.onClose,
