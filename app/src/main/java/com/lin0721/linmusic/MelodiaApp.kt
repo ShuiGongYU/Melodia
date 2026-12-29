@@ -141,6 +141,7 @@ import com.lin0721.linmusic.feature.library.ui.LibraryViewModel
 import com.lin0721.linmusic.core.preferences.BottomBarItem
 import com.lin0721.linmusic.core.preferences.BottomBarLayout
 import com.lin0721.linmusic.core.preferences.SettingsPreferences
+import com.lin0721.linmusic.core.ui.components.LocalShowSongTranslation
 import com.lin0721.linmusic.core.ui.components.LocalShowSongVipBadge
 import com.lin0721.linmusic.feature.home.ui.HomeViewModel
 import com.lin0721.linmusic.feature.settings.ui.UpdateDialog
@@ -296,6 +297,7 @@ fun MelodiaApp() {
     val tabletEdgeToEdgeCards by settingsPreferences.tabletEdgeToEdgeCards.collectAsStateWithLifecycle(initialValue = false)
     val sidebarMessageEnabled by settingsPreferences.sidebarMessageEnabled.collectAsStateWithLifecycle(initialValue = true)
     val showSongVipBadge by settingsPreferences.showSongVipBadge.collectAsStateWithLifecycle(initialValue = true)
+    val showSongTranslation by settingsPreferences.showSongTranslation.collectAsStateWithLifecycle(initialValue = true)
     val browsePlatform by viewModel.browsePlatform.collectAsStateWithLifecycle()
     val enabledPlatforms by viewModel.enabledPlatforms.collectAsStateWithLifecycle()
     val platformAccounts by viewModel.platformAccounts.collectAsStateWithLifecycle()
@@ -1071,7 +1073,8 @@ fun MelodiaApp() {
         LocalMelodiaShortHeight provides isShortHeight,
         LocalMelodiaPlayerPanelAtStart provides isPanelAtStart,
         LocalCoverPreview provides coverPreviewState,
-        LocalShowSongVipBadge provides showSongVipBadge
+        LocalShowSongVipBadge provides showSongVipBadge,
+        LocalShowSongTranslation provides showSongTranslation
     ) {
     Box(
         modifier = Modifier

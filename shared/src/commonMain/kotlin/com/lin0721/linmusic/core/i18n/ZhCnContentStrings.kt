@@ -19,7 +19,6 @@ internal val ZhCnPlaylistStrings: PlaylistStrings = object : PlaylistStrings {
     override val typePlaylist = "歌单"
     override val typeAlbum = "专辑"
     override val loadFailed = "加载失败"
-    override val madeForYouLabel = "为你打造"
     override val recordStatsSubtitle = "个人听歌记录统计"
     override val expandDescriptionDesc = "展开完整介绍"
     override val subscribeDesc = "收藏"
@@ -31,6 +30,9 @@ internal val ZhCnPlaylistStrings: PlaylistStrings = object : PlaylistStrings {
     override val shufflePlay = "随机播放"
     override val playDesc = "播放"
     override val pauseDesc = "暂停"
+    override val playWorkDesc = "播放这部作品"
+    override val expandAllWorks = "全部展开"
+    override val collapseAllWorks = "全部收起"
     override val locatePlayingDesc = "定位到正在播放的歌曲"
     override val doneAction = "完成"
     override val reorderSongsTitle = "调整歌曲顺序"
@@ -159,6 +161,10 @@ internal val ZhCnPlaylistStrings: PlaylistStrings = object : PlaylistStrings {
         PlaylistSortKey.ADDED -> sortKeyAdded
         PlaylistSortKey.DURATION -> sortKeyDuration
     }
+
+    // 服务端下发的角色名本就是中文
+    override fun workRoleLabel(role: String): String = role
+    override fun workMovementCount(count: Int): String = "$count 个乐章"
 
     override fun totalDurationHoursMinutes(hours: Long, minutes: Long) = "$hours 小时 $minutes 分钟"
     override fun totalDurationMinutes(minutes: Long) = "$minutes 分钟"

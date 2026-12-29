@@ -283,7 +283,7 @@ fun FullPlayerShortLayout(
 
                         Column(modifier = Modifier.fillMaxWidth()) {
                             SongInfo(
-                                title = parts.title,
+                                title = parts.displayTitle,
                                 artist = parts.artist,
                                 isLiked = parts.songState.isLiked,
                                 onToggleLike = parts.onToggleLike,
@@ -294,6 +294,9 @@ fun FullPlayerShortLayout(
                                 isPersonalFm = isPersonalFm,
                                 personalFmMode = parts.personalFmMode,
                                 onPersonalFmModeClick = parts.onPersonalFmModeClick,
+                                workName = parts.workName,
+                                translatedName = parts.translatedName,
+                                copyTitle = parts.title,
                                 topPadding = MelodiaSpacing.xs
                             )
                             ProgressSection(

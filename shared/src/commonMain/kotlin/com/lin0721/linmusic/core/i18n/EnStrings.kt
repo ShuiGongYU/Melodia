@@ -483,6 +483,7 @@ object EnStrings : MelodiaStrings {
             SettingsSearchEntryText("quality_show_playback_source", "QUALITY_SOURCES", 1, "Show Playback Source", "playback source platform netease kugou qq"),
             SettingsSearchEntryText("quality_show_max", "QUALITY_SOURCES", 1, "Show Max Song Quality", "badge list lossless hi-res master track"),
             SettingsSearchEntryText("quality_show_vip_badge", "QUALITY_SOURCES", 1, "Show VIP Badge", "vip badge member icon label"),
+            SettingsSearchEntryText("quality_show_song_translation", "QUALITY_SOURCES", 1, "Show Song Translation", "translation translated title song name"),
             SettingsSearchEntryText("source_search_aggregation", "QUALITY_SOURCES", 2, "Multi-platform Search", "kugou kuwo qq music"),
             SettingsSearchEntryText("source_fallback", "QUALITY_SOURCES", 2, "Auto Source Fallback", "unavailable vip match unlock"),
             SettingsSearchEntryText("source_community_priority", "QUALITY_SOURCES", 2, "Prefer Community Scripts", "lx unm priority sources"),

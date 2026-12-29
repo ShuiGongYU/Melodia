@@ -15,7 +15,7 @@
 [![Stars](https://img.shields.io/github/stars/ShuiGongYU/Melodia?style=flat-square&color=yellow)](https://github.com/ShuiGongYU/Melodia)
 [![License](https://img.shields.io/badge/License-GPLv3-green?style=flat-square)](LICENSE)
 
-**[下载安装](#下载)** · [官网](https://shuigongyu.github.io/Melodia/) · [插件](https://shuigongyu.github.io/melodia-plugins/) · [反馈问题](https://github.com/ShuiGongYU/Melodia/issues)
+**[下载安装](#下载)** · [官网](https://shuigongyu.github.io/Melodia/) · [插件](https://shuigongyu.github.io/melodia-plugins/) · [反馈问题](https://github.com/ShuiGongYU/Melodia/issues) · [hifi游戏交流qq群](http://qm.qq.com/cgi-bin/qm/qr?_wv=1027&k=92uGzNP8bl6wvh3H2JjWnysogfCK5jpk&authKey=S%2BiHZFnCwyNxrF1i0r7kkKcD9OOOGKWMtAep%2BqrNq74V7wuPPYf0tNHYb%2Fkxq2df&noverify=0&group_code=331832966) · [tg群](https://t.me/+OZRD58lnMy85NjE0)
 
 </div>
 
