@@ -80,6 +80,8 @@ class CommentsSectionController(
     private var currentKugouSpecialId: String? = null
     private var currentSortType: CommentSortType = CommentSortType.RECOMMEND
     private var currentPageNo: Int = 1
+    // 楼层打开、关闭或复位后，旧请求不能覆盖当前楼层与分页游标。
+    private var floorRequestToken: Long = 0L
     private var currentFloorPageNo: Int = 1
     private var currentFloorCursor: Long? = null
     private var currentFloorTotal: Int = 0
@@ -526,6 +528,7 @@ class CommentsSectionController(
     }
 
     fun openFloor(comment: CommentItem) {
+        floorRequestToken++
         currentFloorPageNo = 1
         currentFloorCursor = null
         _floorState.value = CommentFloorState.Loading
@@ -541,12 +544,13 @@ class CommentsSectionController(
     }
 
     fun closeFloor() {
+        floorRequestToken++
         _floorState.value = CommentFloorState.Idle
     }
 
     // 仅重置楼层与输入态，用于重开同一首歌时保留已加载列表
     fun resetTransientUi() {
-        _floorState.value = CommentFloorState.Idle
+        closeFloor()
         _composerState.value = CommentComposerState.Idle
     }
 
@@ -562,7 +566,7 @@ class CommentsSectionController(
         currentFloorTotal = 0
         currentFloorLoaded = 0
         sortCache.clear()
-        _floorState.value = CommentFloorState.Idle
+        closeFloor()
         _composerState.value = CommentComposerState.Idle
         _commentsState.value = CommentsState.Loading(sortType = CommentSortType.RECOMMEND)
     }
@@ -570,6 +574,7 @@ class CommentsSectionController(
     fun hasActiveSource(): Boolean = currentTarget != null || threadId.isNotEmpty()
 
     private fun fetchFloor(ownerComment: CommentItem, time: Long, pageNo: Int, append: Boolean) {
+        val requestToken = floorRequestToken
         val requestTarget = currentTarget
         val requestThreadId = threadId
         val router = platformCommentRouter
@@ -587,7 +592,7 @@ class CommentsSectionController(
                     limit = PAGE_SIZE,
                     kugouSpecialId = currentKugouSpecialId
                 ).collect { result ->
-                    if (requestTarget != currentTarget || requestThreadId != threadId) return@collect
+                    if (requestToken != floorRequestToken || requestTarget != currentTarget || requestThreadId != threadId) return@collect
                     result.onSuccess { data ->
                         currentFloorPageNo = pageNo
                         val previous = _floorState.value as? CommentFloorState.Success
@@ -625,7 +630,7 @@ class CommentsSectionController(
                 }
             } else {
                 repository.getFloorComments(requestThreadId, ownerComment.commentId, time, PAGE_SIZE).collect { result ->
-                    if (requestTarget != currentTarget || requestThreadId != threadId) return@collect
+                    if (requestToken != floorRequestToken || requestTarget != currentTarget || requestThreadId != threadId) return@collect
                     result.onSuccess { data ->
                         currentFloorPageNo = pageNo
                         val previous = _floorState.value as? CommentFloorState.Success
