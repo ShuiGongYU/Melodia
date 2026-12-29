@@ -27,7 +27,7 @@ interface PlaylistApi {
         @Body body: EmptyBody = EmptyBody()
     ): AlbumDetailResponse
 
-    // 网易云 EAPI 专辑 v3 详情接口，仅用于读取古典专辑作品集分组 showreels
+    // 网易云 EAPI 专辑 v3 详情接口，仅用于读取古典专辑作品集分组 showreels，无需登录
     @POST("/eapi/album/v3/detail")
     suspend fun getAlbumDetailV3(
         @Body body: AlbumDetailV3Request
