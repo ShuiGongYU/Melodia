@@ -157,6 +157,7 @@ import com.lin0721.linmusic.core.preferences.TabletPortraitStyle
 import com.lin0721.linmusic.core.ui.theme.uiTween
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.haze
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import org.koin.androidx.compose.koinViewModel
@@ -2176,7 +2177,7 @@ private fun rememberFullPlayerLayoutFlags(
 
 private class FullscreenColumnReflow(val maxWidth: Dp, val alpha: Animatable<Float, AnimationVector1D>)
 
-// 竖屏铺满后仍由竖排列表承接时（插件布局），到位后把列放宽到卡片宽度的一定比例，这一帧重排用一次轻微淡入盖住
+// 竖屏插件布局铺满到位后再放宽内容列
 @Composable
 private fun rememberFullscreenColumnReflow(
     canWiden: Boolean,
@@ -2188,12 +2189,19 @@ private fun rememberFullscreenColumnReflow(
     val isWidened by remember(canWiden) { derivedStateOf { canWiden && fullscreenProgress() >= 1f } }
     val alpha = remember { Animatable(1f) }
     var hasSettled by remember { mutableStateOf(false) }
-    LaunchedEffect(isWidened) {
-        if (hasSettled) {
-            alpha.snapTo(PanelReflowFadeFromAlpha)
-            alpha.animateTo(1f, motion.spec(PanelReflowFadeSpec))
+    val scope = rememberCoroutineScope()
+    DisposableEffect(isWidened) {
+        // 不等调度，赶在本帧绘制前变淡，否则会先闪出一帧跳宽的画面
+        val fadeJob = if (hasSettled && motion.enabled) {
+            scope.launch(start = CoroutineStart.UNDISPATCHED) {
+                alpha.snapTo(PanelReflowFadeFromAlpha)
+                alpha.animateTo(1f, PanelReflowFadeSpec)
+            }
+        } else {
+            null
         }
         hasSettled = true
+        onDispose { fadeJob?.cancel() }
     }
     val maxWidth = if (isWidened && fullscreenContentWidth.isSpecified) {
         fullscreenContentWidth * PortraitFullscreenColumnFraction
