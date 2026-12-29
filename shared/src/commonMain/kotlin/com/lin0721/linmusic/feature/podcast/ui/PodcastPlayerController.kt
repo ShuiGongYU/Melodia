@@ -84,6 +84,7 @@ class PodcastPlayerController(
     private var loadingContentRadioId: Long = 0L
     private var contentLoadJob: Job? = null
     private var cachedUid: Long? = null
+    private var accountGeneration = 0L
 
     init {
         scope.launch {
@@ -96,6 +97,7 @@ class PodcastPlayerController(
                     val hadContent = _radioContent.value.isSettled || loadingContentRadioId != 0L
                     val isAccountChanged = uid != cachedUid
                     if (isAccountChanged) {
+                        accountGeneration++
                         cache.clear()
                         programsCache.clear()
                         requestedSongIds.clear()
@@ -180,10 +182,14 @@ class PodcastPlayerController(
         val current = _state.value
         if (!current.canSubscribe || current.isSubscribing) return
         val radioId = current.radioId
+        val generation = accountGeneration
+        val expectedUid = cachedUid
 
         scope.launch {
             val s = AppI18n.current.podcast
-            if (userPreferences.userProfile.first() == null) {
+            val uid = userPreferences.userProfile.first()?.uid
+            if (accountGeneration != generation || uid != expectedUid) return@launch
+            if (uid == null) {
                 onToast(s.toastLoginToSubscribe)
                 return@launch
             }
@@ -198,6 +204,8 @@ class PodcastPlayerController(
                 Result.failure(e)
             }
 
+            // 账号切换后，旧请求即使成功也不能更新新账号的订阅缓存或弹出提示。
+            if (userPreferences.userProfile.first()?.uid != uid || accountGeneration != generation) return@launch
             if (result.isSuccess) {
                 val existing = cache[radioId]
                 cache[radioId] = RadioInfo(existing?.name ?: current.radioName, target, existing?.desc)

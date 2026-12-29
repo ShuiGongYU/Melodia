@@ -150,6 +150,110 @@ class PodcastPlayerControllerTest {
     }
 
     @Test
+    fun `切换账号后旧订阅成功不会污染新账号缓存`() = runBlocking {
+        logIn()
+        val player = player()
+        playPodcast(radioId = 7)
+        val gate = CompletableDeferred<Result<Unit>>()
+        repository.setSubscribed = { _, _ -> gate.await() }
+
+        player.toggleSubscribe { toasts += it }
+        assertTrue(player.state.value.isSubscribing)
+        userPreferences.saveUserProfile(UserProfile(2, "新用户", ""))
+        gate.complete(Result.success(Unit))
+
+        assertFalse(player.state.value.subscribed)
+        assertTrue(toasts.isEmpty())
+        playPodcast(radioId = 8)
+        playPodcast(radioId = 7)
+        assertFalse(player.state.value.subscribed)
+    }
+
+    @Test
+    fun `切换账号和电台后旧订阅结果不能写入缓存`() = runBlocking {
+        logIn()
+        val player = player()
+        playPodcast(radioId = 7)
+        val gate = CompletableDeferred<Result<Unit>>()
+        repository.setSubscribed = { _, _ -> gate.await() }
+
+        player.toggleSubscribe { toasts += it }
+        userPreferences.saveUserProfile(UserProfile(2, "新用户", ""))
+        playPodcast(radioId = 8)
+        gate.complete(Result.success(Unit))
+        playPodcast(radioId = 7)
+
+        assertFalse(player.state.value.subscribed)
+        assertTrue(toasts.isEmpty())
+    }
+
+    @Test
+    fun `切换账号后旧订阅失败不会清除新请求状态`() = runBlocking {
+        logIn()
+        val player = player()
+        playPodcast(radioId = 7)
+        val old = CompletableDeferred<Result<Unit>>()
+        val current = CompletableDeferred<Result<Unit>>()
+        var calls = 0
+        repository.setSubscribed = { _, _ -> if (calls++ == 0) old.await() else current.await() }
+
+        player.toggleSubscribe { toasts += it }
+        userPreferences.saveUserProfile(UserProfile(2, "新用户", ""))
+        player.toggleSubscribe { toasts += it }
+        assertTrue(player.state.value.isSubscribing)
+        old.complete(failure())
+
+        assertTrue(player.state.value.isSubscribing)
+        assertTrue(toasts.isEmpty())
+        current.complete(Result.success(Unit))
+        assertTrue(player.state.value.subscribed)
+        assertFalse(player.state.value.isSubscribing)
+        assertEquals(listOf("已订阅"), toasts)
+    }
+
+    @Test
+    fun `退出账号后忽略旧订阅结果`() = runBlocking {
+        logIn()
+        val player = player()
+        playPodcast(radioId = 7)
+        val gate = CompletableDeferred<Result<Unit>>()
+        repository.setSubscribed = { _, _ -> gate.await() }
+
+        player.toggleSubscribe { toasts += it }
+        userPreferences.clearUserProfile()
+        gate.complete(Result.success(Unit))
+
+        assertFalse(player.state.value.subscribed)
+        assertFalse(player.state.value.isSubscribing)
+        assertTrue(toasts.isEmpty())
+    }
+
+    @Test
+    fun `切回原账号也不能让旧订阅结果覆盖新请求`() = runBlocking {
+        logIn()
+        val player = player()
+        playPodcast(radioId = 7)
+        val old = CompletableDeferred<Result<Unit>>()
+        val current = CompletableDeferred<Result<Unit>>()
+        var calls = 0
+        repository.setSubscribed = { _, _ -> if (calls++ == 0) old.await() else current.await() }
+
+        player.toggleSubscribe { toasts += it }
+        userPreferences.saveUserProfile(UserProfile(2, "新用户", ""))
+        userPreferences.switchTo(1L)
+        player.toggleSubscribe { toasts += it }
+        assertTrue(player.state.value.isSubscribing)
+        old.complete(failure())
+
+        assertTrue(player.state.value.isSubscribing)
+        assertTrue(toasts.isEmpty())
+        current.complete(Result.success(Unit))
+        assertTrue(player.state.value.subscribed)
+        assertFalse(player.state.value.isSubscribing)
+        assertEquals(listOf("已订阅"), toasts)
+    }
+
+    @Test
     fun `切到另一个电台的节目时重新拉取并缓存`() {
         repository.radioDetail = { id -> Result.success(testRadioDetail(id, subscribed = id == 8L)) }
         val player = player()
