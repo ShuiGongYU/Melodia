@@ -1,11 +1,9 @@
 package com.lin0721.linmusic.feature.player.ui
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.material3.FloatingActionButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
@@ -41,6 +39,7 @@ import com.lin0721.linmusic.core.ui.theme.MelodiaColors
 import com.lin0721.linmusic.core.ui.theme.MelodiaPress
 import com.lin0721.linmusic.core.ui.theme.InfoCardRadius
 import com.lin0721.linmusic.core.ui.theme.MelodiaSpacing
+import com.lin0721.linmusic.core.ui.theme.TabColorDurationMs
 import com.lin0721.linmusic.core.ui.theme.outlinedControls
 import com.lin0721.linmusic.core.ui.theme.styledButtonShape
 import com.lin0721.linmusic.core.ui.theme.uiTween
@@ -565,33 +564,31 @@ internal fun calculatePlaybackControlsMetrics(containerWidth: Dp): PlaybackContr
     )
 }
 
-// 播客倍速胶囊：与输出设备图标成组靠左展示，保持中性白系配色，非原速适度提亮以与原速区分
+// 播客倍速：与音质标签同为纯文字，调过速才用强调色；点击区与旁边的图标按钮同高
 @Composable
-fun PodcastSpeedChipButton(
+fun PodcastSpeedButton(
     speed: Float,
     onClick: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    accentTint: Color = MaterialTheme.colorScheme.primary
 ) {
     val active = PodcastSpeedPolicy.toTenth(speed) != PodcastSpeedPolicy.DEFAULT_TENTH
+    val color by animateColorAsState(
+        targetValue = if (active) accentTint else MelodiaColors.TextSecondary,
+        animationSpec = uiTween(TabColorDurationMs),
+        label = "podcast_speed_color"
+    )
     Box(
         modifier = modifier
-            .defaultMinSize(minWidth = 48.dp)
-            .pressable(MelodiaPress.Pill, shape = CircleShape, onClick = onClick)
-            .clip(CircleShape)
-            .background(if (active) MelodiaColors.Selected else MelodiaColors.Fill)
-            .border(
-                width = 1.dp,
-                color = if (active) MelodiaColors.TextSecondary.copy(alpha = 0.45f) else MelodiaColors.Outline,
-                shape = CircleShape
-            )
-            .padding(horizontal = 11.dp, vertical = 5.dp),
+            .defaultMinSize(minWidth = 40.dp, minHeight = 40.dp)
+            .pressable(MelodiaPress.Pill, shape = CircleShape, onClick = onClick),
         contentAlignment = Alignment.Center
     ) {
         Text(
             text = PodcastSpeedPolicy.format(speed),
-            color = if (active) MelodiaColors.TextPrimary else MelodiaColors.TextSecondary,
-            fontSize = 12.sp,
-            fontWeight = FontWeight.SemiBold,
+            color = color,
+            fontSize = 13.sp,
+            fontWeight = FontWeight.Medium,
             maxLines = 1
         )
     }
