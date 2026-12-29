@@ -115,28 +115,14 @@ private val ActionIconInset = 8.dp
 internal const val TABLET_PORTRAIT_HERO_KEY = "tablet_portrait_hero"
 private const val TABLET_BOTTOM_SPACER_KEY = "tablet_bottom_spacer"
 
-// 整幅封面渐隐参数，与示意图 竖屏与状态.html 一一对应
-private val LandscapeCoverVerticalMask = Brush.verticalGradient(
-    0f to Color.Black,
-    0.42f to Color.Black,
-    0.58f to Color.Black.copy(alpha = 0.6f),
-    0.74f to Color.Black.copy(alpha = 0.2f),
-    0.90f to Color.Transparent
-)
+// 整幅封面往歌名和歌词方向渐隐
+private val LandscapeCoverVerticalMask = Brush.verticalGradient(*smoothFadeStops(0.36f, 0.88f))
 
-private val LandscapeCoverHorizontalMask = Brush.horizontalGradient(
-    0f to Color.Black,
-    0.66f to Color.Black,
-    1f to Color.Transparent
-)
+private val LandscapeCoverHorizontalMask = Brush.horizontalGradient(*smoothFadeStops(0.60f, 1f))
 
 // 没有歌词时内容更靠下，封面多露一截
 private fun portraitCoverVerticalMask(lyricsProgress: Float): Brush = Brush.verticalGradient(
-    0f to Color.Black,
-    lerp(0.66f, 0.54f, lyricsProgress) to Color.Black,
-    lerp(0.80f, 0.72f, lyricsProgress) to Color.Black.copy(alpha = 0.6f),
-    lerp(0.90f, 0.86f, lyricsProgress) to Color.Black.copy(alpha = 0.2f),
-    lerp(0.99f, 0.97f, lyricsProgress) to Color.Transparent
+    *smoothFadeStops(lerp(0.62f, 0.50f, lyricsProgress), lerp(0.99f, 0.97f, lyricsProgress))
 )
 
 // 皮肤背景图上没有封面底色可用，按钮区压一层浅黑
@@ -153,13 +139,8 @@ internal fun tabletPlayerBaseColor(base: Color, isDark: Boolean): Color {
 // 封面顶部按钮区域的过渡层；浅色外观下封面越深提得越亮，深色图标才看得清
 private fun topScrimBrush(color: Color, coverBase: Color, isDark: Boolean): Brush {
     val lightness = coverLightness(coverBase)
-    val startAlpha = if (isDark) 0.82f else lerp(0.8f, 0.5f, lightness)
-    val midAlpha = if (isDark) 0.46f else lerp(0.58f, 0.28f, lightness)
-    return Brush.verticalGradient(
-        0f to color.copy(alpha = color.alpha * startAlpha),
-        0.48f to color.copy(alpha = color.alpha * midAlpha),
-        1f to Color.Transparent
-    )
+    val strength = if (isDark) 0.82f else lerp(0.8f, 0.5f, lightness)
+    return Brush.verticalGradient(*smoothFadeStops(0.12f, 1f, color.copy(alpha = color.alpha * strength)))
 }
 
 // 平板全屏播放页（当前实现「整幅封面」横屏与竖屏，后续可在同一入口按 TabletPlayerStyle 分发）

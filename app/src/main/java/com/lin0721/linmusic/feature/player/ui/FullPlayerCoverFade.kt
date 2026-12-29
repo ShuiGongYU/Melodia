@@ -23,6 +23,15 @@ internal fun coverScrim(base: Color, isDark: Boolean): Color {
     }
 }
 
+private const val FADE_STEPS = 10
+
+// 首尾放平的渐隐；用直线段拼时，拐点在深色封面上会显出横带
+internal fun smoothFadeStops(from: Float, to: Float, color: Color = Color.Black): Array<Pair<Float, Color>> =
+    Array(FADE_STEPS + 1) { step ->
+        val t = step / FADE_STEPS.toFloat()
+        lerp(from, to, t) to color.copy(alpha = color.alpha * (1f - t * t * (3f - 2f * t)))
+    }
+
 // 离屏合成后依次叠加可选遮罩色、横向渐隐与竖向渐隐
 internal fun Modifier.coverFadeMask(
     verticalMask: () -> Brush,
