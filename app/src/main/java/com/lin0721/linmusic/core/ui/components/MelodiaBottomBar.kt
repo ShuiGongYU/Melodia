@@ -206,6 +206,11 @@ fun MiniPlayerCard(
     // "当前"这一层同样要冻结：过渡期间网络请求随时可能落地，直接用实时 currentTrack
     // 会让画面在手势进行中被悄悄换成新歌（封面/歌名瞬间跳变）
     var displayedCurrentTrack by remember { mutableStateOf(currentTrack) }
+    // 队列位置可能比曲目数据晚到，这时的上一首/下一首还是旧邻居，滑出的那首要单独记下来
+    var outgoingSlide by remember { mutableStateOf<MiniPlayerOutgoingSlide?>(null) }
+    if (displayedCurrentTrack.mediaId != currentTrack.mediaId && !swipeState.isTransitioning) {
+        outgoingSlide = swipeDirection?.let { MiniPlayerOutgoingSlide(displayedCurrentTrack, it) }
+    }
     if (!swipeState.isTransitioning) {
         displayedPreviousQueueItem = previousQueueItem
         displayedNextQueueItem = nextQueueItem
@@ -225,6 +230,7 @@ fun MiniPlayerCard(
             animate(swipeState.offsetX, 0f, 0f, motion.spec(SwipeCoverSpringSpec)) { value, _ ->
                 swipeState.offsetX = value
             }
+            outgoingSlide = null
             // 不清掉的话，下次切回同一首歌时动画不会再启动
             pendingSlideInKey = null
         }
@@ -452,6 +458,7 @@ fun MiniPlayerCard(
                         currentCoverUrl = displayedCleanCoverUrl,
                         previousQueueItem = displayedPreviousQueueItem,
                         nextQueueItem = displayedNextQueueItem,
+                        outgoingSlide = outgoingSlide,
                         connectedDevice = connectedDevice,
                         remoteDeviceName = remoteDeviceName,
                         accentColor = hostAccent,
@@ -587,6 +594,8 @@ private fun MiniArtistText(artist: String, modifier: Modifier, scale: Float) {
     )
 }
 
+private data class MiniPlayerOutgoingSlide(val track: NowPlaying, val direction: SwipeDirection)
+
 // 单层的展示数据 + 位置：按 key驱动 Compose 复用，见 MiniPlayerSlidingContent 顶部注释
 private class MiniPlayerSlideLayer(
     val key: Any,
@@ -608,6 +617,7 @@ private fun MiniPlayerSlidingContent(
     currentCoverUrl: String,
     previousQueueItem: QueueItem?,
     nextQueueItem: QueueItem?,
+    outgoingSlide: MiniPlayerOutgoingSlide?,
     connectedDevice: AudioDeviceInfo?,
     remoteDeviceName: String? = null,
     accentColor: Color,
@@ -619,8 +629,23 @@ private fun MiniPlayerSlidingContent(
             .clipToBounds()
             .onSizeChanged { state.containerWidthPx = it.width.toFloat() }
     ) {
-        val shouldShowNeighbors = state.isDragActive || state.isTransitioning || state.offsetX != 0f
+        val shouldShowNeighbors = outgoingSlide == null &&
+            (state.isDragActive || state.isTransitioning || state.offsetX != 0f)
         val layers = buildList {
+            if (outgoingSlide != null) {
+                val side = if (outgoingSlide.direction == SwipeDirection.NEXT) -1 else 1
+                add(
+                    MiniPlayerSlideLayer(
+                        key = outgoingSlide.track.mediaId,
+                        title = outgoingSlide.track.title.ifBlank { S.common.unknownTitle },
+                        artist = outgoingSlide.track.artist,
+                        coverUrl = outgoingSlide.track.artworkUri.orEmpty(),
+                        connectedDevice = connectedDevice,
+                        remoteDeviceName = remoteDeviceName,
+                        translationXProvider = { state.offsetX + side * state.containerWidthPx }
+                    )
+                )
+            }
             if (shouldShowNeighbors) {
                 previousQueueItem?.let { item ->
                     add(
