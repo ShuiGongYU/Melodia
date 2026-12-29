@@ -34,6 +34,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -155,6 +156,7 @@ fun FullPlayerWideLayout(
     lyricsMaxWidth: Float? = null,
     showCards: Boolean = true,
     aiGuideTrack: AiGuideTrack? = null,
+    isAiGuideConfigured: Boolean = false,
     aiGuideViewModel: AiGuideViewModel = koinViewModel(),
     onOpenAiGuideSettings: () -> Unit = {}
 ) {
@@ -224,6 +226,7 @@ fun FullPlayerWideLayout(
                     lyricsMaxWidth = lyricsMaxWidth,
                     showCards = showCards,
                     aiGuideTrack = aiGuideTrack,
+                    isAiGuideConfigured = isAiGuideConfigured,
                     aiGuideViewModel = aiGuideViewModel,
                     onOpenAiGuideSettings = onOpenAiGuideSettings,
                     modifier = Modifier
@@ -257,12 +260,17 @@ private fun WideRightColumn(
     lyricsMaxWidth: Float? = null,
     showCards: Boolean = true,
     aiGuideTrack: AiGuideTrack? = null,
+    isAiGuideConfigured: Boolean = false,
     aiGuideViewModel: AiGuideViewModel = koinViewModel(),
     onOpenAiGuideSettings: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val motion = LocalUiMotion.current
     var showAiGuide by remember { mutableStateOf(false) }
+    val isAiGuideAvailable = isAiGuideConfigured && aiGuideTrack != null
+    LaunchedEffect(isAiGuideAvailable) {
+        if (!isAiGuideAvailable) showAiGuide = false
+    }
 
     val scope = rememberCoroutineScope()
     val columnState = rememberLazyListState()
@@ -307,11 +315,11 @@ private fun WideRightColumn(
                     lyricsStyle = lyricsStyle,
                     lyricsPadding = lyricsPadding,
                     lyricsMaxWidth = lyricsMaxWidth,
-                    showAiGuide = showAiGuide,
+                    showAiGuide = showAiGuide && isAiGuideAvailable,
                     aiGuideTrack = aiGuideTrack,
                     aiGuideViewModel = aiGuideViewModel,
                     onOpenAiGuideSettings = onOpenAiGuideSettings,
-                    modifier = if (showAiGuide || isLyricsLoading || hasLyrics) {
+                    modifier = if (showAiGuide && isAiGuideAvailable || isLyricsLoading || hasLyrics) {
                         Modifier.fillParentMaxHeight()
                     } else {
                         Modifier
@@ -357,7 +365,7 @@ private fun WideRightColumn(
             }
         }
 
-        if (aiGuideTrack != null) {
+        if (isAiGuideAvailable) {
             MelodiaIconButton(
                 onClick = { showAiGuide = !showAiGuide },
                 modifier = Modifier

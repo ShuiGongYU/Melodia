@@ -2697,6 +2697,7 @@ class PlayerManager(
         roaming.cancel()
         personalFm.cancel()
         platformRadio.cancel()
+        stopClimaxEndWatcher()
     }
 
     // 当前曲目开始上报时的来源与队列项，切歌后补报时长要沿用它而不是新队列的来源
