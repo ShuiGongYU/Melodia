@@ -529,7 +529,7 @@ internal fun actionsPerLine(widths: List<Int>, maxWidth: Int): Int {
 }
 
 // 底部操作行：默认在整行内等距分布，空间不足时压缩间距或隐藏音质标签；
-// packToEnd 为真时整组靠右、间距不超过 xs，一行放不下就换行
+// packToEnd 为真时整组靠右、间距不超过 xs，一行放不下就连同音质标签一起换行
 @Composable
 private fun ActionRowLayout(
     modifier: Modifier = Modifier,
@@ -558,11 +558,9 @@ private fun ActionRowLayout(
         }
 
         if (qualityIdx >= 0) {
-            val availableForQuality = width - fixedWidth - minGap * fixedVisibleCount
+            val availableForQuality = if (packToEnd) width else width - fixedWidth - minGap * fixedVisibleCount
             if (availableForQuality >= minQualityWidth) {
-                val qualityPlaceable = measurables[qualityIdx].measure(
-                    loose.copy(maxWidth = availableForQuality.coerceAtMost(width))
-                )
+                val qualityPlaceable = measurables[qualityIdx].measure(loose.copy(maxWidth = availableForQuality))
                 if (qualityPlaceable.width > 0) {
                     measured[qualityIdx] = qualityPlaceable
                 }

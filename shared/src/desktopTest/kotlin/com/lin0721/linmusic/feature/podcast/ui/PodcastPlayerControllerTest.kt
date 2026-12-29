@@ -315,6 +315,45 @@ class PodcastPlayerControllerTest {
     }
 
     @Test
+    fun `补取失败后下次还会再取`() {
+        repository.radioPrograms = { _, _, _ -> Result.success(listOf(testProgram(1).copy(songId = 10))) }
+        val player = player()
+        playPodcast(radioId = 7)
+        player.loadRadioContent(7, 10)
+
+        repository.radioPrograms = { _, _, _ -> failure() }
+        player.loadRadioContent(7, 11)
+        assertEquals(listOf(10L), player.radioContent.value.programs.map { it.songId })
+
+        repository.radioPrograms = { _, _, _ ->
+            Result.success(listOf(testProgram(2).copy(songId = 11), testProgram(1).copy(songId = 10)))
+        }
+        player.loadRadioContent(7, 11)
+        assertEquals(3, repository.count("programs:7"))
+        assertEquals(listOf(11L, 10L), player.radioContent.value.programs.map { it.songId })
+    }
+
+    @Test
+    fun `晚到的电台详情不会盖掉刚点的订阅`() {
+        logIn()
+        repository.radioDetail = { failure() }
+        val player = player()
+        playPodcast(radioId = 7)
+
+        val gate = CompletableDeferred<Unit>()
+        repository.radioDetail = { id ->
+            gate.await()
+            Result.success(testRadioDetail(id, subscribed = false).copy(desc = "电台介绍$id"))
+        }
+        controller.mutableQueueItem.value = QueueItem(11, "下一期", "闲聊时间 · 小林", "http://p/1.jpg", radioId = 7)
+        player.toggleSubscribe {}
+        gate.complete(Unit)
+
+        assertTrue(player.state.value.subscribed)
+        assertEquals("电台介绍7", player.radioContent.value.radioDesc)
+    }
+
+    @Test
     fun `只有当前这一期且没有简介时没有卡片`() {
         val onlyCurrent = PodcastRadioContentState(radioId = 7, programs = listOf(testProgram(1).copy(songId = 10, description = "")))
         assertFalse(onlyCurrent.hasCards(10))
