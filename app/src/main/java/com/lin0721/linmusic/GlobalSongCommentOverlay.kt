@@ -55,6 +55,11 @@ internal fun GlobalSongCommentOverlay(
     val platformAccounts by controller.platformAccounts.collectAsStateWithLifecycle()
 
     var showFloor by remember { mutableStateOf(false) }
+    LaunchedEffect(floorState is CommentFloorState.Idle, showFloor) {
+        if (controller.floorState.value is CommentFloorState.Idle) {
+            showFloor = false
+        }
+    }
     // 退场动画期间保留最后一次请求，避免标题副标题瞬间闪空
     var lastRequest by remember { mutableStateOf<SongCommentRequest?>(null) }
 
@@ -187,9 +192,7 @@ internal fun GlobalSongCommentOverlay(
                     onRequireLogin = requireCommentLogin,
                     onDeleteClick = controller::deleteCommentItem,
                     onLikeClick = controller::likeComment,
-                    onRetry = {
-                        (floorState as? CommentFloorState.Success)?.ownerComment?.let(controller::openCommentFloor)
-                    },
+                    onRetry = { if (showFloor && isVisible) controller.retryCommentFloor() },
                     onUserClick = { uid ->
                         closeComments()
                         onUserClick(uid)

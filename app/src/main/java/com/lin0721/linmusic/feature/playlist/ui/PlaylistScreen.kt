@@ -229,6 +229,11 @@ fun PlaylistScreen(
     var showCommentFloor by remember { mutableStateOf(false) }
     val composerState by viewModel.composerState.collectAsStateWithLifecycle()
     val floorState by viewModel.floorState.collectAsStateWithLifecycle()
+    LaunchedEffect(floorState is CommentFloorState.Idle, showCommentFloor) {
+        if (viewModel.floorState.value is CommentFloorState.Idle) {
+            showCommentFloor = false
+        }
+    }
     var showMoreMenuSheet by remember { mutableStateOf(false) }
     var artistPickerEntries by remember { mutableStateOf<List<ArtistPickerEntry>>(emptyList()) }
     var showImportTargetSheet by remember { mutableStateOf(false) }
@@ -933,7 +938,7 @@ fun PlaylistScreen(
                     onRequireLogin = requireCommentLogin,
                     onDeleteClick = { comment -> viewModel.deleteCommentItem(comment) },
                     onLikeClick = { comment -> viewModel.likeComment(comment) },
-                    onRetry = { (floorState as? CommentFloorState.Success)?.ownerComment?.let(viewModel::openCommentFloor) },
+                    onRetry = { if (showCommentFloor) viewModel.retryCommentFloor() },
                     onUserClick = onNavigateToProfile,
                     isLikeClickable = commentSuccess?.canLike ?: true
                 )

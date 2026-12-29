@@ -154,6 +154,7 @@ class SongCommentController(
 
     fun openCommentFloor(comment: CommentItem) = commentsController.openFloor(comment)
 
+    fun retryCommentFloor() = commentsController.retryFloor()
     fun loadMoreCommentFloor() = commentsController.loadMoreFloor()
 
     fun closeCommentFloor() = commentsController.closeFloor()

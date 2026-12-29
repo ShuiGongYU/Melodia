@@ -415,6 +415,11 @@ private fun FullPlayerScreenContent(
     }
     val composerState by viewModel.composerState.collectAsStateWithLifecycle()
     val floorState by viewModel.floorState.collectAsStateWithLifecycle()
+    LaunchedEffect(floorState is CommentFloorState.Idle, overlays.showCommentFloor) {
+        if (viewModel.floorState.value is CommentFloorState.Idle) {
+            overlays.showCommentFloor = false
+        }
+    }
     val userProfile by viewModel.userProfile.collectAsStateWithLifecycle()
     val isHeartModeAvailable = userProfile != null &&
         (currentQueueItem == null || currentQueueItem?.effectivePlatform == MusicPlatform.NETEASE)
@@ -2903,7 +2908,7 @@ private fun FullPlayerCommentOverlays(
                 onRequireLogin = requireCommentLogin,
                 onDeleteClick = { comment -> viewModel.deleteCommentItem(comment) },
                 onLikeClick = { comment -> viewModel.likeComment(comment) },
-                onRetry = { (floorState as? CommentFloorState.Success)?.ownerComment?.let(viewModel::openCommentFloor) },
+                onRetry = { if (showCommentFloor) viewModel.retryCommentFloor() },
                 onUserClick = onNavigateToProfile,
                 isLikeClickable = commentSuccess?.canLike ?: true
             )

@@ -48,7 +48,7 @@ sealed interface CommentFloorState {
         val isLoadingMore: Boolean = false,
         val loadMoreError: String? = null
     ) : CommentFloorState
-    data class Error(val message: String) : CommentFloorState
+    data class Error(val message: String, val ownerComment: CommentItem) : CommentFloorState
 }
 
 private data class TabCacheEntry(
@@ -93,6 +93,9 @@ class CommentsSectionController(
         if (this.currentTarget == null && this.threadId == threadId && _commentsState.value is CommentsState.Success) {
             return
         }
+        if ((this.currentTarget != null || this.threadId != threadId) && _floorState.value is CommentFloorState.Error) {
+            closeFloor()
+        }
         this.currentTarget = null
         this.currentKugouSpecialId = null
         this.threadId = threadId
@@ -111,6 +114,9 @@ class CommentsSectionController(
         }
         if (this.currentTarget == target && _commentsState.value is CommentsState.Success) {
             return
+        }
+        if (this.currentTarget != target && _floorState.value is CommentFloorState.Error) {
+            closeFloor()
         }
         this.currentTarget = target
         this.currentKugouSpecialId = null
@@ -532,6 +538,11 @@ class CommentsSectionController(
         fetchFloor(comment, time = -1, pageNo = 1, append = false)
     }
 
+    fun retryFloor() {
+        val state = _floorState.value as? CommentFloorState.Error ?: return
+        openFloor(state.ownerComment)
+    }
+
     fun loadMoreFloor() {
         val state = _floorState.value as? CommentFloorState.Success ?: return
         if (!state.hasMore || state.isLoadingMore) return
@@ -619,7 +630,7 @@ class CommentsSectionController(
                                 )
                             }
                         } else {
-                            _floorState.value = CommentFloorState.Error(error.toUserMessage(resourceProvider))
+                            _floorState.value = CommentFloorState.Error(error.toUserMessage(resourceProvider), ownerComment)
                         }
                     }
                 }
@@ -646,7 +657,7 @@ class CommentsSectionController(
                                 )
                             }
                         } else {
-                            _floorState.value = CommentFloorState.Error(error.toUserMessage(resourceProvider))
+                            _floorState.value = CommentFloorState.Error(error.toUserMessage(resourceProvider), ownerComment)
                         }
                     }
                 }
