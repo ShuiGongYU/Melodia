@@ -5,6 +5,7 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.positionInRoot
 import com.lin0721.linmusic.core.aiguide.AiGuideConfig
 import com.lin0721.linmusic.core.aiguide.AiGuideConfigStore
 import com.lin0721.linmusic.core.aiguide.AiGuideTrack
@@ -157,7 +158,7 @@ import org.koin.androidx.compose.koinViewModel
 import org.koin.compose.koinInject
 
 // 侧栏→全屏铺开到这个进度时竖排列表淡出完毕，宽屏/平板全屏排版从这里开始淡入
-private const val WideCrossfadeSplit = 0.6f
+internal const val WideCrossfadeSplit = 0.6f
 
 @Composable
 fun FullPlayerScreen(
@@ -761,7 +762,6 @@ private fun FullPlayerScreenContent(
     val listState = rememberLazyListState()
     val hazeState = remember { HazeState() }
     val lyricsCoverage = remember { LyricsOverlayCoverage() }
-    val scrollMetrics = rememberFullPlayerScrollMetrics(listState)
     val density = LocalDensity.current
     val navigationBarBottomPadding = melodiaNavigationBarBottomPadding()
     val pluginLayouts = LocalPlayerLayouts.current
@@ -812,38 +812,35 @@ private fun FullPlayerScreenContent(
     val isPanelAtStart = LocalMelodiaPlayerPanelAtStart.current
     val isShortHeight = LocalMelodiaShortHeight.current
     val screenWidthDp = LocalConfiguration.current.screenWidthDp
-    // 面板里 LocalMelodiaWindowSizeClass 可能被内容区覆盖，这里直接按整屏宽度判断平板
-    val isTabletWidth = screenWidthDp >= 600 && !isShortHeight
-    val useShortLayout = isShortHeight && pluginFullLayout == null
     val fullscreenProgress: () -> Float = { sidebarFullscreenProgress?.invoke()?.coerceIn(0f, 1f) ?: 0f }
-    val hasTabletPlugin = if (isLandscape) {
-        pluginFullLayout != null || pluginWideLayout != null
-    } else {
-        pluginFullLayout != null
-    }
-    val canUseTabletLayout = isTabletWidth && !hasTabletPlugin &&
-        (sidebarFullscreenProgress == null || fullscreenContentWidth.isSpecified)
-    val canUsePluginWideLayout = !useShortLayout && !canUseTabletLayout &&
-        sidebarFullscreenProgress != null && isLandscape && fullscreenContentWidth.isSpecified
-    val hasFullscreenHostSplit = canUseTabletLayout && sidebarFullscreenProgress != null
-    val canUseCrossfadeHost = canUsePluginWideLayout || hasFullscreenHostSplit
-    val showColumnLayout by remember(canUseCrossfadeHost, canUseTabletLayout, sidebarFullscreenProgress, useShortLayout) {
-        derivedStateOf {
-            !useShortLayout && (
-                (!canUseTabletLayout && !canUsePluginWideLayout) ||
-                    (canUseCrossfadeHost && fullscreenProgress() < WideCrossfadeSplit)
-                )
-        }
-    }
-    val showWideLayout by remember(canUsePluginWideLayout, useShortLayout) {
-        derivedStateOf { !useShortLayout && canUsePluginWideLayout && fullscreenProgress() > WideCrossfadeSplit }
-    }
-    val showTabletLayout by remember(canUseTabletLayout, sidebarFullscreenProgress, useShortLayout) {
-        derivedStateOf {
-            !useShortLayout && canUseTabletLayout &&
-                (sidebarFullscreenProgress == null || fullscreenProgress() > WideCrossfadeSplit)
-        }
-    }
+    // 面板里 LocalMelodiaWindowSizeClass 可能被内容区覆盖，这里直接按整屏宽度判断平板
+    val layoutFlags = rememberFullPlayerLayoutFlags(
+        isShortHeight = isShortHeight,
+        screenWidthDp = screenWidthDp,
+        isLandscape = isLandscape,
+        hasFullPlugin = pluginFullLayout != null,
+        hasWidePlugin = pluginWideLayout != null,
+        sidebarFullscreenProgress = sidebarFullscreenProgress,
+        fullscreenContentWidth = fullscreenContentWidth,
+        isSidebarFullscreen = isSidebarFullscreen,
+        fullscreenProgress = fullscreenProgress,
+        motionEnabled = motion.enabled,
+        isPanelAtStart = isPanelAtStart
+    )
+    val useShortLayout = layoutFlags.useShortLayout
+    val canUseTabletLayout = layoutFlags.canUseTabletLayout
+    val hasFullscreenHostSplit = layoutFlags.hasFullscreenHostSplit
+    val canUseCrossfadeHost = layoutFlags.canUseCrossfadeHost
+    val showColumnLayout = layoutFlags.showColumnLayout
+    val showWideLayout = layoutFlags.showWideLayout
+    val showTabletLayout = layoutFlags.showTabletLayout
+    val composeColumnLayout = layoutFlags.composeColumnLayout
+    val composeTabletLayout = layoutFlags.composeTabletLayout
+    val coverTransition = layoutFlags.coverTransition
+    // 侧栏铺开途中两页同时在排版，竖屏平板页也是列表，不能共用一个滚动状态
+    val tabletListState = if (hasFullscreenHostSplit && composeTabletLayout) rememberLazyListState() else listState
+    val activeListState = if (showTabletLayout) tabletListState else listState
+    val scrollMetrics = rememberFullPlayerScrollMetrics(activeListState)
     val lyricsSettled = songDetailState.areLyricsSettledFor(matchedQueueItem?.songId)
     // 只有卡片确实排在页面里才算展示，避免隐藏卡片或宽屏/平板整幅封面时在后台自动生成
     val hasLyricsCardSlot = when {
@@ -902,9 +899,12 @@ private fun FullPlayerScreenContent(
     val isStaticCoverInteractive by remember {
         derivedStateOf { dynamicCoverProgress.value < 0.05f }
     }
-    val pauseStaticLayoutMetrics = hasMvBackground || keepMvBackground
+    // 铺开后小窗列表按全屏高度量过，照此重算会让收回的封面落位后再缩一下
+    val pauseStaticLayoutMetrics = hasMvBackground || keepMvBackground || composeTabletLayout
     var mvVideoAspectRatio by remember { mutableFloatStateOf(16f / 9f) }
     var mvFitCenterYInViewport by remember { mutableFloatStateOf(-1f) }
+    // 过渡期间竖排与平板两页同时排版，各记各的，按当前生效的那页取
+    var tabletMvFitCenterY by remember { mutableFloatStateOf(-1f) }
     val fillGap = rememberFullPlayerFillGap(
         listState = listState,
         enabled = allCardsHidden,
@@ -1075,7 +1075,7 @@ private fun FullPlayerScreenContent(
     }
 
     val nestedScrollConnection = rememberFullPlayerNestedScrollConnection(
-        listState = listState,
+        listState = activeListState,
         offsetYState = offsetYState,
         isScrollGestureActiveState = isScrollGestureActiveState,
         isGestureStartedAtTopState = isGestureStartedAtTopState,
@@ -1139,7 +1139,7 @@ private fun FullPlayerScreenContent(
                 isPlayerVisible = isPlayerVisible,
                 isMvFitMode = isMvFitMode,
                 mvVideoAspectRatio = mvVideoAspectRatio,
-                mvFitCenterYInViewport = mvFitCenterYInViewport,
+                mvFitCenterYInViewport = if (showTabletLayout) tabletMvFitCenterY else mvFitCenterYInViewport,
                 duration = duration,
                 currentPositionProvider = currentPositionProvider,
                 dynamicCoverProgress = dynamicCoverProgress,
@@ -1178,20 +1178,19 @@ private fun FullPlayerScreenContent(
         }
 
         // 竖排列表：手机、侧栏。铺开时贴面板停靠侧固定不动、随进度淡出，让位给全屏排版
-        if (showColumnLayout) {
+        if (composeColumnLayout) {
             val viewportCoordsState = remember { mutableStateOf<LayoutCoordinates?>(null) }
+            TabletCrossfadeColumnSlot(
+                coverTransition = coverTransition,
+                hasFullscreenHostSplit = hasFullscreenHostSplit,
+                showColumnLayout = showColumnLayout,
+                canUseCrossfadeHost = canUseCrossfadeHost,
+                fullscreenProgress = fullscreenProgress
+            ) {
             BoxWithConstraints(
                 modifier = Modifier
                     .fillMaxSize()
                     .onGloballyPositioned { viewportCoordsState.value = it }
-                    .graphicsLayer {
-                        val crossfade = if (canUseCrossfadeHost) {
-                            (1f - fullscreenProgress() / WideCrossfadeSplit).coerceIn(0f, 1f)
-                        } else {
-                            1f
-                        }
-                        alpha = crossfade
-                    }
             ) {
                 // 列宽用左右内边距留出而不是收窄 LazyColumn 本身，否则两侧空白区不在可滚动范围内，
                 // 手指落在那里既滚不动列表也触发不了下拉收起
@@ -1413,7 +1412,7 @@ private fun FullPlayerScreenContent(
                     )
                 }
 
-                FullPlayerTopBar(
+                FullPlayerColumnTopBar(
                     onClose = onClose,
                     title = title,
                     artist = artist,
@@ -1427,24 +1426,16 @@ private fun FullPlayerScreenContent(
                     currentPositionProvider = currentPositionProvider,
                     duration = duration,
                     onArtistClick = openSongArtist,
-                    modifier = Modifier.draggable(
-                        orientation = Orientation.Vertical,
-                        state = rememberDraggableState { delta ->
-                            offsetY = (offsetY + delta).coerceAtLeast(0f)
-                        },
-                        onDragStarted = {
-                            isGestureStartedAtTop = true
-                        },
-                        onDragStopped = { velocity ->
-                            handleDragRelease(velocity = velocity)
-                        }
-                    )
+                    onDragStart = { isGestureStartedAtTop = true },
+                    onDragDelta = { delta -> offsetY = (offsetY + delta).coerceAtLeast(0f) },
+                    onDragRelease = { velocity -> handleDragRelease(velocity = velocity) }
                 )
+            }
             }
         }
 
         // 平板整幅封面布局（横竖屏）；面板宿主铺开时贴停靠侧按全屏宽排一次并淡入
-        if (showTabletLayout && layoutParts != null) {
+        if (composeTabletLayout && layoutParts != null) {
             FullPlayerTabletHost(
                 isLandscape = isLandscape,
                 parts = layoutParts,
@@ -1453,7 +1444,7 @@ private fun FullPlayerScreenContent(
                 commentsState = commentsState,
                 cardLayout = cardLayout,
                 cardEntries = cardEntries,
-                listState = listState,
+                listState = tabletListState,
                 scrollMetrics = scrollMetrics,
                 statusBarTop = realStatusBarTop,
                 navBarBottom = realNavBarBottom,
@@ -1464,6 +1455,8 @@ private fun FullPlayerScreenContent(
                 isPanelAtStart = isPanelAtStart,
                 fullscreenContentWidth = fullscreenContentWidth,
                 fullscreenProgress = fullscreenProgress,
+                coverTransition = coverTransition,
+                isSemanticActive = showTabletLayout,
                 isPlayerVisible = isPlayerVisible,
                 isLyricsFullScreen = isLyricsFullScreen,
                 dynamicCoverEnabled = dynamicCoverEnabled && !hasMvBackground && !keepMvBackground,
@@ -1471,7 +1464,7 @@ private fun FullPlayerScreenContent(
                 dynamicCoverCacheKey = dynamicCoverCacheKey,
                 mvBackgroundAlphaProvider = { dynamicCoverProgress.value },
                 isStaticCoverInteractive = isStaticCoverInteractive,
-                onMvFitCenterYChange = { mvFitCenterYInViewport = it },
+                onMvFitCenterYChange = { tabletMvFitCenterY = it },
                 aiGuideTrack = aiGuideTrack,
                 outerIsDark = outerIsDark,
                 onLyricsVisibleChange = { isWideLyricsVisible = it },
@@ -2001,6 +1994,8 @@ private fun FullPlayerTabletHost(
     isPanelAtStart: Boolean,
     fullscreenContentWidth: Dp,
     fullscreenProgress: () -> Float,
+    coverTransition: PlayerCoverTransitionState? = null,
+    isSemanticActive: Boolean = true,
     isPlayerVisible: Boolean,
     isLyricsFullScreen: Boolean,
     dynamicCoverEnabled: Boolean,
@@ -2027,12 +2022,16 @@ private fun FullPlayerTabletHost(
         modifier
             .wrapContentWidth(align = if (isPanelAtStart) Alignment.Start else Alignment.End, unbounded = true)
             .width(fullscreenContentWidth)
-            .graphicsLayer {
-                alpha = ((fullscreenProgress() - WideCrossfadeSplit) / (1f - WideCrossfadeSplit))
-                    .coerceIn(0f, 1f)
+            .onGloballyPositioned { coords ->
+                coverTransition?.hostOriginInRoot = coords.positionInRoot()
             }
     } else {
         modifier.fillMaxSize()
+    }
+    val contentAlphaModifier = if (hasFullscreenHostSplit) {
+        Modifier.graphicsLayer { alpha = tabletContentAlpha(fullscreenProgress()) }
+    } else {
+        Modifier
     }
     // 整块彩色底上卡片用同色相的浅一档，灰卡会显脏
     val cardColor = if (isCoverBackdrop(CoverGroup.PLAYER)) {
@@ -2057,77 +2056,216 @@ private fun FullPlayerTabletHost(
                 awaitEachGesture { awaitFirstDown(requireUnconsumed = false) }
             }
     ) {
-        if (currentLandscapeStyle != null && currentPortraitStyle != null) {
-            FullPlayerTabletLayout(
-                isLandscape = isLandscape,
-                landscapeStyle = currentLandscapeStyle,
-                portraitStyle = currentPortraitStyle,
-                parts = parts,
-                listState = listState,
-                statusBarTop = statusBarTop,
-                navBarBottom = navBarBottom,
-                allCardsHidden = allCardsHidden,
-                showInfoCards = showInfoCards,
-                allowDragToClose = allowDragToClose,
-                isPlayerVisible = isPlayerVisible,
-                isLyricsFullScreen = isLyricsFullScreen,
-                dynamicCoverEnabled = dynamicCoverEnabled,
-                dynamicCoverUrl = dynamicCoverUrl,
-                dynamicCoverCacheKey = dynamicCoverCacheKey,
-                onDynamicCoverPlaybackFailed = viewModel::onDynamicCoverPlaybackFailed,
-                mvBackgroundAlphaProvider = mvBackgroundAlphaProvider,
-                isStaticCoverInteractive = isStaticCoverInteractive,
-                onMvFitCenterYChange = onMvFitCenterYChange,
-                aiGuideTrack = aiGuideTrack,
-                onLyricsVisibleChange = onLyricsVisibleChange,
-                onDragStart = onDragStart,
-                onDragDelta = onDragDelta,
-                onDragRelease = onDragRelease,
-                infoCards = {
-                    fullPlayerInfoGrid(
-                        songState = songDetailState,
-                        colors = parts.colors,
-                        commentsState = commentsState,
-                        cardLayout = cardLayout,
-                        cardEntries = cardEntries,
-                        onCommentsClick = parts.onCommentsClick,
-                        onRetryComments = viewModel::retryComments,
-                        onFollowArtistClick = { artistId -> viewModel.toggleArtistFollow(artistId) },
-                        onArtistClick = onCardArtistClick,
-                        onAlbumClick = onCardAlbumClick,
-                        onSelectArtist = { index -> viewModel.selectArtist(index) },
-                        onEditCardsClick = onEditCardsClick,
-                        cardColor = cardColor
-                    )
-                },
+        // 接力封面画在平板页面内容下面，淡入期间歌名与控件压在封面上，不被一起变淡
+        if (coverTransition != null) {
+            PlayerCoverHandoffOverlay(
+                state = coverTransition,
+                coverUrl = parts.coverUrl,
                 modifier = Modifier.fillMaxSize()
             )
-            // 竖屏歌词主场顶部歌名常驻，不再盖顶栏
-            if (!isLandscape && currentPortraitStyle != TabletPortraitStyle.LYRICS) {
-                FullPlayerTopBar(
-                    onClose = parts.onClose,
-                    title = parts.title,
-                    artist = parts.artist,
-                    showTitle = scrollMetrics.showTitleInBar && showInfoCards,
-                    isPlaying = parts.isPlaying,
-                    onTogglePlay = parts.onTogglePlay,
-                    isLiked = if (parts.podcast.isPodcast) parts.podcast.subscribed else parts.songState.isLiked,
-                    isPodcast = parts.podcast.isPodcast,
-                    onToggleLike = if (parts.podcast.isPodcast) parts.onToggleSubscribe else parts.onToggleLike,
-                    backgroundColor = tabletPlayerBaseColor(parts.colors.base, outerIsDark),
-                    currentPositionProvider = parts.currentPositionProvider,
-                    duration = parts.duration,
-                    onArtistClick = parts.onArtistClick,
-                    modifier = Modifier.draggable(
-                        orientation = Orientation.Vertical,
-                        state = rememberDraggableState(onDragDelta),
-                        onDragStarted = { onDragStart() },
-                        onDragStopped = { velocity -> onDragRelease(velocity) }
+        }
+        CompositionLocalProvider(LocalPlayerCoverTransition provides coverTransition) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .then(contentAlphaModifier)
+                    .then(if (!isSemanticActive) Modifier.blockAllPointerInput() else Modifier)
+            ) {
+                if (currentLandscapeStyle != null && currentPortraitStyle != null) {
+                    FullPlayerTabletLayout(
+                        isLandscape = isLandscape,
+                        landscapeStyle = currentLandscapeStyle,
+                        portraitStyle = currentPortraitStyle,
+                        parts = parts,
+                        listState = listState,
+                        statusBarTop = statusBarTop,
+                        navBarBottom = navBarBottom,
+                        allCardsHidden = allCardsHidden,
+                        showInfoCards = showInfoCards,
+                        allowDragToClose = allowDragToClose,
+                        isPlayerVisible = isPlayerVisible,
+                        isLyricsFullScreen = isLyricsFullScreen,
+                        dynamicCoverEnabled = dynamicCoverEnabled,
+                        dynamicCoverUrl = dynamicCoverUrl,
+                        dynamicCoverCacheKey = dynamicCoverCacheKey,
+                        onDynamicCoverPlaybackFailed = viewModel::onDynamicCoverPlaybackFailed,
+                        mvBackgroundAlphaProvider = mvBackgroundAlphaProvider,
+                        isStaticCoverInteractive = isStaticCoverInteractive,
+                        onMvFitCenterYChange = onMvFitCenterYChange,
+                        aiGuideTrack = aiGuideTrack,
+                        onLyricsVisibleChange = onLyricsVisibleChange,
+                        onDragStart = onDragStart,
+                        onDragDelta = onDragDelta,
+                        onDragRelease = onDragRelease,
+                        infoCards = {
+                            fullPlayerInfoGrid(
+                                songState = songDetailState,
+                                colors = parts.colors,
+                                commentsState = commentsState,
+                                cardLayout = cardLayout,
+                                cardEntries = cardEntries,
+                                onCommentsClick = parts.onCommentsClick,
+                                onRetryComments = viewModel::retryComments,
+                                onFollowArtistClick = { artistId -> viewModel.toggleArtistFollow(artistId) },
+                                onArtistClick = onCardArtistClick,
+                                onAlbumClick = onCardAlbumClick,
+                                onSelectArtist = { index -> viewModel.selectArtist(index) },
+                                onEditCardsClick = onEditCardsClick,
+                                cardColor = cardColor
+                            )
+                        },
+                        modifier = Modifier.fillMaxSize()
                     )
-                )
+                    // 竖屏歌词主场顶部歌名常驻，不再盖顶栏
+                    if (!isLandscape && currentPortraitStyle != TabletPortraitStyle.LYRICS) {
+                        FullPlayerTopBar(
+                            onClose = parts.onClose,
+                            title = parts.title,
+                            artist = parts.artist,
+                            showTitle = scrollMetrics.showTitleInBar && showInfoCards,
+                            isPlaying = parts.isPlaying,
+                            onTogglePlay = parts.onTogglePlay,
+                            isLiked = if (parts.podcast.isPodcast) parts.podcast.subscribed else parts.songState.isLiked,
+                            isPodcast = parts.podcast.isPodcast,
+                            onToggleLike = if (parts.podcast.isPodcast) parts.onToggleSubscribe else parts.onToggleLike,
+                            backgroundColor = tabletPlayerBaseColor(parts.colors.base, outerIsDark),
+                            currentPositionProvider = parts.currentPositionProvider,
+                            duration = parts.duration,
+                            onArtistClick = parts.onArtistClick,
+                            statusBarTop = statusBarTop,
+                            modifier = Modifier.draggable(
+                                orientation = Orientation.Vertical,
+                                state = rememberDraggableState(onDragDelta),
+                                onDragStarted = { onDragStart() },
+                                onDragStopped = { velocity -> onDragRelease(velocity) }
+                            )
+                        )
+                    }
+                }
             }
         }
     }
+}
+
+@Stable
+private class FullPlayerLayoutFlags(
+    val useShortLayout: Boolean,
+    val canUseTabletLayout: Boolean,
+    val hasFullscreenHostSplit: Boolean,
+    val canUseCrossfadeHost: Boolean,
+    val showColumnLayout: Boolean,
+    val showWideLayout: Boolean,
+    val showTabletLayout: Boolean,
+    val composeColumnLayout: Boolean,
+    val composeTabletLayout: Boolean,
+    val coverTransition: PlayerCoverTransitionState?
+)
+
+@Composable
+private fun rememberFullPlayerLayoutFlags(
+    isShortHeight: Boolean,
+    screenWidthDp: Int,
+    isLandscape: Boolean,
+    hasFullPlugin: Boolean,
+    hasWidePlugin: Boolean,
+    sidebarFullscreenProgress: (() -> Float)?,
+    fullscreenContentWidth: Dp,
+    isSidebarFullscreen: Boolean,
+    fullscreenProgress: () -> Float,
+    motionEnabled: Boolean,
+    isPanelAtStart: Boolean
+): FullPlayerLayoutFlags {
+    val isTabletWidth = screenWidthDp >= 600 && !isShortHeight
+    val useShortLayout = isShortHeight && !hasFullPlugin
+    val hasTabletPlugin = if (isLandscape) hasFullPlugin || hasWidePlugin else hasFullPlugin
+    val canUseTabletLayout = isTabletWidth && !hasTabletPlugin &&
+        (sidebarFullscreenProgress == null || fullscreenContentWidth.isSpecified)
+    val canUsePluginWideLayout = !useShortLayout && !canUseTabletLayout &&
+        sidebarFullscreenProgress != null && isLandscape && fullscreenContentWidth.isSpecified
+    val hasFullscreenHostSplit = canUseTabletLayout && sidebarFullscreenProgress != null
+    val canUseCrossfadeHost = canUsePluginWideLayout || hasFullscreenHostSplit
+    val showColumnLayout by remember(canUseCrossfadeHost, canUseTabletLayout, sidebarFullscreenProgress, useShortLayout) {
+        derivedStateOf {
+            !useShortLayout && (
+                (!canUseTabletLayout && !canUsePluginWideLayout) ||
+                    (canUseCrossfadeHost && fullscreenProgress() < WideCrossfadeSplit)
+                )
+        }
+    }
+    val showWideLayout by remember(canUsePluginWideLayout, useShortLayout) {
+        derivedStateOf { !useShortLayout && canUsePluginWideLayout && fullscreenProgress() > WideCrossfadeSplit }
+    }
+    val showTabletLayout by remember(canUseTabletLayout, sidebarFullscreenProgress, useShortLayout) {
+        derivedStateOf {
+            !useShortLayout && canUseTabletLayout &&
+                (sidebarFullscreenProgress == null || fullscreenProgress() > WideCrossfadeSplit)
+        }
+    }
+    val composeColumnLayout by remember(hasFullscreenHostSplit, isSidebarFullscreen, showColumnLayout) {
+        derivedStateOf {
+            if (hasFullscreenHostSplit) fullscreenProgress() < 1f || !isSidebarFullscreen else showColumnLayout
+        }
+    }
+    val composeTabletLayout by remember(hasFullscreenHostSplit, isSidebarFullscreen, showTabletLayout) {
+        derivedStateOf {
+            if (hasFullscreenHostSplit) fullscreenProgress() > 0f || isSidebarFullscreen else showTabletLayout
+        }
+    }
+    val coverTransition = rememberTabletCoverTransition(hasFullscreenHostSplit, motionEnabled, isPanelAtStart, fullscreenProgress)
+    return FullPlayerLayoutFlags(
+        useShortLayout = useShortLayout,
+        canUseTabletLayout = canUseTabletLayout,
+        hasFullscreenHostSplit = hasFullscreenHostSplit,
+        canUseCrossfadeHost = canUseCrossfadeHost,
+        showColumnLayout = showColumnLayout,
+        showWideLayout = showWideLayout,
+        showTabletLayout = showTabletLayout,
+        composeColumnLayout = composeColumnLayout,
+        composeTabletLayout = composeTabletLayout,
+        coverTransition = coverTransition
+    )
+}
+
+@Composable
+private fun FullPlayerColumnTopBar(
+    onClose: () -> Unit,
+    title: String,
+    artist: String,
+    showTitle: Boolean,
+    isPlaying: Boolean,
+    onTogglePlay: () -> Unit,
+    isLiked: Boolean,
+    isPodcast: Boolean,
+    onToggleLike: () -> Unit,
+    backgroundColor: Color,
+    currentPositionProvider: () -> Long,
+    duration: Long,
+    onArtistClick: () -> Unit,
+    onDragStart: () -> Unit,
+    onDragDelta: (Float) -> Unit,
+    onDragRelease: (Float) -> Unit
+) {
+    FullPlayerTopBar(
+        onClose = onClose,
+        title = title,
+        artist = artist,
+        showTitle = showTitle,
+        isPlaying = isPlaying,
+        onTogglePlay = onTogglePlay,
+        isLiked = isLiked,
+        isPodcast = isPodcast,
+        onToggleLike = onToggleLike,
+        backgroundColor = backgroundColor,
+        currentPositionProvider = currentPositionProvider,
+        duration = duration,
+        onArtistClick = onArtistClick,
+        modifier = Modifier.draggable(
+            orientation = Orientation.Vertical,
+            state = rememberDraggableState(onDragDelta),
+            onDragStarted = { onDragStart() },
+            onDragStopped = { velocity -> onDragRelease(velocity) }
+        )
+    )
 }
 
 @Composable

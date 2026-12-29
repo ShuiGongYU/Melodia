@@ -58,6 +58,7 @@ import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -434,6 +435,9 @@ internal fun TabletCoverLayer(
     val scrimBrush = remember(topScrimColor, coverBase, topScrimIsDark) {
         topScrimBrush(topScrimColor, coverBase, topScrimIsDark)
     }
+    val coverTransition = LocalPlayerCoverTransition.current
+    val latestVerticalMask by rememberUpdatedState(verticalMask)
+    val coverOwner = rememberCoverOwner(coverTransition)
 
     Box(modifier = modifier) {
         TabletCoverContent(
@@ -441,7 +445,20 @@ internal fun TabletCoverLayer(
             env = env,
             modifier = Modifier
                 .fillMaxSize()
-                .graphicsLayer { alpha = (1f - env.mvBackgroundAlphaProvider()).coerceIn(0f, 1f) }
+                .onGloballyPositioned { coords ->
+                    coverTransition?.reportFullscreenCover(
+                        FullscreenCoverLook(
+                            owner = coverOwner,
+                            bounds = coords.unclippedBoundsInRoot(),
+                            verticalMask = { latestVerticalMask() },
+                            horizontalMask = horizontalMask
+                        )
+                    )
+                }
+                .graphicsLayer {
+                    val handoffHide = coverTransition?.isHandoffActive == true
+                    alpha = if (handoffHide) 0f else (1f - env.mvBackgroundAlphaProvider()).coerceIn(0f, 1f)
+                }
                 .coverFadeMask(
                     verticalMask = verticalMask,
                     horizontalMask = horizontalMask
@@ -463,6 +480,15 @@ internal fun TabletCoverLayer(
     }
 }
 
+@Composable
+private fun rememberCoverOwner(coverTransition: PlayerCoverTransitionState?): Any {
+    val owner = remember { Any() }
+    DisposableEffect(coverTransition) {
+        onDispose { coverTransition?.clearFullscreenCover(owner) }
+    }
+    return owner
+}
+
 // 无渐隐、无顶层遮罩的圆角小封面，供唱片封套与歌词主场复用
 @Composable
 internal fun TabletRoundedCover(
@@ -471,12 +497,22 @@ internal fun TabletRoundedCover(
     modifier: Modifier = Modifier,
     cornerRadius: Dp = 10.dp
 ) {
+    val coverTransition = LocalPlayerCoverTransition.current
+    val coverOwner = rememberCoverOwner(coverTransition)
     TabletCoverContent(
         parts = parts,
         env = env,
         modifier = modifier
+            .onGloballyPositioned { coords ->
+                coverTransition?.reportFullscreenCover(
+                    FullscreenCoverLook(coverOwner, coords.unclippedBoundsInRoot(), cornerRadius)
+                )
+            }
             .clip(RoundedCornerShape(cornerRadius))
-            .graphicsLayer { alpha = (1f - env.mvBackgroundAlphaProvider()).coerceIn(0f, 1f) }
+            .graphicsLayer {
+                val handoffHide = coverTransition?.isHandoffActive == true
+                alpha = if (handoffHide) 0f else (1f - env.mvBackgroundAlphaProvider()).coerceIn(0f, 1f)
+            }
     )
 }
 
@@ -561,8 +597,25 @@ internal fun TabletLyricsCardsColumn(
         }
     }
 
+    val coverTransition = LocalPlayerCoverTransition.current
+    val lyricsHandoffModifier = if (coverTransition != null) {
+        Modifier.graphicsLayer {
+            val p = coverTransition.progress().coerceIn(0f, 1f)
+            if (p < 1f && coverTransition.isHandoffActive) {
+                val t = tabletLyricsAlpha(p)
+                alpha = t
+                val slidePx = 36.dp.toPx() * (1f - t)
+                translationX = if (coverTransition.isPanelAtStart) -slidePx else slidePx
+            }
+        }
+    } else {
+        Modifier
+    }
+
     Box(
-        modifier = modifier.then(if (scrollGuard != null) Modifier.nestedScroll(scrollGuard) else Modifier)
+        modifier = modifier
+            .then(lyricsHandoffModifier)
+            .then(if (scrollGuard != null) Modifier.nestedScroll(scrollGuard) else Modifier)
     ) {
         LazyColumn(
             state = columnState,

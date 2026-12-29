@@ -55,6 +55,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.snapshots.Snapshot
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -644,9 +645,15 @@ fun MelodiaApp() {
                         if (Snapshot.withoutReadObservation { panelRise.value == 0f }) {
                             panelFullscreen.snapTo(1f)
                         } else {
+                            // 等两帧让即将出现的全屏页先组合并排版完，再启动过渡
+                            withFrameNanos {}
+                            withFrameNanos {}
                             panelFullscreen.animateTo(1f, latestMotion.spec(PanelFullscreenSpec))
                         }
                     } else {
+                        // 等两帧让即将出现的小窗页先组合并排版完，再启动收回动画
+                        withFrameNanos {}
+                        withFrameNanos {}
                         panelFullscreen.animateTo(0f, latestMotion.spec(PanelFullscreenSpec))
                     }
                 }

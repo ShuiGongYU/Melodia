@@ -371,7 +371,8 @@ private fun FullPlayerInfoCard(
 // 卡片与大封面共用同一套动效，保持整页打开时的视觉节奏一致
 @Composable
 fun LazyItemScope.FullPlayerItemEnterAnimation(content: @Composable () -> Unit) {
-    val visibleState = remember { MutableTransitionState(false) }
+    val skipEnter = LocalSkipPlayerItemEnter.current
+    val visibleState = remember { MutableTransitionState(skipEnter()) }
     visibleState.targetState = true
     AnimatedVisibility(
         visibleState = visibleState,
