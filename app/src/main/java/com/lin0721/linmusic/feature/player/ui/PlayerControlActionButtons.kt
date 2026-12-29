@@ -101,7 +101,7 @@ fun PlayerActionRow(
                     Icon(MelodiaIcons.Share, contentDescription = coreStrings.shareDesc, tint = MelodiaColors.TextSecondary, modifier = Modifier.size(24.dp))
                 }
                 "quality" -> if (isPodcast && onSpeedClick != null) {
-                    PodcastSpeedChipButton(speed = playbackSpeed, onClick = onSpeedClick)
+                    PodcastSpeedButton(speed = playbackSpeed, onClick = onSpeedClick)
                 } else {
                     QualityBadgeText(label = qualityLabel, onClick = onQualityClick)
                 }
@@ -128,7 +128,7 @@ fun PlayerActionRow(
             }
         }
         if (isPodcast && onSpeedClick != null && "quality" !in resolvedButtons) {
-            PodcastSpeedChipButton(speed = playbackSpeed, onClick = onSpeedClick)
+            PodcastSpeedButton(speed = playbackSpeed, onClick = onSpeedClick)
         }
     }
 }
@@ -285,9 +285,10 @@ fun ActionButtons(
             }
             Box {
                 if (showPodcastSpeed) {
-                    PodcastSpeedChipButton(
+                    PodcastSpeedButton(
                         speed = playbackSpeed,
-                        onClick = onSpeedClick
+                        onClick = onSpeedClick,
+                        accentTint = accentTint
                     )
                 } else {
                     QualityBadgeText(label = qualityLabel, onClick = onQualityClick, color = accentTint)
@@ -331,9 +332,10 @@ fun ActionButtons(
                     )
                 }
                 "quality" -> if (showPodcastSpeed) {
-                    PodcastSpeedChipButton(
+                    PodcastSpeedButton(
                         speed = playbackSpeed,
-                        onClick = onSpeedClick
+                        onClick = onSpeedClick,
+                        accentTint = accentTint
                     )
                 } else {
                     Box(modifier = Modifier.layoutId(ActionRowQualityId)) {
@@ -376,9 +378,10 @@ fun ActionButtons(
         }
 
         if (showPodcastSpeed && "quality" !in resolvedActions) {
-            PodcastSpeedChipButton(
+            PodcastSpeedButton(
                 speed = playbackSpeed,
-                onClick = onSpeedClick
+                onClick = onSpeedClick,
+                accentTint = accentTint
             )
         }
 
