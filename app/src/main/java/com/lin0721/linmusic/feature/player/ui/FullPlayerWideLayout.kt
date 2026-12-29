@@ -174,6 +174,7 @@ fun FullPlayerWideLayout(
     lyricsMaxWidth: Float? = null,
     showCards: Boolean = true,
     aiGuideTrack: AiGuideTrack? = null,
+    isAiGuideConfigured: Boolean = false,
     aiGuideViewModel: AiGuideViewModel = koinViewModel(),
     onOpenAiGuideSettings: () -> Unit = {}
 ) {
@@ -243,6 +244,7 @@ fun FullPlayerWideLayout(
                     lyricsMaxWidth = lyricsMaxWidth,
                     showCards = showCards,
                     aiGuideTrack = aiGuideTrack,
+                    isAiGuideConfigured = isAiGuideConfigured,
                     aiGuideViewModel = aiGuideViewModel,
                     onOpenAiGuideSettings = onOpenAiGuideSettings,
                     modifier = Modifier
@@ -276,6 +278,7 @@ private fun WideRightColumn(
     lyricsMaxWidth: Float? = null,
     showCards: Boolean = true,
     aiGuideTrack: AiGuideTrack? = null,
+    isAiGuideConfigured: Boolean = false,
     aiGuideViewModel: AiGuideViewModel = koinViewModel(),
     onOpenAiGuideSettings: () -> Unit = {},
     modifier: Modifier = Modifier
@@ -283,6 +286,10 @@ private fun WideRightColumn(
     val motion = LocalUiMotion.current
     val lyricsSettings = rememberLyricsDisplaySettings()
     var showAiGuide by remember { mutableStateOf(false) }
+    val isAiGuideAvailable = isAiGuideConfigured && aiGuideTrack != null
+    LaunchedEffect(isAiGuideAvailable) {
+        if (!isAiGuideAvailable) showAiGuide = false
+    }
 
     val scope = rememberCoroutineScope()
     val columnState = rememberLazyListState()
@@ -329,7 +336,7 @@ private fun WideRightColumn(
                     onDispose { onLyricsVisibleChange(false) }
                 }
                 when {
-                    showAiGuide -> AiGuideContent(
+                    showAiGuide && isAiGuideAvailable -> AiGuideContent(
                         track = aiGuideTrack,
                         highlightColor = lyricColors.unsung ?: highlightColor,
                         onOpenSettings = onOpenAiGuideSettings,
@@ -481,7 +488,7 @@ private fun WideRightColumn(
             }
         }
 
-        if (aiGuideTrack != null) {
+        if (isAiGuideAvailable) {
             MelodiaIconButton(
                 onClick = { showAiGuide = !showAiGuide },
                 modifier = Modifier
