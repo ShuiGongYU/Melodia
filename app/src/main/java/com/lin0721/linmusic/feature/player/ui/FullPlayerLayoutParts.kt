@@ -210,7 +210,8 @@ class FullPlayerLayoutParts(
         )
     }
 
-    private val displayDuration: Long get() = if (duration > 0L) duration else (songState.songDetail?.dt ?: 0L)
+    // 播放器还没报时长时先用歌曲详情里的
+    val displayDuration: Long get() = if (duration > 0L) duration else (songState.songDetail?.dt ?: 0L)
 
     @Composable
     fun Component(node: PlayerLayoutNode, modifier: Modifier) {

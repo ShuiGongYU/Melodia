@@ -515,7 +515,18 @@ private const val ActionRowQualityId = "actionRowQuality"
 private val MinQualityDisplayWidth = 36.dp
 private val DefaultDeviceIconButtonSize = 40.dp
 
-// 底部操作行：默认在整行内等距分布；packToEnd 为真时整组靠右、间距不超过 xs；空间不足时压缩间距或隐藏音质标签
+// 按钮排成几行才放得下：从一行起均分，直到每行都不超宽，返回每行个数
+internal fun actionsPerLine(widths: List<Int>, maxWidth: Int): Int {
+    if (widths.isEmpty()) return 0
+    for (lines in 1..widths.size) {
+        val perLine = (widths.size + lines - 1) / lines
+        if (widths.chunked(perLine).all { it.sum() <= maxWidth }) return perLine
+    }
+    return 1
+}
+
+// 底部操作行：默认在整行内等距分布，空间不足时压缩间距或隐藏音质标签；
+// packToEnd 为真时整组靠右、间距不超过 xs，一行放不下就换行
 @Composable
 private fun ActionRowLayout(
     modifier: Modifier = Modifier,
@@ -556,35 +567,28 @@ private fun ActionRowLayout(
         }
 
         val visibleItems = measured.filterNotNull()
-        val height = visibleItems.maxOfOrNull { it.height } ?: 0
-        layout(width, height) {
-            when (visibleItems.size) {
-                0 -> Unit
-                1 -> {
-                    val item = visibleItems[0]
-                    val x = if (packToEnd) (width - item.width).coerceAtLeast(0) else 0
-                    item.placeRelative(x, (height - item.height) / 2)
-                }
-                else -> {
-                    val totalWidth = visibleItems.sumOf { it.width }
-                    val remaining = width - totalWidth
-                    val gaps = visibleItems.size - 1
-                    if (packToEnd) {
-                        val gap = (remaining / gaps).coerceAtMost(minGap)
-                        var x = width - totalWidth - gap * gaps
-                        visibleItems.forEach { item ->
-                            item.placeRelative(x, (height - item.height) / 2)
-                            x += item.width + gap
-                        }
-                    } else {
-                        var placedWidth = 0
-                        visibleItems.forEachIndexed { index, item ->
-                            val x = placedWidth + (remaining * index) / gaps
-                            item.placeRelative(x, (height - item.height) / 2)
-                            placedWidth += item.width
-                        }
+        val lineHeight = visibleItems.maxOfOrNull { it.height } ?: 0
+        if (packToEnd && visibleItems.isNotEmpty()) {
+            val lines = visibleItems.chunked(actionsPerLine(visibleItems.map { it.width }, width))
+            return@Layout layout(width, lineHeight * lines.size) {
+                lines.forEachIndexed { lineIndex, line ->
+                    val lineWidth = line.sumOf { it.width }
+                    val gap = if (line.size > 1) ((width - lineWidth) / (line.size - 1)).coerceIn(0, minGap) else 0
+                    var x = (width - lineWidth - gap * (line.size - 1)).coerceAtLeast(0)
+                    line.forEach { item ->
+                        item.placeRelative(x, lineHeight * lineIndex + (lineHeight - item.height) / 2)
+                        x += item.width + gap
                     }
                 }
+            }
+        }
+        layout(width, lineHeight) {
+            val remaining = width - visibleItems.sumOf { it.width }
+            val gaps = (visibleItems.size - 1).coerceAtLeast(1)
+            var placedWidth = 0
+            visibleItems.forEachIndexed { index, item ->
+                item.placeRelative(placedWidth + (remaining * index) / gaps, (lineHeight - item.height) / 2)
+                placedWidth += item.width
             }
         }
     }

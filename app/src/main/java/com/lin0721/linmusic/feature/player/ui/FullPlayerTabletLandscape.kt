@@ -140,7 +140,7 @@ internal fun FullPlayerTabletLandscapeCover(
             showLyricsArea = lyricsState.showLyricsArea,
             aiGuideAvailable = parts.aiGuideAvailable,
             aiGuideActive = lyricsState.showAiGuide,
-            onAiGuideClick = { lyricsState.showAiGuide = !lyricsState.showAiGuide },
+            onAiGuideClick = { lyricsState.toggleAiGuide(parts.onOpenFullScreenAiGuide) },
             onOpenFullScreenLyrics = parts.onOpenFullScreenLyrics,
             onMoreClick = parts.onMoreClick,
             modifier = Modifier
@@ -322,7 +322,7 @@ internal fun FullPlayerTabletLandscapeSleeve(
             showLyricsArea = lyricsState.showLyricsArea,
             aiGuideAvailable = parts.aiGuideAvailable,
             aiGuideActive = lyricsState.showAiGuide,
-            onAiGuideClick = { lyricsState.showAiGuide = !lyricsState.showAiGuide },
+            onAiGuideClick = { lyricsState.toggleAiGuide(parts.onOpenFullScreenAiGuide) },
             onOpenFullScreenLyrics = parts.onOpenFullScreenLyrics,
             onMoreClick = parts.onMoreClick,
             modifier = Modifier
@@ -443,7 +443,7 @@ internal fun FullPlayerTabletLandscapeLyrics(
             showLyricsArea = lyricsState.showLyricsArea,
             aiGuideAvailable = parts.aiGuideAvailable,
             aiGuideActive = lyricsState.showAiGuide,
-            onAiGuideClick = { lyricsState.showAiGuide = !lyricsState.showAiGuide },
+            onAiGuideClick = { lyricsState.toggleAiGuide(parts.onOpenFullScreenAiGuide) },
             onOpenFullScreenLyrics = parts.onOpenFullScreenLyrics,
             onMoreClick = parts.onMoreClick,
             modifier = Modifier

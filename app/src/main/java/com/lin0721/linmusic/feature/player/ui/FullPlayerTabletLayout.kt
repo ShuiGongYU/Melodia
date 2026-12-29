@@ -8,6 +8,7 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
@@ -70,6 +71,7 @@ fun FullPlayerTabletLayout(
     onMvFitCenterYChange: (Float) -> Unit,
     aiGuideTrack: AiGuideTrack?,
     onLyricsVisibleChange: (Boolean) -> Unit,
+    lyricsColumnState: MutableState<LazyListState?>,
     onDragStart: () -> Unit,
     onDragDelta: (Float) -> Unit,
     onDragRelease: (Float) -> Unit,
@@ -103,6 +105,7 @@ fun FullPlayerTabletLayout(
         onMvFitCenterYChange = onMvFitCenterYChange,
         aiGuideTrack = aiGuideTrack,
         onLyricsVisibleChange = onLyricsVisibleChange,
+        lyricsColumnState = lyricsColumnState,
         onDragStart = onDragStart,
         onDragDelta = onDragDelta,
         onDragRelease = onDragRelease
