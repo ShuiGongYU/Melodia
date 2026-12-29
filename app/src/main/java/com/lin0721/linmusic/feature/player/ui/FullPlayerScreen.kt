@@ -652,7 +652,8 @@ private fun FullPlayerScreenContent(
         }
     }
 
-    var colorPalette by remember(currentTrack.mediaId) {
+    // 新封面取色完成前沿用上一首的底色，避免中途闪回默认灰
+    var colorPalette by remember {
         mutableStateOf(
             PaletteMemoryCache.get(currentTrack.mediaId) ?: FallbackBackdropPalette
         )
@@ -698,6 +699,8 @@ private fun FullPlayerScreenContent(
             val palette = extractBackdropPaletteFromUrl(context, coverUrl)
             colorPalette = palette
             PaletteMemoryCache.put(currentTrack.mediaId, palette)
+        } else {
+            colorPalette = FallbackBackdropPalette
         }
     }
 
