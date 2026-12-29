@@ -1,7 +1,11 @@
 package com.lin0721.linmusic.feature.player.ui
 
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -9,14 +13,18 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -52,13 +60,59 @@ import com.lin0721.linmusic.core.ui.theme.MelodiaSpacing
 import com.lin0721.linmusic.feature.player.presentation.hasDisplayableLyrics
 import kotlin.math.roundToInt
 
-// 没有歌词时内容更靠下，封面多露一截
-private fun portraitCoverVerticalMask(lyricsProgress: Float): Brush = Brush.verticalGradient(
-    *smoothFadeStops(lerp(0.62f, 0.50f, lyricsProgress), lerp(0.99f, 0.97f, lyricsProgress))
-)
+private const val PORTRAIT_FADE_LYRIC_DEFAULT_SIZE = 30f
+private const val PORTRAIT_LYRICS_DEFAULT_SIZE = 36f
+private val LyricsRowOverhang = MelodiaSpacing.md - ActionIconInset
+
+// 封面渐隐与整幅封面按同一套参数插值：无歌词时两者完全一致
+private fun portraitCoverVerticalMask(isFade: Boolean, lyricsProgress: Float): Brush {
+    val withLyricsFrom = if (isFade) 0.24f else 0.50f
+    val withLyricsTo = if (isFade) 0.70f else 0.97f
+    return Brush.verticalGradient(
+        *smoothFadeStops(lerp(0.62f, withLyricsFrom, lyricsProgress), lerp(0.99f, withLyricsTo, lyricsProgress))
+    )
+}
 
 @Composable
 internal fun FullPlayerTabletPortraitCover(
+    parts: FullPlayerLayoutParts,
+    env: TabletPlayerEnv,
+    listState: LazyListState,
+    infoCards: LazyListScope.() -> Unit,
+    modifier: Modifier = Modifier
+) {
+    FullPlayerTabletPortraitHero(
+        isFade = false,
+        parts = parts,
+        env = env,
+        listState = listState,
+        infoCards = infoCards,
+        modifier = modifier
+    )
+}
+
+@Composable
+internal fun FullPlayerTabletPortraitFade(
+    parts: FullPlayerLayoutParts,
+    env: TabletPlayerEnv,
+    listState: LazyListState,
+    infoCards: LazyListScope.() -> Unit,
+    modifier: Modifier = Modifier
+) {
+    FullPlayerTabletPortraitHero(
+        isFade = true,
+        parts = parts,
+        env = env,
+        listState = listState,
+        infoCards = infoCards,
+        modifier = modifier
+    )
+}
+
+// 竖屏「整幅封面」与「封面渐隐」共用同一棵树，切换有无歌词时封面与歌名不会重建或跳字号
+@Composable
+private fun FullPlayerTabletPortraitHero(
+    isFade: Boolean,
     parts: FullPlayerLayoutParts,
     env: TabletPlayerEnv,
     listState: LazyListState,
@@ -71,6 +125,10 @@ internal fun FullPlayerTabletPortraitCover(
     val scrimColor = if (hasSkinBackdrop) SkinBackdropScrim else baseColor
     val showLyricsArea = rememberLyricsAreaVisible(parts.songState, parts.podcast.isPodcast)
     val topBarTop = maxOf(env.statusBarTop, MelodiaSpacing.md) + 12.dp
+    val lyricsSettings = rememberLyricsDisplaySettings()
+    val fadeLyricFontSize = remember(lyricsSettings.fontSize) {
+        calculateTabletLyricFontSize(lyricsSettings.fontSize.toFloat(), PORTRAIT_FADE_LYRIC_DEFAULT_SIZE).toInt()
+    }
 
     val lyricsProgress = animateFloatAsState(
         targetValue = if (showLyricsArea) 1f else 0f,
@@ -78,7 +136,15 @@ internal fun FullPlayerTabletPortraitCover(
         label = "tablet_lyrics_area"
     )
     val isLyricsAreaComposed by remember { derivedStateOf { lyricsProgress.value > 0f } }
-    val coverMask by remember { derivedStateOf { portraitCoverVerticalMask(lyricsProgress.value) } }
+    val coverMask by remember(isFade) {
+        derivedStateOf { portraitCoverVerticalMask(isFade, lyricsProgress.value) }
+    }
+    val coverFadeStart by remember(isFade) {
+        derivedStateOf {
+            val target = if (isFade) PORTRAIT_FADE_STYLE_START_FRACTION else PORTRAIT_COVER_FADE_START_FRACTION
+            lerp(PORTRAIT_COVER_FADE_START_FRACTION, target, lyricsProgress.value)
+        }
+    }
 
     DisposableEffect(showLyricsArea) {
         env.onLyricsVisibleChange(showLyricsArea)
@@ -86,6 +152,7 @@ internal fun FullPlayerTabletPortraitCover(
     }
 
     BoxWithConstraints(modifier = modifier.fillMaxSize()) {
+        val containerHeight = maxHeight
         val metrics = calculateTabletPortraitMetrics(maxWidth, maxHeight)
         val sidePadding = metrics.horizontalPadding - MelodiaSpacing.md
         LazyColumn(
@@ -102,6 +169,7 @@ internal fun FullPlayerTabletPortraitCover(
                         .fillMaxWidth()
                 ) {
                     PortraitHeroLayout(
+                        fadeStartFraction = { coverFadeStart },
                         modifier = Modifier.fillMaxSize(),
                         cover = {
                             TabletCoverLayer(
@@ -140,15 +208,47 @@ internal fun FullPlayerTabletPortraitCover(
                                     }
                                 )
                                 if (isLyricsAreaComposed) {
-                                    TabletPortraitLyricsPreview(
-                                        lyrics = parts.songState.lyrics.takeIf(::hasDisplayableLyrics).orEmpty(),
-                                        currentIndex = parts.currentLyricIndex,
-                                        secondaryMode = parts.secondaryMode,
-                                        onClick = parts.onOpenFullScreenLyrics,
-                                        modifier = Modifier
-                                            .revealHeight { lyricsProgress.value }
-                                            .padding(start = ActionIconInset, end = ActionIconInset, top = 28.dp)
-                                    )
+                                    if (isFade) {
+                                        val paneHeight = (containerHeight * 0.28f).coerceAtLeast(160.dp)
+                                        Box(
+                                            modifier = Modifier
+                                                // 歌词行自带一档左右留白，向两侧放宽后文字才和歌名对齐
+                                                .extendHorizontally(LyricsRowOverhang, LyricsRowOverhang)
+                                                .revealHeight { lyricsProgress.value }
+                                                .fillMaxWidth()
+                                                .padding(top = 28.dp)
+                                                .height(paneHeight)
+                                        ) {
+                                            FullPlayerLyricsPane(
+                                                lyrics = parts.songState.lyrics,
+                                                isLyricsLoading = !hasDisplayableLyrics(parts.songState.lyrics),
+                                                currentLyricIndex = parts.currentLyricIndex,
+                                                activeLyricIndices = parts.activeLyricIndices,
+                                                highlightColor = MelodiaColors.TextPrimary.copy(alpha = UNSUNG_LYRIC_ALPHA),
+                                                lyricColors = rememberPluginLyricColors(parts.coverColors),
+                                                currentPositionProvider = parts.lyricPositionProvider,
+                                                isPlaying = parts.isPlaying,
+                                                onLyricClick = { line -> parts.onSeek(line.timeMs) },
+                                                onSeek = parts.onSeek,
+                                                fontSizeOverride = fadeLyricFontSize,
+                                                loadingColor = MelodiaColors.TextSecondary,
+                                                aiGuideTrack = env.aiGuideTrack,
+                                                aiGuideViewModel = parts.aiGuideViewModel,
+                                                onOpenAiGuideSettings = parts.onOpenAiGuideSettings,
+                                                modifier = Modifier.fillMaxSize()
+                                            )
+                                        }
+                                    } else {
+                                        TabletPortraitLyricsPreview(
+                                            lyrics = parts.songState.lyrics.takeIf(::hasDisplayableLyrics).orEmpty(),
+                                            currentIndex = parts.currentLyricIndex,
+                                            secondaryMode = parts.secondaryMode,
+                                            onClick = parts.onOpenFullScreenLyrics,
+                                            modifier = Modifier
+                                                .revealHeight { lyricsProgress.value }
+                                                .padding(start = ActionIconInset, end = ActionIconInset, top = 28.dp)
+                                        )
+                                    }
                                 }
                                 Spacer(modifier = Modifier.heightBetween(44.dp, 30.dp) { lyricsProgress.value })
                                 TabletProgress(parts = parts)
@@ -177,6 +277,7 @@ internal fun FullPlayerTabletPortraitCover(
                         onOpenFullScreenLyrics = parts.onOpenFullScreenLyrics,
                         onMoreClick = parts.onMoreClick,
                         iconSize = 24.dp,
+                        aiGuideInactiveAlpha = 0.88f,
                         modifier = Modifier
                             .align(Alignment.TopEnd)
                             .padding(end = metrics.topButtonInset, top = topBarTop)
@@ -195,9 +296,132 @@ internal fun FullPlayerTabletPortraitCover(
     }
 }
 
+// 竖屏「歌词主场」：顶部小封面歌名与底部控件固定，中间独立滚动栏放歌词与卡片
+@Composable
+internal fun FullPlayerTabletPortraitLyrics(
+    parts: FullPlayerLayoutParts,
+    env: TabletPlayerEnv,
+    infoCards: LazyListScope.() -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val isDark = MelodiaColors.IsDark
+    val baseColor = remember(parts.colors.base, isDark) { tabletPlayerBaseColor(parts.colors.base, isDark) }
+    val lyricsSettings = rememberLyricsDisplaySettings()
+    val bigLyricFontSize = remember(lyricsSettings.fontSize) {
+        calculateTabletLyricFontSize(lyricsSettings.fontSize.toFloat(), PORTRAIT_LYRICS_DEFAULT_SIZE).toInt()
+    }
+    val showLyricsArea = rememberLyricsAreaVisible(parts.songState, parts.podcast.isPodcast)
+    val dragModifier = rememberTabletDragModifier(env)
+    val topBarTop = maxOf(env.statusBarTop, MelodiaSpacing.md) + 12.dp
+
+    BoxWithConstraints(modifier = modifier.fillMaxSize()) {
+        val metrics = calculateTabletPortraitLyricsMetrics(maxWidth, maxHeight)
+        val headerTopY = maxOf(metrics.headerTopY, topBarTop + 46.dp)
+
+        Column(modifier = Modifier.fillMaxSize()) {
+            // 顶部小封面与歌名（底边对齐）
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .then(dragModifier)
+                    .padding(
+                        start = metrics.horizontalPadding,
+                        end = metrics.horizontalPadding,
+                        top = headerTopY
+                    ),
+                verticalAlignment = Alignment.Bottom
+            ) {
+                TabletRoundedCover(
+                    parts = parts,
+                    env = env,
+                    cornerRadius = 10.dp,
+                    modifier = Modifier.size(metrics.coverSize)
+                )
+                Spacer(modifier = Modifier.width(metrics.coverInfoGap))
+                TabletSongInfo(
+                    parts = parts,
+                    titleFontSize = 40.sp,
+                    artistFontSize = 19.sp,
+                    likeIconSize = 32.dp,
+                    horizontalPadding = 0.dp,
+                    header = {
+                        TabletSourceText(
+                            playContext = parts.playContext,
+                            podcastRadioName = parts.podcastRadioName,
+                            onClick = parts.onPlaylistClick
+                        )
+                    },
+                    modifier = Modifier.weight(1f)
+                )
+            }
+
+            Spacer(modifier = Modifier.height(metrics.lyricsTopGap))
+
+            TabletLyricsCardsColumn(
+                parts = parts,
+                env = env,
+                baseColor = baseColor,
+                showLyricsArea = showLyricsArea,
+                showInfoCards = env.showInfoCards && !env.allCardsHidden,
+                showAiGuide = false,
+                fontSizeOverride = bigLyricFontSize,
+                infoCards = infoCards,
+                bottomFadeHeight = 24.dp,
+                bottomSpacer = 16.dp,
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .padding(horizontal = metrics.horizontalPadding - MelodiaSpacing.md)
+            )
+
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .then(dragModifier)
+                    .padding(
+                        start = metrics.horizontalPadding - ActionIconInset,
+                        end = metrics.horizontalPadding - ActionIconInset,
+                        top = 24.dp,
+                        bottom = maxOf(env.navBarBottom, metrics.bottomPadding)
+                    )
+            ) {
+                TabletProgress(parts = parts)
+                Spacer(modifier = Modifier.height(12.dp))
+                TabletControls(parts = parts, playButtonSize = 76.dp)
+                Spacer(modifier = Modifier.height(26.dp))
+                TabletActions(parts = parts, showLyricsControls = showLyricsArea)
+            }
+        }
+
+        FullPlayerCollapseButtons(
+            onClose = parts.onClose,
+            onToggleSidebarFullscreen = parts.onToggleSidebarFullscreen,
+            isSidebarFullscreen = parts.isSidebarFullscreen,
+            modifier = Modifier
+                .align(Alignment.TopStart)
+                .padding(start = metrics.topButtonInset, top = topBarTop)
+        )
+
+        TabletTopEndButtons(
+            showLyricsArea = showLyricsArea,
+            aiGuideAvailable = parts.aiGuideAvailable,
+            aiGuideActive = false,
+            onAiGuideClick = parts.onOpenFullScreenAiGuide,
+            onOpenFullScreenLyrics = parts.onOpenFullScreenLyrics,
+            onMoreClick = parts.onMoreClick,
+            iconSize = 24.dp,
+            aiGuideInactiveAlpha = 0.88f,
+            modifier = Modifier
+                .align(Alignment.TopEnd)
+                .padding(end = metrics.topButtonInset, top = topBarTop)
+        )
+    }
+}
+
 // 封面满宽，高度不超过下方内容顶边能盖住渐隐段的范围；窗口变矮时先收封面，避免歌名压在未化开的画面上
 @Composable
 internal fun PortraitHeroLayout(
+    fadeStartFraction: () -> Float,
     cover: @Composable () -> Unit,
     controls: @Composable () -> Unit,
     modifier: Modifier = Modifier
@@ -207,7 +431,7 @@ internal fun PortraitHeroLayout(
         val height = constraints.maxHeight
         val controlPlaceables = controlMeasurables.map { it.measure(constraints.copy(minWidth = 0, minHeight = 0)) }
         val contentTop = (height - (controlPlaceables.maxOfOrNull { it.height } ?: 0)).coerceAtLeast(0)
-        val coverHeight = portraitCoverHeight(width, height, contentTop)
+        val coverHeight = portraitCoverHeight(width, height, contentTop, fadeStartFraction())
         val coverPlaceables = coverMeasurables.map { it.measure(Constraints.fixed(width, coverHeight)) }
         layout(width, height) {
             coverPlaceables.forEach { it.place(0, 0) }
@@ -216,7 +440,7 @@ internal fun PortraitHeroLayout(
     }
 }
 
-// 竖屏整幅封面下的歌词：当前句在最上，后面几句越远越淡，换句时整体往上滚一行
+// 竖屏整幅封面下的歌词：当前句在最上，换句上滚；切歌整块淡入淡出
 @Composable
 private fun TabletPortraitLyricsPreview(
     lyrics: List<LyricLine>,
@@ -226,7 +450,6 @@ private fun TabletPortraitLyricsPreview(
     modifier: Modifier = Modifier
 ) {
     val motion = LocalUiMotion.current
-    val listState = rememberLazyListState()
     val hasSecondary = remember(lyrics, secondaryMode) { lyrics.any { !it.secondaryText(secondaryMode).isNullOrBlank() } }
     // 切歌读歌词时先留着上一首的翻译行高度
     val reservesSecondary = rememberSettled(hasSecondary, isSettled = lyrics.isNotEmpty())
@@ -239,18 +462,16 @@ private fun TabletPortraitLyricsPreview(
         animationSpec = motion.tween(LYRICS_AREA_MS),
         label = "preview_height"
     )
-    val firstIndex = currentIndex.coerceIn(0, lyrics.lastIndex.coerceAtLeast(0))
-    var isCurrentWrapped by remember(lyrics, firstIndex) { mutableStateOf(false) }
-    val visibleCount = if (isCurrentWrapped) PREVIEW_MAX_LINES - 1 else PREVIEW_MAX_LINES
     val songKey = remember(lyrics) { System.identityHashCode(lyrics) }
 
-    // 往回跳时列表会按旧的首行锚定，固定回第一项
-    SideEffect { listState.requestScrollToItem(0) }
-
-    LazyColumn(
-        state = listState,
-        userScrollEnabled = false,
-        verticalArrangement = Arrangement.spacedBy(PreviewLineGap),
+    AnimatedContent(
+        targetState = lyrics,
+        contentKey = { System.identityHashCode(it) },
+        transitionSpec = {
+            fadeIn(motion.tween(PREVIEW_SCROLL_MS / 2)) togetherWith
+                fadeOut(motion.tween(PREVIEW_SCROLL_MS / 2))
+        },
+        label = "tablet_portrait_lyrics_song",
         modifier = modifier
             .fillMaxWidth()
             .height(previewHeight + PreviewLineGap / 2)
@@ -259,27 +480,46 @@ private fun TabletPortraitLyricsPreview(
                 indication = null,
                 onClick = onClick
             )
-    ) {
-        val lastIndex = (firstIndex + visibleCount - 1).coerceAtMost(lyrics.lastIndex)
-        items(count = lastIndex - firstIndex + 1, key = { "$songKey-${firstIndex + it}" }) { offset ->
-            val line = lyrics[firstIndex + offset]
-            TabletPreviewLine(
-                text = line.text,
-                // 只有正在唱的这句带翻译或音译
-                secondary = if (offset == 0) line.secondaryText(secondaryMode) else null,
-                isFirst = offset == 0,
-                alpha = when {
-                    offset == 0 && currentIndex >= 0 -> 1f
-                    offset <= 1 -> 0.46f
-                    else -> 0.32f
-                },
-                onWrapped = { if (offset == 0) isCurrentWrapped = it },
-                modifier = Modifier.animateItem(
-                    fadeInSpec = motion.tween(PREVIEW_SCROLL_MS),
-                    placementSpec = motion.tween(PREVIEW_SCROLL_MS),
-                    fadeOutSpec = motion.tween(PREVIEW_SCROLL_MS / 2)
+    ) { itemLyrics ->
+        val itemSongKey = remember(itemLyrics) { System.identityHashCode(itemLyrics) }
+        val listState = rememberLazyListState()
+        val heldIndex = remember(itemSongKey) { mutableStateOf(currentIndex) }
+        if (itemSongKey == songKey) heldIndex.value = currentIndex
+        val itemIndex = heldIndex.value
+        val firstIndex = itemIndex.coerceIn(0, itemLyrics.lastIndex.coerceAtLeast(0))
+        var isCurrentWrapped by remember(itemSongKey, firstIndex) { mutableStateOf(false) }
+        val visibleCount = if (isCurrentWrapped) PREVIEW_MAX_LINES - 1 else PREVIEW_MAX_LINES
+
+        // 往回跳时列表会按旧的首行锚定，固定回第一项
+        SideEffect { listState.requestScrollToItem(0) }
+
+        LazyColumn(
+            state = listState,
+            userScrollEnabled = false,
+            verticalArrangement = Arrangement.spacedBy(PreviewLineGap),
+            modifier = Modifier.fillMaxSize()
+        ) {
+            val lastIndex = (firstIndex + visibleCount - 1).coerceAtMost(itemLyrics.lastIndex)
+            items(count = lastIndex - firstIndex + 1, key = { "$itemSongKey-${firstIndex + it}" }) { offset ->
+                val line = itemLyrics[firstIndex + offset]
+                TabletPreviewLine(
+                    text = line.text,
+                    // 只有正在唱的这句带翻译或音译
+                    secondary = if (offset == 0) line.secondaryText(secondaryMode) else null,
+                    isFirst = offset == 0,
+                    alpha = when {
+                        offset == 0 && itemIndex >= 0 -> 1f
+                        offset <= 1 -> 0.46f
+                        else -> 0.32f
+                    },
+                    onWrapped = { if (offset == 0) isCurrentWrapped = it },
+                    modifier = Modifier.animateItem(
+                        fadeInSpec = motion.tween(PREVIEW_SCROLL_MS),
+                        placementSpec = motion.tween(PREVIEW_SCROLL_MS),
+                        fadeOutSpec = motion.tween(PREVIEW_SCROLL_MS / 2)
+                    )
                 )
-            )
+            }
         }
     }
 }

@@ -89,7 +89,8 @@ fun PlaybackControls(
     onSleepTimerClick: () -> Unit = {},
     onDislikeNotSupported: () -> Unit = {},
     playButtonSize: Dp = PlayFabBaseSize,
-    horizontalPadding: Dp = MelodiaSpacing.lg
+    horizontalPadding: Dp = MelodiaSpacing.lg,
+    accentTint: Color = MaterialTheme.colorScheme.primary
 ) {
     val resolvedButtons = remember(playerButtonLayout, isPersonalFm, showModeButtons) {
         PlayerButtonLayout.resolveControlButtons(
@@ -152,6 +153,7 @@ fun PlaybackControls(
                         onSleepTimerClick = onSleepTimerClick,
                         onDislikeNotSupported = onDislikeNotSupported,
                         iconSize = metrics.modeIconSize,
+                        accentTint = accentTint,
                         modifier = Modifier
                             .offset(x = -metrics.slotOffset)
                             .size(metrics.slotSize)
@@ -217,6 +219,7 @@ fun PlaybackControls(
                     onSleepTimerClick = onSleepTimerClick,
                     onDislikeNotSupported = onDislikeNotSupported,
                     iconSize = metrics.modeIconSize,
+                    accentTint = accentTint,
                     modifier = Modifier
                         .offset(x = metrics.slotOffset)
                         .size(metrics.slotSize)
@@ -250,7 +253,8 @@ internal fun PlayerSlotButton(
     modifier: Modifier = Modifier,
     iconSize: Dp = 28.dp,
     activeTint: Color = MelodiaColors.TextPrimary,
-    inactiveTint: Color = MelodiaColors.TextSecondary
+    inactiveTint: Color = MelodiaColors.TextSecondary,
+    accentTint: Color = MaterialTheme.colorScheme.primary
 ) {
     val coreStrings = S.player.core
     when (buttonKey) {
@@ -288,7 +292,7 @@ internal fun PlayerSlotButton(
         PlayerButton.HEART_MODE.key -> {
             val motion = LocalUiMotion.current
             val targetTint = when {
-                isHeartModeActive -> MaterialTheme.colorScheme.primary
+                isHeartModeActive -> accentTint
                 !isHeartModeAvailable -> inactiveTint.copy(alpha = 0.35f)
                 else -> inactiveTint
             }
@@ -329,7 +333,7 @@ internal fun PlayerSlotButton(
             Icon(
                 if (isLiked) MelodiaIcons.FavoriteFilled else MelodiaIcons.Favorite,
                 contentDescription = if (isLiked) coreStrings.unlikeActionDesc else coreStrings.likeActionDesc,
-                tint = if (isLiked) MaterialTheme.colorScheme.primary else inactiveTint,
+                tint = if (isLiked) accentTint else inactiveTint,
                 modifier = Modifier.size(iconSize)
             )
         }
@@ -364,7 +368,7 @@ internal fun PlayerSlotButton(
             Icon(
                 MelodiaIcons.Moon,
                 contentDescription = coreStrings.sleepTimerDesc,
-                tint = if (sleepTimerActive) MaterialTheme.colorScheme.primary else inactiveTint,
+                tint = if (sleepTimerActive) accentTint else inactiveTint,
                 modifier = Modifier.size(iconSize)
             )
         }

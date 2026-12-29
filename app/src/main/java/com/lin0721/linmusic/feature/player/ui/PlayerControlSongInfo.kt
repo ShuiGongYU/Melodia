@@ -92,17 +92,25 @@ fun SongInfo(
     artistFontSize: TextUnit = 15.sp,
     likeIconSize: Dp = 28.dp,
     collectedTint: Color = MelodiaColors.OnCoverAccent,
-    header: (@Composable () -> Unit)? = null
+    header: (@Composable () -> Unit)? = null,
+    likeNextToTitle: Boolean = false,
+    likeGap: Dp = 20.dp
 ) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = horizontalPadding)
             .padding(top = topPadding),
-        horizontalArrangement = Arrangement.SpaceBetween,
+        horizontalArrangement = if (likeNextToTitle) Arrangement.Start else Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Column(modifier = Modifier.weight(1f).padding(end = MelodiaSpacing.md)) {
+        Column(
+            modifier = if (likeNextToTitle) {
+                Modifier.weight(1f, fill = false).padding(end = likeGap)
+            } else {
+                Modifier.weight(1f).padding(end = MelodiaSpacing.md)
+            }
+        ) {
             if (header != null) {
                 header()
                 Spacer(modifier = Modifier.height(10.dp))
@@ -123,7 +131,7 @@ fun SongInfo(
             onToggleLike = onToggleLike,
             podcast = podcast,
             onToggleSubscribe = onToggleSubscribe,
-            modifier = Modifier.offset(x = 10.dp),
+            modifier = if (likeNextToTitle) Modifier else Modifier.offset(x = 10.dp),
             iconSize = likeIconSize,
             collectedTint = collectedTint
         )

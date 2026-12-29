@@ -13,6 +13,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -132,11 +133,12 @@ fun PlayerActionRow(
     }
 }
 
-// 音质短标签：跟随主题色，文案变化与出现/消失淡入淡出，点击弹出详情
+// 音质短标签：默认跟随主题色，文案变化与出现/消失淡入淡出，点击弹出详情
 @Composable
 internal fun QualityBadgeText(
     label: String?,
-    onClick: (() -> Unit)?
+    onClick: (() -> Unit)?,
+    color: Color = MaterialTheme.colorScheme.primary
 ) {
     val motion = LocalUiMotion.current
     AnimatedContent(
@@ -155,7 +157,7 @@ internal fun QualityBadgeText(
         if (text != null) {
             Text(
                 text = text,
-                color = MaterialTheme.colorScheme.primary,
+                color = color,
                 fontSize = 12.sp,
                 fontWeight = FontWeight.Medium,
                 maxLines = 1,
@@ -202,7 +204,8 @@ fun ActionButtons(
     onSpeedClick: (() -> Unit)? = null,
     bottomPadding: Dp = MelodiaSpacing.md,
     horizontalPadding: Dp = MelodiaSpacing.md,
-    useTextColorAccent: Boolean = false
+    accentTint: Color = MaterialTheme.colorScheme.primary,
+    packToEnd: Boolean = false
 ) {
     val resolvedActions = remember(playerButtonLayout) {
         PlayerButtonLayout.resolveActionButtons(emptyList(), playerButtonLayout)
@@ -217,6 +220,19 @@ fun ActionButtons(
         else -> MelodiaIcons.Devices
     }
 
+    val lyricsControls: @Composable () -> Unit = {
+        if (showLyricsControls) {
+            WideLyricsControlButtons(
+                secondaryMode = secondaryMode,
+                hasTranslation = hasTranslation,
+                hasRoma = hasRoma,
+                onToggleSecondaryMode = onToggleSecondaryMode,
+                onLyricsSettingsClick = onLyricsSettingsClick,
+                accentTint = accentTint
+            )
+        }
+    }
+
     val coreStrings = S.player.core
     // 外层水平边距取 md (16dp)，配合 40dp 按钮内 24dp 图标自带的 8dp 留白，视觉边缘与上方 lg (24dp) 对齐且不破坏相邻间距
     val rowModifier = Modifier
@@ -224,7 +240,7 @@ fun ActionButtons(
         .padding(horizontal = horizontalPadding)
         .padding(top = MelodiaSpacing.sm, bottom = bottomPadding)
 
-    if (isDefaultActionLayout) {
+    if (isDefaultActionLayout && !packToEnd) {
         // 未自定义时维持经典三段式：左设备、中音质/倍速居中、右分享与队列靠右成组
         DefaultActionRowLayout(modifier = rowModifier) {
             MelodiaIconButton(onClick = onOutputDeviceClick) {
@@ -242,23 +258,14 @@ fun ActionButtons(
                         onClick = onSpeedClick
                     )
                 } else {
-                    QualityBadgeText(label = qualityLabel, onClick = onQualityClick)
+                    QualityBadgeText(label = qualityLabel, onClick = onQualityClick, color = accentTint)
                 }
             }
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(MelodiaSpacing.xs)
             ) {
-                if (showLyricsControls) {
-                    WideLyricsControlButtons(
-                        secondaryMode = secondaryMode,
-                        hasTranslation = hasTranslation,
-                        hasRoma = hasRoma,
-                        onToggleSecondaryMode = onToggleSecondaryMode,
-                        onLyricsSettingsClick = onLyricsSettingsClick,
-                        useTextColorAccent = useTextColorAccent
-                    )
-                }
+                lyricsControls()
                 MelodiaIconButton(onClick = onShareClick) {
                     Icon(
                         imageVector = MelodiaIcons.Share,
@@ -280,7 +287,7 @@ fun ActionButtons(
         return
     }
 
-    ActionRowLayout(modifier = rowModifier) {
+    ActionRowLayout(modifier = rowModifier, packToEnd = packToEnd) {
         resolvedActions.forEach { actionKey ->
             when (actionKey) {
                 "device" -> MelodiaIconButton(onClick = onOutputDeviceClick) {
@@ -298,16 +305,20 @@ fun ActionButtons(
                     )
                 } else {
                     Box(modifier = Modifier.layoutId(ActionRowQualityId)) {
-                        QualityBadgeText(label = qualityLabel, onClick = onQualityClick)
+                        QualityBadgeText(label = qualityLabel, onClick = onQualityClick, color = accentTint)
                     }
                 }
-                "share" -> MelodiaIconButton(onClick = onShareClick) {
-                    Icon(
-                        imageVector = MelodiaIcons.Share,
-                        contentDescription = coreStrings.shareDesc,
-                        tint = MelodiaColors.TextSecondary,
-                        modifier = Modifier.size(24.dp)
-                    )
+                "share" -> {
+                    // 默认布局下歌词控制排在分享前，与三段式的顺序一致
+                    if (isDefaultActionLayout) lyricsControls()
+                    MelodiaIconButton(onClick = onShareClick) {
+                        Icon(
+                            imageVector = MelodiaIcons.Share,
+                            contentDescription = coreStrings.shareDesc,
+                            tint = MelodiaColors.TextSecondary,
+                            modifier = Modifier.size(24.dp)
+                        )
+                    }
                 }
                 "queue" -> MelodiaIconButton(onClick = onQueueClick) {
                     Icon(MelodiaIcons.Queue, contentDescription = coreStrings.queueDesc, tint = MelodiaColors.TextSecondary, modifier = Modifier.size(24.dp))
@@ -319,7 +330,7 @@ fun ActionButtons(
                     Icon(
                         MelodiaIcons.Moon,
                         contentDescription = coreStrings.sleepTimerDesc,
-                        tint = if (sleepTimerActive) MaterialTheme.colorScheme.primary else MelodiaColors.TextSecondary,
+                        tint = if (sleepTimerActive) accentTint else MelodiaColors.TextSecondary,
                         modifier = Modifier.size(24.dp)
                     )
                 }
@@ -339,16 +350,7 @@ fun ActionButtons(
             )
         }
 
-        if (showLyricsControls) {
-            WideLyricsControlButtons(
-                secondaryMode = secondaryMode,
-                hasTranslation = hasTranslation,
-                hasRoma = hasRoma,
-                onToggleSecondaryMode = onToggleSecondaryMode,
-                onLyricsSettingsClick = onLyricsSettingsClick,
-                useTextColorAccent = useTextColorAccent
-            )
-        }
+        if (!isDefaultActionLayout) lyricsControls()
     }
 }
 
@@ -360,7 +362,7 @@ private fun WideLyricsControlButtons(
     hasRoma: Boolean,
     onToggleSecondaryMode: (() -> Unit)?,
     onLyricsSettingsClick: (() -> Unit)?,
-    useTextColorAccent: Boolean = false
+    accentTint: Color
 ) {
     val lyricsStrings = S.player.lyrics
     val hasAnySecondary = hasTranslation || hasRoma
@@ -371,8 +373,7 @@ private fun WideLyricsControlButtons(
     val badgeTint = when {
         !hasAnySecondary -> MelodiaColors.TextSecondary.copy(alpha = 0.35f)
         secondaryMode == "none" -> MelodiaColors.TextSecondary.copy(alpha = 0.65f)
-        useTextColorAccent -> MelodiaColors.TextPrimary
-        else -> MaterialTheme.colorScheme.primary
+        else -> accentTint
     }
     Box(
         modifier = Modifier
@@ -442,9 +443,13 @@ private fun DefaultActionRowLayout(modifier: Modifier = Modifier, content: @Comp
 private const val ActionRowQualityId = "actionRowQuality"
 private val MinQualityDisplayWidth = 36.dp
 
-// 底部操作行：严格按子项顺序在整行内等距分布；跳过宽度为 0 的空项，空间不足时压缩或隐藏音质标签避免遮挡按钮
+// 底部操作行：默认在整行内等距分布；packToEnd 为真时整组靠右、间距不超过 xs；空间不足时压缩间距或隐藏音质标签
 @Composable
-private fun ActionRowLayout(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+private fun ActionRowLayout(
+    modifier: Modifier = Modifier,
+    packToEnd: Boolean = false,
+    content: @Composable () -> Unit
+) {
     Layout(content = content, modifier = modifier) { measurables, constraints ->
         val width = constraints.maxWidth
         val loose = constraints.copy(minWidth = 0, minHeight = 0)
@@ -485,17 +490,27 @@ private fun ActionRowLayout(modifier: Modifier = Modifier, content: @Composable 
                 0 -> Unit
                 1 -> {
                     val item = visibleItems[0]
-                    item.placeRelative(0, (height - item.height) / 2)
+                    val x = if (packToEnd) (width - item.width).coerceAtLeast(0) else 0
+                    item.placeRelative(x, (height - item.height) / 2)
                 }
                 else -> {
                     val totalWidth = visibleItems.sumOf { it.width }
                     val remaining = width - totalWidth
                     val gaps = visibleItems.size - 1
-                    var placedWidth = 0
-                    visibleItems.forEachIndexed { index, item ->
-                        val x = placedWidth + (remaining * index) / gaps
-                        item.placeRelative(x, (height - item.height) / 2)
-                        placedWidth += item.width
+                    if (packToEnd) {
+                        val gap = (remaining / gaps).coerceAtMost(minGap)
+                        var x = width - totalWidth - gap * gaps
+                        visibleItems.forEach { item ->
+                            item.placeRelative(x, (height - item.height) / 2)
+                            x += item.width + gap
+                        }
+                    } else {
+                        var placedWidth = 0
+                        visibleItems.forEachIndexed { index, item ->
+                            val x = placedWidth + (remaining * index) / gaps
+                            item.placeRelative(x, (height - item.height) / 2)
+                            placedWidth += item.width
+                        }
                     }
                 }
             }

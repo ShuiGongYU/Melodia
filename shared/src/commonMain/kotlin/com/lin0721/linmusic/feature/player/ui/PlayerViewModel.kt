@@ -9,6 +9,8 @@ import com.lin0721.linmusic.core.preferences.FullPlayerCardSetting
 import com.lin0721.linmusic.core.preferences.PlayerButtonLayout
 import com.lin0721.linmusic.core.preferences.PlayerButtonLayoutConfig
 import com.lin0721.linmusic.core.preferences.SettingsPreferences
+import com.lin0721.linmusic.core.preferences.TabletLandscapeStyle
+import com.lin0721.linmusic.core.preferences.TabletPortraitStyle
 import com.lin0721.linmusic.core.auth.StoredAccount
 import com.lin0721.linmusic.core.auth.UserPreferences
 import com.lin0721.linmusic.core.kugou.KugouArtistLink
@@ -367,6 +369,21 @@ class PlayerViewModel(
         started = SharingStarted.WhileSubscribed(5000),
         initialValue = PlayerButtonLayout.DEFAULT
     )
+
+    // 平板横竖屏样式：初值为空，等配置落地后再渲染，避免首帧闪一下默认样式
+    val tabletLandscapeStyle: StateFlow<TabletLandscapeStyle?> =
+        settingsPreferences.tabletLandscapeStyle.stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5000),
+            initialValue = null
+        )
+
+    val tabletPortraitStyle: StateFlow<TabletPortraitStyle?> =
+        settingsPreferences.tabletPortraitStyle.stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5000),
+            initialValue = null
+        )
 
     // 播放页小歌词显隐
     val showMiniLyric: StateFlow<Boolean> = settingsPreferences.showMiniLyric.stateIn(

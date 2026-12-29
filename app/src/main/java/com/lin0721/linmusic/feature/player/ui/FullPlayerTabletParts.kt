@@ -29,6 +29,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.derivedStateOf
@@ -36,7 +37,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -48,7 +51,6 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.RectangleShape
-import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
@@ -85,6 +87,7 @@ import com.lin0721.linmusic.core.ui.theme.uiEnter
 import com.lin0721.linmusic.core.ui.theme.uiExit
 import com.lin0721.linmusic.feature.player.presentation.hasDisplayableLyrics
 import kotlin.math.roundToInt
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 
 internal const val TABLET_LYRICS_KEY = "tablet_lyrics"
@@ -130,7 +133,9 @@ internal fun TabletSongInfo(
     likeIconSize: Dp,
     modifier: Modifier = Modifier,
     horizontalPadding: Dp = ActionIconInset,
-    header: (@Composable () -> Unit)? = null
+    header: (@Composable () -> Unit)? = null,
+    likeNextToTitle: Boolean = false,
+    likeGap: Dp = 20.dp
 ) {
     val isPersonalFm = parts.playContext == PlaybackController.CONTEXT_PERSONAL_FM
     Box(modifier = modifier) {
@@ -152,7 +157,9 @@ internal fun TabletSongInfo(
             artistFontSize = artistFontSize,
             likeIconSize = likeIconSize,
             collectedTint = MelodiaColors.TextPrimary,
-            header = header
+            header = header,
+            likeNextToTitle = likeNextToTitle,
+            likeGap = likeGap
         )
     }
 }
@@ -161,7 +168,8 @@ internal fun TabletSongInfo(
 internal fun TabletProgress(
     parts: FullPlayerLayoutParts,
     modifier: Modifier = Modifier,
-    horizontalPadding: Dp = ActionIconInset
+    horizontalPadding: Dp = ActionIconInset,
+    timeBesideTrack: Boolean = false
 ) {
     Box(modifier = modifier) {
         ProgressSection(
@@ -170,7 +178,8 @@ internal fun TabletProgress(
             onSeek = parts.onSeek,
             chorusStartMs = parts.songState.chorusStartMs,
             horizontalPadding = horizontalPadding,
-            trackColor = MelodiaColors.TextPrimary.copy(alpha = 0.2f)
+            trackColor = MelodiaColors.TextPrimary.copy(alpha = 0.2f),
+            timeBesideTrack = timeBesideTrack
         )
     }
 }
@@ -210,7 +219,8 @@ internal fun TabletControls(
             onSleepTimerClick = parts.onSleepTimerClick,
             onDislikeNotSupported = parts.onDislikeNotSupported,
             playButtonSize = playButtonSize,
-            horizontalPadding = horizontalPadding
+            horizontalPadding = horizontalPadding,
+            accentTint = MelodiaColors.TextPrimary
         )
     }
 }
@@ -220,7 +230,8 @@ internal fun TabletActions(
     parts: FullPlayerLayoutParts,
     showLyricsControls: Boolean,
     modifier: Modifier = Modifier,
-    horizontalPadding: Dp = 0.dp
+    horizontalPadding: Dp = 0.dp,
+    packToEnd: Boolean = false
 ) {
     Box(modifier = modifier) {
         ActionButtons(
@@ -248,7 +259,8 @@ internal fun TabletActions(
             onSpeedClick = parts.onSpeedClick,
             bottomPadding = 0.dp,
             horizontalPadding = horizontalPadding,
-            useTextColorAccent = true
+            accentTint = MelodiaColors.TextPrimary,
+            packToEnd = packToEnd
         )
     }
 }
@@ -262,7 +274,8 @@ internal fun TabletTopEndButtons(
     onOpenFullScreenLyrics: () -> Unit,
     onMoreClick: () -> Unit,
     modifier: Modifier = Modifier,
-    iconSize: Dp = 23.dp
+    iconSize: Dp = 23.dp,
+    aiGuideInactiveAlpha: Float = 0.7f
 ) {
     Row(
         modifier = modifier,
@@ -278,7 +291,7 @@ internal fun TabletTopEndButtons(
                     Icon(
                         imageVector = MelodiaIcons.Sparkle,
                         contentDescription = S.player.aiGuide.buttonTitle,
-                        tint = if (aiGuideActive) MelodiaColors.TextPrimary else MelodiaColors.TextPrimary.copy(alpha = 0.7f),
+                        tint = if (aiGuideActive) MelodiaColors.TextPrimary else MelodiaColors.TextPrimary.copy(alpha = aiGuideInactiveAlpha),
                         modifier = Modifier.size(iconSize)
                     )
                 }
@@ -336,11 +349,15 @@ internal fun TabletSourceText(
                 fontSize = 14.sp,
                 fontWeight = FontWeight.SemiBold,
                 maxLines = 1,
-                overflow = TextOverflow.Ellipsis
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f, fill = false)
             )
         }
     }
 }
+
+// 横屏顶部右上角最多三个 36dp 按钮加上间距与外边距的占位宽度
+internal val TopEndButtonsReserveWidth = 128.dp
 
 // 封面顶部按钮区域的过渡层；浅色外观下封面越深提得越亮，深色图标才看得清
 private fun topScrimBrush(color: Color, coverBase: Color, isDark: Boolean): Brush {
@@ -349,17 +366,12 @@ private fun topScrimBrush(color: Color, coverBase: Color, isDark: Boolean): Brus
     return Brush.verticalGradient(*smoothFadeStops(0.12f, 1f, color.copy(alpha = color.alpha * strength)))
 }
 
+// 切歌封面与动态封面的公用内容；圆角只由外层容器裁一次
 @Composable
-internal fun TabletCoverLayer(
+private fun TabletCoverContent(
     parts: FullPlayerLayoutParts,
     env: TabletPlayerEnv,
-    verticalMask: () -> Brush,
-    horizontalMask: Brush?,
-    topScrimColor: Color,
-    topScrimIsDark: Boolean,
-    modifier: Modifier = Modifier,
-    shape: Shape = RectangleShape,
-    showTopScrim: Boolean = true
+    modifier: Modifier = Modifier
 ) {
     val motion = LocalUiMotion.current
     var isDynamicCoverReady by remember { mutableStateOf(false) }
@@ -374,13 +386,59 @@ internal fun TabletCoverLayer(
         animationSpec = motion.tween(durationMillis = if (showDynamicCover) 380 else 260),
         label = "tablet_dynamic_cover_alpha"
     )
+
+    Box(modifier = modifier) {
+        SwipeToSkipCover(
+            coverUrl = parts.coverUrl,
+            previousCoverUrl = parts.previousCoverUrl,
+            nextCoverUrl = parts.nextCoverUrl,
+            onConfirmPrevious = parts.onSwipeToPrevious,
+            onConfirmNext = parts.onPlayNext,
+            currentKey = parts.currentKey,
+            previousKey = parts.previousKey,
+            nextKey = parts.nextKey,
+            contentScale = ContentScale.Crop,
+            shape = RectangleShape,
+            elevation = 0.dp,
+            modifier = Modifier.fillMaxSize(),
+            onCancelPending = parts.onCancelSkip,
+            queueTarget = parts.queueTarget,
+            onLongClick = if (env.isStaticCoverInteractive) parts.onCoverLongClick else null
+        )
+        if (env.dynamicCoverEnabled || dynamicCoverAlpha > 0f) {
+            DynamicCoverBackground(
+                videoUrl = if (env.dynamicCoverEnabled) env.dynamicCoverUrl else null,
+                cacheKey = if (env.dynamicCoverEnabled) env.dynamicCoverCacheKey else null,
+                shouldPlay = parts.isPlaying && !env.isLyricsFullScreen && env.isPlayerVisible,
+                onVideoReadyChanged = { isDynamicCoverReady = it },
+                onPlaybackFailed = env.onDynamicCoverPlaybackFailed,
+                alphaProvider = { dynamicCoverAlpha },
+                showScrim = false,
+                modifier = Modifier.fillMaxSize()
+            )
+        }
+    }
+}
+
+@Composable
+internal fun TabletCoverLayer(
+    parts: FullPlayerLayoutParts,
+    env: TabletPlayerEnv,
+    verticalMask: () -> Brush,
+    horizontalMask: Brush?,
+    topScrimColor: Color,
+    topScrimIsDark: Boolean,
+    modifier: Modifier = Modifier
+) {
     val coverBase = parts.colors.base
     val scrimBrush = remember(topScrimColor, coverBase, topScrimIsDark) {
         topScrimBrush(topScrimColor, coverBase, topScrimIsDark)
     }
 
-    Box(modifier = modifier.clip(shape)) {
-        Box(
+    Box(modifier = modifier) {
+        TabletCoverContent(
+            parts = parts,
+            env = env,
             modifier = Modifier
                 .fillMaxSize()
                 .graphicsLayer { alpha = (1f - env.mvBackgroundAlphaProvider()).coerceIn(0f, 1f) }
@@ -388,53 +446,70 @@ internal fun TabletCoverLayer(
                     verticalMask = verticalMask,
                     horizontalMask = horizontalMask
                 )
-        ) {
-            SwipeToSkipCover(
-                coverUrl = parts.coverUrl,
-                previousCoverUrl = parts.previousCoverUrl,
-                nextCoverUrl = parts.nextCoverUrl,
-                onConfirmPrevious = parts.onSwipeToPrevious,
-                onConfirmNext = parts.onPlayNext,
-                currentKey = parts.currentKey,
-                previousKey = parts.previousKey,
-                nextKey = parts.nextKey,
-                contentScale = ContentScale.Crop,
-                shape = shape,
-                elevation = 0.dp,
-                modifier = Modifier.fillMaxSize(),
-                onCancelPending = parts.onCancelSkip,
-                queueTarget = parts.queueTarget,
-                onLongClick = if (env.isStaticCoverInteractive) parts.onCoverLongClick else null
-            )
-            if (env.dynamicCoverEnabled || dynamicCoverAlpha > 0f) {
-                DynamicCoverBackground(
-                    videoUrl = if (env.dynamicCoverEnabled) env.dynamicCoverUrl else null,
-                    cacheKey = if (env.dynamicCoverEnabled) env.dynamicCoverCacheKey else null,
-                    shouldPlay = parts.isPlaying && !env.isLyricsFullScreen && env.isPlayerVisible,
-                    onVideoReadyChanged = { isDynamicCoverReady = it },
-                    onPlaybackFailed = env.onDynamicCoverPlaybackFailed,
-                    alphaProvider = { dynamicCoverAlpha },
-                    showScrim = false,
-                    modifier = Modifier.fillMaxSize()
-                )
-            }
-        }
-
-        if (showTopScrim) {
-            Box(
-                modifier = Modifier
-                    .align(Alignment.TopStart)
-                    .fillMaxWidth()
-                    .height(190.dp)
-                    .graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
-                    .drawWithContent {
-                        drawRect(brush = scrimBrush)
-                        if (horizontalMask != null) {
-                            drawRect(brush = horizontalMask, blendMode = BlendMode.DstIn)
-                        }
+        )
+        Box(
+            modifier = Modifier
+                .align(Alignment.TopStart)
+                .fillMaxWidth()
+                .height(190.dp)
+                .graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
+                .drawWithContent {
+                    drawRect(brush = scrimBrush)
+                    if (horizontalMask != null) {
+                        drawRect(brush = horizontalMask, blendMode = BlendMode.DstIn)
                     }
-            )
-        }
+                }
+        )
+    }
+}
+
+// 无渐隐、无顶层遮罩的圆角小封面，供唱片封套与歌词主场复用
+@Composable
+internal fun TabletRoundedCover(
+    parts: FullPlayerLayoutParts,
+    env: TabletPlayerEnv,
+    modifier: Modifier = Modifier,
+    cornerRadius: Dp = 10.dp
+) {
+    TabletCoverContent(
+        parts = parts,
+        env = env,
+        modifier = modifier
+            .clip(RoundedCornerShape(cornerRadius))
+            .graphicsLayer { alpha = (1f - env.mvBackgroundAlphaProvider()).coerceIn(0f, 1f) }
+    )
+}
+
+// 横屏三种样式共用的歌词字号、显示开关与 AI 导听状态
+@Stable
+internal class TabletLandscapeLyricsState(
+    val fontSize: Int,
+    val showLyricsArea: Boolean,
+    aiGuideState: MutableState<Boolean>
+) {
+    var showAiGuide by aiGuideState
+}
+
+@Composable
+internal fun rememberTabletLandscapeLyricsState(
+    parts: FullPlayerLayoutParts,
+    defaultFontSize: Float
+): TabletLandscapeLyricsState {
+    val lyricsSettings = rememberLyricsDisplaySettings()
+    val fontSize = remember(lyricsSettings.fontSize, defaultFontSize) {
+        calculateTabletLyricFontSize(lyricsSettings.fontSize.toFloat(), defaultFontSize).toInt()
+    }
+    val showLyricsArea = rememberLyricsAreaVisible(parts.songState, parts.podcast.isPodcast)
+    val aiGuideState = remember { mutableStateOf(false) }
+    LaunchedEffect(showLyricsArea, parts.currentKey) {
+        if (!showLyricsArea) aiGuideState.value = false
+    }
+    return remember(fontSize, showLyricsArea, aiGuideState) {
+        TabletLandscapeLyricsState(
+            fontSize = fontSize,
+            showLyricsArea = showLyricsArea,
+            aiGuideState = aiGuideState
+        )
     }
 }
 
@@ -451,14 +526,17 @@ internal fun TabletLyricsCardsColumn(
     infoCards: LazyListScope.() -> Unit,
     modifier: Modifier = Modifier,
     columnState: LazyListState = rememberLazyListState(),
-    blockDragToClose: Boolean = !env.allowDragToClose,
     bottomFadeHeight: Dp = 0.dp,
     bottomSpacer: Dp = env.navBarBottom
 ) {
     val motion = LocalUiMotion.current
     val scope = rememberCoroutineScope()
     val showBackToLyrics by remember(showLyricsArea) {
-        derivedStateOf { showLyricsArea && columnState.firstVisibleItemIndex > 0 }
+        derivedStateOf {
+            val lyricsHeight = columnState.layoutInfo.visibleItemsInfo.firstOrNull { it.index == 0 }?.size ?: 0
+            showLyricsArea &&
+                (columnState.firstVisibleItemIndex > 0 || columnState.firstVisibleItemScrollOffset > lyricsHeight / 2)
+        }
     }
     val isScrolled by remember { derivedStateOf { columnState.canScrollBackward } }
     // 歌词和各张卡片先后到达并插在前面，停在顶部时要留在顶部，否则会跟着旧卡片往下滚
@@ -466,8 +544,14 @@ internal fun TabletLyricsCardsColumn(
         val isAtTop = columnState.firstVisibleItemIndex == 0 && columnState.firstVisibleItemScrollOffset == 0
         if (isAtTop && !columnState.isScrollInProgress) columnState.requestScrollToItem(0)
     }
-    val scrollGuard = remember(blockDragToClose) {
-        if (!blockDragToClose) {
+    // 切歌时旧卡片先被撤走，列表会停在半截位置，统一回到顶部
+    val latestTrackKey by rememberUpdatedState(parts.currentKey)
+    LaunchedEffect(columnState) {
+        // 单独起协程，滚动被手指打断时不会连带停掉监听
+        snapshotFlow { latestTrackKey }.drop(1).collect { launch { motion.scrollToItem(columnState, 0) } }
+    }
+    val scrollGuard = remember(env.allowDragToClose) {
+        if (env.allowDragToClose) {
             null
         } else {
             object : NestedScrollConnection {
@@ -504,6 +588,7 @@ internal fun TabletLyricsCardsColumn(
                         onLyricClick = { line -> parts.onSeek(line.timeMs) },
                         onSeek = parts.onSeek,
                         fontSizeOverride = fontSizeOverride,
+                        loadingColor = MelodiaColors.TextSecondary,
                         showAiGuide = showAiGuide,
                         aiGuideTrack = env.aiGuideTrack,
                         aiGuideViewModel = parts.aiGuideViewModel,

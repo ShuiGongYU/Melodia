@@ -144,6 +144,7 @@ import com.lin0721.linmusic.core.player.QueueSourceDestination
 import com.lin0721.linmusic.core.player.resolveQueueSourceDestination
 import com.lin0721.linmusic.core.preferences.FullPlayerCard
 import com.lin0721.linmusic.core.preferences.SettingsPreferences
+import com.lin0721.linmusic.core.preferences.TabletPortraitStyle
 import com.lin0721.linmusic.core.ui.theme.uiTween
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.haze
@@ -2037,6 +2038,10 @@ private fun FullPlayerTabletHost(
         MelodiaColors.TextPrimary.copy(alpha = 0.07f)
             .compositeOver(tabletPlayerBaseColor(parts.colors.base, MelodiaColors.IsDark))
     }
+    val landscapeStyle by viewModel.tabletLandscapeStyle.collectAsStateWithLifecycle()
+    val portraitStyle by viewModel.tabletPortraitStyle.collectAsStateWithLifecycle()
+    val currentLandscapeStyle = landscapeStyle
+    val currentPortraitStyle = portraitStyle
     Box(
         modifier = tabletModifier
             .then(if (isCoverBackdrop(CoverGroup.PLAYER)) Modifier else Modifier.haze(hazeState))
@@ -2045,70 +2050,75 @@ private fun FullPlayerTabletHost(
                 if (!lyricsCoverage.isCovering || lyricsBackDismissState.fraction > 0f) drawContent()
             }
     ) {
-        FullPlayerTabletLayout(
-            isLandscape = isLandscape,
-            parts = parts,
-            listState = listState,
-            statusBarTop = statusBarTop,
-            navBarBottom = navBarBottom,
-            allCardsHidden = allCardsHidden,
-            showInfoCards = showInfoCards,
-            allowDragToClose = allowDragToClose,
-            isPlayerVisible = isPlayerVisible,
-            isLyricsFullScreen = isLyricsFullScreen,
-            dynamicCoverEnabled = dynamicCoverEnabled,
-            dynamicCoverUrl = dynamicCoverUrl,
-            dynamicCoverCacheKey = dynamicCoverCacheKey,
-            onDynamicCoverPlaybackFailed = viewModel::onDynamicCoverPlaybackFailed,
-            mvBackgroundAlphaProvider = mvBackgroundAlphaProvider,
-            isStaticCoverInteractive = isStaticCoverInteractive,
-            onMvFitCenterYChange = onMvFitCenterYChange,
-            aiGuideTrack = aiGuideTrack,
-            onLyricsVisibleChange = onLyricsVisibleChange,
-            onDragStart = onDragStart,
-            onDragDelta = onDragDelta,
-            onDragRelease = onDragRelease,
-            infoCards = {
-                fullPlayerInfoGrid(
-                    songState = songDetailState,
-                    colors = parts.colors,
-                    commentsState = commentsState,
-                    cardLayout = cardLayout,
-                    cardEntries = cardEntries,
-                    onCommentsClick = parts.onCommentsClick,
-                    onRetryComments = viewModel::retryComments,
-                    onFollowArtistClick = { artistId -> viewModel.toggleArtistFollow(artistId) },
-                    onArtistClick = onCardArtistClick,
-                    onAlbumClick = onCardAlbumClick,
-                    onSelectArtist = { index -> viewModel.selectArtist(index) },
-                    onEditCardsClick = onEditCardsClick,
-                    cardColor = cardColor
-                )
-            },
-            modifier = Modifier.fillMaxSize()
-        )
-        if (!isLandscape) {
-            FullPlayerTopBar(
-                onClose = parts.onClose,
-                title = parts.title,
-                artist = parts.artist,
-                showTitle = scrollMetrics.showTitleInBar && showInfoCards,
-                isPlaying = parts.isPlaying,
-                onTogglePlay = parts.onTogglePlay,
-                isLiked = if (parts.podcast.isPodcast) parts.podcast.subscribed else parts.songState.isLiked,
-                isPodcast = parts.podcast.isPodcast,
-                onToggleLike = if (parts.podcast.isPodcast) parts.onToggleSubscribe else parts.onToggleLike,
-                backgroundColor = tabletPlayerBaseColor(parts.colors.base, outerIsDark),
-                currentPositionProvider = parts.currentPositionProvider,
-                duration = parts.duration,
-                onArtistClick = parts.onArtistClick,
-                modifier = Modifier.draggable(
-                    orientation = Orientation.Vertical,
-                    state = rememberDraggableState(onDragDelta),
-                    onDragStarted = { onDragStart() },
-                    onDragStopped = { velocity -> onDragRelease(velocity) }
-                )
+        if (currentLandscapeStyle != null && currentPortraitStyle != null) {
+            FullPlayerTabletLayout(
+                isLandscape = isLandscape,
+                landscapeStyle = currentLandscapeStyle,
+                portraitStyle = currentPortraitStyle,
+                parts = parts,
+                listState = listState,
+                statusBarTop = statusBarTop,
+                navBarBottom = navBarBottom,
+                allCardsHidden = allCardsHidden,
+                showInfoCards = showInfoCards,
+                allowDragToClose = allowDragToClose,
+                isPlayerVisible = isPlayerVisible,
+                isLyricsFullScreen = isLyricsFullScreen,
+                dynamicCoverEnabled = dynamicCoverEnabled,
+                dynamicCoverUrl = dynamicCoverUrl,
+                dynamicCoverCacheKey = dynamicCoverCacheKey,
+                onDynamicCoverPlaybackFailed = viewModel::onDynamicCoverPlaybackFailed,
+                mvBackgroundAlphaProvider = mvBackgroundAlphaProvider,
+                isStaticCoverInteractive = isStaticCoverInteractive,
+                onMvFitCenterYChange = onMvFitCenterYChange,
+                aiGuideTrack = aiGuideTrack,
+                onLyricsVisibleChange = onLyricsVisibleChange,
+                onDragStart = onDragStart,
+                onDragDelta = onDragDelta,
+                onDragRelease = onDragRelease,
+                infoCards = {
+                    fullPlayerInfoGrid(
+                        songState = songDetailState,
+                        colors = parts.colors,
+                        commentsState = commentsState,
+                        cardLayout = cardLayout,
+                        cardEntries = cardEntries,
+                        onCommentsClick = parts.onCommentsClick,
+                        onRetryComments = viewModel::retryComments,
+                        onFollowArtistClick = { artistId -> viewModel.toggleArtistFollow(artistId) },
+                        onArtistClick = onCardArtistClick,
+                        onAlbumClick = onCardAlbumClick,
+                        onSelectArtist = { index -> viewModel.selectArtist(index) },
+                        onEditCardsClick = onEditCardsClick,
+                        cardColor = cardColor
+                    )
+                },
+                modifier = Modifier.fillMaxSize()
             )
+            // 竖屏歌词主场顶部歌名常驻，不再盖顶栏
+            if (!isLandscape && currentPortraitStyle != TabletPortraitStyle.LYRICS) {
+                FullPlayerTopBar(
+                    onClose = parts.onClose,
+                    title = parts.title,
+                    artist = parts.artist,
+                    showTitle = scrollMetrics.showTitleInBar && showInfoCards,
+                    isPlaying = parts.isPlaying,
+                    onTogglePlay = parts.onTogglePlay,
+                    isLiked = if (parts.podcast.isPodcast) parts.podcast.subscribed else parts.songState.isLiked,
+                    isPodcast = parts.podcast.isPodcast,
+                    onToggleLike = if (parts.podcast.isPodcast) parts.onToggleSubscribe else parts.onToggleLike,
+                    backgroundColor = tabletPlayerBaseColor(parts.colors.base, outerIsDark),
+                    currentPositionProvider = parts.currentPositionProvider,
+                    duration = parts.duration,
+                    onArtistClick = parts.onArtistClick,
+                    modifier = Modifier.draggable(
+                        orientation = Orientation.Vertical,
+                        state = rememberDraggableState(onDragDelta),
+                        onDragStarted = { onDragStart() },
+                        onDragStopped = { velocity -> onDragRelease(velocity) }
+                    )
+                )
+            }
         }
     }
 }
