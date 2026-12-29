@@ -161,7 +161,7 @@ internal fun calculateTabletSleeveMetrics(
     val coverSize = minOf(520f, maxCoverW).coerceAtLeast(160f)
     val rightColumnStart = (horizontalPadding + coverSize + columnGap)
         .coerceAtMost((safeW - horizontalPadding - 200f).coerceAtLeast(horizontalPadding + coverSize + 16f))
-    val centerControlsWidth = minOf(372f, (safeW - horizontalPadding * 2f) * 0.46f).coerceAtLeast(220f)
+    val centerControlsWidth = minOf(372f, (safeW - horizontalPadding * 2f) * 0.42f).coerceAtLeast(220f)
     val playButtonSize = if (safeH < 560f) 60f else 72f
 
     return TabletSleeveMetrics(

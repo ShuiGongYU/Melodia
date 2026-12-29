@@ -127,6 +127,7 @@ internal fun LayoutCoordinates.unclippedBoundsInRoot(): Rect = Rect(positionInRo
 internal fun PlayerCoverHandoffOverlay(
     state: PlayerCoverTransitionState,
     coverUrl: String,
+    mvBackgroundAlphaProvider: () -> Float,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -166,7 +167,7 @@ internal fun PlayerCoverHandoffOverlay(
             }
             .graphicsLayer {
                 val p = state.progress().coerceIn(0f, 1f)
-                alpha = if (state.isHandoffActive) 1f else 0f
+                alpha = if (state.isHandoffActive) (1f - mvBackgroundAlphaProvider()).coerceIn(0f, 1f) else 0f
                 clip = true
                 shape = RoundedCornerShape(lerp(sidebarCornerRadius, state.fullscreenCover?.cornerRadius ?: 0.dp, p))
                 shadowElevation = lerp(SidebarCoverElevation, 0.dp, p).toPx()
