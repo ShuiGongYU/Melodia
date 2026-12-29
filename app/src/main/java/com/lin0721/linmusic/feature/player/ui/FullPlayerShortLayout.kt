@@ -318,8 +318,8 @@ fun FullPlayerShortLayout(
                                 onToggleLike = parts.onToggleLike,
                                 isHeartModeAvailable = parts.isHeartModeAvailable,
                                 onToggleIntelligence = parts.onToggleIntelligence,
-                                onSeekBack = { parts.onSeek((parts.currentPositionProvider() - 15_000L).coerceAtLeast(0L)) },
-                                onSeekForward = { parts.onSeek((parts.currentPositionProvider() + 15_000L).coerceAtMost(duration.coerceAtLeast(0L))) },
+                                onSeekBack = parts.onSeekBack,
+                                onSeekForward = parts.onSeekForward,
                                 sleepTimerActive = parts.sleepTimerActive,
                                 onSleepTimerClick = parts.onSleepTimerClick,
                                 onDislikeNotSupported = parts.onDislikeNotSupported
@@ -350,6 +350,7 @@ fun FullPlayerShortLayout(
 
             if (!allCardsHidden) {
                 val cardsListState = rememberLazyListState()
+                KeepCardsAtTop(cardsListState, parts.currentKey)
                 LazyColumn(
                     state = cardsListState,
                     contentPadding = PaddingValues(

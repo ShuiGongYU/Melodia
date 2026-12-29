@@ -1882,7 +1882,8 @@ private fun FullPlayerShortHost(
     // 节目还没取到时沿用上一首排版，避免先闪一下居中
     val isCentered = rememberSettled(
         value = if (isPodcast) !podcastContent.hasCards(currentSongId) else allCardsHidden,
-        isSettled = !isPodcast || parts.podcast.radioId <= 0L || podcastContent.isSettled,
+        isSettled = !isPodcast || podcastContent.hasCards(currentSongId) ||
+            parts.podcast.radioId <= 0L || podcastContent.isSettled,
         initial = false
     )
     FullPlayerShortLayout(

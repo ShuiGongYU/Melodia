@@ -172,9 +172,6 @@ fun FullScreenLyricsView(
     var showShareSheet by remember { mutableStateOf(false) }
     var showAiGuide by remember(initialShowAiGuide) { mutableStateOf(initialShowAiGuide) }
     val isAiGuideAvailable = isAiGuideConfigured && aiGuideTrack != null
-    LaunchedEffect(isAiGuideAvailable) {
-        if (!isAiGuideAvailable) showAiGuide = false
-    }
 
     val scheduleAutoHide: () -> Unit = {
         autoHideJob?.cancel()
@@ -183,6 +180,14 @@ fun FullScreenLyricsView(
                 delay(autoHideDelayMs)
                 areControlsVisible = false
             }
+        }
+    }
+
+    LaunchedEffect(isAiGuideAvailable) {
+        if (!isAiGuideAvailable && showAiGuide) {
+            showAiGuide = false
+            // 横屏打开导听时停掉了自动隐藏，收起后要重新计时
+            if (areControlsVisible) scheduleAutoHide()
         }
     }
 

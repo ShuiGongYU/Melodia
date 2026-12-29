@@ -31,6 +31,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.NonRestartableComposable
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.derivedStateOf
@@ -527,13 +528,15 @@ internal fun TabletRoundedCover(
 internal class TabletLandscapeLyricsState(
     val fontSize: Int,
     val showLyricsArea: Boolean,
-    aiGuideState: MutableState<Boolean>
+    private val isAiGuideAvailable: Boolean,
+    private val aiGuideState: MutableState<Boolean>
 ) {
-    var showAiGuide by aiGuideState
+    // 导听不可用时按钮也不在，不收起就没有入口切回歌词
+    val showAiGuide: Boolean get() = isAiGuideAvailable && aiGuideState.value
 
     // 没有歌词区时没有原位可换，改到全屏里看导听
     fun toggleAiGuide(openFullScreen: () -> Unit) {
-        if (showLyricsArea) showAiGuide = !showAiGuide else openFullScreen()
+        if (showLyricsArea) aiGuideState.value = !aiGuideState.value else openFullScreen()
     }
 }
 
@@ -551,12 +554,31 @@ internal fun rememberTabletLandscapeLyricsState(
     LaunchedEffect(showLyricsArea, parts.currentKey) {
         if (!showLyricsArea) aiGuideState.value = false
     }
-    return remember(fontSize, showLyricsArea, aiGuideState) {
+    return remember(fontSize, showLyricsArea, parts.aiGuideAvailable, aiGuideState) {
         TabletLandscapeLyricsState(
             fontSize = fontSize,
             showLyricsArea = showLyricsArea,
+            isAiGuideAvailable = parts.aiGuideAvailable,
             aiGuideState = aiGuideState
         )
+    }
+}
+
+// 卡片栏停在顶部时留在顶部，切歌后回到顶部；须随列表内容一起重组，不能被跳过
+@Composable
+@NonRestartableComposable
+internal fun KeepCardsAtTop(listState: LazyListState, trackKey: Any) {
+    val motion = LocalUiMotion.current
+    // 各张卡片先后到达并插在前面，不钉住会跟着旧卡片往下滚
+    SideEffect {
+        val isAtTop = listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset == 0
+        if (isAtTop && !listState.isScrollInProgress) listState.requestScrollToItem(0)
+    }
+    // 切歌时旧卡片先被撤走，列表会停在半截位置
+    val latestTrackKey by rememberUpdatedState(trackKey)
+    LaunchedEffect(listState) {
+        // 单独起协程，滚动被手指打断时不会连带停掉监听
+        snapshotFlow { latestTrackKey }.drop(1).collect { launch { motion.scrollToItem(listState, 0) } }
     }
 }
 
@@ -586,17 +608,7 @@ internal fun TabletLyricsCardsColumn(
         }
     }
     val isScrolled by remember { derivedStateOf { columnState.canScrollBackward } }
-    // 歌词和各张卡片先后到达并插在前面，停在顶部时要留在顶部，否则会跟着旧卡片往下滚
-    SideEffect {
-        val isAtTop = columnState.firstVisibleItemIndex == 0 && columnState.firstVisibleItemScrollOffset == 0
-        if (isAtTop && !columnState.isScrollInProgress) columnState.requestScrollToItem(0)
-    }
-    // 切歌时旧卡片先被撤走，列表会停在半截位置，统一回到顶部
-    val latestTrackKey by rememberUpdatedState(parts.currentKey)
-    LaunchedEffect(columnState) {
-        // 单独起协程，滚动被手指打断时不会连带停掉监听
-        snapshotFlow { latestTrackKey }.drop(1).collect { launch { motion.scrollToItem(columnState, 0) } }
-    }
+    KeepCardsAtTop(columnState, parts.currentKey)
     DisposableEffect(columnState) {
         env.lyricsColumnState.value = columnState
         // 骨架淡入淡出时新页先上报、旧页后离开，只清自己那份
