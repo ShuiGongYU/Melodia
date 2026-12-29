@@ -128,7 +128,7 @@ fun FullScreenLyricsShortContent(
     onTouchControls: () -> Unit,
     onClose: () -> Unit,
     onMoreClick: () -> Unit,
-    onToggleAiGuide: () -> Unit,
+    onToggleAiGuide: (() -> Unit)?,
     onOpenAiGuideSettings: () -> Unit,
     onSeek: (Long) -> Unit,
     onTogglePlay: () -> Unit,
@@ -485,7 +485,7 @@ fun FullScreenLyricsShortContent(
                 showAiGuide = showAiGuide,
                 onClose = onClose,
                 onMoreClick = onMoreClick,
-                onToggleAiGuide = if (aiGuideTrack != null) onToggleAiGuide else null
+                onToggleAiGuide = onToggleAiGuide
             )
         }
 

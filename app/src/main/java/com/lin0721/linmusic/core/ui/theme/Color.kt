@@ -104,3 +104,6 @@ val LibraryRankCoverDark = RankCoverColors(
 val ForYouHotColor = Color(0xFFA8642C)
 val ForYouRadarColor = Color(0xFF2F7D73)
 val ForYouRoamingColor = Color(0xFF6A55A3)
+
+// 存储占用图例「AI 导听」
+val AiGuideCacheColor = Color(0xFFFFB3A8)
