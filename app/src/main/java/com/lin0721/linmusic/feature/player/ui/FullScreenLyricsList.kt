@@ -98,6 +98,8 @@ fun FullScreenLyricsList(
     gestureModifier: Modifier,
     modifier: Modifier = Modifier.fillMaxSize(),
     centerFirstLine: Boolean = false,
+    // 按排版后的真实行高居中；字号远大于默认值时，估算行高会让当前行偏到底部
+    centerByMeasuredHeight: Boolean = false,
     topInsetPx: Float = 0f,
     fontSize: Int = 22,
     // 插件声明的歌词样式，在用户设置之上叠加
@@ -119,6 +121,7 @@ fun FullScreenLyricsList(
     userScrollEnabled: Boolean = true,
     onLineTextBounds: ((index: Int, bounds: Rect) -> Unit)? = null,
     maxContentWidth: Dp = 760.dp,
+    loadingColor: Color = MaterialTheme.colorScheme.primary,
     onSeek: (Long) -> Unit,
     onLyricClick: (LyricLine) -> Unit
 ) {
@@ -189,7 +192,7 @@ fun FullScreenLyricsList(
         }
     }
 
-    LaunchedEffect(currentIndex, lyrics, isUserScrolling, viewportHeightPx, fontSize, secondaryMode, lineSpacing, secondarySpacing, centerFirstLine, topInsetPx, springScrollEnabled) {
+    LaunchedEffect(currentIndex, lyrics, isUserScrolling, viewportHeightPx, fontSize, secondaryMode, lineSpacing, secondarySpacing, centerFirstLine, centerByMeasuredHeight, topInsetPx, springScrollEnabled) {
         if (isUserScrolling || viewportHeightPx <= 0f) return@LaunchedEffect
 
         val lyricsChanged = lyrics !== previousLyrics
@@ -233,7 +236,9 @@ fun FullScreenLyricsList(
         }
         if (currentIndex !in lyrics.indices) return@LaunchedEffect
 
-        if (centerFirstLine) {
+        if (centerFirstLine || centerByMeasuredHeight) {
+            // 刚换歌词时布局信息还是旧列表的，等新列表排完再量
+            if (lyricsChanged) withFrameNanos { }
             if (!useSpringScroll) {
                 lazyListState.springScrollToCentre(
                     targetIndex = currentIndex,
@@ -343,7 +348,7 @@ fun FullScreenLyricsList(
             // 切换歌词源时保留当前列表，后台完成后再替换，避免移除列表后重新排版。
             if (isLoading && lyrics.isEmpty()) {
                 CircularProgressIndicator(
-                    color = MaterialTheme.colorScheme.primary,
+                    color = loadingColor,
                     modifier = Modifier.size(32.dp).align(Alignment.Center)
                 )
             } else if (lyrics.isEmpty()) {
@@ -602,13 +607,9 @@ private suspend fun LazyListState.springScrollToCentre(
 
     var visibleItem = layoutInfo.visibleItemsInfo.find { it.index == targetIndex }
 
-    // 目标行不在可见区时先瞬移到附近，再等一帧布局后精确居中
+    // 目标行不在可见区时先瞬移到视口中部，再等一帧布局后精确居中；行高不一，按行数推算会落在视口外
     if (visibleItem == null) {
-        val visibleItems = layoutInfo.visibleItemsInfo
-        val lead = if (visibleItems.isNotEmpty()) {
-            (visibleItems.last().index - visibleItems.first().index + 1).coerceAtLeast(1) / 2
-        } else 0
-        scrollToItem(index = (targetIndex - lead).coerceIn(0, layoutInfo.totalItemsCount - 1), scrollOffset = 0)
+        scrollToItem(index = targetIndex, scrollOffset = -(viewportHeightPx / 2f).roundToInt())
         withFrameNanos { }
         visibleItem = layoutInfo.visibleItemsInfo.find { it.index == targetIndex }
     }

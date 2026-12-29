@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -65,6 +66,7 @@ fun FullPlayerLyricsPane(
     lyricsPadding: LayoutLyricsPadding? = null,
     lyricsMaxWidth: Float? = null,
     fontSizeOverride: Int? = null,
+    loadingColor: Color = MaterialTheme.colorScheme.primary,
     showAiGuide: Boolean = false,
     aiGuideTrack: AiGuideTrack? = null,
     aiGuideViewModel: AiGuideViewModel? = null,
@@ -158,6 +160,8 @@ fun FullPlayerLyricsPane(
                 highlightColor = lyricColors.unsung ?: highlightColor,
                 lyricsStyle = lyricsStyle,
                 maxContentWidth = maxWidth,
+                centerByMeasuredHeight = fontSizeOverride != null,
+                loadingColor = loadingColor,
                 sungColor = lyricColors.sung,
                 harmonySungColor = lyricColors.harmonySung,
                 harmonyUnsungColor = lyricColors.harmonyUnsung,
