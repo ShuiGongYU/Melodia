@@ -1,7 +1,10 @@
 package com.lin0721.linmusic.feature.player.ui
 
 import android.widget.Toast
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.input.pointer.pointerInput
 import com.lin0721.linmusic.core.aiguide.AiGuideConfig
 import com.lin0721.linmusic.core.aiguide.AiGuideConfigStore
 import com.lin0721.linmusic.core.aiguide.AiGuideTrack
@@ -2048,6 +2051,10 @@ private fun FullPlayerTabletHost(
             // 全屏歌词完整盖住且未处于返回跟手时整页不可见，跳过绘制
             .drawWithContent {
                 if (!lyricsCoverage.isCovering || lyricsBackDismissState.fraction > 0f) drawContent()
+            }
+            // 控件之间的空白没有节点接触摸，拦下来，否则会点到底下的页面
+            .pointerInput(Unit) {
+                awaitEachGesture { awaitFirstDown(requireUnconsumed = false) }
             }
     ) {
         if (currentLandscapeStyle != null && currentPortraitStyle != null) {
