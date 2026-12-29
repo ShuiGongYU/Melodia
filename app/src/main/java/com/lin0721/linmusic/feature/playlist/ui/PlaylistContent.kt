@@ -6,19 +6,12 @@ import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
-import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
-import com.lin0721.linmusic.core.ui.icons.MelodiaIcons
-import com.lin0721.linmusic.core.ui.icons.ChevronRight
-import com.lin0721.linmusic.core.ui.icons.Locate
-import com.lin0721.linmusic.core.ui.theme.MelodiaSpacing
 import com.lin0721.linmusic.feature.playlist.domain.AlbumWork
 import com.lin0721.linmusic.feature.playlist.domain.AlbumWorkListItem
 import com.lin0721.linmusic.feature.playlist.domain.buildAlbumWorkList
@@ -27,23 +20,19 @@ import com.lin0721.linmusic.feature.playlist.domain.findAlbumWorkItemIndex
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.lin0721.linmusic.LocalBottomOverlayInset
-import com.lin0721.linmusic.core.i18n.S
 import com.lin0721.linmusic.core.model.Track
 import com.lin0721.linmusic.core.platform.repository.RankFilter
 import com.lin0721.linmusic.core.platform.repository.UnifiedRankPeriod
+import com.lin0721.linmusic.core.plugin.isPluginCollectionId
 import com.lin0721.linmusic.core.source.MusicPlatform
 import com.lin0721.linmusic.core.ui.back.MelodiaBackHandler
 import com.lin0721.linmusic.core.ui.components.PlaylistCollectItem
@@ -55,15 +44,14 @@ import com.lin0721.linmusic.core.ui.components.SelectionAction
 import com.lin0721.linmusic.core.ui.components.TrackSelectionUi
 import com.lin0721.linmusic.core.ui.theme.LocalUiMotion
 import com.lin0721.linmusic.core.model.PlaylistDetail
-import com.lin0721.linmusic.core.ui.interaction.pressable
 import com.lin0721.linmusic.core.ui.theme.FallbackBase
 import com.lin0721.linmusic.core.ui.theme.LocalMelodiaShortHeight
 import com.lin0721.linmusic.core.ui.theme.MelodiaColors
-import com.lin0721.linmusic.core.ui.theme.MelodiaPress
-import com.lin0721.linmusic.core.ui.theme.PillRadius
+import com.lin0721.linmusic.core.ui.theme.MelodiaOrientationClass
+import com.lin0721.linmusic.core.ui.theme.rememberMelodiaOrientationClass
+import com.lin0721.linmusic.core.ui.theme.usesMelodiaTabletSizing
 import com.lin0721.linmusic.core.ui.theme.headerCoverBase
 import com.lin0721.linmusic.core.ui.theme.melodiaStatusBarTopPadding
-import com.lin0721.linmusic.core.ui.theme.paneBackdrop
 import com.lin0721.linmusic.core.ui.theme.uiEnter
 import com.lin0721.linmusic.core.ui.theme.uiExit
 import kotlinx.coroutines.delay
@@ -72,7 +60,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.Flow
 import com.lin0721.linmusic.core.ui.components.CollectPromptEffect
 import com.lin0721.linmusic.core.ui.components.CollectPromptEvent
-import com.lin0721.linmusic.core.ui.components.LoadMoreError
 import com.lin0721.linmusic.core.ui.components.rememberShowLikedBadge
 import kotlin.math.max
 
@@ -80,6 +67,8 @@ import kotlin.math.max
 private val TOP_BAR_HEIGHT = 56.dp
 // 封面固定尺寸
 private val COVER_MAX_SIZE = 260.dp
+
+private enum class PlaylistLayout { PHONE, PHONE_LANDSCAPE, TABLET_PORTRAIT, TABLET_LANDSCAPE }
 
 // ────────────────────────────────────────────────────────────────────────────
 // 主内容：折叠状态计算 + 各区块装配
@@ -219,6 +208,10 @@ fun PlaylistContent(
         albumWorkItems.any { it is AlbumWorkListItem.Header }
     }
     val showOwnedActionPills = canRemoveFromPlaylist && !isDailyRecommend
+    val isPluginCollection = isPluginCollectionId(playlist.id)
+    val subscribeAllowed = canSubscribe ?: (!isLikedSongsPlaylistView && !canRemoveFromPlaylist && !isPluginCollection)
+    val commentAllowed = canComment ?: !isPluginCollection
+    val shareAllowed = canShare ?: !isPluginCollection
 
     // ── 定位当前播放歌曲：目标不在已加载/未过滤出的范围内时展示悬浮按钮
     val targetTrackId = currentTrackId?.toLongOrNull()
@@ -231,11 +224,32 @@ fun PlaylistContent(
             )
     }
     val isShortHeight = LocalMelodiaShortHeight.current
-    // 曲目行在 LazyColumn 里的起始下标：header + 视条件出现的胶囊行/日期行；矮屏只有专辑的 header 在列表里，日期行固定在列表外
-    val trackListStartIndex = (if (!isShortHeight || isAlbum) 1 else 0) +
+    val windowOrientation = rememberMelodiaOrientationClass()
+    val layout = when {
+        isShortHeight -> PlaylistLayout.PHONE_LANDSCAPE
+        !usesMelodiaTabletSizing -> PlaylistLayout.PHONE
+        windowOrientation == MelodiaOrientationClass.Landscape -> PlaylistLayout.TABLET_LANDSCAPE
+        else -> PlaylistLayout.TABLET_PORTRAIT
+    }
+    // 分栏时头部和日期行固定在列表外，只有手机横屏的专辑头部仍在列表里
+    val dateRowInList = layout == PlaylistLayout.PHONE || layout == PlaylistLayout.TABLET_PORTRAIT
+    val headerInList = dateRowInList || (isShortHeight && isAlbum)
+    var settledLayout by remember { mutableStateOf(layout) }
+    var settledHeaderInList by remember { mutableStateOf(headerInList) }
+    SideEffect {
+        if (settledLayout != layout) {
+            // 列表按 key 找回原来的首行，新布局多出的头部会被顶到视口外，停在头部时要主动回顶
+            val atHeader = listState.firstVisibleItemIndex == 0 &&
+                (settledHeaderInList || listState.firstVisibleItemScrollOffset == 0)
+            if (atHeader) listState.requestScrollToItem(0)
+            settledLayout = layout
+            settledHeaderInList = headerInList
+        }
+    }
+    val trackListStartIndex = (if (headerInList) 1 else 0) +
         (if (showOwnedActionPills) 1 else 0) +
-        (if (playlist.id == -1L && showHistoryDatePicker && !isShortHeight) 1 else 0) +
-        (if (playlist.id == -2L && !isShortHeight) 1 else 0)
+        (if (playlist.id == -1L && showHistoryDatePicker && dateRowInList) 1 else 0) +
+        (if (playlist.id == -2L && dateRowInList) 1 else 0)
 
     val targetIndexInFiltered = remember(filteredTracks, albumWorkItems, hasWorkGroups, targetTrackId) {
         when {
@@ -284,8 +298,12 @@ fun PlaylistContent(
         val info = listState.layoutInfo
         val itemInfo = info.visibleItemsInfo.find { it.index == itemIndex }
         if (itemInfo != null) {
-            //可视区域要从 overlayHeight 之后算起，否则会偏上
-            val overlayHeightPx = if (isShortHeight) 0f else with(density) { overlayHeight.toPx() }
+            // 可视区域顶部：竖屏避开顶栏，平板横屏避开顶部渐隐高度，手机横屏贴顶
+            val overlayHeightPx = when {
+                isShortHeight -> 0f
+                layout == PlaylistLayout.TABLET_LANDSCAPE -> with(density) { TabletTopFadeHeight.toPx() }
+                else -> with(density) { overlayHeight.toPx() }
+            }
             val visibleTop = info.viewportStartOffset + overlayHeightPx
             val visibleCenter = (visibleTop + info.viewportEndOffset) / 2f
             val itemCenter = itemInfo.offset + itemInfo.size / 2f
@@ -328,8 +346,11 @@ fun PlaylistContent(
     val pageCoordinates = remember { arrayOfNulls<LayoutCoordinates>(1) }
     val onPlayButtonPositioned: (LayoutCoordinates) -> Unit = { button ->
         val page = pageCoordinates[0]
-        if (page?.isAttached == true && listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset == 0) {
-            playButtonBaselineYPx = page.localPositionOf(button).y
+        val scrollOffset = listState.firstVisibleItemScrollOffset
+        // 在分栏布局里滚动过再转回来，头部首次出现时已不在顶部，补上滚动量当基准
+        val canMeasure = scrollOffset == 0 || playButtonBaselineYPx == Float.MAX_VALUE
+        if (page?.isAttached == true && listState.firstVisibleItemIndex == 0 && canMeasure) {
+            playButtonBaselineYPx = page.localPositionOf(button).y + scrollOffset
         }
     }
     var activeSongMoreOptions by remember { mutableStateOf<Track?>(null) }
@@ -486,9 +507,82 @@ fun PlaylistContent(
             selectionActions = selectionActions,
             onToggleSelectAll = onToggleSelectAll,
             onExitSelection = onExitSelection,
-            canSubscribe = canSubscribe ?: (!isLikedSongsPlaylistView && !canRemoveFromPlaylist && !com.lin0721.linmusic.core.plugin.isPluginCollectionId(playlist.id)),
-            canComment = canComment ?: !com.lin0721.linmusic.core.plugin.isPluginCollectionId(playlist.id),
-            canShare = canShare ?: !com.lin0721.linmusic.core.plugin.isPluginCollectionId(playlist.id),
+            canSubscribe = subscribeAllowed,
+            canComment = commentAllowed,
+            canShare = shareAllowed,
+            isKugou = isKugou,
+            platform = platform,
+            overlayLikedHeart = overlayLikedHeart,
+            rank = rank,
+            onSelectRankPeriod = onSelectRankPeriod,
+            onSelectRankFilter = onSelectRankFilter,
+            onRetryRankSwitch = onRetryRankSwitch,
+            onRefreshRecommendations = onRefreshRecommendations,
+            onAddRecommendSong = onAddRecommendSong
+        )
+    } else if (layout == PlaylistLayout.TABLET_LANDSCAPE) {
+        PlaylistTabletLandscapeContent(
+            playlist = playlist,
+            isAlbum = isAlbum,
+            isDailyRecommend = isDailyRecommend,
+            totalTrackCount = totalTrackCount,
+            filteredTracks = filteredTracks,
+            trackItems = trackItems,
+            listState = listState,
+            currentTrackId = currentTrackId,
+            isPlaying = isPlaying,
+            showTrackIndex = showTrackIndex,
+            recommendedSongs = recommendedSongs,
+            statusBarHeight = statusBarHeight,
+            overlayHeight = overlayHeight,
+            dominantColor = dominantColor,
+            onColorCalculated = { dominantColor = it },
+            searchQuery = searchQuery,
+            onSearchQueryChange = { searchQuery = it },
+            searchBarRevealState = searchBarRevealState,
+            sortOption = sortOption,
+            onSortOptionReset = { sortOption = PlaylistSortOption.DEFAULT },
+            onOpenSortSheet = { showSortSheet = true },
+            onBack = onBack,
+            onPlayRecommendedSong = onPlayRecommendedSong,
+            onAddToPlayNext = onAddToPlayNext,
+            onPlayAll = onPlayAll,
+            onShuffleToggle = onShuffleToggle,
+            isShuffleActive = isShuffleActive,
+            isCurrentlyPlayingThis = isCurrentlyPlayingThis,
+            isSubscribed = isSubscribed,
+            onSubscribeClick = onSubscribeClick,
+            onCommentsClick = onCommentsClick,
+            onMoreClick = onMoreClick,
+            isLikedSongsPlaylistView = isLikedSongsPlaylistView,
+            canRemoveFromPlaylist = canRemoveFromPlaylist,
+            onShareClick = onShareClick,
+            onDownloadClick = onDownloadClick,
+            onCreatorClick = onCreatorClick,
+            artistEntityIds = artistEntityIds,
+            onArtistClick = openAlbumArtist,
+            historyDates = historyDates,
+            historySongsLoading = historySongsLoading,
+            showHistoryDatePicker = showHistoryDatePicker,
+            selectedHistoryDate = selectedHistoryDate,
+            onSelectedHistoryDateChange = onSelectedHistoryDateChange,
+            onLoadHistoryDetail = onLoadHistoryDetail,
+            onLoadDailyRecommend = onLoadDailyRecommend,
+            onAddMusicClick = onAddMusicClick,
+            onEditOrderClick = onEditOrderClick,
+            onEditInfoClick = onEditInfoClick,
+            isLoadingMoreTracks = isLoadingMoreTracks,
+            loadMoreTracksError = loadMoreTracksError,
+            onLoadMoreTracks = onLoadMoreTracks,
+            showLocateButton = showLocateButton,
+            onLocateClick = locateCurrentTrack,
+            selectionUi = selectionUi,
+            selectionActions = selectionActions,
+            onToggleSelectAll = onToggleSelectAll,
+            onExitSelection = onExitSelection,
+            canSubscribe = subscribeAllowed,
+            canComment = commentAllowed,
+            canShare = shareAllowed,
             isKugou = isKugou,
             platform = platform,
             overlayLikedHeart = overlayLikedHeart,
@@ -517,6 +611,44 @@ fun PlaylistContent(
                         enter   = uiEnter(fadeIn() + expandVertically(expandFrom = Alignment.Top)),
                         exit    = uiExit(fadeOut() + shrinkVertically(shrinkTowards = Alignment.Top))
                     ) {
+                        if (layout == PlaylistLayout.TABLET_PORTRAIT) {
+                            PlaylistTabletPortraitHeader(
+                                playlist = playlist,
+                                totalTrackCount = totalTrackCount,
+                                progressProvider = { progress },
+                                overlayHeight = overlayHeight,
+                                dominantColor = dominantColor,
+                                onColorCalculated = { dominantColor = it },
+                                onPlayAll = onPlayAll,
+                                onShuffleToggle = onShuffleToggle,
+                                isShuffleActive = isShuffleActive,
+                                isCurrentlyPlayingThis = isCurrentlyPlayingThis,
+                                isSubscribed = isSubscribed,
+                                onSubscribeClick = onSubscribeClick,
+                                onCommentsClick = onCommentsClick,
+                                onMoreClick = onMoreClick,
+                                isLikedSongsPlaylistView = isLikedSongsPlaylistView,
+                                isOwnedPlaylist = canRemoveFromPlaylist,
+                                onShareClick = onShareClick,
+                                onDownloadClick = onDownloadClick,
+                                selectedHistoryDate = selectedHistoryDate,
+                                onCreatorClick = onCreatorClick,
+                                onPlayButtonPositioned = onPlayButtonPositioned,
+                                canSubscribe = subscribeAllowed,
+                                canComment = commentAllowed,
+                                canShare = shareAllowed,
+                                isKugou = isKugou,
+                                platform = platform,
+                                overlayLikedHeart = overlayLikedHeart,
+                                isAlbum = isAlbum,
+                                artistEntityIds = artistEntityIds,
+                                onArtistClick = openAlbumArtist,
+                                rank = rank,
+                                onSelectRankPeriod = onSelectRankPeriod,
+                                onSelectRankFilter = onSelectRankFilter
+                            )
+                            return@AnimatedVisibility
+                        }
                         if (rank != null) {
                             PlaylistRankHeader(
                                 playlist = playlist,
@@ -557,41 +689,15 @@ fun PlaylistContent(
                             selectedHistoryDate = selectedHistoryDate,
                             onCreatorClick      = onCreatorClick,
                             onPlayButtonPositioned = onPlayButtonPositioned,
-                            canSubscribe = canSubscribe ?: (!isLikedSongsPlaylistView && !canRemoveFromPlaylist && !com.lin0721.linmusic.core.plugin.isPluginCollectionId(playlist.id)),
-                            canComment = canComment ?: !com.lin0721.linmusic.core.plugin.isPluginCollectionId(playlist.id),
-                            canShare = canShare ?: !com.lin0721.linmusic.core.plugin.isPluginCollectionId(playlist.id),
+                            canSubscribe = subscribeAllowed,
+                            canComment = commentAllowed,
+                            canShare = shareAllowed,
                             isKugou = isKugou,
                             platform = platform,
                             overlayLikedHeart = overlayLikedHeart,
                             isAlbum = isAlbum,
                             artistEntityIds = artistEntityIds,
                             onArtistClick = openAlbumArtist
-                        )
-                    }
-                }
-            }
-
-            // 自建歌单快捷操作小胶囊行；搜索展开意图确定后同样淡出收起
-            if (showOwnedActionPills) {
-                item(key = "action_pills") {
-                    AnimatedVisibility(
-                        visible = !searchFullyRevealed,
-                        enter   = uiEnter(fadeIn() + expandVertically(expandFrom = Alignment.Top)),
-                        exit    = uiExit(fadeOut() + shrinkVertically(shrinkTowards = Alignment.Top))
-                    ) {
-                        PlaylistActionPillsRow(
-                            isOwnedPlaylist = canRemoveFromPlaylist,
-                            isTracksEmpty = playlist.tracks.isEmpty(),
-                            currentSortOption = sortOption,
-                            onAddMusicClick = onAddMusicClick,
-                            onEditOrderClick = {
-                                // 拖拽排的是歌单真实顺序。停留在本地排序视图时进入重排，列表会突然跳回默认序，
-                                // 保存后回来又被排序规则盖住看不到结果，因此进入前先把视图切回默认
-                                sortOption = PlaylistSortOption.DEFAULT
-                                onEditOrderClick()
-                            },
-                            onSortClick = { showSortSheet = true },
-                            onEditInfoClick = onEditInfoClick
                         )
                     }
                 }
@@ -619,52 +725,33 @@ fun PlaylistContent(
                 }
             }
 
-            if (historySongsLoading) {
-                item(key = "history_songs_loading") {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(200.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
-                    }
-                }
-            } else if (rank != null && rankSwitching) {
-                rankSwitchItem(rank, onRetryRankSwitch)
-            } else {
-                trackItems()
-
-                if (isLoadingMoreTracks) {
-                    item(key = "track_load_more") {
-                        Box(
-                            modifier = Modifier.fillMaxWidth().padding(vertical = 16.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
-                        }
-                    }
-                }
-                loadMoreTracksError?.let { message ->
-                    item(key = "track_load_more_error") { LoadMoreError(message, onLoadMoreTracks) }
-                }
-            }
-
-            // 推荐歌曲板块；搜索展开中不显示，避免跟搜索结果混在一起
-            if (recommendedSongs.isNotEmpty() && !searchFullyRevealed) {
-                playlistRecommendItems(
-                    recommendedSongs         = recommendedSongs,
-                    currentTrackId           = currentTrackId,
-                    isPlaying                = isPlaying,
-                    onRefreshRecommendations = onRefreshRecommendations,
-                    onPlaySong               = onPlayRecommendedSong,
-                    onAddRecommendSong       = onAddRecommendSong,
-                    showIndex                = showTrackIndex,
-                    onSwipeToQueue           = onAddToPlayNext
-                )
-            }
-
-            searchRevealBottomSpacer(searchBarRevealState)
+            playlistBodyItems(
+                playlist = playlist,
+                showOwnedActionPills = showOwnedActionPills,
+                searchFullyRevealed = searchFullyRevealed,
+                sortOption = sortOption,
+                onAddMusicClick = onAddMusicClick,
+                onEditOrderClick = onEditOrderClick,
+                onSortOptionReset = { sortOption = PlaylistSortOption.DEFAULT },
+                onOpenSortSheet = { showSortSheet = true },
+                onEditInfoClick = onEditInfoClick,
+                historySongsLoading = historySongsLoading,
+                rank = rank,
+                onRetryRankSwitch = onRetryRankSwitch,
+                trackItems = trackItems,
+                isLoadingMoreTracks = isLoadingMoreTracks,
+                loadMoreTracksError = loadMoreTracksError,
+                onLoadMoreTracks = onLoadMoreTracks,
+                recommendedSongs = recommendedSongs,
+                currentTrackId = currentTrackId,
+                isPlaying = isPlaying,
+                onRefreshRecommendations = onRefreshRecommendations,
+                onPlayRecommendedSong = onPlayRecommendedSong,
+                onAddRecommendSong = onAddRecommendSong,
+                onAddToPlayNext = onAddToPlayNext,
+                searchBarRevealState = searchBarRevealState,
+                recommendShowIndex = showTrackIndex
+            )
         }
 
         // ── 2. 搜索栏浮层：隐藏时整体位移到屏幕外上方，随 revealPx 跟手展开 ─────
@@ -729,29 +816,10 @@ fun PlaylistContent(
 
         // 定位到正在播放的歌曲，只有目标属于本歌单且不在可见范围内才出现
         if (showLocateButton && !selectionUi.active) {
-            FloatingActionButton(
-                onClick = locateCurrentTrack,
-                containerColor = MaterialTheme.colorScheme.primary,
-                shape = CircleShape,
-                modifier = Modifier
-                    .align(Alignment.BottomEnd)
-                    .padding(end = 16.dp, bottom = LocalBottomOverlayInset.current + 16.dp)
-                    .size(48.dp)
-            ) {
-                if (isLoadingMoreTracks) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(20.dp),
-                        color = MaterialTheme.colorScheme.onPrimary,
-                        strokeWidth = 2.dp
-                    )
-                } else {
-                    Icon(
-                        imageVector = MelodiaIcons.Locate,
-                        contentDescription = S.playlist.locatePlayingDesc,
-                        tint = MaterialTheme.colorScheme.onPrimary
-                    )
-                }
-            }
+            PlaylistLocateFab(
+                isLoadingMoreTracks = isLoadingMoreTracks,
+                onClick = locateCurrentTrack
+            )
         }
     }
 

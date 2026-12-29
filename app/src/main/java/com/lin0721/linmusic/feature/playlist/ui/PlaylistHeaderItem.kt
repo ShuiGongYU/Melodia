@@ -2,21 +2,15 @@ package com.lin0721.linmusic.feature.playlist.ui
 
 import androidx.compose.foundation.layout.offset
 import com.lin0721.linmusic.core.ui.components.ShortSplitIconBleed
-import com.lin0721.linmusic.core.ui.components.showsPlatformBadge
-import com.lin0721.linmusic.core.ui.components.PlatformBadge
 import com.lin0721.linmusic.core.source.MusicPlatform
 import com.lin0721.linmusic.core.plugin.isPluginCollectionId
 import com.lin0721.linmusic.core.ui.components.PlayPauseIcon
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -24,61 +18,36 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextLinkStyles
 import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withLink
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import coil3.compose.AsyncImage
-import coil3.compose.SubcomposeAsyncImage
-import coil3.request.ImageRequest
-import coil3.request.crossfade
-import com.lin0721.linmusic.core.download.yearFromEpochMillis
 import com.lin0721.linmusic.core.i18n.S
-import com.lin0721.linmusic.core.ui.components.CoverPlaceholder
-import com.lin0721.linmusic.core.ui.components.CoverPreviewBounds
-import com.lin0721.linmusic.core.ui.components.LikedHeartCoverOverlay
-import com.lin0721.linmusic.core.ui.components.LocalCoverPreview
 import com.lin0721.linmusic.core.ui.components.MelodiaIconButton
-import com.lin0721.linmusic.core.ui.components.toCoverPreviewBounds
-import com.lin0721.linmusic.core.ui.components.toSizedCoverUrl
 import com.lin0721.linmusic.core.ui.theme.MelodiaColors
-import com.lin0721.linmusic.core.ui.theme.RadiusCompact
 import com.lin0721.linmusic.core.ui.theme.MelodiaSpacing
-import com.lin0721.linmusic.core.ui.theme.extractBaseColorFromUrl
 import com.lin0721.linmusic.core.ui.theme.headerCoverBase
 import com.lin0721.linmusic.core.ui.theme.smoothVerticalGradient
 import com.lin0721.linmusic.core.model.Artist
 import com.lin0721.linmusic.core.model.PlaylistDetail
-import com.lin0721.linmusic.core.ui.theme.themedShadow
 import com.lin0721.linmusic.core.ui.theme.uiTween
 import com.lin0721.linmusic.core.ui.icons.MelodiaIcons
 import com.lin0721.linmusic.core.ui.icons.CheckCircleFilled
 import com.lin0721.linmusic.core.ui.icons.Shuffle
 import com.lin0721.linmusic.core.ui.icons.AddCircle
-import com.lin0721.linmusic.core.ui.icons.ChevronRight
 import com.lin0721.linmusic.core.ui.icons.Download
 import com.lin0721.linmusic.core.ui.icons.MoreVert
 import com.lin0721.linmusic.core.ui.icons.Share
 import com.lin0721.linmusic.core.ui.icons.Comment
-import com.lin0721.linmusic.core.ui.components.platformScopedLabel
 
 // ────────────────────────────────────────────────────────────────────────────
 // 全出血 Hero（LazyColumn Item 1）
@@ -122,12 +91,8 @@ fun PlaylistHeaderItem(
     artistEntityIds: Map<Long, String> = emptyMap(),
     onArtistClick: (Long) -> Unit = {}
 ) {
-    val p = S.playlist
-    val common = S.common
     var showDescriptionSheet by remember { mutableStateOf(false) }
-    var hasDescOverflow by remember(playlist.description) { mutableStateOf(false) }
 
-    val displayDateStr = rememberHistoryDateLabel(selectedHistoryDate)
     // 只有标题随折叠渐隐（40%-80%），跟顶栏小标题的淡入
     // 区间（60%-100%）有重叠形成交错过渡；创建者/简介/歌曲数/操作按钮不做特殊处理，
     // 当作普通内容随手指滚动划走即可
@@ -151,196 +116,61 @@ fun PlaylistHeaderItem(
                 .padding(top = statusBarHeight + MelodiaSpacing.md, bottom = MelodiaSpacing.md),
             contentAlignment = Alignment.Center
         ) {
-            val context = LocalContext.current
-            val coverPreview = LocalCoverPreview.current
-            val haptic = LocalHapticFeedback.current
-            var coverBounds by remember { mutableStateOf<CoverPreviewBounds?>(null) }
-            val cachedCoverUrl = playlist.coverImgUrl.toSizedCoverUrl("400y400") ?: ""
-            val coverRequest = remember(cachedCoverUrl) {
-                ImageRequest.Builder(context)
-                    .data(cachedCoverUrl.ifBlank { null })
-                    .crossfade(true)
-                    .build()
-            }
-            // 取色跟封面显示解码完全脱钩，单独发一次固定尺寸的请求
-            LaunchedEffect(playlist.coverImgUrl) {
-                if (playlist.coverImgUrl.isNotEmpty()) {
-                    onColorCalculated(extractBaseColorFromUrl(context, playlist.coverImgUrl))
+            PlaylistCoverCard(
+                coverUrl = playlist.coverImgUrl,
+                title = playlist.name,
+                coverSize = coverSize,
+                onColorCalculated = onColorCalculated,
+                overlayLikedHeart = overlayLikedHeart,
+                modifier = Modifier.graphicsLayer {
+                    alpha = 1f - (progressProvider() / 0.65f).coerceIn(0f, 1f)
                 }
-            }
-            Box(
-                modifier = Modifier
-                    .size(coverSize)
-                    .onGloballyPositioned { coverBounds = it.toCoverPreviewBounds() }
-                    .graphicsLayer {
-                        alpha = 1f - (progressProvider() / 0.65f).coerceIn(0f, 1f)
-                    }
-                    .themedShadow(elevation = 16.dp, shape = RoundedCornerShape(RadiusCompact), clip = false)
-                    .clip(RoundedCornerShape(RadiusCompact))
-                    .then(
-                        if (playlist.coverImgUrl.isNotBlank()) {
-                            Modifier.pointerInput(cachedCoverUrl, playlist.name) {
-                                detectTapGestures(
-                                    onLongPress = {
-                                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                        coverPreview.open(cachedCoverUrl, playlist.name, coverBounds)
-                                    }
-                                )
-                            }
-                        } else {
-                            Modifier
-                        }
-                    )
-            ) {
-                SubcomposeAsyncImage(
-                    model              = coverRequest,
-                    contentDescription = playlist.name,
-                    contentScale       = ContentScale.Crop,
-                    loading            = { CoverPlaceholder() },
-                    error              = { CoverPlaceholder() },
-                    modifier           = Modifier.fillMaxSize()
-                )
-                if (overlayLikedHeart && playlist.coverImgUrl.isNotBlank()) {
-                    LikedHeartCoverOverlay(coverSize)
-                }
-            }
+            )
         }
 
         // 歌单信息与操作行：普通内容，随列表正常滚动划走，不做特殊处理
-        Column(modifier = Modifier.padding(horizontal = MelodiaSpacing.md)) {
-                    Text(playlist.name, color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Bold,
-                        fontSize = 22.sp, maxLines = 2, overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.graphicsLayer {
-                            alpha = 1f - ((progressProvider() - 0.4f) / 0.4f).coerceIn(0f, 1f)
-                        })
-                    Spacer(Modifier.height(6.dp))
-                    if (playlist.id == -1L) {
-                        Text(displayDateStr, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
-                    } else if (playlist.id == -2L) {
-                        Text(
-                            platformScopedLabel(MusicPlatform.NETEASE, p.recordStatsSubtitle),
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            fontSize = 13.sp
-                        )
-                    } else {
-                        val creator = playlist.creator
-                        val creatorModifier = if (!isKugou && creator != null && creator.userId > 0L) {
-                            Modifier.clickable { onCreatorClick(creator.userId) }
-                        } else {
-                            Modifier
-                        }
-                        val albumByline = if (creator == null && isAlbum) {
-                            albumByline(
-                                typeLabel = p.typeAlbum,
-                                artists = playlist.artists,
-                                year = yearFromEpochMillis(playlist.albumPublishTime),
-                                linkColor = MaterialTheme.colorScheme.onSurface,
-                                isLinkable = { it > 0L || it in artistEntityIds },
-                                onArtistClick = onArtistClick
-                            )
-                        } else {
-                            null
-                        }
-                        val showBadge = isKugou && showsPlatformBadge(platform)
-                        if (creator != null || albumByline != null || showBadge) Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            modifier = creatorModifier
-                        ) {
-                            if (creator != null) {
-                                AsyncImage(
-                                    model = if (isKugou) creator.avatarUrl.ifBlank { null } else "${creator.avatarUrl}?param=50y50",
-                                    contentDescription = null,
-                                    modifier = Modifier
-                                        .size(20.dp)
-                                        .clip(CircleShape)
-                                )
-                                Text(creator.nickname, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
-                            } else if (albumByline != null) {
-                                Text(
-                                    text = albumByline,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    fontSize = 13.sp,
-                                    maxLines = 2,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.weight(1f, fill = false)
-                                )
-                            }
-                            if (showBadge) PlatformBadge(platform)
-                        }
-                        val description = playlist.description
-                        if (!description.isNullOrBlank()) {
-                            Spacer(Modifier.height(MelodiaSpacing.xs))
-                            Text(
-                                text = description,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                fontSize = 12.sp,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis,
-                                onTextLayout = { textLayoutResult ->
-                                    if (textLayoutResult.hasVisualOverflow) {
-                                        hasDescOverflow = true
-                                    }
-                                },
-                                modifier = if (hasDescOverflow) {
-                                    Modifier.clickable { showDescriptionSheet = true }
-                                } else {
-                                    Modifier
-                                }
-                            )
-                            if (hasDescOverflow) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    modifier = Modifier
-                                        .clickable { showDescriptionSheet = true }
-                                        .padding(top = 2.dp)
-                                ) {
-                                    Text(
-                                        text = common.expand,
-                                        color = MaterialTheme.colorScheme.primary,
-                                        fontSize = 12.sp,
-                                        fontWeight = FontWeight.Medium
-                                    )
-                                    Icon(
-                                        imageVector = MelodiaIcons.ChevronRight,
-                                        contentDescription = p.expandDescriptionDesc,
-                                        tint = MaterialTheme.colorScheme.primary,
-                                        modifier = Modifier.size(14.dp)
-                                    )
-                                }
-                            }
-                        }
-                    }
-                    Spacer(Modifier.height(MelodiaSpacing.xs))
-                    val playCountFormatted = playlist.playCount.takeIf { it > 0 }?.let { p.formatCompactPlayCount(it) }
-                    Text(p.trackCountSummary(totalTrackCount, playCountFormatted), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
-                }
+        PlaylistMetaBlock(
+            playlist = playlist,
+            totalTrackCount = totalTrackCount,
+            selectedHistoryDate = selectedHistoryDate,
+            isKugou = isKugou,
+            platform = platform,
+            isAlbum = isAlbum,
+            artistEntityIds = artistEntityIds,
+            onCreatorClick = onCreatorClick,
+            onArtistClick = onArtistClick,
+            onOpenDescription = { showDescriptionSheet = true },
+            titleModifier = Modifier.graphicsLayer {
+                alpha = 1f - ((progressProvider() - 0.4f) / 0.4f).coerceIn(0f, 1f)
+            },
+            modifier = Modifier.padding(horizontal = MelodiaSpacing.md)
+        )
 
-                if (playlist.id != -1L && playlist.id != -2L) {
-                    PlaylistHeaderActionsRow(
-                        isSubscribed = isSubscribed,
-                        onSubscribeClick = onSubscribeClick,
-                        onCommentsClick = onCommentsClick,
-                        onShareClick = onShareClick,
-                        onDownloadClick = onDownloadClick,
-                        onMoreClick = onMoreClick,
-                        onShuffleToggle = onShuffleToggle,
-                        isShuffleActive = isShuffleActive,
-                        isCurrentlyPlayingThis = isCurrentlyPlayingThis,
-                        onPlayAll = onPlayAll,
-                        canSubscribe = canSubscribe,
-                        canComment = canComment,
-                        canShare = canShare,
-                        isLikedSongsPlaylistView = isLikedSongsPlaylistView,
-                        isOwnedPlaylist = isOwnedPlaylist,
-                        showPlayButton = false,
-                        onPlayButtonPositioned = onPlayButtonPositioned,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(start = MelodiaSpacing.sm, end = MelodiaSpacing.md)
-                            .padding(vertical = 14.dp)
-                    )
-                }
+        if (playlist.id != -1L && playlist.id != -2L) {
+            PlaylistHeaderActionsRow(
+                isSubscribed = isSubscribed,
+                onSubscribeClick = onSubscribeClick,
+                onCommentsClick = onCommentsClick,
+                onShareClick = onShareClick,
+                onDownloadClick = onDownloadClick,
+                onMoreClick = onMoreClick,
+                onShuffleToggle = onShuffleToggle,
+                isShuffleActive = isShuffleActive,
+                isCurrentlyPlayingThis = isCurrentlyPlayingThis,
+                onPlayAll = onPlayAll,
+                canSubscribe = canSubscribe,
+                canComment = canComment,
+                canShare = canShare,
+                isLikedSongsPlaylistView = isLikedSongsPlaylistView,
+                isOwnedPlaylist = isOwnedPlaylist,
+                showPlayButton = false,
+                onPlayButtonPositioned = onPlayButtonPositioned,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = MelodiaSpacing.sm, end = MelodiaSpacing.md)
+                    .padding(vertical = 14.dp)
+            )
+        }
     }
 
     if (showDescriptionSheet) {

@@ -22,8 +22,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
@@ -70,11 +68,9 @@ import com.lin0721.linmusic.core.ui.components.ShortSplitTabsTop
 import com.lin0721.linmusic.core.ui.components.TrackSelectionUi
 import com.lin0721.linmusic.core.ui.components.TrackSelectionOverlay
 import com.lin0721.linmusic.core.ui.components.UnderlineTabRow
-import com.lin0721.linmusic.core.ui.components.LoadMoreError
 import com.lin0721.linmusic.core.ui.components.platformScopedLabel
 import com.lin0721.linmusic.core.ui.components.rememberSelectionBottomPadding
 import com.lin0721.linmusic.core.ui.components.showsPlatformBadge
-import com.lin0721.linmusic.core.ui.icons.Locate
 import com.lin0721.linmusic.core.ui.icons.MelodiaIcons
 import com.lin0721.linmusic.core.ui.icons.MoreVert
 import com.lin0721.linmusic.core.ui.theme.MelodiaColors
@@ -157,7 +153,6 @@ internal fun PlaylistShortSplitContent(
 ) {
     val density = LocalDensity.current
     val searchFullyRevealed = searchBarRevealState.isOpen
-    val rankSwitching = rank != null && (rank.isSwitching || rank.switchError != null)
     var showDescriptionSheet by remember { mutableStateOf(false) }
 
     val backdrop = when {
@@ -308,73 +303,35 @@ internal fun PlaylistShortSplitContent(
                                 }
                             }
 
-                            if (canRemoveFromPlaylist && !isDailyRecommend) {
-                                item(key = "action_pills") {
-                                    androidx.compose.animation.AnimatedVisibility(
-                                        visible = !searchFullyRevealed,
-                                        enter = uiEnter(fadeIn() + expandVertically(expandFrom = Alignment.Top)),
-                                        exit = uiExit(fadeOut() + shrinkVertically(shrinkTowards = Alignment.Top))
-                                    ) {
-                                        PlaylistActionPillsRow(
-                                            isOwnedPlaylist = canRemoveFromPlaylist,
-                                            isTracksEmpty = playlist.tracks.isEmpty(),
-                                            currentSortOption = sortOption,
-                                            onAddMusicClick = onAddMusicClick,
-                                            onEditOrderClick = {
-                                                onSortOptionReset()
-                                                onEditOrderClick()
-                                            },
-                                            onSortClick = onOpenSortSheet,
-                                            onEditInfoClick = onEditInfoClick,
-                                            modifier = Modifier.padding(top = 12.dp)
-                                        )
-                                    }
-                                }
-                            }
-
-                            if (historySongsLoading) {
-                                item(key = "history_songs_loading") {
-                                    Box(
-                                        modifier = Modifier.fillMaxWidth().height(180.dp),
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
-                                    }
-                                }
-                            } else if (rank != null && rankSwitching) {
-                                rankSwitchItem(rank, onRetryRankSwitch)
-                            } else {
-                                trackItems()
-
-                                if (isLoadingMoreTracks) {
-                                    item(key = "track_load_more") {
-                                        Box(
-                                            modifier = Modifier.fillMaxWidth().padding(vertical = 16.dp),
-                                            contentAlignment = Alignment.Center
-                                        ) {
-                                            CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
-                                        }
-                                    }
-                                }
-                                loadMoreTracksError?.let { message ->
-                                    item(key = "track_load_more_error") { LoadMoreError(message, onLoadMoreTracks) }
-                                }
-                            }
-
-                            if (recommendedSongs.isNotEmpty() && !searchFullyRevealed) {
-                                playlistRecommendItems(
-                                    recommendedSongs = recommendedSongs,
-                                    currentTrackId = currentTrackId,
-                                    isPlaying = isPlaying,
-                                    onRefreshRecommendations = onRefreshRecommendations,
-                                    onPlaySong = onPlayRecommendedSong,
-                                    onAddRecommendSong = onAddRecommendSong,
-                                    showIndex = isAlbum || showTrackIndex,
-                                    onSwipeToQueue = onAddToPlayNext
-                                )
-                            }
-
-                            searchRevealBottomSpacer(searchBarRevealState)
+                            playlistBodyItems(
+                                playlist = playlist,
+                                showOwnedActionPills = canRemoveFromPlaylist && !isDailyRecommend,
+                                searchFullyRevealed = searchFullyRevealed,
+                                sortOption = sortOption,
+                                onAddMusicClick = onAddMusicClick,
+                                onEditOrderClick = onEditOrderClick,
+                                onSortOptionReset = onSortOptionReset,
+                                onOpenSortSheet = onOpenSortSheet,
+                                onEditInfoClick = onEditInfoClick,
+                                historySongsLoading = historySongsLoading,
+                                historyLoadingHeight = 180.dp,
+                                rank = rank,
+                                onRetryRankSwitch = onRetryRankSwitch,
+                                trackItems = trackItems,
+                                isLoadingMoreTracks = isLoadingMoreTracks,
+                                loadMoreTracksError = loadMoreTracksError,
+                                onLoadMoreTracks = onLoadMoreTracks,
+                                recommendedSongs = recommendedSongs,
+                                currentTrackId = currentTrackId,
+                                isPlaying = isPlaying,
+                                onRefreshRecommendations = onRefreshRecommendations,
+                                onPlayRecommendedSong = onPlayRecommendedSong,
+                                onAddRecommendSong = onAddRecommendSong,
+                                onAddToPlayNext = onAddToPlayNext,
+                                searchBarRevealState = searchBarRevealState,
+                                actionPillsTopPadding = 12.dp,
+                                recommendShowIndex = isAlbum || showTrackIndex
+                            )
                         }
 
                         if (!isDailyRecommend) {
@@ -420,29 +377,10 @@ internal fun PlaylistShortSplitContent(
                 )
 
                 if (showLocateButton && !selectionUi.active) {
-                    FloatingActionButton(
-                        onClick = onLocateClick,
-                        containerColor = MaterialTheme.colorScheme.primary,
-                        shape = CircleShape,
-                        modifier = Modifier
-                            .align(Alignment.BottomEnd)
-                            .padding(end = 16.dp, bottom = LocalBottomOverlayInset.current + 16.dp)
-                            .size(48.dp)
-                    ) {
-                        if (isLoadingMoreTracks) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(20.dp),
-                                color = MaterialTheme.colorScheme.onPrimary,
-                                strokeWidth = 2.dp
-                            )
-                        } else {
-                            Icon(
-                                imageVector = MelodiaIcons.Locate,
-                                contentDescription = S.playlist.locatePlayingDesc,
-                                tint = MaterialTheme.colorScheme.onPrimary
-                            )
-                        }
-                    }
+                    PlaylistLocateFab(
+                        isLoadingMoreTracks = isLoadingMoreTracks,
+                        onClick = onLocateClick
+                    )
                 }
             }
         }
