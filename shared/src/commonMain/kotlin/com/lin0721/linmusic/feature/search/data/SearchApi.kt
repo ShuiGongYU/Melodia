@@ -60,7 +60,7 @@ interface SearchApi {
         @Body body: HighQualityPlaylistRequest
     ): HighQualityPlaylistResponse
 
-    // 获取热门分类歌单列表
+    // 获取热门分类歌单列表，无需登录；实测 eapi 可用
     @POST("/eapi/playlist/list")
     suspend fun getHotPlaylistsByCategory(
         @Body body: HotPlaylistCategoryRequest
