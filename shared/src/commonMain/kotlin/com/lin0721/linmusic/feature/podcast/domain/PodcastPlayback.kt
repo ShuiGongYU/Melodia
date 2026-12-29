@@ -81,9 +81,7 @@ fun PlaybackController.playPodcastPrograms(
     )
 }
 
-// 从最新在前的节目列表里挑出要展示的「更多节目」：
-// 当前这期在列表里时取其附近的（前面最多 2 期，其余往后补，不够再往前补），不含当前这期；
-// 不在列表里时取最新的几期。按 songId 去重并保持原顺序
+// 「更多节目」取当前这期附近的几期，这期不在列表里时取最新的
 fun selectRelatedPrograms(
     programs: List<PodcastProgram>,
     currentSongId: Long,

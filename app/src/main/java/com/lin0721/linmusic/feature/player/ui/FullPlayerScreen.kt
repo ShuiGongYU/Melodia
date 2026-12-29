@@ -132,6 +132,8 @@ import com.lin0721.linmusic.feature.podcast.ui.PodcastPlayerState
 import com.lin0721.linmusic.core.ui.theme.FallbackBackdropPalette
 import com.lin0721.linmusic.core.ui.theme.MelodiaOrientationClass
 import com.lin0721.linmusic.core.ui.theme.PaletteMemoryCache
+import com.lin0721.linmusic.core.ui.theme.PanelReflowFadeFromAlpha
+import com.lin0721.linmusic.core.ui.theme.PanelReflowFadeSpec
 import com.lin0721.linmusic.core.ui.theme.PlayerBackdropPalette
 import com.lin0721.linmusic.core.ui.theme.RadiusCompact
 import com.lin0721.linmusic.core.ui.theme.extractBackdropPaletteFromUrl
@@ -162,6 +164,9 @@ import org.koin.compose.koinInject
 
 // 侧栏→全屏铺开到这个进度时竖排列表淡出完毕，宽屏/平板全屏排版从这里开始淡入
 internal const val WideCrossfadeSplit = 0.6f
+
+// 竖屏铺满时插件内容列占卡片宽度的比例
+private const val PortraitFullscreenColumnFraction = 0.62f
 
 @Composable
 fun FullPlayerScreen(
@@ -625,8 +630,10 @@ private fun FullPlayerScreenContent(
         }
     }
 
-    // 宽屏两栏的歌词区当前是否在组合中（滑到卡片区后移出）
-    var isWideLyricsVisible by remember { mutableStateOf(false) }
+    // 正在组合中的平板歌词区个数（滑到卡片区后移出）；骨架淡入淡出时新旧两页会同时在场
+    var visibleLyricsAreas by remember { mutableIntStateOf(0) }
+    val isWideLyricsVisible = visibleLyricsAreas > 0
+    val onLyricsAreaVisibleChange: (Boolean) -> Unit = remember { { visibleLyricsAreas += if (it) 1 else -1 } }
 
     KeepScreenOnWhile(
         shouldKeepScreenOn(
@@ -777,7 +784,12 @@ private fun FullPlayerScreenContent(
     val canFillWithCards = sidebarFullscreenProgress == null && pluginFullLayout?.hostContent != false &&
         showInfoCards && !allCardsHidden
     val fillWithCards = fillPlayerFirstScreen && canFillWithCards
-    val fillScreenEnabled = allCardsHidden || fillWithCards
+    // 平板侧栏里播客下接节目卡片，剩余高度不摊进控件间距
+    val showPodcastCards = podcast.isPodcast && showInfoCards && sidebarFullscreenProgress != null
+    val podcastContent by viewModel.podcastRadioContent.collectAsStateWithLifecycle()
+    val podcastProgress by viewModel.podcastProgress.collectAsStateWithLifecycle()
+    val currentSongId = currentTrack.mediaId.toLongOrNull() ?: 0L
+    val fillScreenEnabled = (allCardsHidden && !showPodcastCards) || fillWithCards
     val fillTail = MelodiaSpacing.md + navigationBarBottomPadding
     // 小歌词腾出的高度均分给各区块间距
     val animatedItemGap by animateDpAsState(
@@ -845,10 +857,15 @@ private fun FullPlayerScreenContent(
     val showTabletLayout = layoutFlags.showTabletLayout
     val composeColumnLayout = layoutFlags.composeColumnLayout
     val composeTabletLayout = layoutFlags.composeTabletLayout
+    val needsPodcastContent = podcast.isPodcast && isPlayerVisible && (showPodcastCards || composeTabletLayout)
+    LaunchedEffect(needsPodcastContent, podcast.radioId, currentSongId) {
+        if (needsPodcastContent) viewModel.loadPodcastRadioContent(podcast.radioId, currentSongId)
+    }
     val coverTransition = layoutFlags.coverTransition
     // 侧栏铺开途中两页同时在排版，竖屏平板页也是列表，不能共用一个滚动状态
     val tabletListState = if (hasFullscreenHostSplit && composeTabletLayout) rememberLazyListState() else listState
     val activeListState = if (showTabletLayout) tabletListState else listState
+    val lyricsColumnState = remember { mutableStateOf<LazyListState?>(null) }
     val scrollMetrics = rememberFullPlayerScrollMetrics(activeListState)
     val lyricsSettled = songDetailState.areLyricsSettledFor(matchedQueueItem?.songId)
     // 只有卡片确实排在页面里才算展示，避免隐藏卡片或宽屏/平板整幅封面时在后台自动生成
@@ -1088,7 +1105,7 @@ private fun FullPlayerScreenContent(
     }
 
     val nestedScrollConnection = rememberFullPlayerNestedScrollConnection(
-        listState = activeListState,
+        listStateProvider = { lyricsColumnState.value.takeIf { showTabletLayout } ?: activeListState },
         offsetYState = offsetYState,
         isScrollGestureActiveState = isScrollGestureActiveState,
         isGestureStartedAtTopState = isGestureStartedAtTopState,
@@ -1200,14 +1217,21 @@ private fun FullPlayerScreenContent(
                 canUseCrossfadeHost = canUseCrossfadeHost,
                 fullscreenProgress = fullscreenProgress
             ) {
+            val columnReflow = rememberFullscreenColumnReflow(
+                canWiden = sidebarFullscreenProgress != null && !isLandscape && !hasFullscreenHostSplit && isSidebarFullscreen,
+                contentMaxWidth = contentMaxWidth,
+                fullscreenContentWidth = fullscreenContentWidth,
+                fullscreenProgress = fullscreenProgress
+            )
             BoxWithConstraints(
                 modifier = Modifier
                     .fillMaxSize()
+                    .graphicsLayer { alpha = columnReflow.alpha.value }
                     .onGloballyPositioned { viewportCoordsState.value = it }
             ) {
                 // 列宽用左右内边距留出而不是收窄 LazyColumn 本身，否则两侧空白区不在可滚动范围内，
                 // 手指落在那里既滚不动列表也触发不了下拉收起
-                val columnMaxWidth = contentMaxWidth
+                val columnMaxWidth = columnReflow.maxWidth
                 val sideSpace = if (columnMaxWidth.isSpecified) {
                     (maxWidth - columnMaxWidth).coerceAtLeast(0.dp)
                 } else {
@@ -1394,7 +1418,16 @@ private fun FullPlayerScreenContent(
                         onActionsHeightChanged = { actionsHeightPx = it }
                     )
 
-                    if (showInfoCards) fullPlayerInfoSection(
+                    if (showPodcastCards) {
+                        fullPlayerPodcastCards(
+                            content = podcastContent,
+                            currentSongId = currentSongId,
+                            progressMap = podcastProgress,
+                            cardColor = null,
+                            onSeeAll = openPlaylistSource,
+                            onProgramClick = viewModel::playPodcastProgram
+                        )
+                    } else if (showInfoCards) fullPlayerInfoSection(
                         songState = songDetailState,
                         colors = colors,
                         commentsState = commentsState,
@@ -1484,7 +1517,8 @@ private fun FullPlayerScreenContent(
                 onMvFitCenterYChange = { tabletMvFitCenterY = it },
                 aiGuideTrack = aiGuideTrack,
                 outerIsDark = outerIsDark,
-                onLyricsVisibleChange = { isWideLyricsVisible = it },
+                onLyricsVisibleChange = onLyricsAreaVisibleChange,
+                lyricsColumnState = lyricsColumnState,
                 onEditCardsClick = { overlays.showCardEditorSheet = true },
                 onCardArtistClick = cardArtistClick,
                 onCardAlbumClick = cardAlbumClick,
@@ -1512,12 +1546,14 @@ private fun FullPlayerScreenContent(
                 cardLayout = cardLayout,
                 cardEntries = cardEntries,
                 pluginWideLayout = pluginWideLayout,
+                statusBarTop = realStatusBarTop,
+                navBarBottom = realNavBarBottom,
                 isLandscape = isLandscape,
                 isPanelAtStart = isPanelAtStart,
                 fullscreenContentWidth = fullscreenContentWidth,
                 fullscreenProgress = fullscreenProgress,
                 aiGuideTrack = aiGuideTrack,
-                onLyricsVisibleChange = { isWideLyricsVisible = it },
+                onLyricsVisibleChange = onLyricsAreaVisibleChange,
                 onEditCardsClick = { overlays.showCardEditorSheet = true },
                 onCardArtistClick = cardArtistClick,
                 onCardAlbumClick = cardAlbumClick,
@@ -1917,6 +1953,7 @@ private fun FullPlayerTabletHost(
     aiGuideTrack: AiGuideTrack?,
     outerIsDark: Boolean,
     onLyricsVisibleChange: (Boolean) -> Unit,
+    lyricsColumnState: MutableState<LazyListState?>,
     onEditCardsClick: () -> Unit,
     onCardArtistClick: (Long) -> Unit,
     onCardAlbumClick: (Long) -> Unit,
@@ -1956,9 +1993,6 @@ private fun FullPlayerTabletHost(
     val podcastContent by viewModel.podcastRadioContent.collectAsStateWithLifecycle()
     val podcastProgress by viewModel.podcastProgress.collectAsStateWithLifecycle()
     val currentSongId = parts.currentKey.toString().toLongOrNull() ?: 0L
-    LaunchedEffect(isPodcast, isPlayerVisible, parts.podcast.radioId) {
-        if (isPodcast && isPlayerVisible) viewModel.loadPodcastRadioContent(parts.podcast.radioId)
-    }
     val currentLandscapeStyle = landscapeStyle
     val currentPortraitStyle = portraitStyle
     val isLyricsAreaVisible = rememberLyricsAreaVisible(songDetailState, isPodcast)
@@ -1970,7 +2004,7 @@ private fun FullPlayerTabletHost(
     }
     // 平板页不排歌词卡，插件卡片也算内容
     val hasAnyCard = showsCards && if (isPodcast) {
-        podcastContent.hasCards
+        podcastContent.hasCards(currentSongId)
     } else {
         PlayerCardEntries.ordered(cardEntries, visibleCards.cards, visibleCards.allSettled)
             .any { it.card != FullPlayerCard.LYRICS }
@@ -2005,6 +2039,7 @@ private fun FullPlayerTabletHost(
             PlayerCoverHandoffOverlay(
                 state = coverTransition,
                 coverUrl = parts.coverUrl,
+                mvBackgroundAlphaProvider = mvBackgroundAlphaProvider,
                 modifier = Modifier.fillMaxSize()
             )
         }
@@ -2038,6 +2073,7 @@ private fun FullPlayerTabletHost(
                         onMvFitCenterYChange = onMvFitCenterYChange,
                         aiGuideTrack = aiGuideTrack,
                         onLyricsVisibleChange = onLyricsVisibleChange,
+                        lyricsColumnState = lyricsColumnState,
                         onDragStart = onDragStart,
                         onDragDelta = onDragDelta,
                         onDragRelease = onDragRelease,
@@ -2086,7 +2122,7 @@ private fun FullPlayerTabletHost(
                             onToggleLike = if (parts.podcast.isPodcast) parts.onToggleSubscribe else parts.onToggleLike,
                             backgroundColor = tabletPlayerBaseColor(parts.colors.base, outerIsDark),
                             currentPositionProvider = parts.currentPositionProvider,
-                            duration = parts.duration,
+                            duration = parts.displayDuration,
                             onArtistClick = parts.onArtistClick,
                             statusBarTop = statusBarTop,
                             modifier = Modifier.draggable(
@@ -2180,6 +2216,35 @@ private fun rememberFullPlayerLayoutFlags(
         composeTabletLayout = composeTabletLayout,
         coverTransition = coverTransition
     )
+}
+
+private class FullscreenColumnReflow(val maxWidth: Dp, val alpha: Animatable<Float, AnimationVector1D>)
+
+// 竖屏铺满后仍由竖排列表承接时（插件布局），到位后把列放宽到卡片宽度的一定比例，这一帧重排用一次轻微淡入盖住
+@Composable
+private fun rememberFullscreenColumnReflow(
+    canWiden: Boolean,
+    contentMaxWidth: Dp,
+    fullscreenContentWidth: Dp,
+    fullscreenProgress: () -> Float
+): FullscreenColumnReflow {
+    val motion = LocalUiMotion.current
+    val isWidened by remember(canWiden) { derivedStateOf { canWiden && fullscreenProgress() >= 1f } }
+    val alpha = remember { Animatable(1f) }
+    var hasSettled by remember { mutableStateOf(false) }
+    LaunchedEffect(isWidened) {
+        if (hasSettled) {
+            alpha.snapTo(PanelReflowFadeFromAlpha)
+            alpha.animateTo(1f, motion.spec(PanelReflowFadeSpec))
+        }
+        hasSettled = true
+    }
+    val maxWidth = if (isWidened && fullscreenContentWidth.isSpecified) {
+        fullscreenContentWidth * PortraitFullscreenColumnFraction
+    } else {
+        contentMaxWidth
+    }
+    return FullscreenColumnReflow(maxWidth, alpha)
 }
 
 @Composable
@@ -2317,6 +2382,8 @@ private fun FullPlayerWideHost(
     cardLayout: List<FullPlayerCardSetting>,
     cardEntries: List<PlayerCardEntry>,
     pluginWideLayout: PlayerLayoutSpec?,
+    statusBarTop: Dp,
+    navBarBottom: Dp,
     isLandscape: Boolean,
     isPanelAtStart: Boolean,
     fullscreenContentWidth: Dp,
@@ -2331,10 +2398,7 @@ private fun FullPlayerWideHost(
     val wideLayoutModifier = modifier
         .wrapContentWidth(align = if (isPanelAtStart) Alignment.Start else Alignment.End, unbounded = true)
         .width(fullscreenContentWidth)
-        .padding(
-            top = melodiaStatusBarTopPadding(),
-            bottom = melodiaNavigationBarBottomPadding()
-        )
+        .padding(top = statusBarTop, bottom = navBarBottom)
         .graphicsLayer {
             alpha = ((fullscreenProgress() - WideCrossfadeSplit) / (1f - WideCrossfadeSplit))
                 .coerceIn(0f, 1f)
@@ -2345,7 +2409,6 @@ private fun FullPlayerWideHost(
             pluginWideLayout.hostContent || !root.reliablyShows { it.type == LayoutNodeType.COLLAPSE_BUTTON }
         }
     val isPersonalFm = parts.playContext == PlaybackController.CONTEXT_PERSONAL_FM
-    val duration = if (parts.duration > 0L) parts.duration else (parts.songState.songDetail?.dt ?: 0L)
     FullPlayerWideLayout(
         showSourceBar = !wideHeaderHidden,
         overlay = if (wideNeedsCollapse) {
@@ -2418,7 +2481,7 @@ private fun FullPlayerWideHost(
             )
             ProgressSection(
                 currentPositionProvider = parts.currentPositionProvider,
-                duration = duration,
+                duration = parts.displayDuration,
                 onSeek = parts.onSeek,
                 chorusStartMs = songDetailState.chorusStartMs
             )

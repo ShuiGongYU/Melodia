@@ -122,6 +122,8 @@ internal class TabletPlayerEnv(
     val onMvFitCenterYChange: (Float) -> Unit,
     val aiGuideTrack: AiGuideTrack?,
     val onLyricsVisibleChange: (Boolean) -> Unit,
+    // 歌词栏自带滚动，下拉关闭要看它是否到顶
+    val lyricsColumnState: MutableState<LazyListState?>,
     val onDragStart: () -> Unit,
     val onDragDelta: (Float) -> Unit,
     val onDragRelease: (Float) -> Unit
@@ -179,7 +181,7 @@ internal fun TabletProgress(
     Box(modifier = modifier) {
         ProgressSection(
             currentPositionProvider = parts.currentPositionProvider,
-            duration = parts.duration,
+            duration = parts.displayDuration,
             onSeek = parts.onSeek,
             chorusStartMs = parts.songState.chorusStartMs,
             horizontalPadding = horizontalPadding,
@@ -287,20 +289,20 @@ internal fun TabletTopEndButtons(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(MelodiaSpacing.xs)
     ) {
-        if (showLyricsArea) {
-            if (aiGuideAvailable) {
-                MelodiaIconButton(
-                    onClick = onAiGuideClick,
-                    modifier = Modifier.size(36.dp)
-                ) {
-                    Icon(
-                        imageVector = MelodiaIcons.Sparkle,
-                        contentDescription = S.player.aiGuide.buttonTitle,
-                        tint = if (aiGuideActive) MelodiaColors.TextPrimary else MelodiaColors.TextPrimary.copy(alpha = aiGuideInactiveAlpha),
-                        modifier = Modifier.size(iconSize)
-                    )
-                }
+        if (aiGuideAvailable) {
+            MelodiaIconButton(
+                onClick = onAiGuideClick,
+                modifier = Modifier.size(36.dp)
+            ) {
+                Icon(
+                    imageVector = MelodiaIcons.Sparkle,
+                    contentDescription = S.player.aiGuide.buttonTitle,
+                    tint = if (aiGuideActive) MelodiaColors.TextPrimary else MelodiaColors.TextPrimary.copy(alpha = aiGuideInactiveAlpha),
+                    modifier = Modifier.size(iconSize)
+                )
             }
+        }
+        if (showLyricsArea) {
             MelodiaIconButton(
                 onClick = onOpenFullScreenLyrics,
                 modifier = Modifier.size(36.dp)
@@ -528,6 +530,11 @@ internal class TabletLandscapeLyricsState(
     aiGuideState: MutableState<Boolean>
 ) {
     var showAiGuide by aiGuideState
+
+    // 没有歌词区时没有原位可换，改到全屏里看导听
+    fun toggleAiGuide(openFullScreen: () -> Unit) {
+        if (showLyricsArea) showAiGuide = !showAiGuide else openFullScreen()
+    }
 }
 
 @Composable
@@ -589,6 +596,11 @@ internal fun TabletLyricsCardsColumn(
     LaunchedEffect(columnState) {
         // 单独起协程，滚动被手指打断时不会连带停掉监听
         snapshotFlow { latestTrackKey }.drop(1).collect { launch { motion.scrollToItem(columnState, 0) } }
+    }
+    DisposableEffect(columnState) {
+        env.lyricsColumnState.value = columnState
+        // 骨架淡入淡出时新页先上报、旧页后离开，只清自己那份
+        onDispose { if (env.lyricsColumnState.value === columnState) env.lyricsColumnState.value = null }
     }
     val scrollGuard = remember(env.allowDragToClose) {
         if (env.allowDragToClose) {

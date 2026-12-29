@@ -146,9 +146,11 @@ private fun FullPlayerTabletPortraitHero(
         }
     }
 
-    DisposableEffect(showLyricsArea) {
-        env.onLyricsVisibleChange(showLyricsArea)
-        onDispose { env.onLyricsVisibleChange(false) }
+    if (showLyricsArea) {
+        DisposableEffect(Unit) {
+            env.onLyricsVisibleChange(true)
+            onDispose { env.onLyricsVisibleChange(false) }
+        }
     }
 
     BoxWithConstraints(modifier = modifier.fillMaxSize()) {

@@ -200,21 +200,21 @@ class PodcastPlayerControllerTest {
         repository.radioPrograms = { _, _, _ -> Result.success(listOf(testProgram(2), testProgram(1))) }
         val player = player()
 
-        player.loadRadioContent(0L)
-        player.loadRadioContent(-1L)
+        player.loadRadioContent(0L, 10)
+        player.loadRadioContent(-1L, 10)
         assertEquals(0, repository.count("programs:"))
 
         playPodcast(radioId = 7)
         // 未触发 loadRadioContent 前不自动拉取节目列表
         assertEquals(0, repository.count("programs:7"))
 
-        player.loadRadioContent(7)
+        player.loadRadioContent(7, 10)
         assertEquals(1, repository.count("programs:7:0:false"))
         assertEquals("电台介绍7", player.radioContent.value.radioDesc)
         assertEquals(2, player.radioContent.value.programs.size)
         assertTrue(player.radioContent.value.isSettled)
 
-        player.loadRadioContent(7)
+        player.loadRadioContent(7, 10)
         assertEquals(1, repository.count("programs:7"))
     }
 
@@ -227,12 +227,12 @@ class PodcastPlayerControllerTest {
         val player = player()
         playPodcast(radioId = 7)
 
-        player.loadRadioContent(7)
+        player.loadRadioContent(7, 10)
         assertTrue(player.radioContent.value.isSettled)
         assertTrue(player.radioContent.value.programs.isEmpty())
 
         shouldFail = false
-        player.loadRadioContent(7)
+        player.loadRadioContent(7, 10)
         assertEquals(2, repository.count("programs:7"))
         assertEquals(1, player.radioContent.value.programs.size)
     }
@@ -246,11 +246,11 @@ class PodcastPlayerControllerTest {
         val player = player()
 
         playPodcast(radioId = 7)
-        player.loadRadioContent(7)
+        player.loadRadioContent(7, 10)
         assertFalse(player.radioContent.value.isSettled)
 
         playPodcast(radioId = 8)
-        player.loadRadioContent(8)
+        player.loadRadioContent(8, 10)
         assertEquals(8L, player.radioContent.value.radioId)
         assertEquals(listOf(8L), player.radioContent.value.programs.map { it.id })
 
@@ -260,20 +260,65 @@ class PodcastPlayerControllerTest {
     }
 
     @Test
-    fun `换账号时清空电台详情与节目缓存`() = runBlocking {
+    fun `换账号后清空缓存并重新取回正在展示的节目`() = runBlocking {
         repository.radioPrograms = { _, _, _ -> Result.success(listOf(testProgram(1))) }
         val player = player()
 
         playPodcast(radioId = 7)
-        player.loadRadioContent(7)
+        player.loadRadioContent(7, 10)
         assertEquals(1, repository.count("programs:7"))
         assertEquals(1, repository.count("detail:7"))
 
+        repository.radioPrograms = { _, _, _ -> Result.success(listOf(testProgram(2))) }
         userPreferences.saveUserProfile(UserProfile(2, "新用户", ""))
         assertEquals(2, repository.count("detail:7"))
-        assertTrue(player.radioContent.value.programs.isEmpty())
-
-        player.loadRadioContent(7)
         assertEquals(2, repository.count("programs:7"))
+        assertEquals(listOf(2L), player.radioContent.value.programs.map { it.id })
+    }
+
+    @Test
+    fun `换账号时没展示过节目就不请求`() = runBlocking {
+        val player = player()
+        playPodcast(radioId = 7)
+
+        userPreferences.saveUserProfile(UserProfile(2, "新用户", ""))
+        assertEquals(0, repository.count("programs:7"))
+        assertFalse(player.radioContent.value.isSettled)
+    }
+
+    @Test
+    fun `缓存里没有正在播放的这一期时只补取一次`() {
+        repository.radioPrograms = { _, _, _ -> Result.success(listOf(testProgram(1).copy(songId = 10))) }
+        val player = player()
+        playPodcast(radioId = 7)
+        player.loadRadioContent(7, 10)
+        assertEquals(1, repository.count("programs:7"))
+
+        player.loadRadioContent(7, 11)
+        player.loadRadioContent(7, 11)
+        assertEquals(2, repository.count("programs:7"))
+        assertTrue(player.radioContent.value.isSettled)
+    }
+
+    @Test
+    fun `详情没取到时先订阅不影响之后补拉电台介绍`() {
+        logIn()
+        repository.radioDetail = { failure() }
+        val player = player()
+        playPodcast(radioId = 7)
+        player.toggleSubscribe {}
+        assertTrue(player.state.value.subscribed)
+
+        repository.radioDetail = { id -> Result.success(testRadioDetail(id).copy(desc = "电台介绍$id")) }
+        controller.mutableQueueItem.value = QueueItem(11, "下一期", "闲聊时间 · 小林", "http://p/1.jpg", radioId = 7)
+        assertEquals("电台介绍7", player.radioContent.value.radioDesc)
+    }
+
+    @Test
+    fun `只有当前这一期且没有简介时没有卡片`() {
+        val onlyCurrent = PodcastRadioContentState(radioId = 7, programs = listOf(testProgram(1).copy(songId = 10, description = "")))
+        assertFalse(onlyCurrent.hasCards(10))
+        assertTrue(onlyCurrent.hasCards(11))
+        assertTrue(onlyCurrent.copy(radioDesc = "电台介绍").hasCards(10))
     }
 }

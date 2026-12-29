@@ -67,4 +67,14 @@ class DefaultActionRowLayoutTest {
         assertEquals(0, placement.deviceMaxWidth)
         assertEquals(0, placement.buttonsX)
     }
+
+    @Test
+    fun `靠右按钮组一行放不下时均分换行`() {
+        assertEquals(5, actionsPerLine(List(5) { 40 }, maxWidth = 200))
+        assertEquals(3, actionsPerLine(List(5) { 40 }, maxWidth = 199))
+        assertEquals(5, actionsPerLine(List(9) { 40 }, maxWidth = 270))
+        assertEquals(2, actionsPerLine(listOf(40, 120, 40, 40), maxWidth = 200))
+        assertEquals(1, actionsPerLine(listOf(40, 40), maxWidth = 30))
+        assertEquals(0, actionsPerLine(emptyList(), maxWidth = 200))
+    }
 }

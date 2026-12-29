@@ -71,6 +71,11 @@ class FullPlayerTabletMetricsTest {
         // 通栏约 130dp，封面底边须高于通栏
         assertTrue(compact.coverTopY + compact.coverSize <= 600.dp)
 
+        // 小平板上默认的 5 个按钮要能排进控件右侧的一行
+        val small = calculateTabletSleeveMetrics(width = 800.dp, height = 600.dp)
+        val actionsWidth = (800.dp - small.horizontalPadding * 2 - small.centerControlsWidth) / 2 - 16.dp + ActionIconInset
+        assertTrue(actionsWidth >= 40.dp * 5)
+
         val split = calculateTabletSleeveMetrics(width = 700.dp, height = 800.dp)
         assertTrue(split.coverSize < 300.dp)
         assertTrue(split.rightColumnStart > split.horizontalPadding + split.coverSize)
