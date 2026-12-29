@@ -359,6 +359,19 @@ class PlayerViewModel(
         }
     }
 
+    // 播放页首屏撑满
+    val fillPlayerFirstScreen: StateFlow<Boolean> = settingsPreferences.fillPlayerFirstScreen.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5000),
+        initialValue = false
+    )
+
+    fun toggleFillPlayerFirstScreen(enabled: Boolean) {
+        viewModelScope.launch {
+            settingsPreferences.saveFillPlayerFirstScreen(enabled)
+        }
+    }
+
     // 播放页动态封面开关与当前动态封面视频地址
     val dynamicCoverEnabled: StateFlow<Boolean> = settingsPreferences.dynamicCoverEnabled.stateIn(
         scope = viewModelScope,

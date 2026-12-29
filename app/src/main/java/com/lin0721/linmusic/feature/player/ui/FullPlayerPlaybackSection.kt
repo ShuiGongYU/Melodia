@@ -99,6 +99,8 @@ fun LazyListScope.fullPlayerPlaybackSection(
     itemGap: Dp = 0.dp,
     fillGap: Dp? = null,
     fillTail: Dp = 0.dp,
+    // 末尾之后还有信息卡片时，MV 背景激活也保留 fillTail，避免卡片露进首屏
+    keepFillTail: Boolean = false,
     onCoverLongClick: ((CoverPreviewBounds?) -> Unit)? = null,
     playerButtonLayout: com.lin0721.linmusic.core.preferences.PlayerButtonLayoutConfig = com.lin0721.linmusic.core.preferences.PlayerButtonLayout.DEFAULT,
     isHeartModeAvailable: Boolean = true,
@@ -310,14 +312,14 @@ fun LazyListScope.fullPlayerPlaybackSection(
     }
 
     if (fillGap != null) {
-        item(key = "${FullPlayerFillGapKeyPrefix}tail") {
+        item(key = FullPlayerFillGapTailKey) {
             Spacer(
                 modifier = Modifier
                     .fillMaxWidth()
                     .layout { measurable, constraints ->
                         val p = dynamicCoverProgressProvider().coerceIn(0f, 1f)
                         val tailPx = fillTail.roundToPx()
-                        val heightPx = (tailPx * (1f - p)).roundToInt().coerceAtLeast(0)
+                        val heightPx = if (keepFillTail) tailPx else (tailPx * (1f - p)).roundToInt().coerceAtLeast(0)
                         val placeable = measurable.measure(constraints.copy(minHeight = heightPx, maxHeight = heightPx))
                         layout(placeable.width, heightPx) {
                             placeable.placeRelative(0, 0)

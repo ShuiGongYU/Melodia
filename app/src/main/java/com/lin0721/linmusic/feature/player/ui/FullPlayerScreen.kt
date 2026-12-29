@@ -34,6 +34,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.gestures.scrollBy
+import com.lin0721.linmusic.core.comment.domain.CommentComposerState
 import com.lin0721.linmusic.core.comment.domain.CommentFloorState
 import com.lin0721.linmusic.core.comment.ui.CommentFloorScreen
 import com.lin0721.linmusic.core.comment.ui.CommentFullScreen
@@ -64,6 +65,7 @@ import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
+import com.lin0721.linmusic.core.ui.back.BackDismissState
 import com.lin0721.linmusic.core.ui.back.MelodiaDismissBackHandler
 import com.lin0721.linmusic.core.ui.back.backDismissPreview
 import com.lin0721.linmusic.core.ui.back.rememberBackDismissState
@@ -540,6 +542,7 @@ private fun FullPlayerScreenContent(
     }
     val storedShowMiniLyric by viewModel.showMiniLyric.collectAsStateWithLifecycle()
     val showMiniLyric = storedShowMiniLyric && !podcast.isPodcast
+    val fillPlayerFirstScreen by viewModel.fillPlayerFirstScreen.collectAsStateWithLifecycle()
     val lyricsCardShowTranslation by viewModel.lyricsCardShowTranslation.collectAsStateWithLifecycle()
     val dynamicCoverEnabled by viewModel.dynamicCoverEnabled.collectAsStateWithLifecycle()
     val dynamicCoverUrl by viewModel.dynamicCoverUrl.collectAsStateWithLifecycle()
@@ -624,16 +627,7 @@ private fun FullPlayerScreenContent(
         showQualityDetailSheet = false
     }
 
-    val fullScreenLyricTextSize by settingsPreferences.fullScreenLyricTextSize.collectAsStateWithLifecycle(initialValue = 22)
-    val fullScreenLyricAlignment by settingsPreferences.fullScreenLyricAlignment.collectAsStateWithLifecycle(initialValue = "left")
     val fullScreenLyricSecondaryMode by settingsPreferences.fullScreenLyricSecondaryMode.collectAsStateWithLifecycle(initialValue = "translation")
-    val fullScreenKaraokeAdvancedEffect by settingsPreferences.fullScreenKaraokeAdvancedEffect.collectAsStateWithLifecycle(initialValue = true)
-    val fullScreenLyricSpringScroll by settingsPreferences.fullScreenLyricSpringScroll.collectAsStateWithLifecycle(initialValue = false)
-    val neteaseLyricsEnabled by settingsPreferences.neteaseLyricsEnabled.collectAsStateWithLifecycle(initialValue = true)
-    val qqLyricsEnabled by settingsPreferences.qqLyricsEnabled.collectAsStateWithLifecycle(initialValue = true)
-    val amllLyricsEnabled by settingsPreferences.amllLyricsEnabled.collectAsStateWithLifecycle(initialValue = true)
-    val fullScreenLyricLineSpacing by settingsPreferences.fullScreenLyricLineSpacing.collectAsStateWithLifecycle(initialValue = 24)
-    val fullScreenLyricSecondarySpacing by settingsPreferences.fullScreenLyricSecondarySpacing.collectAsStateWithLifecycle(initialValue = 6)
     val fullScreenLyricKeepScreenOn by settingsPreferences.fullScreenLyricKeepScreenOn.collectAsStateWithLifecycle(initialValue = false)
 
     val hasTranslation = remember(songDetailState.lyrics) { songDetailState.lyrics.any { it.translation != null } }
@@ -808,6 +802,10 @@ private fun FullPlayerScreenContent(
     // 插件关掉卡片流时首屏就是整页
     val showInfoCards = pluginFullLayout?.frame?.cards != false
     val allCardsHidden = cardLayout.none { it.visible }
+    val canFillWithCards = sidebarFullscreenProgress == null && pluginFullLayout?.hostContent != false &&
+        showInfoCards && !allCardsHidden
+    val fillWithCards = fillPlayerFirstScreen && canFillWithCards
+    val fillScreenEnabled = allCardsHidden || fillWithCards
     val fillTail = MelodiaSpacing.md + navigationBarBottomPadding
     // 小歌词腾出的高度均分给各区块间距
     val animatedItemGap by animateDpAsState(
@@ -820,7 +818,10 @@ private fun FullPlayerScreenContent(
         val visible = visibleInfoCards(songDetailState, commentsState, cardLayout, aiGuideAvailable = aiGuideAvailable)
         val lyricCardIndex = visible.cards.indexOf(FullPlayerCard.LYRICS)
         if (lyricCardIndex >= 0) {
-            val fallbackIndex = 6 + lyricCardIndex
+            val fallbackIndex = fullPlayerInfoStartIndex(
+                hasFillGap = fillScreenEnabled,
+                hasItemGap = animatedItemGap > 0.dp
+            ) + lyricCardIndex
             coroutineScope.launch {
                 val layoutInfo = listState.layoutInfo
                 val visibleItem = layoutInfo.visibleItemsInfo.find { it.key == FullPlayerCard.LYRICS.key }
@@ -914,7 +915,7 @@ private fun FullPlayerScreenContent(
     var mvFitCenterYInViewport by remember { mutableFloatStateOf(-1f) }
     val fillGap = rememberFullPlayerFillGap(
         listState = listState,
-        enabled = allCardsHidden,
+        enabled = fillScreenEnabled,
         gapCount = FullPlayerFillGapCount,
         contentKeys = if (showMiniLyric) FullPlayerPlaybackItemKeys else FullPlayerPlaybackItemKeysWithoutMiniLyric,
         bottomReserve = fillTail,
@@ -925,7 +926,8 @@ private fun FullPlayerScreenContent(
         // 动态封面激活与插件布局均无需缩小方形封面；过渡期间冻结内缩值避免首帧跳变
         enabled = pluginFullLayout?.hostContent != false && (fitCoverToViewport || fitCoverAboveNavigationBar),
         bottomReservePx = if (fitCoverAboveNavigationBar) with(density) { navigationBarBottomPadding.toPx() } else 0f,
-        paused = pauseStaticLayoutMetrics
+        paused = pauseStaticLayoutMetrics,
+        subtractFillGaps = fillScreenEnabled
     )
     val coverExtraInset = with(density) { coverFitInsetPx.toDp() }
     // 竖屏全屏：铺开到位后竖排列表放宽到卡片宽度的一定比例并居中，这一帧重排用一次轻微淡入盖住
@@ -1241,7 +1243,7 @@ private fun FullPlayerScreenContent(
                 } else {
                     0
                 }
-                val bottomReservePx = with(density) { (MelodiaSpacing.md + navigationBarBottomPadding).roundToPx() }
+                val bottomReservePx = with(density) { fillTail.roundToPx() }
                 val sourceBarTopMarginPx = with(density) { MelodiaSpacing.md.roundToPx() }
                 val playbackAreaHeightPx = songInfoHeightPx + miniLyricHeightPx + progressHeightPx + controlsHeightPx + actionsHeightPx + itemGapTotalPx
                 val fitRegionTopY = statusBarTopPx + sourceBarTopMarginPx + sourceBarHeightPx
@@ -1366,8 +1368,9 @@ private fun FullPlayerScreenContent(
                         onQualityClick = { showQualityDetailSheet = true },
                         showMiniLyric = showMiniLyric,
                         itemGap = animatedItemGap,
-                        fillGap = if (allCardsHidden) fillGap else null,
+                        fillGap = if (fillScreenEnabled) fillGap else null,
                         fillTail = fillTail,
+                        keepFillTail = fillWithCards,
                         onCoverLongClick = onCoverLongClick,
                         playerButtonLayout = playerButtonLayout,
                         isHeartModeAvailable = isHeartModeAvailable,
@@ -1785,6 +1788,8 @@ private fun FullPlayerScreenContent(
             defaultDownloadQuality = defaultDownloadQuality,
             askDownloadQuality = askDownloadQuality,
             showMiniLyric = showMiniLyric,
+            showFillScreenToggle = canFillWithCards,
+            fillPlayerFirstScreen = fillPlayerFirstScreen,
             showLyricsCardTranslation = lyricsCardShowTranslation,
             mvBackgroundEnabled = mvBackgroundEnabled,
             isPodcast = podcast.isPodcast,
@@ -1802,6 +1807,7 @@ private fun FullPlayerScreenContent(
             qualityDetail = if (showQualityDetailSheet) qualityDisplay else null,
             onQualityDetailDismiss = { showQualityDetailSheet = false },
             onToggleMiniLyric = viewModel::toggleMiniLyric,
+            onToggleFillPlayerFirstScreen = viewModel::toggleFillPlayerFirstScreen,
             onToggleLyricsCardTranslation = viewModel::setLyricsCardShowTranslation,
             onToggleMvBackground = viewModel::toggleMvBackground,
             onPlayAtIndex = { viewModel.playerManager.playAtIndex(it) },
@@ -1908,75 +1914,23 @@ private fun FullPlayerScreenContent(
             ToastManager.showToast(PlatformMessages.loginPlatformFirstHomeToast(commentPlatform))
         }
 
-        AnimatedVisibility(
-            visible = showCommentsSheet,
-            enter = slideInVertically(uiTween(ScreenSlideDurationMs)) { it } + fadeIn(uiTween(ScreenSlideDurationMs)),
-            exit = slideOutVertically(uiTween(ScreenSlideDurationMs)) { it } + fadeOut(uiTween(ScreenSlideDurationMs))
-        ) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .backDismissPreview(commentsBackDismissState, TransformOrigin(0.5f, 1f))
-            ) {
-                CommentFullScreen(
-                    commentsState = commentsState,
-                    currentUserId = currentCommentUserId,
-                    composerState = composerState,
-                    onBack = { showCommentsSheet = false },
-                    onSortChange = viewModel::changeCommentSort,
-                    onLikeComment = viewModel::likeComment,
-                    onUserClick = { uid ->
-                        showCommentsSheet = false
-                        onNavigateToProfile(uid)
-                    },
-                    onExpandFloor = { comment ->
-                        showCommentFloor = true
-                        viewModel.openCommentFloor(comment)
-                    },
-                    onDeleteClick = { comment -> viewModel.deleteCommentItem(comment) },
-                    onSubmitComment = { content, target ->
-                        if (target != null) {
-                            viewModel.submitCommentReply(target.commentId, content)
-                        } else {
-                            viewModel.submitComment(content)
-                        }
-                    },
-                    onRequireLogin = requireCommentLogin,
-                    onLoadMore = viewModel::loadMoreComments,
-                    onRetry = { viewModel.retryComments() }
-                )
-            }
-        }
-
-        AnimatedVisibility(
-            visible = showCommentFloor,
-            enter = slideInVertically(uiTween(ScreenSlideDurationMs)) { it } + fadeIn(uiTween(ScreenSlideDurationMs)),
-            exit = slideOutVertically(uiTween(ScreenSlideDurationMs)) { it } + fadeOut(uiTween(ScreenSlideDurationMs))
-        ) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .backDismissPreview(commentFloorBackDismissState, TransformOrigin(0.5f, 1f))
-            ) {
-                CommentFloorScreen(
-                    floorState = floorState,
-                    commentsState = commentSuccess,
-                    currentUserId = currentCommentUserId,
-                    composerState = composerState,
-                    onBack = { showCommentFloor = false },
-                    onLoadMore = viewModel::loadMoreCommentFloor,
-                    onSubmitReply = { parentCommentId, content ->
-                        viewModel.submitCommentReply(parentCommentId, content)
-                    },
-                    onRequireLogin = requireCommentLogin,
-                    onDeleteClick = { comment -> viewModel.deleteCommentItem(comment) },
-                    onLikeClick = { comment -> viewModel.likeComment(comment) },
-                    onRetry = { (floorState as? CommentFloorState.Success)?.ownerComment?.let(viewModel::openCommentFloor) },
-                    onUserClick = onNavigateToProfile,
-                    isLikeClickable = commentSuccess?.canLike ?: true
-                )
-            }
-        }
+        FullPlayerCommentOverlays(
+            showCommentsSheet = showCommentsSheet,
+            showCommentFloor = showCommentFloor,
+            commentsBackDismissState = commentsBackDismissState,
+            commentFloorBackDismissState = commentFloorBackDismissState,
+            commentsState = commentsState,
+            composerState = composerState,
+            floorState = floorState,
+            currentUserId = currentCommentUserId,
+            commentSuccess = commentSuccess,
+            viewModel = viewModel,
+            onDismissComments = { showCommentsSheet = false },
+            onOpenFloor = { showCommentFloor = true },
+            onDismissFloor = { showCommentFloor = false },
+            onNavigateToProfile = onNavigateToProfile,
+            onRequireLogin = requireCommentLogin
+        )
 
         if (showDownloadQualitySheet) {
             DownloadQualityPickerSheet(
@@ -2019,54 +1973,152 @@ private fun FullPlayerScreenContent(
         }
 
         if (showLyricsSettingsSheet) {
-            FullScreenLyricsSettingsSheet(
-                fontSize = fullScreenLyricTextSize,
-                onFontSizeChange = { size ->
-                    coroutineScope.launch { settingsPreferences.saveFullScreenLyricTextSize(size) }
-                },
-                lineSpacing = fullScreenLyricLineSpacing,
-                onLineSpacingChange = { spacing ->
-                    coroutineScope.launch { settingsPreferences.saveFullScreenLyricLineSpacing(spacing) }
-                },
-                secondarySpacing = fullScreenLyricSecondarySpacing,
-                onSecondarySpacingChange = { spacing ->
-                    coroutineScope.launch { settingsPreferences.saveFullScreenLyricSecondarySpacing(spacing) }
-                },
-                alignment = fullScreenLyricAlignment,
-                onAlignmentChange = { align ->
-                    coroutineScope.launch { settingsPreferences.saveFullScreenLyricAlignment(align) }
-                },
+            FullPlayerLyricsSettingsSheetHost(
+                settingsPreferences = settingsPreferences,
                 secondaryMode = fullScreenLyricSecondaryMode,
-                onSecondaryModeChange = { mode ->
-                    coroutineScope.launch { settingsPreferences.saveFullScreenLyricSecondaryMode(mode) }
-                },
                 hasTranslation = hasTranslation,
                 hasRoma = hasRoma,
-                advancedKaraokeEffect = fullScreenKaraokeAdvancedEffect,
-                onAdvancedKaraokeEffectChange = { enabled ->
-                    coroutineScope.launch { settingsPreferences.saveFullScreenKaraokeAdvancedEffect(enabled) }
-                },
-                springScroll = fullScreenLyricSpringScroll,
-                onSpringScrollChange = { enabled ->
-                    coroutineScope.launch { settingsPreferences.saveFullScreenLyricSpringScroll(enabled) }
-                },
-                neteaseLyricsEnabled = neteaseLyricsEnabled,
-                onNeteaseLyricsEnabledChange = { enabled ->
-                    coroutineScope.launch { settingsPreferences.saveNeteaseLyricsEnabled(enabled) }
-                },
-                qqLyricsEnabled = qqLyricsEnabled,
-                onQqLyricsEnabledChange = { enabled ->
-                    coroutineScope.launch { settingsPreferences.saveQqLyricsEnabled(enabled) }
-                },
-                amllLyricsEnabled = amllLyricsEnabled,
-                onAmllLyricsEnabledChange = { enabled ->
-                    coroutineScope.launch { settingsPreferences.saveAmllLyricsEnabled(enabled) }
-                },
                 keepScreenOn = fullScreenLyricKeepScreenOn,
-                onKeepScreenOnChange = { enabled ->
-                    coroutineScope.launch { settingsPreferences.saveFullScreenLyricKeepScreenOn(enabled) }
-                },
                 onDismiss = { showLyricsSettingsSheet = false }
+            )
+        }
+    }
+}
+
+@Composable
+private fun FullPlayerLyricsSettingsSheetHost(
+    settingsPreferences: SettingsPreferences,
+    secondaryMode: String,
+    hasTranslation: Boolean,
+    hasRoma: Boolean,
+    keepScreenOn: Boolean,
+    onDismiss: () -> Unit
+) {
+    val coroutineScope = rememberCoroutineScope()
+    val fontSize by settingsPreferences.fullScreenLyricTextSize.collectAsStateWithLifecycle(initialValue = 22)
+    val lineSpacing by settingsPreferences.fullScreenLyricLineSpacing.collectAsStateWithLifecycle(initialValue = 24)
+    val secondarySpacing by settingsPreferences.fullScreenLyricSecondarySpacing.collectAsStateWithLifecycle(initialValue = 6)
+    val alignment by settingsPreferences.fullScreenLyricAlignment.collectAsStateWithLifecycle(initialValue = "left")
+    val advancedKaraokeEffect by settingsPreferences.fullScreenKaraokeAdvancedEffect.collectAsStateWithLifecycle(initialValue = true)
+    val springScroll by settingsPreferences.fullScreenLyricSpringScroll.collectAsStateWithLifecycle(initialValue = false)
+    val neteaseLyricsEnabled by settingsPreferences.neteaseLyricsEnabled.collectAsStateWithLifecycle(initialValue = true)
+    val qqLyricsEnabled by settingsPreferences.qqLyricsEnabled.collectAsStateWithLifecycle(initialValue = true)
+    val amllLyricsEnabled by settingsPreferences.amllLyricsEnabled.collectAsStateWithLifecycle(initialValue = true)
+
+    FullScreenLyricsSettingsSheet(
+        fontSize = fontSize,
+        onFontSizeChange = { size -> coroutineScope.launch { settingsPreferences.saveFullScreenLyricTextSize(size) } },
+        lineSpacing = lineSpacing,
+        onLineSpacingChange = { spacing -> coroutineScope.launch { settingsPreferences.saveFullScreenLyricLineSpacing(spacing) } },
+        secondarySpacing = secondarySpacing,
+        onSecondarySpacingChange = { spacing -> coroutineScope.launch { settingsPreferences.saveFullScreenLyricSecondarySpacing(spacing) } },
+        alignment = alignment,
+        onAlignmentChange = { align -> coroutineScope.launch { settingsPreferences.saveFullScreenLyricAlignment(align) } },
+        secondaryMode = secondaryMode,
+        onSecondaryModeChange = { mode -> coroutineScope.launch { settingsPreferences.saveFullScreenLyricSecondaryMode(mode) } },
+        hasTranslation = hasTranslation,
+        hasRoma = hasRoma,
+        advancedKaraokeEffect = advancedKaraokeEffect,
+        onAdvancedKaraokeEffectChange = { enabled -> coroutineScope.launch { settingsPreferences.saveFullScreenKaraokeAdvancedEffect(enabled) } },
+        springScroll = springScroll,
+        onSpringScrollChange = { enabled -> coroutineScope.launch { settingsPreferences.saveFullScreenLyricSpringScroll(enabled) } },
+        neteaseLyricsEnabled = neteaseLyricsEnabled,
+        onNeteaseLyricsEnabledChange = { enabled -> coroutineScope.launch { settingsPreferences.saveNeteaseLyricsEnabled(enabled) } },
+        qqLyricsEnabled = qqLyricsEnabled,
+        onQqLyricsEnabledChange = { enabled -> coroutineScope.launch { settingsPreferences.saveQqLyricsEnabled(enabled) } },
+        amllLyricsEnabled = amllLyricsEnabled,
+        onAmllLyricsEnabledChange = { enabled -> coroutineScope.launch { settingsPreferences.saveAmllLyricsEnabled(enabled) } },
+        keepScreenOn = keepScreenOn,
+        onKeepScreenOnChange = { enabled -> coroutineScope.launch { settingsPreferences.saveFullScreenLyricKeepScreenOn(enabled) } },
+        onDismiss = onDismiss
+    )
+}
+
+// 拆出评论全屏与楼层弹层，避免 FullPlayerScreenContent 超过 JVM 方法字节码上限
+@Composable
+private fun FullPlayerCommentOverlays(
+    showCommentsSheet: Boolean,
+    showCommentFloor: Boolean,
+    commentsBackDismissState: BackDismissState,
+    commentFloorBackDismissState: BackDismissState,
+    commentsState: CommentsState,
+    composerState: CommentComposerState,
+    floorState: CommentFloorState,
+    currentUserId: Long?,
+    commentSuccess: CommentsState.Success?,
+    viewModel: PlayerViewModel,
+    onDismissComments: () -> Unit,
+    onOpenFloor: () -> Unit,
+    onDismissFloor: () -> Unit,
+    onNavigateToProfile: (Long) -> Unit,
+    onRequireLogin: () -> Unit
+) {
+    AnimatedVisibility(
+        visible = showCommentsSheet,
+        enter = slideInVertically(uiTween(ScreenSlideDurationMs)) { it } + fadeIn(uiTween(ScreenSlideDurationMs)),
+        exit = slideOutVertically(uiTween(ScreenSlideDurationMs)) { it } + fadeOut(uiTween(ScreenSlideDurationMs))
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .backDismissPreview(commentsBackDismissState, TransformOrigin(0.5f, 1f))
+        ) {
+            CommentFullScreen(
+                commentsState = commentsState,
+                currentUserId = currentUserId,
+                composerState = composerState,
+                onBack = onDismissComments,
+                onSortChange = viewModel::changeCommentSort,
+                onLikeComment = viewModel::likeComment,
+                onUserClick = { uid ->
+                    onDismissComments()
+                    onNavigateToProfile(uid)
+                },
+                onExpandFloor = { comment ->
+                    onOpenFloor()
+                    viewModel.openCommentFloor(comment)
+                },
+                onDeleteClick = { comment -> viewModel.deleteCommentItem(comment) },
+                onSubmitComment = { content, target ->
+                    if (target != null) {
+                        viewModel.submitCommentReply(target.commentId, content)
+                    } else {
+                        viewModel.submitComment(content)
+                    }
+                },
+                onRequireLogin = onRequireLogin,
+                onLoadMore = viewModel::loadMoreComments,
+                onRetry = { viewModel.retryComments() }
+            )
+        }
+    }
+
+    AnimatedVisibility(
+        visible = showCommentFloor,
+        enter = slideInVertically(uiTween(ScreenSlideDurationMs)) { it } + fadeIn(uiTween(ScreenSlideDurationMs)),
+        exit = slideOutVertically(uiTween(ScreenSlideDurationMs)) { it } + fadeOut(uiTween(ScreenSlideDurationMs))
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .backDismissPreview(commentFloorBackDismissState, TransformOrigin(0.5f, 1f))
+        ) {
+            CommentFloorScreen(
+                floorState = floorState,
+                commentsState = commentSuccess,
+                currentUserId = currentUserId,
+                composerState = composerState,
+                onBack = onDismissFloor,
+                onLoadMore = viewModel::loadMoreCommentFloor,
+                onSubmitReply = { parentCommentId, content ->
+                    viewModel.submitCommentReply(parentCommentId, content)
+                },
+                onRequireLogin = onRequireLogin,
+                onDeleteClick = { comment -> viewModel.deleteCommentItem(comment) },
+                onLikeClick = { comment -> viewModel.likeComment(comment) },
+                onRetry = { (floorState as? CommentFloorState.Success)?.ownerComment?.let(viewModel::openCommentFloor) },
+                onUserClick = onNavigateToProfile,
+                isLikeClickable = commentSuccess?.canLike ?: true
             )
         }
     }

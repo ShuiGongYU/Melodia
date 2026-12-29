@@ -277,6 +277,8 @@ class SettingsPreferences(
         private val KEY_FLYME_STATUS_BAR_LYRIC_ENABLED = booleanPreferencesKey("flyme_status_bar_lyric_enabled")
         // 播放页小歌词显隐，默认 true
         private val KEY_SHOW_MINI_LYRIC = booleanPreferencesKey("show_mini_lyric")
+        // 播放页首屏撑满，默认 false
+        private val KEY_FILL_PLAYER_FIRST_SCREEN = booleanPreferencesKey("fill_player_first_screen")
         // 播放页动态封面开关，默认 false
         private val KEY_DYNAMIC_COVER_ENABLED = booleanPreferencesKey("dynamic_cover_enabled")
         // 播放页 MV 背景开关，默认 false
@@ -1409,6 +1411,17 @@ class SettingsPreferences(
     suspend fun saveShowMiniLyric(show: Boolean) {
         dataStore.edit { prefs ->
             prefs[KEY_SHOW_MINI_LYRIC] = show
+        }
+    }
+
+    // 播放页首屏撑满 Flow，默认关闭
+    val fillPlayerFirstScreen: Flow<Boolean> = dataStore.data.map { prefs ->
+        prefs[KEY_FILL_PLAYER_FIRST_SCREEN] ?: false
+    }
+
+    suspend fun saveFillPlayerFirstScreen(enabled: Boolean) {
+        dataStore.edit { prefs ->
+            prefs[KEY_FILL_PLAYER_FIRST_SCREEN] = enabled
         }
     }
 

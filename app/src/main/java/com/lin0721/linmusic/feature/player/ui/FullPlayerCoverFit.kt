@@ -40,14 +40,15 @@ fun rememberCoverFitInsetPx(
     listState: LazyListState,
     enabled: Boolean,
     bottomReservePx: Float = 0f,
-    paused: Boolean = false
+    paused: Boolean = false,
+    subtractFillGaps: Boolean = false
 ): Float {
     var insetPx by remember { mutableFloatStateOf(lastSettledInsetPx) }
     if (!enabled) return 0f
     if (paused) return insetPx
 
     val density = LocalDensity.current
-    LaunchedEffect(listState, density, bottomReservePx) {
+    LaunchedEffect(listState, density, bottomReservePx, subtractFillGaps) {
         val minEdgePx = with(density) { CoverMinEdge.toPx() }
         val defaultPaddingPx = with(density) { MelodiaSpacing.lg.toPx() }
         val reservePx = with(density) { FitReserve.toPx() }
@@ -64,7 +65,16 @@ fun rememberCoverFitInsetPx(
             val fitEndPx = info.viewportEndOffset - bottomReservePx.coerceAtLeast(0f)
             // 正值为需要多收的封面高度，负值为可以放回的高度
             val heightDeltaPx = if (anchor != null) {
-                val overflowPx = anchor.offset + anchor.size - fitEndPx
+                // 启用撑满时扣除 actions 之前的动态留白，否则留白吃掉余量会导致已缩小的封面无法再放大
+                val fillGapHeightPx = if (subtractFillGaps) {
+                    sumFillGapHeightBeforeAnchor(
+                        items = items.map { (it.key as? String) to it.size },
+                        anchorKey = FIT_ANCHOR_KEY
+                    )
+                } else {
+                    0
+                }
+                val overflowPx = anchor.offset + anchor.size - fillGapHeightPx - fitEndPx
                 when {
                     overflowPx > 0f -> overflowPx + reservePx
                     -overflowPx > reservePx + hysteresisPx -> overflowPx + reservePx
