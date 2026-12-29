@@ -858,7 +858,8 @@ private fun FullPlayerScreenContent(
     val showTabletLayout = layoutFlags.showTabletLayout
     val composeColumnLayout = layoutFlags.composeColumnLayout
     val composeTabletLayout = layoutFlags.composeTabletLayout
-    val needsPodcastContent = podcast.isPodcast && isPlayerVisible && (showPodcastCards || composeTabletLayout)
+    val needsPodcastContent = podcast.isPodcast && isPlayerVisible &&
+        (showPodcastCards || useShortLayout || composeTabletLayout)
     LaunchedEffect(needsPodcastContent, podcast.radioId, currentSongId) {
         if (needsPodcastContent) viewModel.loadPodcastRadioContent(podcast.radioId, currentSongId)
     }
@@ -1874,10 +1875,20 @@ private fun FullPlayerShortHost(
     lyricsCoverage: LyricsOverlayCoverage,
     lyricsBackDismissState: BackDismissState
 ) {
+    val isPodcast = parts.podcast.isPodcast
+    val podcastContent by viewModel.podcastRadioContent.collectAsStateWithLifecycle()
+    val podcastProgress by viewModel.podcastProgress.collectAsStateWithLifecycle()
+    val currentSongId = parts.currentKey.toString().toLongOrNull() ?: 0L
+    // 节目还没取到时沿用上一首排版，避免先闪一下居中
+    val isCentered = rememberSettled(
+        value = if (isPodcast) !podcastContent.hasCards(currentSongId) else allCardsHidden,
+        isSettled = !isPodcast || parts.podcast.radioId <= 0L || podcastContent.isSettled,
+        initial = false
+    )
     FullPlayerShortLayout(
         parts = parts,
         duration = if (parts.duration > 0L) parts.duration else (parts.songState.songDetail?.dt ?: 0L),
-        allCardsHidden = allCardsHidden,
+        allCardsHidden = isCentered,
         onDisableRoaming = { viewModel.playerManager.disableRoaming() },
         onDisableIntelligence = { viewModel.playerManager.disableIntelligence() },
         dynamicCoverEnabled = dynamicCoverEnabled,
@@ -1889,7 +1900,16 @@ private fun FullPlayerShortHost(
         onDragDelta = onDragDelta,
         onDragRelease = onDragRelease,
         infoCards = {
-            fullPlayerInfoSection(
+            if (isPodcast) {
+                fullPlayerPodcastCards(
+                    content = podcastContent,
+                    currentSongId = currentSongId,
+                    progressMap = podcastProgress,
+                    cardColor = null,
+                    onSeeAll = parts.onPlaylistClick,
+                    onProgramClick = viewModel::playPodcastProgram
+                )
+            } else fullPlayerInfoSection(
                 songState = parts.songState,
                 colors = parts.colors,
                 commentsState = commentsState,

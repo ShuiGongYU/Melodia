@@ -73,7 +73,17 @@ private val CoverVerticalMask = Brush.verticalGradient(
     0.72f to Color.Transparent
 )
 
-// 手机横屏播放页：左栏封面顶满左上并向下/向右渐隐，右栏放信息卡片列表；卡片全隐藏时居中显示
+// 播客封面大多带字，到节目名的位置前就基本隐去，避免字叠字
+private val PodcastCoverVerticalMask = Brush.verticalGradient(
+    0f to Color.Black.copy(alpha = 0.76f),
+    0.18f to Color.Black.copy(alpha = 0.94f),
+    0.26f to Color.Black.copy(alpha = 0.62f),
+    0.34f to Color.Black.copy(alpha = 0.22f),
+    0.42f to Color.Black.copy(alpha = 0.06f),
+    0.52f to Color.Transparent
+)
+
+// 手机横屏播放页：左栏封面顶满左上并向下/向右渐隐，右栏放信息卡片或播客节目卡片；没有卡片时居中显示
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun FullPlayerShortLayout(
@@ -170,7 +180,7 @@ fun FullPlayerShortLayout(
                 )
                 .fillMaxHeight()
                 .coverFadeMask(
-                    verticalMask = { CoverVerticalMask },
+                    verticalMask = { if (parts.podcast.isPodcast) PodcastCoverVerticalMask else CoverVerticalMask },
                     horizontalMask = coverMaskBrush,
                     scrimColor = scrimColor
                 )
