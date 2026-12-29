@@ -100,13 +100,16 @@ import com.lin0721.linmusic.core.ui.theme.darken
 import com.lin0721.linmusic.core.player.domain.LyricLine
 import com.lin0721.linmusic.core.plugin.LayoutTimeText
 import com.lin0721.linmusic.core.plugin.PlayerBindingState
+import com.lin0721.linmusic.feature.player.domain.CurrentTrackWorkSource
 import com.lin0721.linmusic.feature.player.ui.MiniLyricLine
 import com.lin0721.linmusic.feature.player.ui.PlayerViewModel
+import com.lin0721.linmusic.feature.player.ui.resolveTrackWorkDisplay
 import com.lin0721.linmusic.feature.player.ui.deviceIcon
 import com.lin0721.linmusic.core.player.playSourceText
 import com.lin0721.linmusic.feature.player.ui.rememberPlaybackQualityLabel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import org.koin.androidx.compose.koinViewModel
+import org.koin.compose.koinInject
 import com.lin0721.linmusic.feature.listentogether.ui.ListenTogetherCoverBadge
 import com.lin0721.linmusic.feature.player.ui.deviceLabel
 import com.lin0721.linmusic.feature.player.ui.rememberCurrentOutputDevice
@@ -220,6 +223,23 @@ fun MiniPlayerCard(
     val canSwipeToNext = displayedNextQueueItem != null
     val displayedCleanCoverUrl = remember(displayedCurrentTrack.artworkUri) {
         displayedCurrentTrack.artworkUri.orEmpty()
+    }
+    // 不经 PlayerViewModel 取，避免未打开播放页时提前创建它
+    val trackWorkSource: CurrentTrackWorkSource = koinInject()
+    val currentTrackWork by trackWorkSource.current.collectAsStateWithLifecycle()
+    val miniFullTitle = displayedCurrentTrack.title.ifBlank { S.common.unknownTitle }
+    val miniWorkDisplay = remember(
+        displayedCurrentTrack.mediaId,
+        miniFullTitle,
+        displayedCurrentTrack.artist,
+        currentTrackWork
+    ) {
+        resolveTrackWorkDisplay(
+            songId = displayedCurrentTrack.mediaId.toLongOrNull(),
+            fullTitle = miniFullTitle,
+            artist = displayedCurrentTrack.artist,
+            trackWork = currentTrackWork
+        )
     }
     var pendingSlideInKey by remember { mutableStateOf<Any?>(null) }
     if (swipeDirection != null) {
@@ -388,11 +408,11 @@ fun MiniPlayerCard(
                                 )
                                 ListenTogetherCoverBadge(Modifier.align(Alignment.BottomEnd))
                             }
-                            LayoutNodeType.SONG_TITLE -> MiniTitleText(title, nodeModifier, node.maxLines, scale)
-                            LayoutNodeType.ARTIST -> MiniArtistText(artist, nodeModifier, scale)
+                            LayoutNodeType.SONG_TITLE -> MiniTitleText(miniWorkDisplay.primaryTitle, nodeModifier, node.maxLines, scale)
+                            LayoutNodeType.ARTIST -> MiniArtistText(miniWorkDisplay.miniSubtitle, nodeModifier, scale)
                             LayoutNodeType.SONG_INFO -> Column(nodeModifier) {
-                                MiniTitleText(title, Modifier, node.maxLines, scale)
-                                MiniArtistText(artist, Modifier, scale)
+                                MiniTitleText(miniWorkDisplay.primaryTitle, Modifier, node.maxLines, scale)
+                                MiniArtistText(miniWorkDisplay.miniSubtitle, Modifier, scale)
                             }
                             LayoutNodeType.LIKE_BUTTON -> MiniLikeButton(likeMode, isLiked, onLikeClick, hostAccent, nodeModifier)
                             LayoutNodeType.CONTROLS -> Row(nodeModifier, verticalAlignment = Alignment.CenterVertically) {
@@ -453,8 +473,8 @@ fun MiniPlayerCard(
                     MiniPlayerSlidingContent(
                         state = swipeState,
                         currentKey = displayedCurrentTrack.mediaId,
-                        currentTitle = displayedCurrentTrack.title.ifBlank { S.common.unknownTitle },
-                        currentArtist = displayedCurrentTrack.artist,
+                        currentTitle = miniWorkDisplay.primaryTitle,
+                        currentArtist = miniWorkDisplay.miniSubtitle,
                         currentCoverUrl = displayedCleanCoverUrl,
                         previousQueueItem = displayedPreviousQueueItem,
                         nextQueueItem = displayedNextQueueItem,

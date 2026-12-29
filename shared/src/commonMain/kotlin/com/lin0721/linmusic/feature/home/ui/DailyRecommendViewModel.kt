@@ -541,7 +541,7 @@ class DailyRecommendViewModel(
     private suspend fun prefetchQuality(songs: List<DailySong>) {
         if (songQualityCache == null || songs.isEmpty()) return
         songQualityCache.prefetch(songs.map {
-            Track(id = it.id, name = it.name, ar = it.ar, al = it.al, fee = it.fee, privilege = it.privilege, dt = it.dt)
+            Track(id = it.id, name = it.name, ar = it.ar, al = it.al, fee = it.fee, privilege = it.privilege, dt = it.dt, tns = it.tns)
         })
     }
 

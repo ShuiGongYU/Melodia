@@ -147,6 +147,7 @@ class SettingsViewModel(
     val showPlaybackSource = settingsPreferences.showPlaybackSource.asState(false)
     val showSongMaxQuality = settingsPreferences.showSongMaxQuality.asState(false)
     val showSongVipBadge = settingsPreferences.showSongVipBadge.asState(true)
+    val showSongTranslation = settingsPreferences.showSongTranslation.asState(true)
 
     @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
     val mobileQuality: StateFlow<String> = qualityPlatform
@@ -480,6 +481,7 @@ class SettingsViewModel(
     fun updateShowPlaybackSource(show: Boolean) = launchSave { settingsPreferences.saveShowPlaybackSource(show) }
     fun updateShowSongMaxQuality(show: Boolean) = launchSave { settingsPreferences.saveShowSongMaxQuality(show) }
     fun updateShowSongVipBadge(show: Boolean) = launchSave { settingsPreferences.saveShowSongVipBadge(show) }
+    fun updateShowSongTranslation(show: Boolean) = launchSave { settingsPreferences.saveShowSongTranslation(show) }
 
     fun updateMobileQuality(quality: String) = launchSave {
         settingsPreferences.saveMobileQuality(qualityPlatform.value, quality)

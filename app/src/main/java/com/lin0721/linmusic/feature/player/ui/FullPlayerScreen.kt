@@ -16,7 +16,6 @@ import com.lin0721.linmusic.core.preferences.FullPlayerCardSetting
 import com.lin0721.linmusic.core.preferences.PlayerCardEntry
 import com.lin0721.linmusic.core.source.MusicPlatform
 import com.lin0721.linmusic.core.auth.StoredAccount
-import com.lin0721.linmusic.core.ui.back.BackDismissState
 import com.lin0721.linmusic.feature.player.presentation.hasDisplayableLyrics
 import com.lin0721.linmusic.feature.localmusic.ui.rememberLocalLikeTarget
 import kotlinx.coroutines.flow.flowOf
@@ -78,6 +77,7 @@ import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
+import com.lin0721.linmusic.core.ui.back.BackDismissState
 import androidx.compose.ui.graphics.lerp
 import com.lin0721.linmusic.core.ui.back.MelodiaDismissBackHandler
 import com.lin0721.linmusic.core.ui.back.backDismissPreview
@@ -141,6 +141,9 @@ import com.lin0721.linmusic.core.ui.theme.rememberMelodiaOrientationClass
 import com.lin0721.linmusic.core.ui.theme.LocalMelodiaPlayerPanelAtStart
 import com.lin0721.linmusic.core.ui.theme.LocalMelodiaShortHeight
 import com.lin0721.linmusic.core.player.PlaySource
+import com.lin0721.linmusic.core.player.PersonalFmMode
+import com.lin0721.linmusic.core.player.PlayMode
+import com.lin0721.linmusic.core.player.QueueItem
 import com.lin0721.linmusic.core.player.PlaybackController
 import com.lin0721.linmusic.core.player.PodcastSeekPolicy
 import com.lin0721.linmusic.core.player.PodcastSpeedPolicy
@@ -354,13 +357,7 @@ private fun FullPlayerScreenContent(
     val isPersonalFm = playContext == PlaybackController.CONTEXT_PERSONAL_FM
     val sleepTimerRemaining by viewModel.sleepTimerRemaining.collectAsStateWithLifecycle()
     val commentsState by viewModel.commentsState.collectAsStateWithLifecycle()
-    val activeQuality by viewModel.activeQuality.collectAsStateWithLifecycle()
-    val qualityPlatform by viewModel.currentQualityPlatform.collectAsStateWithLifecycle()
     val playbackSpeed by viewModel.playerManager.playbackSpeed.collectAsStateWithLifecycle()
-    val exclusiveOutput by settingsPreferences.exclusiveOutput.collectAsStateWithLifecycle(false)
-    val defaultDownloadQuality by viewModel.defaultDownloadQuality.collectAsStateWithLifecycle()
-    val askDownloadQuality by viewModel.askDownloadQuality.collectAsStateWithLifecycle()
-    val collectState by viewModel.collectState.collectAsStateWithLifecycle()
     val playMode by viewModel.playerManager.playMode.collectAsStateWithLifecycle()
     val playerButtonLayout by viewModel.playerButtonLayout.collectAsStateWithLifecycle()
     val queue by viewModel.playerManager.queue.collectAsStateWithLifecycle()
@@ -530,12 +527,6 @@ private fun FullPlayerScreenContent(
     } else {
         null
     }
-    val onSelectPodcastSpeed: (Float) -> Unit = { speed ->
-        viewModel.playerManager.setPlaybackSpeed(speed)
-        if (exclusiveOutput && PodcastSpeedPolicy.normalize(speed) != PodcastSpeedPolicy.DEFAULT_SPEED) {
-            ToastManager.showToast(AppI18n.current.player.core.usbExclusiveSpeedUnsupportedToast)
-        }
-    }
     // 播客节目没有歌词、歌曲评论与歌手专辑信息，信息卡与小歌词整体不展示
     val storedCardLayout by viewModel.fullPlayerCardLayout.collectAsStateWithLifecycle()
     val cardLayout = if (podcast.isPodcast) emptyList() else storedCardLayout
@@ -549,6 +540,7 @@ private fun FullPlayerScreenContent(
     }
     val storedShowMiniLyric by viewModel.showMiniLyric.collectAsStateWithLifecycle()
     val showMiniLyric = storedShowMiniLyric && !podcast.isPodcast
+    val fillPlayerFirstScreen by viewModel.fillPlayerFirstScreen.collectAsStateWithLifecycle()
     val lyricsCardShowTranslation by viewModel.lyricsCardShowTranslation.collectAsStateWithLifecycle()
     val dynamicCoverEnabled by viewModel.dynamicCoverEnabled.collectAsStateWithLifecycle()
     val dynamicCoverUrl by viewModel.dynamicCoverUrl.collectAsStateWithLifecycle()
@@ -720,6 +712,16 @@ private fun FullPlayerScreenContent(
         displayedTitle = title
         displayedArtist = artist
     }
+    val currentTrackWork by viewModel.currentTrackWork.collectAsStateWithLifecycle()
+    val resolvedTrackWork = remember(currentTrack.mediaId, displayedTitle, displayedArtist, currentTrackWork, songDetailState.songDetail) {
+        resolveTrackWorkDisplay(
+            songId = currentTrack.mediaId.toLongOrNull(),
+            fullTitle = displayedTitle,
+            artist = displayedArtist,
+            trackWork = currentTrackWork,
+            songDetail = songDetailState.songDetail
+        )
+    }
 
     // 优先取当前缓存规格，打开首帧直接命中内存缓存
     val previewCoverUrl = coverUrl.ifBlank { currentTrack.artworkUri.orEmpty() }
@@ -772,6 +774,10 @@ private fun FullPlayerScreenContent(
     // 插件关掉卡片流时首屏就是整页
     val showInfoCards = pluginFullLayout?.frame?.cards != false
     val allCardsHidden = cardLayout.none { it.visible }
+    val canFillWithCards = sidebarFullscreenProgress == null && pluginFullLayout?.hostContent != false &&
+        showInfoCards && !allCardsHidden
+    val fillWithCards = fillPlayerFirstScreen && canFillWithCards
+    val fillScreenEnabled = allCardsHidden || fillWithCards
     val fillTail = MelodiaSpacing.md + navigationBarBottomPadding
     // 小歌词腾出的高度均分给各区块间距
     val animatedItemGap by animateDpAsState(
@@ -784,7 +790,10 @@ private fun FullPlayerScreenContent(
         val visible = visibleInfoCards(songDetailState, commentsState, cardLayout, aiGuideAvailable = aiGuideAvailable)
         val lyricCardIndex = visible.cards.indexOf(FullPlayerCard.LYRICS)
         if (lyricCardIndex >= 0) {
-            val fallbackIndex = 6 + lyricCardIndex
+            val fallbackIndex = fullPlayerInfoStartIndex(
+                hasFillGap = fillScreenEnabled,
+                hasItemGap = animatedItemGap > 0.dp
+            ) + lyricCardIndex
             coroutineScope.launch {
                 val layoutInfo = listState.layoutInfo
                 val visibleItem = layoutInfo.visibleItemsInfo.find { it.key == FullPlayerCard.LYRICS.key }
@@ -907,7 +916,7 @@ private fun FullPlayerScreenContent(
     var tabletMvFitCenterY by remember { mutableFloatStateOf(-1f) }
     val fillGap = rememberFullPlayerFillGap(
         listState = listState,
-        enabled = allCardsHidden,
+        enabled = fillScreenEnabled,
         gapCount = FullPlayerFillGapCount,
         contentKeys = if (showMiniLyric) FullPlayerPlaybackItemKeys else FullPlayerPlaybackItemKeysWithoutMiniLyric,
         bottomReserve = fillTail,
@@ -918,7 +927,8 @@ private fun FullPlayerScreenContent(
         // 动态封面激活与插件布局均无需缩小方形封面；过渡期间冻结内缩值避免首帧跳变
         enabled = pluginFullLayout?.hostContent != false && (fitCoverToViewport || fitCoverAboveNavigationBar),
         bottomReservePx = if (fitCoverAboveNavigationBar) with(density) { navigationBarBottomPadding.toPx() } else 0f,
-        paused = pauseStaticLayoutMetrics
+        paused = pauseStaticLayoutMetrics,
+        subtractFillGaps = fillScreenEnabled
     )
     val coverExtraInset = with(density) { coverFitInsetPx.toDp() }
     val realStatusBarTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
@@ -983,6 +993,9 @@ private fun FullPlayerScreenContent(
         FullPlayerLayoutParts(
             title = displayedTitle,
             artist = displayedArtist,
+            displayTitle = resolvedTrackWork.primaryTitle,
+            workName = resolvedTrackWork.workName,
+            translatedName = resolvedTrackWork.translatedName,
             songState = effectiveSongDetailState,
             podcast = podcast,
             colors = colors,
@@ -1226,7 +1239,7 @@ private fun FullPlayerScreenContent(
                 } else {
                     0
                 }
-                val bottomReservePx = with(density) { (MelodiaSpacing.md + navigationBarBottomPadding).roundToPx() }
+                val bottomReservePx = with(density) { fillTail.roundToPx() }
                 val sourceBarTopMarginPx = with(density) { MelodiaSpacing.md.roundToPx() }
                 val playbackAreaHeightPx = songInfoHeightPx + miniLyricHeightPx + progressHeightPx + controlsHeightPx + actionsHeightPx + itemGapTotalPx
                 val fitRegionTopY = statusBarTopPx + sourceBarTopMarginPx + sourceBarHeightPx
@@ -1310,6 +1323,9 @@ private fun FullPlayerScreenContent(
                         isSidebarFullscreen = isSidebarFullscreen,
                         title = displayedTitle,
                         artist = displayedArtist,
+                        displayTitle = resolvedTrackWork.primaryTitle,
+                        workName = resolvedTrackWork.workName,
+                        translatedName = resolvedTrackWork.translatedName,
                         playContext = playContext,
                         podcast = podcast,
                         onToggleSubscribe = viewModel::toggleSubscribe,
@@ -1348,8 +1364,9 @@ private fun FullPlayerScreenContent(
                         onQualityClick = { overlays.showQualityDetailSheet = true },
                         showMiniLyric = showMiniLyric,
                         itemGap = animatedItemGap,
-                        fillGap = if (allCardsHidden) fillGap else null,
+                        fillGap = if (fillScreenEnabled) fillGap else null,
                         fillTail = fillTail,
+                        keepFillTail = fillWithCards,
                         onCoverLongClick = onCoverLongClick,
                         playerButtonLayout = playerButtonLayout,
                         isHeartModeAvailable = isHeartModeAvailable,
@@ -1598,20 +1615,14 @@ private fun FullPlayerScreenContent(
             )
         }
 
-        val queuePodcastProgress = if (overlays.showQueueSheet) {
-            viewModel.podcastProgress.collectAsStateWithLifecycle().value
-        } else {
-            emptyMap()
-        }
-
-        FullPlayerSheets(
+        FullPlayerSheetsHost(
+            overlays = overlays,
+            viewModel = viewModel,
+            playerManager = playerManager,
+            settingsPreferences = settingsPreferences,
+            currentTrack = currentTrack,
             songState = effectiveSongDetailState,
-            showQueueSheet = overlays.showQueueSheet,
-            showMoreOptionsSheet = overlays.showMoreOptionsSheet,
-            collectSongId = collectSongId,
-            collectState = collectState,
-            showTimerSheet = overlays.showTimerSheet,
-            showOutputDeviceSheet = overlays.showOutputDeviceSheet,
+            podcast = podcast,
             queue = queue,
             currentQueueIndex = currentQueueIndex,
             playMode = playMode,
@@ -1622,127 +1633,24 @@ private fun FullPlayerScreenContent(
             title = title,
             artist = artist,
             coverUrl = coverUrl,
+            duration = duration,
             sleepTimerRemaining = sleepTimerRemaining,
-            activeQuality = activeQuality,
-            qualityPlatform = qualityPlatform,
-            defaultDownloadQuality = defaultDownloadQuality,
-            askDownloadQuality = askDownloadQuality,
             showMiniLyric = showMiniLyric,
+            showFillScreenToggle = canFillWithCards && !useShortLayout && !canUseTabletLayout,
+            fillPlayerFirstScreen = fillPlayerFirstScreen,
             showLyricsCardTranslation = lyricsCardShowTranslation,
             mvBackgroundEnabled = mvBackgroundEnabled,
-            isPodcast = podcast.isPodcast,
             isCloudSong = matchedQueueItem?.cloudFileId != null,
-            podcastProgress = queuePodcastProgress,
-            currentPositionFlow = viewModel.playerManager.currentPosition,
-            currentDurationMs = duration,
             playbackSpeed = playbackSpeed,
-            showSpeedSheet = overlays.showSpeedSheet,
             onSpeedClick = openSpeedPicker,
-            onSpeedSelected = onSelectPodcastSpeed,
-            onSpeedDismiss = { overlays.showSpeedSheet = false },
             personalFmMode = personalFmMode,
             personalFmModes = personalFmModes,
-            showPersonalFmModeSheet = overlays.showPersonalFmModeSheet,
-            qualityDetail = if (overlays.showQualityDetailSheet) qualityDisplay else null,
-            onQualityDetailDismiss = { overlays.showQualityDetailSheet = false },
-            onToggleMiniLyric = viewModel::toggleMiniLyric,
-            onToggleLyricsCardTranslation = viewModel::setLyricsCardShowTranslation,
-            onToggleMvBackground = viewModel::toggleMvBackground,
-            onPlayAtIndex = { viewModel.playerManager.playAtIndex(it) },
-            onRemoveSong = { songId ->
-                // 用实时队列定位，避免高速连划时拿到的下标已经过期
-                val index = viewModel.playerManager.queue.value.indexOfFirst { it.songId == songId }
-                if (index < 0) {
-                    false
-                } else {
-                    viewModel.playerManager.removeFromQueue(index)
-                    viewModel.playerManager.queue.value.none { it.songId == songId }
-                }
-            },
-            onMoveQueueItem = { from, to -> viewModel.playerManager.moveInQueue(from, to) },
-            onReverseQueue = { viewModel.playerManager.reverseQueue() },
-            onToggleShuffle = viewModel.playerManager::toggleShuffle,
-            onClearQueue = {
-                viewModel.clearQueue()
-                overlays.showQueueSheet = false
-            },
-            onDisableRoaming = { viewModel.playerManager.disableRoaming() },
-            onDisableIntelligence = { viewModel.playerManager.disableIntelligence() },
-            onDisablePersonalFm = viewModel::disablePersonalFm,
-            onPersonalFmModeClick = { overlays.showPersonalFmModeSheet = true },
-            onSelectPersonalFmMode = viewModel::switchPersonalFmMode,
-            onPersonalFmModeDismiss = { overlays.showPersonalFmModeSheet = false },
-            onQueueDismiss = { overlays.showQueueSheet = false },
-            onToggleLike = viewModel::toggleLike,
-            onAlbumClick = {
-                overlays.showMoreOptionsSheet = false
-                openSongAlbum()
-            },
-            onArtistClick = {
-                overlays.showMoreOptionsSheet = false
-                openSongArtist()
-            },
-            onShowTimerClick = {
-                overlays.showTimerSheet = true
-            },
-            onQualitySelected = viewModel::updateQuality,
-            onToggleIntelligence = { checked ->
-                if (checked) {
-                    val songId = currentTrack.mediaId.toLongOrNull() ?: 0L
-                    viewModel.startIntelligenceMode(songId, title, artist, coverUrl)
-                } else {
-                    viewModel.playerManager.disableIntelligence()
-                }
-            },
-            onStartSimilarRoaming = {
-                val songId = currentTrack.mediaId.toLongOrNull() ?: 0L
-                viewModel.startSimilarSongsRoaming(songId, title, artist, coverUrl)
-            },
-            onInsertSimilarSongs = {
-                val songId = currentTrack.mediaId.toLongOrNull() ?: 0L
-                viewModel.insertSimilarSongs(songId)
-            },
-            onCollectClick = {
-                val songId = currentTrack.mediaId.toLongOrNull()
-                if (songId != null) {
-                    collectSongId = songId
-                    viewModel.prepareCollectDialog(songId)
-                }
-            },
-            onShareClick = { shareCurrentSong() },
-            onDownloadClick = { overlays.showDownloadQualitySheet = true },
-            onDefaultDownloadClick = {
-                val songId = currentTrack.mediaId.toLongOrNull() ?: 0L
-                val artistNames = if (podcast.isPodcast) {
-                    artist
-                } else {
-                    songDetail?.ar?.joinToString("/") { it.name }?.takeIf { it.isNotBlank() } ?: artist
-                }
-                val albumName = if (podcast.isPodcast) podcast.radioName else (songDetail?.al?.name ?: "")
-                val albumYear = com.lin0721.linmusic.core.download.yearFromEpochMillis(songDetail?.publishTime ?: 0)
-                viewModel.downloadCurrentSong(
-                    songId = songId,
-                    songName = title,
-                    artistName = artistNames,
-                    albumName = albumName,
-                    coverUrl = coverUrl,
-                    albumYear = albumYear,
-                    level = defaultDownloadQuality,
-                    isPodcast = podcast.isPodcast,
-                    radioId = podcast.radioId
-                )
-            },
-            onSaveCollection = { songId, items -> viewModel.savePlaylistCollection(songId, items, silent = true) },
-            onSaveNewCollection = { name, songId -> viewModel.createPlaylistAndAddSong(name, songId) },
-            onCollectDismiss = { collectSongId = null },
-            onMoreOptionsDismiss = { overlays.showMoreOptionsSheet = false },
-            onSetTimer = { minutes ->
-                viewModel.setSleepTimer(minutes)
-                overlays.showTimerSheet = false
-            },
-            onTimerDismiss = { overlays.showTimerSheet = false },
-            onOutputDeviceSelected = { deviceId -> playerManager.setPreferredAudioDevice(deviceId) },
-            onOutputDeviceDismiss = { overlays.showOutputDeviceSheet = false }
+            qualityDisplay = qualityDisplay,
+            collectSongId = collectSongId,
+            onCollectSongIdChange = { collectSongId = it },
+            onAlbumClick = openSongAlbum,
+            onArtistClick = openSongArtist,
+            onShareClick = { shareCurrentSong() }
         )
 
         FullPlayerCommentOverlays(
@@ -1787,14 +1695,65 @@ private fun FullPlayerScreenContent(
         }
 
         if (overlays.showLyricsSettingsSheet) {
-            FullPlayerLyricsSettingsHost(
+            FullPlayerLyricsSettingsSheetHost(
                 settingsPreferences = settingsPreferences,
+                secondaryMode = fullScreenLyricSecondaryMode,
                 hasTranslation = hasTranslation,
                 hasRoma = hasRoma,
+                keepScreenOn = fullScreenLyricKeepScreenOn,
                 onDismiss = { overlays.showLyricsSettingsSheet = false }
             )
         }
     }
+}
+
+@Composable
+private fun FullPlayerLyricsSettingsSheetHost(
+    settingsPreferences: SettingsPreferences,
+    secondaryMode: String,
+    hasTranslation: Boolean,
+    hasRoma: Boolean,
+    keepScreenOn: Boolean,
+    onDismiss: () -> Unit
+) {
+    val coroutineScope = rememberCoroutineScope()
+    val fontSize by settingsPreferences.fullScreenLyricTextSize.collectAsStateWithLifecycle(initialValue = 22)
+    val lineSpacing by settingsPreferences.fullScreenLyricLineSpacing.collectAsStateWithLifecycle(initialValue = 24)
+    val secondarySpacing by settingsPreferences.fullScreenLyricSecondarySpacing.collectAsStateWithLifecycle(initialValue = 6)
+    val alignment by settingsPreferences.fullScreenLyricAlignment.collectAsStateWithLifecycle(initialValue = "left")
+    val advancedKaraokeEffect by settingsPreferences.fullScreenKaraokeAdvancedEffect.collectAsStateWithLifecycle(initialValue = true)
+    val springScroll by settingsPreferences.fullScreenLyricSpringScroll.collectAsStateWithLifecycle(initialValue = false)
+    val neteaseLyricsEnabled by settingsPreferences.neteaseLyricsEnabled.collectAsStateWithLifecycle(initialValue = true)
+    val qqLyricsEnabled by settingsPreferences.qqLyricsEnabled.collectAsStateWithLifecycle(initialValue = true)
+    val amllLyricsEnabled by settingsPreferences.amllLyricsEnabled.collectAsStateWithLifecycle(initialValue = true)
+
+    FullScreenLyricsSettingsSheet(
+        fontSize = fontSize,
+        onFontSizeChange = { size -> coroutineScope.launch { settingsPreferences.saveFullScreenLyricTextSize(size) } },
+        lineSpacing = lineSpacing,
+        onLineSpacingChange = { spacing -> coroutineScope.launch { settingsPreferences.saveFullScreenLyricLineSpacing(spacing) } },
+        secondarySpacing = secondarySpacing,
+        onSecondarySpacingChange = { spacing -> coroutineScope.launch { settingsPreferences.saveFullScreenLyricSecondarySpacing(spacing) } },
+        alignment = alignment,
+        onAlignmentChange = { align -> coroutineScope.launch { settingsPreferences.saveFullScreenLyricAlignment(align) } },
+        secondaryMode = secondaryMode,
+        onSecondaryModeChange = { mode -> coroutineScope.launch { settingsPreferences.saveFullScreenLyricSecondaryMode(mode) } },
+        hasTranslation = hasTranslation,
+        hasRoma = hasRoma,
+        advancedKaraokeEffect = advancedKaraokeEffect,
+        onAdvancedKaraokeEffectChange = { enabled -> coroutineScope.launch { settingsPreferences.saveFullScreenKaraokeAdvancedEffect(enabled) } },
+        springScroll = springScroll,
+        onSpringScrollChange = { enabled -> coroutineScope.launch { settingsPreferences.saveFullScreenLyricSpringScroll(enabled) } },
+        neteaseLyricsEnabled = neteaseLyricsEnabled,
+        onNeteaseLyricsEnabledChange = { enabled -> coroutineScope.launch { settingsPreferences.saveNeteaseLyricsEnabled(enabled) } },
+        qqLyricsEnabled = qqLyricsEnabled,
+        onQqLyricsEnabledChange = { enabled -> coroutineScope.launch { settingsPreferences.saveQqLyricsEnabled(enabled) } },
+        amllLyricsEnabled = amllLyricsEnabled,
+        onAmllLyricsEnabledChange = { enabled -> coroutineScope.launch { settingsPreferences.saveAmllLyricsEnabled(enabled) } },
+        keepScreenOn = keepScreenOn,
+        onKeepScreenOnChange = { enabled -> coroutineScope.launch { settingsPreferences.saveFullScreenLyricKeepScreenOn(enabled) } },
+        onDismiss = onDismiss
+    )
 }
 
 internal fun shouldKeepScreenOn(
@@ -1803,55 +1762,6 @@ internal fun shouldKeepScreenOn(
     isLyricsScreenVisible: Boolean,
     isPlaying: Boolean
 ): Boolean = keepScreenOnEnabled && isPlayerVisible && isLyricsScreenVisible && isPlaying
-
-@Composable
-private fun FullPlayerLyricsSettingsHost(
-    settingsPreferences: SettingsPreferences,
-    hasTranslation: Boolean,
-    hasRoma: Boolean,
-    onDismiss: () -> Unit
-) {
-    val scope = rememberCoroutineScope()
-    val fontSize by settingsPreferences.fullScreenLyricTextSize.collectAsStateWithLifecycle(initialValue = 22)
-    val lineSpacing by settingsPreferences.fullScreenLyricLineSpacing.collectAsStateWithLifecycle(initialValue = 24)
-    val secondarySpacing by settingsPreferences.fullScreenLyricSecondarySpacing.collectAsStateWithLifecycle(initialValue = 6)
-    val alignment by settingsPreferences.fullScreenLyricAlignment.collectAsStateWithLifecycle(initialValue = "left")
-    val secondaryMode by settingsPreferences.fullScreenLyricSecondaryMode.collectAsStateWithLifecycle(initialValue = "translation")
-    val advancedKaraokeEffect by settingsPreferences.fullScreenKaraokeAdvancedEffect.collectAsStateWithLifecycle(initialValue = true)
-    val springScroll by settingsPreferences.fullScreenLyricSpringScroll.collectAsStateWithLifecycle(initialValue = false)
-    val neteaseLyricsEnabled by settingsPreferences.neteaseLyricsEnabled.collectAsStateWithLifecycle(initialValue = true)
-    val qqLyricsEnabled by settingsPreferences.qqLyricsEnabled.collectAsStateWithLifecycle(initialValue = true)
-    val amllLyricsEnabled by settingsPreferences.amllLyricsEnabled.collectAsStateWithLifecycle(initialValue = true)
-    val keepScreenOn by settingsPreferences.fullScreenLyricKeepScreenOn.collectAsStateWithLifecycle(initialValue = false)
-
-    FullScreenLyricsSettingsSheet(
-        fontSize = fontSize,
-        onFontSizeChange = { size -> scope.launch { settingsPreferences.saveFullScreenLyricTextSize(size) } },
-        lineSpacing = lineSpacing,
-        onLineSpacingChange = { spacing -> scope.launch { settingsPreferences.saveFullScreenLyricLineSpacing(spacing) } },
-        secondarySpacing = secondarySpacing,
-        onSecondarySpacingChange = { spacing -> scope.launch { settingsPreferences.saveFullScreenLyricSecondarySpacing(spacing) } },
-        alignment = alignment,
-        onAlignmentChange = { align -> scope.launch { settingsPreferences.saveFullScreenLyricAlignment(align) } },
-        secondaryMode = secondaryMode,
-        onSecondaryModeChange = { mode -> scope.launch { settingsPreferences.saveFullScreenLyricSecondaryMode(mode) } },
-        hasTranslation = hasTranslation,
-        hasRoma = hasRoma,
-        advancedKaraokeEffect = advancedKaraokeEffect,
-        onAdvancedKaraokeEffectChange = { enabled -> scope.launch { settingsPreferences.saveFullScreenKaraokeAdvancedEffect(enabled) } },
-        springScroll = springScroll,
-        onSpringScrollChange = { enabled -> scope.launch { settingsPreferences.saveFullScreenLyricSpringScroll(enabled) } },
-        neteaseLyricsEnabled = neteaseLyricsEnabled,
-        onNeteaseLyricsEnabledChange = { enabled -> scope.launch { settingsPreferences.saveNeteaseLyricsEnabled(enabled) } },
-        qqLyricsEnabled = qqLyricsEnabled,
-        onQqLyricsEnabledChange = { enabled -> scope.launch { settingsPreferences.saveQqLyricsEnabled(enabled) } },
-        amllLyricsEnabled = amllLyricsEnabled,
-        onAmllLyricsEnabledChange = { enabled -> scope.launch { settingsPreferences.saveAmllLyricsEnabled(enabled) } },
-        keepScreenOn = keepScreenOn,
-        onKeepScreenOnChange = { enabled -> scope.launch { settingsPreferences.saveFullScreenLyricKeepScreenOn(enabled) } },
-        onDismiss = onDismiss
-    )
-}
 
 // 当前歌曲的实际音质展示快照；按 mediaId 绑定，切歌瞬间旧歌的音质不会串到新歌上
 @Composable
@@ -2491,7 +2401,7 @@ private fun FullPlayerWideHost(
         },
         playbackControls = {
             SongInfo(
-                title = parts.title,
+                title = parts.displayTitle,
                 artist = parts.artist,
                 isLiked = parts.songState.isLiked,
                 onToggleLike = parts.onToggleLike,
@@ -2501,7 +2411,10 @@ private fun FullPlayerWideHost(
                 onToggleSubscribe = parts.onToggleSubscribe,
                 isPersonalFm = isPersonalFm,
                 personalFmMode = parts.personalFmMode,
-                onPersonalFmModeClick = parts.onPersonalFmModeClick
+                onPersonalFmModeClick = parts.onPersonalFmModeClick,
+                workName = parts.workName,
+                translatedName = parts.translatedName,
+                copyTitle = parts.title
             )
             ProgressSection(
                 currentPositionProvider = parts.currentPositionProvider,
@@ -2605,6 +2518,209 @@ private fun FullPlayerWideHost(
             )
         },
         modifier = wideLayoutModifier
+    )
+}
+
+// 与评论弹层同理拆出，给 FullPlayerScreenContent 的方法字节码留余量
+@Composable
+private fun FullPlayerSheetsHost(
+    overlays: FullPlayerOverlayState,
+    viewModel: PlayerViewModel,
+    playerManager: PlayerManager,
+    settingsPreferences: SettingsPreferences,
+    currentTrack: NowPlaying,
+    songState: PlayerSongDetailState,
+    podcast: PodcastPlayerState,
+    queue: List<QueueItem>,
+    currentQueueIndex: Int,
+    playMode: PlayMode,
+    playContext: String?,
+    playSource: PlaySource?,
+    onSourceClick: (() -> Unit)?,
+    isPlaying: Boolean,
+    title: String,
+    artist: String,
+    coverUrl: String,
+    duration: Long,
+    sleepTimerRemaining: Long,
+    showMiniLyric: Boolean,
+    showFillScreenToggle: Boolean,
+    fillPlayerFirstScreen: Boolean,
+    showLyricsCardTranslation: Boolean,
+    mvBackgroundEnabled: Boolean,
+    isCloudSong: Boolean,
+    playbackSpeed: Float,
+    onSpeedClick: (() -> Unit)?,
+    personalFmMode: PersonalFmMode,
+    personalFmModes: List<PersonalFmMode>,
+    qualityDisplay: PlaybackQualityDisplay?,
+    collectSongId: Long?,
+    onCollectSongIdChange: (Long?) -> Unit,
+    onAlbumClick: () -> Unit,
+    onArtistClick: () -> Unit,
+    onShareClick: () -> Unit
+) {
+    val songDetail = songState.songDetail
+    val exclusiveOutput by settingsPreferences.exclusiveOutput.collectAsStateWithLifecycle(false)
+    val activeQuality by viewModel.activeQuality.collectAsStateWithLifecycle()
+    val qualityPlatform by viewModel.currentQualityPlatform.collectAsStateWithLifecycle()
+    val defaultDownloadQuality by viewModel.defaultDownloadQuality.collectAsStateWithLifecycle()
+    val askDownloadQuality by viewModel.askDownloadQuality.collectAsStateWithLifecycle()
+    val collectState by viewModel.collectState.collectAsStateWithLifecycle()
+    val onSelectPodcastSpeed: (Float) -> Unit = { speed ->
+        viewModel.playerManager.setPlaybackSpeed(speed)
+        if (exclusiveOutput && PodcastSpeedPolicy.normalize(speed) != PodcastSpeedPolicy.DEFAULT_SPEED) {
+            ToastManager.showToast(AppI18n.current.player.core.usbExclusiveSpeedUnsupportedToast)
+        }
+    }
+    val queuePodcastProgress = if (overlays.showQueueSheet) {
+        viewModel.podcastProgress.collectAsStateWithLifecycle().value
+    } else {
+        emptyMap()
+    }
+
+    FullPlayerSheets(
+        songState = songState,
+        showQueueSheet = overlays.showQueueSheet,
+        showMoreOptionsSheet = overlays.showMoreOptionsSheet,
+        collectSongId = collectSongId,
+        collectState = collectState,
+        showTimerSheet = overlays.showTimerSheet,
+        showOutputDeviceSheet = overlays.showOutputDeviceSheet,
+        queue = queue,
+        currentQueueIndex = currentQueueIndex,
+        playMode = playMode,
+        playContext = playContext,
+        playSource = playSource,
+        onSourceClick = onSourceClick,
+        isPlaying = isPlaying,
+        title = title,
+        artist = artist,
+        coverUrl = coverUrl,
+        sleepTimerRemaining = sleepTimerRemaining,
+        activeQuality = activeQuality,
+        qualityPlatform = qualityPlatform,
+        defaultDownloadQuality = defaultDownloadQuality,
+        askDownloadQuality = askDownloadQuality,
+        showMiniLyric = showMiniLyric,
+        showFillScreenToggle = showFillScreenToggle,
+        fillPlayerFirstScreen = fillPlayerFirstScreen,
+        showLyricsCardTranslation = showLyricsCardTranslation,
+        mvBackgroundEnabled = mvBackgroundEnabled,
+        isPodcast = podcast.isPodcast,
+        isCloudSong = isCloudSong,
+        podcastProgress = queuePodcastProgress,
+        currentPositionFlow = viewModel.playerManager.currentPosition,
+        currentDurationMs = duration,
+        playbackSpeed = playbackSpeed,
+        showSpeedSheet = overlays.showSpeedSheet,
+        onSpeedClick = onSpeedClick,
+        onSpeedSelected = onSelectPodcastSpeed,
+        onSpeedDismiss = { overlays.showSpeedSheet = false },
+        personalFmMode = personalFmMode,
+        personalFmModes = personalFmModes,
+        showPersonalFmModeSheet = overlays.showPersonalFmModeSheet,
+        qualityDetail = if (overlays.showQualityDetailSheet) qualityDisplay else null,
+        onQualityDetailDismiss = { overlays.showQualityDetailSheet = false },
+        onToggleMiniLyric = viewModel::toggleMiniLyric,
+        onToggleFillPlayerFirstScreen = viewModel::toggleFillPlayerFirstScreen,
+        onToggleLyricsCardTranslation = viewModel::setLyricsCardShowTranslation,
+        onToggleMvBackground = viewModel::toggleMvBackground,
+        onPlayAtIndex = { viewModel.playerManager.playAtIndex(it) },
+        onRemoveSong = { songId ->
+            // 用实时队列定位，避免高速连划时拿到的下标已经过期
+            val index = viewModel.playerManager.queue.value.indexOfFirst { it.songId == songId }
+            if (index < 0) {
+                false
+            } else {
+                viewModel.playerManager.removeFromQueue(index)
+                viewModel.playerManager.queue.value.none { it.songId == songId }
+            }
+        },
+        onMoveQueueItem = { from, to -> viewModel.playerManager.moveInQueue(from, to) },
+        onReverseQueue = { viewModel.playerManager.reverseQueue() },
+        onToggleShuffle = viewModel.playerManager::toggleShuffle,
+        onClearQueue = {
+            viewModel.clearQueue()
+            overlays.showQueueSheet = false
+        },
+        onDisableRoaming = { viewModel.playerManager.disableRoaming() },
+        onDisableIntelligence = { viewModel.playerManager.disableIntelligence() },
+        onDisablePersonalFm = viewModel::disablePersonalFm,
+        onPersonalFmModeClick = { overlays.showPersonalFmModeSheet = true },
+        onSelectPersonalFmMode = viewModel::switchPersonalFmMode,
+        onPersonalFmModeDismiss = { overlays.showPersonalFmModeSheet = false },
+        onQueueDismiss = { overlays.showQueueSheet = false },
+        onToggleLike = viewModel::toggleLike,
+        onAlbumClick = {
+            overlays.showMoreOptionsSheet = false
+            onAlbumClick()
+        },
+        onArtistClick = {
+            overlays.showMoreOptionsSheet = false
+            onArtistClick()
+        },
+        onShowTimerClick = {
+            overlays.showTimerSheet = true
+        },
+        onQualitySelected = viewModel::updateQuality,
+        onToggleIntelligence = { checked ->
+            if (checked) {
+                val songId = currentTrack.mediaId.toLongOrNull() ?: 0L
+                viewModel.startIntelligenceMode(songId, title, artist, coverUrl)
+            } else {
+                viewModel.playerManager.disableIntelligence()
+            }
+        },
+        onStartSimilarRoaming = {
+            val songId = currentTrack.mediaId.toLongOrNull() ?: 0L
+            viewModel.startSimilarSongsRoaming(songId, title, artist, coverUrl)
+        },
+        onInsertSimilarSongs = {
+            val songId = currentTrack.mediaId.toLongOrNull() ?: 0L
+            viewModel.insertSimilarSongs(songId)
+        },
+        onCollectClick = {
+            val songId = currentTrack.mediaId.toLongOrNull()
+            if (songId != null) {
+                onCollectSongIdChange(songId)
+                viewModel.prepareCollectDialog(songId)
+            }
+        },
+        onShareClick = onShareClick,
+        onDownloadClick = { overlays.showDownloadQualitySheet = true },
+        onDefaultDownloadClick = {
+            val songId = currentTrack.mediaId.toLongOrNull() ?: 0L
+            val artistNames = if (podcast.isPodcast) {
+                artist
+            } else {
+                songDetail?.ar?.joinToString("/") { it.name }?.takeIf { it.isNotBlank() } ?: artist
+            }
+            val albumName = if (podcast.isPodcast) podcast.radioName else (songDetail?.al?.name ?: "")
+            val albumYear = com.lin0721.linmusic.core.download.yearFromEpochMillis(songDetail?.publishTime ?: 0)
+            viewModel.downloadCurrentSong(
+                songId = songId,
+                songName = title,
+                artistName = artistNames,
+                albumName = albumName,
+                coverUrl = coverUrl,
+                albumYear = albumYear,
+                level = defaultDownloadQuality,
+                isPodcast = podcast.isPodcast,
+                radioId = podcast.radioId
+            )
+        },
+        onSaveCollection = { songId, items -> viewModel.savePlaylistCollection(songId, items, silent = true) },
+        onSaveNewCollection = { name, songId -> viewModel.createPlaylistAndAddSong(name, songId) },
+        onCollectDismiss = { onCollectSongIdChange(null) },
+        onMoreOptionsDismiss = { overlays.showMoreOptionsSheet = false },
+        onSetTimer = { minutes ->
+            viewModel.setSleepTimer(minutes)
+            overlays.showTimerSheet = false
+        },
+        onTimerDismiss = { overlays.showTimerSheet = false },
+        onOutputDeviceSelected = { deviceId -> playerManager.setPreferredAudioDevice(deviceId) },
+        onOutputDeviceDismiss = { overlays.showOutputDeviceSheet = false }
     )
 }
 

@@ -19,6 +19,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.lin0721.linmusic.core.i18n.S
 import com.lin0721.linmusic.core.player.PersonalFmMode
+import com.lin0721.linmusic.core.ui.components.LocalShowSongTranslation
 import com.lin0721.linmusic.core.ui.components.MelodiaIconButton
 import com.lin0721.linmusic.core.ui.components.CollectToggleIcon
 import com.lin0721.linmusic.core.ui.components.PersonalFmModeOrb
@@ -32,6 +33,9 @@ import com.lin0721.linmusic.core.ui.icons.MelodiaIcons
 import com.lin0721.linmusic.core.ui.icons.Favorite
 import com.lin0721.linmusic.core.ui.icons.FavoriteFilled
 import com.lin0721.linmusic.core.ui.icons.ChevronDown
+
+// 作品名、译名随歌手字号缩放
+private const val WORK_TEXT_SCALE = 13f / 15f
 
 // 私人FM 模式胶囊入口：左侧展示当前模式极光圆点，点击打开模式选择弹层
 @Composable
@@ -86,6 +90,9 @@ fun SongInfo(
     isPersonalFm: Boolean = false,
     personalFmMode: PersonalFmMode = PersonalFmMode.DEFAULT,
     onPersonalFmModeClick: (() -> Unit)? = null,
+    workName: String? = null,
+    translatedName: String? = null,
+    copyTitle: String = title,
     topPadding: Dp = 12.dp,
     horizontalPadding: Dp = MelodiaSpacing.lg,
     titleFontSize: TextUnit = 22.sp,
@@ -96,6 +103,7 @@ fun SongInfo(
     likeNextToTitle: Boolean = false,
     likeGap: Dp = 20.dp
 ) {
+    val workFontSize = artistFontSize * WORK_TEXT_SCALE
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -122,7 +130,15 @@ fun SongInfo(
                     modifier = Modifier.padding(bottom = 6.dp)
                 )
             }
-            SongTitleText(title, onAlbumClick, fontSize = titleFontSize)
+            SongTitleText(title, onAlbumClick, fontSize = titleFontSize, copyText = copyTitle)
+            if (LocalShowSongTranslation.current && !translatedName.isNullOrBlank()) {
+                Spacer(modifier = Modifier.height(2.dp))
+                SongWorkText(translatedName, fontSize = workFontSize)
+            }
+            if (!workName.isNullOrBlank()) {
+                Spacer(modifier = Modifier.height(2.dp))
+                SongWorkText(workName, fontSize = workFontSize)
+            }
             Spacer(modifier = Modifier.height(4.dp))
             SongArtistText(artist, onArtistClick, fontSize = artistFontSize)
         }
@@ -145,7 +161,8 @@ fun SongTitleText(
     onClick: (() -> Unit)?,
     modifier: Modifier = Modifier,
     fontSize: TextUnit = 22.sp,
-    lines: Int = 1
+    lines: Int = 1,
+    copyText: String = title
 ) {
     Text(
         text = title,
@@ -156,7 +173,23 @@ fun SongTitleText(
         overflow = if (lines > 1) TextOverflow.Ellipsis else TextOverflow.Clip,
         modifier = modifier
             .then(if (lines == 1) Modifier.basicMarquee() else Modifier)
-            .copyOnLongClick(title, S.player.lyrics.songCopyLabel, onClick = { onClick?.invoke() })
+            .copyOnLongClick(copyText, S.player.lyrics.songCopyLabel, onClick = { onClick?.invoke() })
+    )
+}
+
+@Composable
+fun SongWorkText(
+    workName: String,
+    modifier: Modifier = Modifier,
+    fontSize: TextUnit = 13.sp
+) {
+    Text(
+        text = workName,
+        color = MelodiaColors.TextPrimary.copy(alpha = 0.6f),
+        fontSize = fontSize,
+        maxLines = 1,
+        overflow = TextOverflow.Clip,
+        modifier = modifier.basicMarquee()
     )
 }
 

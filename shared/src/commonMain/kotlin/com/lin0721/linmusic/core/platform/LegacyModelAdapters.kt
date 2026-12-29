@@ -85,7 +85,8 @@ fun Track.toUnified(): UnifiedTrack {
         publishTimeMs = publishTime,
         maxQuality = resolvedQuality,
         fee = fee,
-        playable = isPlayable
+        playable = isPlayable,
+        translatedName = translatedName
     )
 }
 
@@ -110,7 +111,8 @@ fun UnifiedTrack.toLegacyNeteaseTrackOrNull(): Track? {
         fee = fee,
         publishTime = publishTimeMs,
         dt = durationMs,
-        privilege = legacyPrivilege
+        privilege = legacyPrivilege,
+        tns = listOfNotNull(translatedName)
     )
 }
 

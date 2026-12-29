@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.CircularProgressIndicator
@@ -51,6 +52,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
 import com.lin0721.linmusic.LocalBottomOverlayInset
+import com.lin0721.linmusic.core.download.yearFromEpochMillis
 import com.lin0721.linmusic.core.i18n.S
 import com.lin0721.linmusic.core.model.PlaylistDetail
 import com.lin0721.linmusic.core.model.Track
@@ -72,7 +74,6 @@ import com.lin0721.linmusic.core.ui.components.LoadMoreError
 import com.lin0721.linmusic.core.ui.components.platformScopedLabel
 import com.lin0721.linmusic.core.ui.components.rememberSelectionBottomPadding
 import com.lin0721.linmusic.core.ui.components.showsPlatformBadge
-import com.lin0721.linmusic.core.ui.icons.CheckCircle
 import com.lin0721.linmusic.core.ui.icons.Locate
 import com.lin0721.linmusic.core.ui.icons.MelodiaIcons
 import com.lin0721.linmusic.core.ui.icons.MoreVert
@@ -90,15 +91,11 @@ internal fun PlaylistShortSplitContent(
     isDailyRecommend: Boolean,
     totalTrackCount: Int,
     filteredTracks: List<Track>,
+    trackItems: LazyListScope.() -> Unit,
     listState: LazyListState,
     currentTrackId: String?,
     isPlaying: Boolean,
-    likedSongIds: Set<Long>,
-    unplayableIds: Set<Long>,
-    externalPlatforms: Map<Long, MusicPlatform>,
     showTrackIndex: Boolean,
-    showLikedBadge: Boolean,
-    isLoggedIn: Boolean,
     recommendedSongs: List<Track>,
     dominantColor: Color,
     onColorCalculated: (Color) -> Unit,
@@ -109,18 +106,12 @@ internal fun PlaylistShortSplitContent(
     onSortOptionReset: () -> Unit,
     onOpenSortSheet: () -> Unit,
     onBack: () -> Unit,
-    onPlaySong: (Track) -> Unit,
     onPlayRecommendedSong: (Track) -> Unit,
     onAddToPlayNext: (Track) -> Unit,
     onPlayAll: () -> Unit,
     onShuffleToggle: () -> Unit,
     isShuffleActive: Boolean,
     isCurrentlyPlayingThis: Boolean,
-    onLikeClick: (Long) -> Unit,
-    onQuickLike: (Long) -> Unit,
-    onOpenCollectSheet: (Long) -> Unit,
-    onToggleLike: (Long, Boolean) -> Unit,
-    onMoreSongClick: (Track) -> Unit,
     isSubscribed: Boolean,
     onSubscribeClick: () -> Unit,
     onCommentsClick: () -> Unit,
@@ -132,7 +123,6 @@ internal fun PlaylistShortSplitContent(
     onCreatorClick: (Long) -> Unit,
     onArtistClick: (Long) -> Unit,
     artistEntityIds: Map<Long, String>,
-    onArtistEntityClick: ((String) -> Unit)?,
     historyDates: List<String>,
     historySongsLoading: Boolean,
     showHistoryDatePicker: Boolean,
@@ -148,7 +138,6 @@ internal fun PlaylistShortSplitContent(
     onLoadMoreTracks: () -> Unit,
     showLocateButton: Boolean,
     onLocateClick: () -> Unit,
-    trackPlayCounts: Map<Long, Int>,
     selectionUi: TrackSelectionUi,
     selectionActions: List<SelectionAction>,
     onToggleSelectAll: (List<Long>) -> Unit,
@@ -163,7 +152,6 @@ internal fun PlaylistShortSplitContent(
     onSelectRankPeriod: (UnifiedRankPeriod) -> Unit,
     onSelectRankFilter: (RankFilter) -> Unit,
     onRetryRankSwitch: () -> Unit,
-    animateItems: Boolean,
     onRefreshRecommendations: () -> Unit,
     onAddRecommendSong: (Track) -> Unit
 ) {
@@ -314,7 +302,6 @@ internal fun PlaylistShortSplitContent(
                                             onOpenDescription = { showDescriptionSheet = true },
                                             onArtistClick = onArtistClick,
                                             artistEntityIds = artistEntityIds,
-                                            onArtistEntityClick = onArtistEntityClick,
                                             actions = actionsRow
                                         )
                                     }
@@ -357,29 +344,7 @@ internal fun PlaylistShortSplitContent(
                             } else if (rank != null && rankSwitching) {
                                 rankSwitchItem(rank, onRetryRankSwitch)
                             } else {
-                                playlistTrackItems(
-                                    tracks = filteredTracks,
-                                    currentTrackId = currentTrackId,
-                                    isPlaying = isPlaying,
-                                    likedSongIds = likedSongIds,
-                                    isLoggedIn = isLoggedIn,
-                                    onPlaySong = onPlaySong,
-                                    onLikeClick = onLikeClick,
-                                    onQuickLike = onQuickLike,
-                                    showLikedBadge = showLikedBadge,
-                                    onOpenCollectSheet = onOpenCollectSheet,
-                                    onToggleLike = onToggleLike,
-                                    onMoreClick = onMoreSongClick,
-                                    trackPlayCounts = trackPlayCounts,
-                                    unplayableIds = unplayableIds,
-                                    selectionUi = selectionUi,
-                                    externalPlatforms = externalPlatforms,
-                                    showIndex = isAlbum || showTrackIndex,
-                                    showCover = !isAlbum,
-                                    rank = rank,
-                                    animateItems = animateItems,
-                                    onSwipeToQueue = onAddToPlayNext
-                                )
+                                trackItems()
 
                                 if (isLoadingMoreTracks) {
                                     item(key = "track_load_more") {
@@ -516,21 +481,14 @@ private fun ShortPlaylistLeftPane(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 val creator = playlist.creator
                 val creatorClickable = !isKugou && creator != null && creator.userId > 0L
+                val showBadge = isKugou && showsPlatformBadge(platform)
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier
                         .weight(1f, fill = false)
                         .then(if (creatorClickable) Modifier.clickable { onCreatorClick(creator.userId) } else Modifier)
                 ) {
-                    if (creator == null) {
-                        Icon(
-                            MelodiaIcons.CheckCircle,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(16.dp)
-                        )
-                        Spacer(Modifier.width(6.dp))
-                    } else if (creator.avatarUrl.isNotBlank()) {
+                    if (creator != null && creator.avatarUrl.isNotBlank()) {
                         AsyncImage(
                             model = if (isKugou) creator.avatarUrl else "${creator.avatarUrl}?param=50y50",
                             contentDescription = null,
@@ -538,17 +496,16 @@ private fun ShortPlaylistLeftPane(
                         )
                         Spacer(Modifier.width(6.dp))
                     }
-                    ShortPaneMetaText(
-                        text = creator?.nickname
-                            ?: if (isKugou) platformScopedLabel(platform, S.artist.tabMusic) else p.madeForYouLabel,
-                        modifier = Modifier.weight(1f, fill = false)
-                    )
-                    if (isKugou && showsPlatformBadge(platform)) {
-                        Spacer(Modifier.width(6.dp))
+                    if (creator != null) {
+                        ShortPaneMetaText(text = creator.nickname, modifier = Modifier.weight(1f, fill = false))
+                    }
+                    if (showBadge) {
+                        if (creator != null) Spacer(Modifier.width(6.dp))
                         PlatformBadge(platform)
                     }
                 }
-                ShortPaneMetaText(" · ${trackCountSummary(playlist, totalTrackCount)}")
+                val summary = trackCountSummary(playlist, totalTrackCount)
+                ShortPaneMetaText(if (creator != null || showBadge) " · $summary" else summary)
             }
             ShortPaneDescription(playlist.description, onOpenDescription)
             Spacer(Modifier.height(10.dp))
@@ -564,33 +521,31 @@ private fun ShortAlbumRightHeader(
     onOpenDescription: () -> Unit,
     onArtistClick: (Long) -> Unit,
     artistEntityIds: Map<Long, String>,
-    onArtistEntityClick: ((String) -> Unit)?,
     actions: @Composable () -> Unit
 ) {
-    val firstArtist = playlist.tracks.firstOrNull()?.ar?.firstOrNull()
-    val artistName = playlist.creator?.nickname?.takeIf { it.isNotBlank() } ?: firstArtist?.name.orEmpty()
-    val artistEntityId = firstArtist?.id?.let { artistEntityIds[it] }
-    val openArtist: (() -> Unit)? = when {
-        artistEntityId != null && onArtistEntityClick != null -> { { onArtistEntityClick(artistEntityId) } }
-        firstArtist != null && firstArtist.id > 0L -> { { onArtistClick(firstArtist.id) } }
-        else -> null
-    }
+    val byline = albumByline(
+        typeLabel = S.playlist.typeAlbum,
+        artists = playlist.artists.ifEmpty { playlist.tracks.firstOrNull()?.ar.orEmpty() },
+        year = yearFromEpochMillis(playlist.albumPublishTime),
+        linkColor = MaterialTheme.colorScheme.onSurface,
+        isLinkable = { it > 0L || it in artistEntityIds },
+        onArtistClick = onArtistClick
+    )
 
     Column(modifier = Modifier.padding(horizontal = MelodiaSpacing.md)) {
         ShortSplitPaneTitle(title = playlist.name, subtitle = "")
         Spacer(Modifier.height(MelodiaSpacing.xs))
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            if (artistName.isNotBlank()) {
-                ShortPaneMetaText(
-                    text = artistName,
-                    modifier = Modifier
-                        .weight(1f, fill = false)
-                        .then(if (openArtist != null) Modifier.clickable(onClick = openArtist) else Modifier)
-                )
-                ShortPaneMetaText(" · ")
-            }
-            ShortPaneMetaText(trackCountSummary(playlist, totalTrackCount))
+        if (byline != null) {
+            Text(
+                text = byline,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                fontSize = 13.sp,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
+            )
+            Spacer(Modifier.height(MelodiaSpacing.xxs))
         }
+        ShortPaneMetaText(trackCountSummary(playlist, totalTrackCount))
         ShortPaneDescription(playlist.description, onOpenDescription)
         Spacer(Modifier.height(MelodiaSpacing.sm))
         actions()

@@ -141,7 +141,7 @@ internal fun TabletSongInfo(
     val isPersonalFm = parts.playContext == PlaybackController.CONTEXT_PERSONAL_FM
     Box(modifier = modifier) {
         SongInfo(
-            title = parts.title,
+            title = parts.displayTitle,
             artist = parts.artist,
             isLiked = parts.songState.isLiked,
             onToggleLike = parts.onToggleLike,
@@ -152,6 +152,9 @@ internal fun TabletSongInfo(
             isPersonalFm = isPersonalFm,
             personalFmMode = parts.personalFmMode,
             onPersonalFmModeClick = parts.onPersonalFmModeClick,
+            workName = parts.workName,
+            translatedName = parts.translatedName,
+            copyTitle = parts.title,
             topPadding = 0.dp,
             horizontalPadding = horizontalPadding,
             titleFontSize = titleFontSize,
