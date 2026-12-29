@@ -10,6 +10,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -17,6 +18,12 @@ import androidx.compose.material3.*
 import com.lin0721.linmusic.core.ui.icons.MelodiaIcons
 import com.lin0721.linmusic.core.ui.icons.ChevronRight
 import com.lin0721.linmusic.core.ui.icons.Locate
+import com.lin0721.linmusic.core.ui.theme.MelodiaSpacing
+import com.lin0721.linmusic.feature.playlist.domain.AlbumWork
+import com.lin0721.linmusic.feature.playlist.domain.AlbumWorkListItem
+import com.lin0721.linmusic.feature.playlist.domain.buildAlbumWorkList
+import com.lin0721.linmusic.feature.playlist.domain.findAlbumWorkHeaderKey
+import com.lin0721.linmusic.feature.playlist.domain.findAlbumWorkItemIndex
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -159,7 +166,10 @@ fun PlaylistContent(
     onSelectRankPeriod: (UnifiedRankPeriod) -> Unit = {},
     onSelectRankFilter: (RankFilter) -> Unit = {},
     onRetryRankSwitch: () -> Unit = {},
-    isAlbum: Boolean = false
+    isAlbum: Boolean = false,
+    albumWorks: List<AlbumWork> = emptyList(),
+    onPlayWork: (AlbumWork) -> Unit = {},
+    onAddWorkToPlayNext: (AlbumWork) -> Unit = {}
 ) {
     val motion = LocalUiMotion.current
     val density = LocalDensity.current
@@ -197,6 +207,18 @@ fun PlaylistContent(
             it.name.contains(searchQuery, true) || it.ar.any { a -> a.name.contains(searchQuery, true) }
         }
     }
+    var collapsedWorkKeys by remember(playlist.id) { mutableStateOf(emptySet<String>()) }
+    val effectiveWorks = remember(albumWorks, searchQuery, sortOption) {
+        effectiveAlbumWorks(albumWorks, searchQuery, sortOption)
+    }
+    val albumWorkItems = remember(filteredTracks, effectiveWorks, collapsedWorkKeys) {
+        if (effectiveWorks.isEmpty()) emptyList()
+        else buildAlbumWorkList(filteredTracks, effectiveWorks, collapsedWorkKeys)
+    }
+    val hasWorkGroups = remember(albumWorkItems) {
+        albumWorkItems.any { it is AlbumWorkListItem.Header }
+    }
+    val showOwnedActionPills = canRemoveFromPlaylist && !isDailyRecommend
 
     // ── 定位当前播放歌曲：目标不在已加载/未过滤出的范围内时展示悬浮按钮
     val targetTrackId = currentTrackId?.toLongOrNull()
@@ -211,12 +233,16 @@ fun PlaylistContent(
     val isShortHeight = LocalMelodiaShortHeight.current
     // 曲目行在 LazyColumn 里的起始下标：header + 视条件出现的胶囊行/日期行；矮屏只有专辑的 header 在列表里，日期行固定在列表外
     val trackListStartIndex = (if (!isShortHeight || isAlbum) 1 else 0) +
-        (if (canRemoveFromPlaylist && !isDailyRecommend) 1 else 0) +
+        (if (showOwnedActionPills) 1 else 0) +
         (if (playlist.id == -1L && showHistoryDatePicker && !isShortHeight) 1 else 0) +
         (if (playlist.id == -2L && !isShortHeight) 1 else 0)
 
-    val targetIndexInFiltered = remember(filteredTracks, targetTrackId) {
-        if (targetTrackId == null) -1 else filteredTracks.indexOfFirst { it.id == targetTrackId }
+    val targetIndexInFiltered = remember(filteredTracks, albumWorkItems, hasWorkGroups, targetTrackId) {
+        when {
+            targetTrackId == null -> -1
+            hasWorkGroups -> findAlbumWorkItemIndex(albumWorkItems, targetTrackId)
+            else -> filteredTracks.indexOfFirst { it.id == targetTrackId }
+        }
     }
     val rankSwitching = rank != null && (rank.isSwitching || rank.switchError != null)
     val songsHidden = historySongsLoading || rankSwitching
@@ -238,9 +264,19 @@ fun PlaylistContent(
     val overlayHeight = TOP_BAR_HEIGHT + statusBarHeight
 
     var pendingLocateTrackId by remember { mutableStateOf<Long?>(null) }
-    LaunchedEffect(pendingLocateTrackId, filteredTracks) {
+    LaunchedEffect(pendingLocateTrackId, filteredTracks, albumWorkItems, effectiveWorks, hasWorkGroups, collapsedWorkKeys) {
         val id = pendingLocateTrackId ?: return@LaunchedEffect
-        val index = filteredTracks.indexOfFirst { it.id == id }
+        val headerKey = if (effectiveWorks.isNotEmpty()) findAlbumWorkHeaderKey(effectiveWorks, id) else null
+        if (headerKey != null && headerKey in collapsedWorkKeys) {
+            // 先展开目标所在组，等下一轮扁平列表重建后再滚动定位
+            collapsedWorkKeys = collapsedWorkKeys - headerKey
+            return@LaunchedEffect
+        }
+        val index = if (hasWorkGroups) {
+            findAlbumWorkItemIndex(albumWorkItems, id)
+        } else {
+            filteredTracks.indexOfFirst { it.id == id }
+        }
         if (index < 0) return@LaunchedEffect
         val itemIndex = trackListStartIndex + index
         // 先粗定位让目标行进入可测量范围，再用真实测量结果二次校正，使其停在屏幕正中央
@@ -324,6 +360,74 @@ fun PlaylistContent(
         }
     }
 
+    val openAlbumArtist: (Long) -> Unit = { artistId ->
+        val entityId = artistEntityIds[artistId]
+        if (entityId != null && onArtistEntityClick != null) onArtistEntityClick(entityId) else onArtistClick(artistId)
+    }
+
+    // 歌曲区，上下排和左右分栏共用；矮屏专辑左栏已有整张封面，行内改用序号
+    val isShortAlbum = isShortHeight && isAlbum
+    val trackItems: LazyListScope.() -> Unit = {
+        if (hasWorkGroups) {
+            playlistAlbumWorkItems(
+                items              = albumWorkItems,
+                totalTrackCount    = filteredTracks.size,
+                collapsedKeys      = collapsedWorkKeys,
+                currentTrackId     = currentTrackId,
+                isPlaying          = isPlaying,
+                likedSongIds       = likedSongIds,
+                isLoggedIn         = isLoggedIn,
+                onPlaySong         = onPlaySong,
+                onToggleWork       = { headerKey ->
+                    collapsedWorkKeys = if (headerKey in collapsedWorkKeys) {
+                        collapsedWorkKeys - headerKey
+                    } else {
+                        collapsedWorkKeys + headerKey
+                    }
+                },
+                onPlayWork         = onPlayWork,
+                onAddWorkToPlayNext = onAddWorkToPlayNext,
+                onLikeClick        = onLikeClick,
+                onQuickLike        = onQuickLike,
+                showLikedBadge     = showLikedBadge,
+                onOpenCollectSheet = { collectSongId = it },
+                onMoreClick        = { activeSongMoreOptions = it },
+                trackPlayCounts    = trackPlayCounts,
+                unplayableIds      = unplayableIds,
+                selectionUi        = selectionUi,
+                externalPlatforms  = externalPlatforms,
+                showIndex          = showTrackIndex || isShortAlbum,
+                showCover          = !isShortAlbum,
+                animateItems       = pendingLocateTrackId == null,
+                onSwipeToQueue     = onAddToPlayNext
+            )
+        } else {
+            playlistTrackItems(
+                tracks             = filteredTracks,
+                currentTrackId     = currentTrackId,
+                isPlaying          = isPlaying,
+                likedSongIds       = likedSongIds,
+                isLoggedIn         = isLoggedIn,
+                onPlaySong         = onPlaySong,
+                onLikeClick        = onLikeClick,
+                onQuickLike        = onQuickLike,
+                showLikedBadge     = showLikedBadge,
+                onOpenCollectSheet = { collectSongId = it },
+                onToggleLike       = onToggleLike,
+                onMoreClick        = { activeSongMoreOptions = it },
+                trackPlayCounts    = trackPlayCounts,
+                unplayableIds      = unplayableIds,
+                selectionUi        = selectionUi,
+                externalPlatforms  = externalPlatforms,
+                showIndex          = showTrackIndex || isShortAlbum,
+                showCover          = !isShortAlbum,
+                rank               = rank,
+                animateItems       = animateSortTransition && searchQuery.isEmpty() && pendingLocateTrackId == null,
+                onSwipeToQueue     = onAddToPlayNext
+            )
+        }
+    }
+
     if (isShortHeight) {
         PlaylistShortSplitContent(
             playlist = playlist,
@@ -331,15 +435,11 @@ fun PlaylistContent(
             isDailyRecommend = isDailyRecommend,
             totalTrackCount = totalTrackCount,
             filteredTracks = filteredTracks,
+            trackItems = trackItems,
             listState = listState,
             currentTrackId = currentTrackId,
             isPlaying = isPlaying,
-            likedSongIds = likedSongIds,
-            unplayableIds = unplayableIds,
-            externalPlatforms = externalPlatforms,
             showTrackIndex = showTrackIndex,
-            showLikedBadge = showLikedBadge,
-            isLoggedIn = isLoggedIn,
             recommendedSongs = recommendedSongs,
             dominantColor = dominantColor,
             onColorCalculated = { dominantColor = it },
@@ -350,18 +450,12 @@ fun PlaylistContent(
             onSortOptionReset = { sortOption = PlaylistSortOption.DEFAULT },
             onOpenSortSheet = { showSortSheet = true },
             onBack = onBack,
-            onPlaySong = onPlaySong,
             onPlayRecommendedSong = onPlayRecommendedSong,
             onAddToPlayNext = onAddToPlayNext,
             onPlayAll = onPlayAll,
             onShuffleToggle = onShuffleToggle,
             isShuffleActive = isShuffleActive,
             isCurrentlyPlayingThis = isCurrentlyPlayingThis,
-            onLikeClick = onLikeClick,
-            onQuickLike = onQuickLike,
-            onOpenCollectSheet = { collectSongId = it },
-            onToggleLike = onToggleLike,
-            onMoreSongClick = { activeSongMoreOptions = it },
             isSubscribed = isSubscribed,
             onSubscribeClick = onSubscribeClick,
             onCommentsClick = onCommentsClick,
@@ -371,9 +465,8 @@ fun PlaylistContent(
             onShareClick = onShareClick,
             onDownloadClick = onDownloadClick,
             onCreatorClick = onCreatorClick,
-            onArtistClick = onArtistClick,
             artistEntityIds = artistEntityIds,
-            onArtistEntityClick = onArtistEntityClick,
+            onArtistClick = openAlbumArtist,
             historyDates = historyDates,
             historySongsLoading = historySongsLoading,
             showHistoryDatePicker = showHistoryDatePicker,
@@ -389,7 +482,6 @@ fun PlaylistContent(
             onLoadMoreTracks = onLoadMoreTracks,
             showLocateButton = showLocateButton,
             onLocateClick = locateCurrentTrack,
-            trackPlayCounts = trackPlayCounts,
             selectionUi = selectionUi,
             selectionActions = selectionActions,
             onToggleSelectAll = onToggleSelectAll,
@@ -404,7 +496,6 @@ fun PlaylistContent(
             onSelectRankPeriod = onSelectRankPeriod,
             onSelectRankFilter = onSelectRankFilter,
             onRetryRankSwitch = onRetryRankSwitch,
-            animateItems = animateSortTransition && searchQuery.isEmpty() && pendingLocateTrackId == null,
             onRefreshRecommendations = onRefreshRecommendations,
             onAddRecommendSong = onAddRecommendSong
         )
@@ -471,14 +562,17 @@ fun PlaylistContent(
                             canShare = canShare ?: !com.lin0721.linmusic.core.plugin.isPluginCollectionId(playlist.id),
                             isKugou = isKugou,
                             platform = platform,
-                            overlayLikedHeart = overlayLikedHeart
+                            overlayLikedHeart = overlayLikedHeart,
+                            isAlbum = isAlbum,
+                            artistEntityIds = artistEntityIds,
+                            onArtistClick = openAlbumArtist
                         )
                     }
                 }
             }
 
             // 自建歌单快捷操作小胶囊行；搜索展开意图确定后同样淡出收起
-            if (canRemoveFromPlaylist && !isDailyRecommend) {
+            if (showOwnedActionPills) {
                 item(key = "action_pills") {
                     AnimatedVisibility(
                         visible = !searchFullyRevealed,
@@ -539,28 +633,7 @@ fun PlaylistContent(
             } else if (rank != null && rankSwitching) {
                 rankSwitchItem(rank, onRetryRankSwitch)
             } else {
-                playlistTrackItems(
-                    tracks             = filteredTracks,
-                    currentTrackId     = currentTrackId,
-                    isPlaying          = isPlaying,
-                    likedSongIds       = likedSongIds,
-                    isLoggedIn         = isLoggedIn,
-                    onPlaySong         = onPlaySong,
-                    onLikeClick        = onLikeClick,
-                    onQuickLike        = onQuickLike,
-                    showLikedBadge     = showLikedBadge,
-                    onOpenCollectSheet = { collectSongId = it },
-                    onToggleLike       = onToggleLike,
-                    onMoreClick        = { activeSongMoreOptions = it },
-                    trackPlayCounts    = trackPlayCounts,
-                    unplayableIds      = unplayableIds,
-                    selectionUi        = selectionUi,
-                    externalPlatforms  = externalPlatforms,
-                    showIndex          = showTrackIndex,
-                    rank               = rank,
-                    animateItems       = animateSortTransition && searchQuery.isEmpty() && pendingLocateTrackId == null,
-                    onSwipeToQueue     = onAddToPlayNext
-                )
+                trackItems()
 
                 if (isLoadingMoreTracks) {
                     item(key = "track_load_more") {

@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -54,7 +53,6 @@ import com.lin0721.linmusic.feature.localmusic.ui.LocalLibraryStateGate
 import com.lin0721.linmusic.feature.localmusic.ui.LocalMusicViewModel
 import com.lin0721.linmusic.feature.playlist.ui.OptionRow
 import com.lin0721.linmusic.feature.playlist.ui.PlaylistSongOptionsSheet
-import com.lin0721.linmusic.feature.search.domain.SearchType
 import org.koin.androidx.compose.koinViewModel
 import com.lin0721.linmusic.core.deeplink.openEntity
 import com.lin0721.linmusic.core.ui.icons.MelodiaIcons
@@ -128,12 +126,7 @@ fun SearchScreen(
 
     val hasCloudAccount = userProfile != null || ExternalBrowsablePlatforms.any { it in enabledPlatforms && platformAccounts[it] != null }
 
-    // 每个 Tab 各自持有滚动位置，切换 Tab 时不丢失浏览进度
-    val resultListStates = remember { SearchType.entries.associateWith { LazyListState() } }
-    val platformResultListStates = remember {
-        ExternalBrowsablePlatforms.associateWith { PlatformSearchType.entries.associateWith { LazyListState() } }
-    }
-    val externalResultListStates = remember { MusicPlatform.entries.associateWith { LazyListState() } }
+    val listStates = rememberSearchListStates(searchSessionId)
 
     var optionsTrack by remember { mutableStateOf<Track?>(null) }
     var externalOptionsTrack by remember { mutableStateOf<ExternalTrack?>(null) }
@@ -157,14 +150,6 @@ fun SearchScreen(
         }
         LaunchedEffect(localIndex) {
             viewModel.updateLocalCatalog(localIndex.toSearchCatalog())
-        }
-    }
-
-    LaunchedEffect(searchSessionId) {
-        if (searchSessionId > 0L) {
-            resultListStates.values.forEach { it.resetScrolledToTop() }
-            platformResultListStates.values.forEach { byType -> byType.values.forEach { it.resetScrolledToTop() } }
-            externalResultListStates.values.forEach { it.resetScrolledToTop() }
         }
     }
 
@@ -355,7 +340,7 @@ fun SearchScreen(
                             selectedType = selectedType,
                             resultsByType = viewModel.resultsByType,
                             externalResults = viewModel.externalResults,
-                            listStates = resultListStates,
+                            listStates = listStates.netease,
                             currentTrackId = currentTrack?.mediaId,
                             isPlaying = isPlaying,
                             likedSongIds = likedSongIds,
@@ -407,8 +392,8 @@ fun SearchScreen(
                             enabledPlatforms = enabledPlatforms,
                             platformSelectedTypes = platformSelectedTypes,
                             platformResultsByType = platformResultsByType,
-                            platformListStates = platformResultListStates,
-                            externalListStates = externalResultListStates,
+                            platformListStates = listStates.platforms,
+                            externalListStates = listStates.external,
                             onSelectPlatformType = viewModel::selectPlatformType,
                             onLoadMorePlatform = viewModel::loadMorePlatform,
                             onPlaylistEntityClick = onPlaylistEntityClick,
@@ -575,10 +560,4 @@ private fun DiscoveryUiState.nonBlankDefaultKeyword(): String? = when (this) {
     is DiscoveryUiState.Success -> defaultKeyword.takeIf { it.isNotBlank() }
     is DiscoveryUiState.Error -> defaultKeyword.takeIf { it.isNotBlank() }
     DiscoveryUiState.Loading -> null
-}
-
-private suspend fun LazyListState.resetScrolledToTop() {
-    if (firstVisibleItemIndex > 0 || firstVisibleItemScrollOffset > 0) {
-        scrollToItem(0)
-    }
 }

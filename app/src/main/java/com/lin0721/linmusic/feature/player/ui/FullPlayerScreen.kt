@@ -16,7 +16,6 @@ import com.lin0721.linmusic.core.preferences.FullPlayerCardSetting
 import com.lin0721.linmusic.core.preferences.PlayerCardEntry
 import com.lin0721.linmusic.core.source.MusicPlatform
 import com.lin0721.linmusic.core.auth.StoredAccount
-import com.lin0721.linmusic.core.ui.back.BackDismissState
 import com.lin0721.linmusic.feature.player.presentation.hasDisplayableLyrics
 import com.lin0721.linmusic.feature.localmusic.ui.rememberLocalLikeTarget
 import kotlinx.coroutines.flow.flowOf
@@ -78,6 +77,7 @@ import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
+import com.lin0721.linmusic.core.ui.back.BackDismissState
 import androidx.compose.ui.graphics.lerp
 import com.lin0721.linmusic.core.ui.back.MelodiaDismissBackHandler
 import com.lin0721.linmusic.core.ui.back.backDismissPreview
@@ -549,6 +549,7 @@ private fun FullPlayerScreenContent(
     }
     val storedShowMiniLyric by viewModel.showMiniLyric.collectAsStateWithLifecycle()
     val showMiniLyric = storedShowMiniLyric && !podcast.isPodcast
+    val fillPlayerFirstScreen by viewModel.fillPlayerFirstScreen.collectAsStateWithLifecycle()
     val lyricsCardShowTranslation by viewModel.lyricsCardShowTranslation.collectAsStateWithLifecycle()
     val dynamicCoverEnabled by viewModel.dynamicCoverEnabled.collectAsStateWithLifecycle()
     val dynamicCoverUrl by viewModel.dynamicCoverUrl.collectAsStateWithLifecycle()
@@ -720,6 +721,16 @@ private fun FullPlayerScreenContent(
         displayedTitle = title
         displayedArtist = artist
     }
+    val currentTrackWork by viewModel.currentTrackWork.collectAsStateWithLifecycle()
+    val resolvedTrackWork = remember(currentTrack.mediaId, displayedTitle, displayedArtist, currentTrackWork, songDetailState.songDetail) {
+        resolveTrackWorkDisplay(
+            songId = currentTrack.mediaId.toLongOrNull(),
+            fullTitle = displayedTitle,
+            artist = displayedArtist,
+            trackWork = currentTrackWork,
+            songDetail = songDetailState.songDetail
+        )
+    }
 
     // 优先取当前缓存规格，打开首帧直接命中内存缓存
     val previewCoverUrl = coverUrl.ifBlank { currentTrack.artworkUri.orEmpty() }
@@ -772,6 +783,10 @@ private fun FullPlayerScreenContent(
     // 插件关掉卡片流时首屏就是整页
     val showInfoCards = pluginFullLayout?.frame?.cards != false
     val allCardsHidden = cardLayout.none { it.visible }
+    val canFillWithCards = sidebarFullscreenProgress == null && pluginFullLayout?.hostContent != false &&
+        showInfoCards && !allCardsHidden
+    val fillWithCards = fillPlayerFirstScreen && canFillWithCards
+    val fillScreenEnabled = allCardsHidden || fillWithCards
     val fillTail = MelodiaSpacing.md + navigationBarBottomPadding
     // 小歌词腾出的高度均分给各区块间距
     val animatedItemGap by animateDpAsState(
@@ -784,7 +799,10 @@ private fun FullPlayerScreenContent(
         val visible = visibleInfoCards(songDetailState, commentsState, cardLayout, aiGuideAvailable = aiGuideAvailable)
         val lyricCardIndex = visible.cards.indexOf(FullPlayerCard.LYRICS)
         if (lyricCardIndex >= 0) {
-            val fallbackIndex = 6 + lyricCardIndex
+            val fallbackIndex = fullPlayerInfoStartIndex(
+                hasFillGap = fillScreenEnabled,
+                hasItemGap = animatedItemGap > 0.dp
+            ) + lyricCardIndex
             coroutineScope.launch {
                 val layoutInfo = listState.layoutInfo
                 val visibleItem = layoutInfo.visibleItemsInfo.find { it.key == FullPlayerCard.LYRICS.key }
@@ -907,7 +925,7 @@ private fun FullPlayerScreenContent(
     var tabletMvFitCenterY by remember { mutableFloatStateOf(-1f) }
     val fillGap = rememberFullPlayerFillGap(
         listState = listState,
-        enabled = allCardsHidden,
+        enabled = fillScreenEnabled,
         gapCount = FullPlayerFillGapCount,
         contentKeys = if (showMiniLyric) FullPlayerPlaybackItemKeys else FullPlayerPlaybackItemKeysWithoutMiniLyric,
         bottomReserve = fillTail,
@@ -918,7 +936,8 @@ private fun FullPlayerScreenContent(
         // 动态封面激活与插件布局均无需缩小方形封面；过渡期间冻结内缩值避免首帧跳变
         enabled = pluginFullLayout?.hostContent != false && (fitCoverToViewport || fitCoverAboveNavigationBar),
         bottomReservePx = if (fitCoverAboveNavigationBar) with(density) { navigationBarBottomPadding.toPx() } else 0f,
-        paused = pauseStaticLayoutMetrics
+        paused = pauseStaticLayoutMetrics,
+        subtractFillGaps = fillScreenEnabled
     )
     val coverExtraInset = with(density) { coverFitInsetPx.toDp() }
     val realStatusBarTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
@@ -983,6 +1002,9 @@ private fun FullPlayerScreenContent(
         FullPlayerLayoutParts(
             title = displayedTitle,
             artist = displayedArtist,
+            displayTitle = resolvedTrackWork.primaryTitle,
+            workName = resolvedTrackWork.workName,
+            translatedName = resolvedTrackWork.translatedName,
             songState = effectiveSongDetailState,
             podcast = podcast,
             colors = colors,
@@ -1226,7 +1248,7 @@ private fun FullPlayerScreenContent(
                 } else {
                     0
                 }
-                val bottomReservePx = with(density) { (MelodiaSpacing.md + navigationBarBottomPadding).roundToPx() }
+                val bottomReservePx = with(density) { fillTail.roundToPx() }
                 val sourceBarTopMarginPx = with(density) { MelodiaSpacing.md.roundToPx() }
                 val playbackAreaHeightPx = songInfoHeightPx + miniLyricHeightPx + progressHeightPx + controlsHeightPx + actionsHeightPx + itemGapTotalPx
                 val fitRegionTopY = statusBarTopPx + sourceBarTopMarginPx + sourceBarHeightPx
@@ -1310,6 +1332,9 @@ private fun FullPlayerScreenContent(
                         isSidebarFullscreen = isSidebarFullscreen,
                         title = displayedTitle,
                         artist = displayedArtist,
+                        displayTitle = resolvedTrackWork.primaryTitle,
+                        workName = resolvedTrackWork.workName,
+                        translatedName = resolvedTrackWork.translatedName,
                         playContext = playContext,
                         podcast = podcast,
                         onToggleSubscribe = viewModel::toggleSubscribe,
@@ -1348,8 +1373,9 @@ private fun FullPlayerScreenContent(
                         onQualityClick = { overlays.showQualityDetailSheet = true },
                         showMiniLyric = showMiniLyric,
                         itemGap = animatedItemGap,
-                        fillGap = if (allCardsHidden) fillGap else null,
+                        fillGap = if (fillScreenEnabled) fillGap else null,
                         fillTail = fillTail,
+                        keepFillTail = fillWithCards,
                         onCoverLongClick = onCoverLongClick,
                         playerButtonLayout = playerButtonLayout,
                         isHeartModeAvailable = isHeartModeAvailable,
@@ -1628,6 +1654,8 @@ private fun FullPlayerScreenContent(
             defaultDownloadQuality = defaultDownloadQuality,
             askDownloadQuality = askDownloadQuality,
             showMiniLyric = showMiniLyric,
+            showFillScreenToggle = canFillWithCards && !useShortLayout && !canUseTabletLayout,
+            fillPlayerFirstScreen = fillPlayerFirstScreen,
             showLyricsCardTranslation = lyricsCardShowTranslation,
             mvBackgroundEnabled = mvBackgroundEnabled,
             isPodcast = podcast.isPodcast,
@@ -1646,6 +1674,7 @@ private fun FullPlayerScreenContent(
             qualityDetail = if (overlays.showQualityDetailSheet) qualityDisplay else null,
             onQualityDetailDismiss = { overlays.showQualityDetailSheet = false },
             onToggleMiniLyric = viewModel::toggleMiniLyric,
+            onToggleFillPlayerFirstScreen = viewModel::toggleFillPlayerFirstScreen,
             onToggleLyricsCardTranslation = viewModel::setLyricsCardShowTranslation,
             onToggleMvBackground = viewModel::toggleMvBackground,
             onPlayAtIndex = { viewModel.playerManager.playAtIndex(it) },
@@ -1787,14 +1816,65 @@ private fun FullPlayerScreenContent(
         }
 
         if (overlays.showLyricsSettingsSheet) {
-            FullPlayerLyricsSettingsHost(
+            FullPlayerLyricsSettingsSheetHost(
                 settingsPreferences = settingsPreferences,
+                secondaryMode = fullScreenLyricSecondaryMode,
                 hasTranslation = hasTranslation,
                 hasRoma = hasRoma,
+                keepScreenOn = fullScreenLyricKeepScreenOn,
                 onDismiss = { overlays.showLyricsSettingsSheet = false }
             )
         }
     }
+}
+
+@Composable
+private fun FullPlayerLyricsSettingsSheetHost(
+    settingsPreferences: SettingsPreferences,
+    secondaryMode: String,
+    hasTranslation: Boolean,
+    hasRoma: Boolean,
+    keepScreenOn: Boolean,
+    onDismiss: () -> Unit
+) {
+    val coroutineScope = rememberCoroutineScope()
+    val fontSize by settingsPreferences.fullScreenLyricTextSize.collectAsStateWithLifecycle(initialValue = 22)
+    val lineSpacing by settingsPreferences.fullScreenLyricLineSpacing.collectAsStateWithLifecycle(initialValue = 24)
+    val secondarySpacing by settingsPreferences.fullScreenLyricSecondarySpacing.collectAsStateWithLifecycle(initialValue = 6)
+    val alignment by settingsPreferences.fullScreenLyricAlignment.collectAsStateWithLifecycle(initialValue = "left")
+    val advancedKaraokeEffect by settingsPreferences.fullScreenKaraokeAdvancedEffect.collectAsStateWithLifecycle(initialValue = true)
+    val springScroll by settingsPreferences.fullScreenLyricSpringScroll.collectAsStateWithLifecycle(initialValue = false)
+    val neteaseLyricsEnabled by settingsPreferences.neteaseLyricsEnabled.collectAsStateWithLifecycle(initialValue = true)
+    val qqLyricsEnabled by settingsPreferences.qqLyricsEnabled.collectAsStateWithLifecycle(initialValue = true)
+    val amllLyricsEnabled by settingsPreferences.amllLyricsEnabled.collectAsStateWithLifecycle(initialValue = true)
+
+    FullScreenLyricsSettingsSheet(
+        fontSize = fontSize,
+        onFontSizeChange = { size -> coroutineScope.launch { settingsPreferences.saveFullScreenLyricTextSize(size) } },
+        lineSpacing = lineSpacing,
+        onLineSpacingChange = { spacing -> coroutineScope.launch { settingsPreferences.saveFullScreenLyricLineSpacing(spacing) } },
+        secondarySpacing = secondarySpacing,
+        onSecondarySpacingChange = { spacing -> coroutineScope.launch { settingsPreferences.saveFullScreenLyricSecondarySpacing(spacing) } },
+        alignment = alignment,
+        onAlignmentChange = { align -> coroutineScope.launch { settingsPreferences.saveFullScreenLyricAlignment(align) } },
+        secondaryMode = secondaryMode,
+        onSecondaryModeChange = { mode -> coroutineScope.launch { settingsPreferences.saveFullScreenLyricSecondaryMode(mode) } },
+        hasTranslation = hasTranslation,
+        hasRoma = hasRoma,
+        advancedKaraokeEffect = advancedKaraokeEffect,
+        onAdvancedKaraokeEffectChange = { enabled -> coroutineScope.launch { settingsPreferences.saveFullScreenKaraokeAdvancedEffect(enabled) } },
+        springScroll = springScroll,
+        onSpringScrollChange = { enabled -> coroutineScope.launch { settingsPreferences.saveFullScreenLyricSpringScroll(enabled) } },
+        neteaseLyricsEnabled = neteaseLyricsEnabled,
+        onNeteaseLyricsEnabledChange = { enabled -> coroutineScope.launch { settingsPreferences.saveNeteaseLyricsEnabled(enabled) } },
+        qqLyricsEnabled = qqLyricsEnabled,
+        onQqLyricsEnabledChange = { enabled -> coroutineScope.launch { settingsPreferences.saveQqLyricsEnabled(enabled) } },
+        amllLyricsEnabled = amllLyricsEnabled,
+        onAmllLyricsEnabledChange = { enabled -> coroutineScope.launch { settingsPreferences.saveAmllLyricsEnabled(enabled) } },
+        keepScreenOn = keepScreenOn,
+        onKeepScreenOnChange = { enabled -> coroutineScope.launch { settingsPreferences.saveFullScreenLyricKeepScreenOn(enabled) } },
+        onDismiss = onDismiss
+    )
 }
 
 internal fun shouldKeepScreenOn(
@@ -1803,55 +1883,6 @@ internal fun shouldKeepScreenOn(
     isLyricsScreenVisible: Boolean,
     isPlaying: Boolean
 ): Boolean = keepScreenOnEnabled && isPlayerVisible && isLyricsScreenVisible && isPlaying
-
-@Composable
-private fun FullPlayerLyricsSettingsHost(
-    settingsPreferences: SettingsPreferences,
-    hasTranslation: Boolean,
-    hasRoma: Boolean,
-    onDismiss: () -> Unit
-) {
-    val scope = rememberCoroutineScope()
-    val fontSize by settingsPreferences.fullScreenLyricTextSize.collectAsStateWithLifecycle(initialValue = 22)
-    val lineSpacing by settingsPreferences.fullScreenLyricLineSpacing.collectAsStateWithLifecycle(initialValue = 24)
-    val secondarySpacing by settingsPreferences.fullScreenLyricSecondarySpacing.collectAsStateWithLifecycle(initialValue = 6)
-    val alignment by settingsPreferences.fullScreenLyricAlignment.collectAsStateWithLifecycle(initialValue = "left")
-    val secondaryMode by settingsPreferences.fullScreenLyricSecondaryMode.collectAsStateWithLifecycle(initialValue = "translation")
-    val advancedKaraokeEffect by settingsPreferences.fullScreenKaraokeAdvancedEffect.collectAsStateWithLifecycle(initialValue = true)
-    val springScroll by settingsPreferences.fullScreenLyricSpringScroll.collectAsStateWithLifecycle(initialValue = false)
-    val neteaseLyricsEnabled by settingsPreferences.neteaseLyricsEnabled.collectAsStateWithLifecycle(initialValue = true)
-    val qqLyricsEnabled by settingsPreferences.qqLyricsEnabled.collectAsStateWithLifecycle(initialValue = true)
-    val amllLyricsEnabled by settingsPreferences.amllLyricsEnabled.collectAsStateWithLifecycle(initialValue = true)
-    val keepScreenOn by settingsPreferences.fullScreenLyricKeepScreenOn.collectAsStateWithLifecycle(initialValue = false)
-
-    FullScreenLyricsSettingsSheet(
-        fontSize = fontSize,
-        onFontSizeChange = { size -> scope.launch { settingsPreferences.saveFullScreenLyricTextSize(size) } },
-        lineSpacing = lineSpacing,
-        onLineSpacingChange = { spacing -> scope.launch { settingsPreferences.saveFullScreenLyricLineSpacing(spacing) } },
-        secondarySpacing = secondarySpacing,
-        onSecondarySpacingChange = { spacing -> scope.launch { settingsPreferences.saveFullScreenLyricSecondarySpacing(spacing) } },
-        alignment = alignment,
-        onAlignmentChange = { align -> scope.launch { settingsPreferences.saveFullScreenLyricAlignment(align) } },
-        secondaryMode = secondaryMode,
-        onSecondaryModeChange = { mode -> scope.launch { settingsPreferences.saveFullScreenLyricSecondaryMode(mode) } },
-        hasTranslation = hasTranslation,
-        hasRoma = hasRoma,
-        advancedKaraokeEffect = advancedKaraokeEffect,
-        onAdvancedKaraokeEffectChange = { enabled -> scope.launch { settingsPreferences.saveFullScreenKaraokeAdvancedEffect(enabled) } },
-        springScroll = springScroll,
-        onSpringScrollChange = { enabled -> scope.launch { settingsPreferences.saveFullScreenLyricSpringScroll(enabled) } },
-        neteaseLyricsEnabled = neteaseLyricsEnabled,
-        onNeteaseLyricsEnabledChange = { enabled -> scope.launch { settingsPreferences.saveNeteaseLyricsEnabled(enabled) } },
-        qqLyricsEnabled = qqLyricsEnabled,
-        onQqLyricsEnabledChange = { enabled -> scope.launch { settingsPreferences.saveQqLyricsEnabled(enabled) } },
-        amllLyricsEnabled = amllLyricsEnabled,
-        onAmllLyricsEnabledChange = { enabled -> scope.launch { settingsPreferences.saveAmllLyricsEnabled(enabled) } },
-        keepScreenOn = keepScreenOn,
-        onKeepScreenOnChange = { enabled -> scope.launch { settingsPreferences.saveFullScreenLyricKeepScreenOn(enabled) } },
-        onDismiss = onDismiss
-    )
-}
 
 // 当前歌曲的实际音质展示快照；按 mediaId 绑定，切歌瞬间旧歌的音质不会串到新歌上
 @Composable
@@ -2462,7 +2493,7 @@ private fun FullPlayerWideHost(
         },
         playbackControls = {
             SongInfo(
-                title = parts.title,
+                title = parts.displayTitle,
                 artist = parts.artist,
                 isLiked = parts.songState.isLiked,
                 onToggleLike = parts.onToggleLike,
@@ -2472,7 +2503,10 @@ private fun FullPlayerWideHost(
                 onToggleSubscribe = parts.onToggleSubscribe,
                 isPersonalFm = isPersonalFm,
                 personalFmMode = parts.personalFmMode,
-                onPersonalFmModeClick = parts.onPersonalFmModeClick
+                onPersonalFmModeClick = parts.onPersonalFmModeClick,
+                workName = parts.workName,
+                translatedName = parts.translatedName,
+                copyTitle = parts.title
             )
             ProgressSection(
                 currentPositionProvider = parts.currentPositionProvider,

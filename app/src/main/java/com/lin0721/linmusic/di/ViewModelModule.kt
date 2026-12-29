@@ -192,7 +192,8 @@ val viewModelModule = module {
             platformDiscoverRouter = getOrNull(),
             playlistContentStore = getOrNull(),
             libraryListStore = getOrNull(),
-            artistAvatarResolver = getOrNull()
+            artistAvatarResolver = getOrNull(),
+            albumWorkRepository = getOrNull()
         )
     }
     viewModelOf(::ArtistViewModel)
@@ -294,7 +295,8 @@ val viewModelModule = module {
             libraryListStore = getOrNull(),
             artistAvatarResolver = getOrNull(),
             platformArtistRouter = getOrNull(),
-            qqPlaybackService = getOrNull()
+            qqPlaybackService = getOrNull(),
+            trackWorkSource = getOrNull()
         )
     }
     viewModelOf(::SettingsViewModel)

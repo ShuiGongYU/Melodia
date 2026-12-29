@@ -141,6 +141,7 @@ fun PlaylistScreen(
     val playMode by viewModel.playerManager.playMode.collectAsStateWithLifecycle()
     val playContext by viewModel.playerManager.playContext.collectAsStateWithLifecycle()
     val likedSongIds by viewModel.likedSongIds.collectAsStateWithLifecycle()
+    val albumWorks by viewModel.albumWorks.collectAsStateWithLifecycle()
     val unplayableIds by viewModel.unplayableIds.collectAsStateWithLifecycle()
     val externalTracks by viewModel.externalTracks.collectAsStateWithLifecycle()
     val unifiedTracks by viewModel.unifiedTracks.collectAsStateWithLifecycle()
@@ -589,7 +590,8 @@ fun PlaylistScreen(
                                             coverUrl = item.al.picUrl,
                                             qualitySongId = item.id.takeIf { it > 0L },
                                             maxBrLevel = item.privilege?.maxBrLevel,
-                                            privilegeSt = item.privilege?.st
+                                            privilegeSt = item.privilege?.st,
+                                            translatedName = item.translatedName
                                         ),
                                         isCurrent = currentTrack?.mediaId == item.id.toString(),
                                         isPlaying = isPlaying,
@@ -698,6 +700,10 @@ fun PlaylistScreen(
                         onAddToPlayNext = { track ->
                             viewModel.addTrackToPlayNext(track)
                         },
+                        isAlbum = isAlbum,
+                        albumWorks = if (isAlbum) albumWorks else emptyList(),
+                        onPlayWork = viewModel::playWork,
+                        onAddWorkToPlayNext = viewModel::addWorkToPlayNext,
                         onPlayAll = {
                             if (isThisPlaylistContext) {
                                 // 已经是当前播放队列，播放键只做暂停/继续切换
@@ -808,8 +814,7 @@ fun PlaylistScreen(
                         rank = state.rank,
                         onSelectRankPeriod = viewModel::selectRankPeriod,
                         onSelectRankFilter = viewModel::selectRankFilter,
-                        onRetryRankSwitch = viewModel::retryRankSwitch,
-                        isAlbum = isAlbum
+                        onRetryRankSwitch = viewModel::retryRankSwitch
                     )
                 }
                 }

@@ -466,7 +466,8 @@ private fun DailyRecommendReadyContent(
                                 isVip = song.fee == 1,
                                 qualitySongId = song.id.takeIf { it > 0L },
                                 maxBrLevel = song.privilege?.maxBrLevel,
-                                privilegeSt = song.privilege?.st
+                                privilegeSt = song.privilege?.st,
+                                translatedName = track.translatedName
                             ),
                             isActive = isActive,
                             isPlaying = isPlaying,
@@ -1943,7 +1944,8 @@ private fun DailySong.toTrack(): Track = Track(
     al = al,
     fee = fee,
     privilege = privilege,
-    dt = dt
+    dt = dt,
+    tns = tns
 )
 
 private fun DailySong.toQueueItem(): QueueItem = QueueItem(
