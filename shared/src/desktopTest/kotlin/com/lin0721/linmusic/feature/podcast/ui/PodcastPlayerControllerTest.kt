@@ -5,7 +5,9 @@ import com.lin0721.linmusic.core.auth.UserProfile
 import com.lin0721.linmusic.core.player.PlaybackController
 import com.lin0721.linmusic.core.player.QueueItem
 import com.lin0721.linmusic.feature.podcast.data.PodcastProgressPreferences
+import com.lin0721.linmusic.feature.podcast.domain.PodcastProgram
 import com.lin0721.linmusic.feature.podcast.domain.PodcastProgressEntry
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -190,5 +192,88 @@ class PodcastPlayerControllerTest {
         progressPreferences.upsert(entry)
 
         assertEquals(entry, player.progressMap.value[10L])
+    }
+
+    @Test
+    fun `loadRadioContent按电台缓存不重复请求且id非法时不请求`() {
+        repository.radioDetail = { id -> Result.success(testRadioDetail(id).copy(desc = "电台介绍$id")) }
+        repository.radioPrograms = { _, _, _ -> Result.success(listOf(testProgram(2), testProgram(1))) }
+        val player = player()
+
+        player.loadRadioContent(0L)
+        player.loadRadioContent(-1L)
+        assertEquals(0, repository.count("programs:"))
+
+        playPodcast(radioId = 7)
+        // 未触发 loadRadioContent 前不自动拉取节目列表
+        assertEquals(0, repository.count("programs:7"))
+
+        player.loadRadioContent(7)
+        assertEquals(1, repository.count("programs:7:0:false"))
+        assertEquals("电台介绍7", player.radioContent.value.radioDesc)
+        assertEquals(2, player.radioContent.value.programs.size)
+        assertTrue(player.radioContent.value.isSettled)
+
+        player.loadRadioContent(7)
+        assertEquals(1, repository.count("programs:7"))
+    }
+
+    @Test
+    fun `loadRadioContent失败时不缓存并允许重试`() {
+        var shouldFail = true
+        repository.radioPrograms = { _, _, _ ->
+            if (shouldFail) failure() else Result.success(listOf(testProgram(1)))
+        }
+        val player = player()
+        playPodcast(radioId = 7)
+
+        player.loadRadioContent(7)
+        assertTrue(player.radioContent.value.isSettled)
+        assertTrue(player.radioContent.value.programs.isEmpty())
+
+        shouldFail = false
+        player.loadRadioContent(7)
+        assertEquals(2, repository.count("programs:7"))
+        assertEquals(1, player.radioContent.value.programs.size)
+    }
+
+    @Test
+    fun `loadRadioContent换电台时丢弃晚到的旧结果`() {
+        val gate7 = CompletableDeferred<Result<List<PodcastProgram>>>()
+        repository.radioPrograms = { radioId, _, _ ->
+            if (radioId == 7L) gate7.await() else Result.success(listOf(testProgram(8)))
+        }
+        val player = player()
+
+        playPodcast(radioId = 7)
+        player.loadRadioContent(7)
+        assertFalse(player.radioContent.value.isSettled)
+
+        playPodcast(radioId = 8)
+        player.loadRadioContent(8)
+        assertEquals(8L, player.radioContent.value.radioId)
+        assertEquals(listOf(8L), player.radioContent.value.programs.map { it.id })
+
+        gate7.complete(Result.success(listOf(testProgram(7))))
+        assertEquals(8L, player.radioContent.value.radioId)
+        assertEquals(listOf(8L), player.radioContent.value.programs.map { it.id })
+    }
+
+    @Test
+    fun `换账号时清空电台详情与节目缓存`() = runBlocking {
+        repository.radioPrograms = { _, _, _ -> Result.success(listOf(testProgram(1))) }
+        val player = player()
+
+        playPodcast(radioId = 7)
+        player.loadRadioContent(7)
+        assertEquals(1, repository.count("programs:7"))
+        assertEquals(1, repository.count("detail:7"))
+
+        userPreferences.saveUserProfile(UserProfile(2, "新用户", ""))
+        assertEquals(2, repository.count("detail:7"))
+        assertTrue(player.radioContent.value.programs.isEmpty())
+
+        player.loadRadioContent(7)
+        assertEquals(2, repository.count("programs:7"))
     }
 }

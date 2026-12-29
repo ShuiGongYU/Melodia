@@ -309,6 +309,11 @@ internal val ZhCnPodcastStrings: PodcastStrings = object : PodcastStrings {
     override val finishedLabel = "已听完"
     override val playDesc = "播放"
     override val podcastFallbackName = "播客"
+    override val episodeIntroTitle = "节目简介"
+    override val radioIntroTitle = "电台介绍"
+    override val moreEpisodesTitle = "更多节目"
+    override val expandLabel = "展开"
+    override val collapseLabel = "收起"
 
     override val toplistTitle = "播客榜单"
     override val tabRadioToplist = "电台榜"

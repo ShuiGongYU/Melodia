@@ -2042,22 +2042,40 @@ private fun FullPlayerTabletHost(
     }
     val landscapeStyle by viewModel.tabletLandscapeStyle.collectAsStateWithLifecycle()
     val portraitStyle by viewModel.tabletPortraitStyle.collectAsStateWithLifecycle()
+    val isPodcast = parts.podcast.isPodcast
+    val podcastContent by viewModel.podcastRadioContent.collectAsStateWithLifecycle()
+    val podcastProgress by viewModel.podcastProgress.collectAsStateWithLifecycle()
+    val currentSongId = parts.currentKey.toString().toLongOrNull() ?: 0L
+    LaunchedEffect(isPodcast, isPlayerVisible, parts.podcast.radioId) {
+        if (isPodcast && isPlayerVisible) viewModel.loadPodcastRadioContent(parts.podcast.radioId)
+    }
     val currentLandscapeStyle = landscapeStyle
     val currentPortraitStyle = portraitStyle
-    val isLyricsAreaVisible = rememberLyricsAreaVisible(songDetailState, parts.podcast.isPodcast)
-    val showsCards = showInfoCards && !allCardsHidden
+    val isLyricsAreaVisible = rememberLyricsAreaVisible(songDetailState, isPodcast)
+    // 播客不走歌曲卡片的布局配置，cardLayout 恒为空
+    val isCardListEmpty = allCardsHidden && !isPodcast
+    val showsCards = showInfoCards && !isCardListEmpty
     val visibleCards = remember(songDetailState, commentsState, cardLayout) {
         visibleInfoCards(songDetailState, commentsState, cardLayout)
     }
     // 平板页不排歌词卡，插件卡片也算内容
-    val hasAnyCard = showsCards && PlayerCardEntries.ordered(cardEntries, visibleCards.cards, visibleCards.allSettled)
-        .any { it.card != FullPlayerCard.LYRICS }
-    val isLyricsSettled = parts.podcast.isPodcast || songDetailState.lyrics.isNotEmpty() ||
+    val hasAnyCard = showsCards && if (isPodcast) {
+        podcastContent.hasCards
+    } else {
+        PlayerCardEntries.ordered(cardEntries, visibleCards.cards, visibleCards.allSettled)
+            .any { it.card != FullPlayerCard.LYRICS }
+    }
+    val areCardsSettled = if (isPodcast) {
+        parts.podcast.radioId <= 0L || podcastContent.isSettled
+    } else {
+        visibleCards.allSettled
+    }
+    val isLyricsSettled = isPodcast || songDetailState.lyrics.isNotEmpty() ||
         (!songDetailState.isLyricsLoading && !songDetailState.isMiniLyricLoading)
     // 数据还没出结论时沿用上一首排版，避免先闪一下居中
     val centeredNoContent = rememberSettled(
         value = !isLyricsAreaVisible && !hasAnyCard,
-        isSettled = isLyricsSettled && (hasAnyCard || !showsCards || visibleCards.allSettled),
+        isSettled = isLyricsSettled && (hasAnyCard || !showsCards || areCardsSettled),
         initial = false
     )
     Box(
@@ -2096,7 +2114,7 @@ private fun FullPlayerTabletHost(
                         listState = listState,
                         statusBarTop = statusBarTop,
                         navBarBottom = navBarBottom,
-                        allCardsHidden = allCardsHidden,
+                        allCardsHidden = isCardListEmpty,
                         showInfoCards = showInfoCards,
                         allowDragToClose = allowDragToClose,
                         isPlayerVisible = isPlayerVisible,
@@ -2115,21 +2133,32 @@ private fun FullPlayerTabletHost(
                         onDragRelease = onDragRelease,
                         centeredNoContent = centeredNoContent,
                         infoCards = {
-                            fullPlayerInfoGrid(
-                                songState = songDetailState,
-                                colors = parts.colors,
-                                commentsState = commentsState,
-                                cardLayout = cardLayout,
-                                cardEntries = cardEntries,
-                                onCommentsClick = parts.onCommentsClick,
-                                onRetryComments = viewModel::retryComments,
-                                onFollowArtistClick = { artistId -> viewModel.toggleArtistFollow(artistId) },
-                                onArtistClick = onCardArtistClick,
-                                onAlbumClick = onCardAlbumClick,
-                                onSelectArtist = { index -> viewModel.selectArtist(index) },
-                                onEditCardsClick = onEditCardsClick,
-                                cardColor = cardColor
-                            )
+                            if (isPodcast) {
+                                fullPlayerPodcastCards(
+                                    content = podcastContent,
+                                    currentSongId = currentSongId,
+                                    progressMap = podcastProgress,
+                                    cardColor = cardColor,
+                                    onSeeAll = parts.onPlaylistClick,
+                                    onProgramClick = viewModel::playPodcastProgram
+                                )
+                            } else {
+                                fullPlayerInfoGrid(
+                                    songState = songDetailState,
+                                    colors = parts.colors,
+                                    commentsState = commentsState,
+                                    cardLayout = cardLayout,
+                                    cardEntries = cardEntries,
+                                    onCommentsClick = parts.onCommentsClick,
+                                    onRetryComments = viewModel::retryComments,
+                                    onFollowArtistClick = { artistId -> viewModel.toggleArtistFollow(artistId) },
+                                    onArtistClick = onCardArtistClick,
+                                    onAlbumClick = onCardAlbumClick,
+                                    onSelectArtist = { index -> viewModel.selectArtist(index) },
+                                    onEditCardsClick = onEditCardsClick,
+                                    cardColor = cardColor
+                                )
+                            }
                         },
                         modifier = Modifier.fillMaxSize()
                     )

@@ -50,9 +50,12 @@ import com.lin0721.linmusic.core.ui.components.CollectPromptEvent
 import com.lin0721.linmusic.core.ui.components.PlaylistCollectItem
 import com.lin0721.linmusic.core.ui.components.PlaylistCollectState
 import com.lin0721.linmusic.feature.playlist.domain.SongCollectDelegate
+import com.lin0721.linmusic.feature.podcast.domain.PodcastProgram
 import com.lin0721.linmusic.feature.podcast.domain.PodcastProgressEntry
+import com.lin0721.linmusic.feature.podcast.domain.playPodcastPrograms
 import com.lin0721.linmusic.feature.podcast.ui.PodcastPlayerController
 import com.lin0721.linmusic.feature.podcast.ui.PodcastPlayerState
+import com.lin0721.linmusic.feature.podcast.ui.PodcastRadioContentState
 import com.lin0721.linmusic.core.player.data.PlaybackRepository
 import com.lin0721.linmusic.feature.player.data.PlayerRepository
 import com.lin0721.linmusic.core.player.PersonalFmMode
@@ -568,9 +571,24 @@ class PlayerViewModel(
 
     // 播客节目的电台订阅状态；非播客播放时 isPodcast 为假
     val podcastState: StateFlow<PodcastPlayerState> = podcastPlayer.state
+    val podcastRadioContent: StateFlow<PodcastRadioContentState> = podcastPlayer.radioContent
     val podcastProgress: StateFlow<Map<Long, PodcastProgressEntry>> = podcastPlayer.progressMap
 
     fun toggleSubscribe() = podcastPlayer.toggleSubscribe { _toastEvent.emit(it) }
+
+    fun loadPodcastRadioContent(radioId: Long) = podcastPlayer.loadRadioContent(radioId)
+
+    fun playPodcastProgram(program: PodcastProgram) {
+        val programs = podcastPlayer.radioContent.value.programs
+        val index = programs.indexOfFirst { it.songId == program.songId }
+        if (index < 0) return
+        playerManager.playPodcastPrograms(
+            programs = programs,
+            index = index,
+            progress = podcastPlayer.progressMap.value,
+            reverseQueue = true
+        )
+    }
 
     private var currentSongId: Long = -1L
     private var currentQueueAlbumName: String = ""

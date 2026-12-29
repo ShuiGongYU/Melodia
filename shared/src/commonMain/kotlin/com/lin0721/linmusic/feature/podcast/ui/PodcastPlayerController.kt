@@ -7,9 +7,11 @@ import com.lin0721.linmusic.core.network.toUserMessage
 import com.lin0721.linmusic.core.player.PlaybackController
 import com.lin0721.linmusic.feature.podcast.data.PodcastProgressPreferences
 import com.lin0721.linmusic.feature.podcast.data.PodcastRepository
+import com.lin0721.linmusic.feature.podcast.domain.PodcastProgram
 import com.lin0721.linmusic.feature.podcast.domain.PodcastProgressEntry
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -36,7 +38,18 @@ data class PodcastPlayerState(
     val canSubscribe: Boolean get() = isPodcast && radioId > 0
 }
 
-private data class RadioInfo(val name: String, val subscribed: Boolean)
+// 当前电台在平板全屏播放页展示的简介与节目列表
+data class PodcastRadioContentState(
+    val radioId: Long = 0,
+    val radioDesc: String = "",
+    val programs: List<PodcastProgram> = emptyList(),
+    // 节目列表已取到或已失败；为假时还不能断定没有内容
+    val isSettled: Boolean = false
+) {
+    val hasCards: Boolean get() = radioDesc.isNotBlank() || programs.isNotEmpty()
+}
+
+private data class RadioInfo(val name: String, val subscribed: Boolean, val desc: String = "")
 
 // 跟随播放器的当前节目，维护其所属电台的订阅状态并提供订阅切换；全局单例，迷你条与全屏页共用同一份状态
 class PodcastPlayerController(
@@ -50,6 +63,9 @@ class PodcastPlayerController(
     private val _state = MutableStateFlow(PodcastPlayerState())
     val state: StateFlow<PodcastPlayerState> = _state.asStateFlow()
 
+    private val _radioContent = MutableStateFlow(PodcastRadioContentState())
+    val radioContent: StateFlow<PodcastRadioContentState> = _radioContent.asStateFlow()
+
     val progressMap: StateFlow<Map<Long, PodcastProgressEntry>> = if (progressPreferences == null) {
         MutableStateFlow(emptyMap())
     } else {
@@ -58,8 +74,11 @@ class PodcastPlayerController(
             .stateIn(scope, SharingStarted.Eagerly, emptyMap())
     }
 
-    // 电台详情里取到的名称与订阅状态；登录账号变化后整体作废
+    // 电台详情与节目列表缓存；登录账号变化后整体作废
     private val cache = HashMap<Long, RadioInfo>()
+    private val programsCache = HashMap<Long, List<PodcastProgram>>()
+    private var loadingContentRadioId: Long = 0L
+    private var contentLoadJob: Job? = null
     private var cachedUid: Long? = null
 
     init {
@@ -72,10 +91,17 @@ class PodcastPlayerController(
                 .collectLatest { (item, context, uid) ->
                     if (uid != cachedUid) {
                         cache.clear()
+                        programsCache.clear()
+                        contentLoadJob?.cancel()
+                        loadingContentRadioId = 0L
+                        _radioContent.value = PodcastRadioContentState()
                         cachedUid = uid
                     }
                     if (context != PlaybackController.CONTEXT_PODCAST) {
                         _state.value = PodcastPlayerState()
+                        contentLoadJob?.cancel()
+                        loadingContentRadioId = 0L
+                        _radioContent.value = PodcastRadioContentState()
                         return@collectLatest
                     }
                     val radioId = item?.radioId ?: 0L
@@ -86,8 +112,60 @@ class PodcastPlayerController(
                         radioName = info?.name ?: item?.artist?.substringBefore(" · ").orEmpty(),
                         subscribed = info?.subscribed ?: false
                     )
+                    if (_radioContent.value.radioId != radioId) {
+                        contentLoadJob?.cancel()
+                        loadingContentRadioId = 0L
+                        val cachedPrograms = programsCache[radioId]
+                        _radioContent.value = PodcastRadioContentState(
+                            radioId = radioId,
+                            radioDesc = info?.desc.orEmpty(),
+                            programs = cachedPrograms.orEmpty(),
+                            isSettled = cachedPrograms != null
+                        )
+                    } else if (info != null && _radioContent.value.radioDesc != info.desc) {
+                        _radioContent.update { it.copy(radioDesc = info.desc) }
+                    }
                     if (radioId > 0 && info == null) loadRadio(radioId)
                 }
+        }
+    }
+
+    // 仅由平板全屏播放页触发；同一电台已加载或加载中不重复请求，失败不缓存以便重试
+    fun loadRadioContent(radioId: Long) {
+        if (radioId <= 0L) return
+        val cachedPrograms = programsCache[radioId]
+        val cachedDesc = cache[radioId]?.desc.orEmpty()
+        if (cachedPrograms != null) {
+            if (_radioContent.value.radioId != radioId || _radioContent.value.programs != cachedPrograms || _radioContent.value.radioDesc != cachedDesc) {
+                _radioContent.value = PodcastRadioContentState(
+                    radioId = radioId,
+                    radioDesc = cachedDesc,
+                    programs = cachedPrograms,
+                    isSettled = true
+                )
+            }
+            return
+        }
+        if (loadingContentRadioId == radioId) return
+        contentLoadJob?.cancel()
+        loadingContentRadioId = radioId
+        _radioContent.value = PodcastRadioContentState(radioId = radioId, radioDesc = cachedDesc)
+        contentLoadJob = scope.launch {
+            val page = fetch(repository.getRadioPrograms(radioId = radioId, offset = 0, asc = false))
+            val isStale = loadingContentRadioId != radioId || _state.value.radioId != radioId
+            if (isStale) return@launch
+            loadingContentRadioId = 0L
+            if (page != null) {
+                programsCache[radioId] = page.items
+                _radioContent.value = PodcastRadioContentState(
+                    radioId = radioId,
+                    radioDesc = cache[radioId]?.desc.orEmpty(),
+                    programs = page.items,
+                    isSettled = true
+                )
+            } else {
+                _radioContent.update { if (it.radioId == radioId) it.copy(isSettled = true) else it }
+            }
         }
     }
 
@@ -115,7 +193,8 @@ class PodcastPlayerController(
             }
 
             if (result.isSuccess) {
-                cache[radioId] = RadioInfo(cache[radioId]?.name ?: current.radioName, target)
+                val existing = cache[radioId]
+                cache[radioId] = RadioInfo(existing?.name ?: current.radioName, target, existing?.desc.orEmpty())
                 _state.update {
                     if (it.radioId == radioId) it.copy(subscribed = target, isSubscribing = false) else it
                 }
@@ -132,9 +211,12 @@ class PodcastPlayerController(
 
     private suspend fun loadRadio(radioId: Long) {
         val detail = fetch(repository.getRadioDetail(radioId)) ?: return
-        cache[radioId] = RadioInfo(detail.name, detail.subscribed)
+        cache[radioId] = RadioInfo(detail.name, detail.subscribed, detail.desc)
         _state.update {
             if (it.radioId == radioId) it.copy(radioName = detail.name, subscribed = detail.subscribed) else it
+        }
+        _radioContent.update {
+            if (it.radioId == radioId) it.copy(radioDesc = detail.desc) else it
         }
     }
 

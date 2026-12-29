@@ -346,6 +346,11 @@ internal val EnPodcastStrings: PodcastStrings = object : PodcastStrings {
     override val finishedLabel = "Played"
     override val playDesc = "Play"
     override val podcastFallbackName = "Podcast"
+    override val episodeIntroTitle = "About This Episode"
+    override val radioIntroTitle = "About This Show"
+    override val moreEpisodesTitle = "More Episodes"
+    override val expandLabel = "More"
+    override val collapseLabel = "Less"
 
     override val toplistTitle = "Podcast Charts"
     override val tabRadioToplist = "Top Shows"
