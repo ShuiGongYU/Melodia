@@ -50,7 +50,7 @@ private const val PODCAST_MORE_EPISODES_CARD_KEY = "podcast_more_episodes"
 private const val INTRO_COLLAPSED_MAX_LINES = 6
 private const val MORE_EPISODES_LIMIT = 6
 
-// 平板全屏播放页播客专属信息卡片：「节目简介/电台介绍」和「更多节目」
+// 平板播放页（全屏与侧栏）播客专属信息卡片：「节目简介/电台介绍」和「更多节目」
 fun LazyListScope.fullPlayerPodcastCards(
     content: PodcastRadioContentState,
     currentSongId: Long,

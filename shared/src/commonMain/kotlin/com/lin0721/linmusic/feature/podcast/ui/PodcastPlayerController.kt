@@ -38,7 +38,7 @@ data class PodcastPlayerState(
     val canSubscribe: Boolean get() = isPodcast && radioId > 0
 }
 
-// 当前电台在平板全屏播放页展示的简介与节目列表
+// 当前电台在平板播放页展示的简介与节目列表
 data class PodcastRadioContentState(
     val radioId: Long = 0,
     val radioDesc: String = "",
@@ -130,7 +130,7 @@ class PodcastPlayerController(
         }
     }
 
-    // 仅由平板全屏播放页触发；同一电台已加载或加载中不重复请求，失败不缓存以便重试
+    // 仅由平板播放页（全屏与侧栏）触发；同一电台已加载或加载中不重复请求，失败不缓存以便重试
     fun loadRadioContent(radioId: Long) {
         if (radioId <= 0L) return
         val cachedPrograms = programsCache[radioId]

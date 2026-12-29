@@ -777,7 +777,14 @@ private fun FullPlayerScreenContent(
     val canFillWithCards = sidebarFullscreenProgress == null && pluginFullLayout?.hostContent != false &&
         showInfoCards && !allCardsHidden
     val fillWithCards = fillPlayerFirstScreen && canFillWithCards
-    val fillScreenEnabled = allCardsHidden || fillWithCards
+    // 平板侧栏里播客下接节目卡片，剩余高度不摊进控件间距
+    val showPodcastCards = podcast.isPodcast && showInfoCards && sidebarFullscreenProgress != null
+    val podcastContent by viewModel.podcastRadioContent.collectAsStateWithLifecycle()
+    val podcastProgress by viewModel.podcastProgress.collectAsStateWithLifecycle()
+    LaunchedEffect(showPodcastCards, isPlayerVisible, podcast.radioId) {
+        if (showPodcastCards && isPlayerVisible) viewModel.loadPodcastRadioContent(podcast.radioId)
+    }
+    val fillScreenEnabled = (allCardsHidden && !showPodcastCards) || fillWithCards
     val fillTail = MelodiaSpacing.md + navigationBarBottomPadding
     // 小歌词腾出的高度均分给各区块间距
     val animatedItemGap by animateDpAsState(
@@ -1394,7 +1401,16 @@ private fun FullPlayerScreenContent(
                         onActionsHeightChanged = { actionsHeightPx = it }
                     )
 
-                    if (showInfoCards) fullPlayerInfoSection(
+                    if (showPodcastCards) {
+                        fullPlayerPodcastCards(
+                            content = podcastContent,
+                            currentSongId = currentTrack.mediaId.toLongOrNull() ?: 0L,
+                            progressMap = podcastProgress,
+                            cardColor = null,
+                            onSeeAll = openPlaylistSource,
+                            onProgramClick = viewModel::playPodcastProgram
+                        )
+                    } else if (showInfoCards) fullPlayerInfoSection(
                         songState = songDetailState,
                         colors = colors,
                         commentsState = commentsState,
