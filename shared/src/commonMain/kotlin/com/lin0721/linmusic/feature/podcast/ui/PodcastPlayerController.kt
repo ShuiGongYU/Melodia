@@ -150,7 +150,6 @@ class PodcastPlayerController(
         } else {
             _radioContent.value = PodcastRadioContentState(radioId = radioId, radioDesc = cache[radioId]?.desc.orEmpty())
         }
-        requestedSongIds += songId
         contentLoadJob?.cancel()
         loadingContentRadioId = radioId
         contentLoadJob = scope.launch {
@@ -158,6 +157,7 @@ class PodcastPlayerController(
             if (loadingContentRadioId != radioId) return@launch
             loadingContentRadioId = 0L
             if (page != null) {
+                requestedSongIds += songId
                 programsCache[radioId] = page.items
                 showContent(radioId, page.items)
             } else {
@@ -217,9 +217,11 @@ class PodcastPlayerController(
 
     private suspend fun loadRadio(radioId: Long) {
         val detail = fetch(repository.getRadioDetail(radioId)) ?: return
-        cache[radioId] = RadioInfo(detail.name, detail.subscribed, detail.desc)
+        // 等详情期间用户可能已经订阅或退订，以那次操作为准
+        val subscribed = cache[radioId]?.subscribed ?: detail.subscribed
+        cache[radioId] = RadioInfo(detail.name, subscribed, detail.desc)
         _state.update {
-            if (it.radioId == radioId) it.copy(radioName = detail.name, subscribed = detail.subscribed) else it
+            if (it.radioId == radioId) it.copy(radioName = detail.name, subscribed = subscribed) else it
         }
         _radioContent.update {
             if (it.radioId == radioId) it.copy(radioDesc = detail.desc) else it
