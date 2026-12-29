@@ -1,6 +1,7 @@
 package com.lin0721.linmusic.feature.player.ui
 
 import androidx.compose.animation.core.animateFloatAsState
+import com.lin0721.linmusic.core.ui.components.verticalEdgeFade
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.Orientation

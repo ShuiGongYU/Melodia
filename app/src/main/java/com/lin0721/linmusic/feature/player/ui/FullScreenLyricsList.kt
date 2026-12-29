@@ -69,6 +69,7 @@ import com.lin0721.linmusic.core.plugin.LayoutAlign
 import com.lin0721.linmusic.core.plugin.LayoutLyricsStyle
 import kotlin.math.roundToInt
 import com.lin0721.linmusic.core.ui.interaction.pressable
+import com.lin0721.linmusic.core.ui.components.verticalEdgeFade
 import com.lin0721.linmusic.core.ui.theme.MelodiaColors
 import com.lin0721.linmusic.core.ui.theme.MelodiaPress
 import com.lin0721.linmusic.core.ui.theme.MelodiaSpacing
@@ -682,20 +683,3 @@ private suspend fun LazyListState.springScrollToCentreClassic(
 
 // 默认歌词视口边缘羽化高度
 private val EdgeFadeHeight = 32.dp
-
-// 视口上下边缘渐隐：用 DstIn 把内容按渐变蒙版擦淡
-internal fun Modifier.verticalEdgeFade(top: Dp = EdgeFadeHeight, bottom: Dp = EdgeFadeHeight): Modifier =
-    graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }.drawWithContent {
-        drawContent()
-        val height = size.height
-        if (height <= 0f) return@drawWithContent
-        val topFraction = (top.toPx() / height).coerceIn(0f, 0.5f)
-        val bottomFraction = (bottom.toPx() / height).coerceIn(0f, 0.5f)
-        val stops = buildList {
-            add(0f to if (topFraction > 0f) Color.Transparent else Color.Black)
-            if (topFraction > 0f) add(topFraction to Color.Black)
-            add(1f - bottomFraction to Color.Black)
-            add(1f to if (bottomFraction > 0f) Color.Transparent else Color.Black)
-        }
-        drawRect(Brush.verticalGradient(colorStops = stops.toTypedArray()), blendMode = BlendMode.DstIn)
-    }

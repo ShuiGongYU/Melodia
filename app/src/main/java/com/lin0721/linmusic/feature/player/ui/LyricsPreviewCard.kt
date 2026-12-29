@@ -1,6 +1,7 @@
 package com.lin0721.linmusic.feature.player.ui
 
 import com.lin0721.linmusic.core.ui.font.LocalMelodiaFonts
+import com.lin0721.linmusic.core.ui.components.verticalEdgeFade
 
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.*
