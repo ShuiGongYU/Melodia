@@ -172,8 +172,8 @@ internal fun QualityBadgeText(
     }
 }
 
-// 控件区底部次级入口：严格按用户自定义顺序均匀分布，平板横屏下在末尾整合歌词控制（文A/音A切换、歌词设置）
-// 输出设备统一仅展示对应类型图标并保持次要前景色（与其余图标一致），设备名在迷你播放栏与设备切换弹层查看
+// 控件区底部次级入口：默认布局为左设备（连接非扬声器时高亮并附带设备名）、中音质/倍速居中、右分享与队列；
+// 自定义布局按用户顺序均匀分布并仅展示设备图标，平板横屏下在末尾整合歌词控制（文A/音A切换、歌词设置）
 @Composable
 fun ActionButtons(
     onOutputDeviceClick: () -> Unit,
@@ -213,6 +213,10 @@ fun ActionButtons(
         else -> MelodiaIcons.Devices
     }
 
+    val isDeviceHighlighted = remoteDeviceName != null || connectedDevice != null
+    val outputDeviceTint = if (isDeviceHighlighted) MaterialTheme.colorScheme.primary else MelodiaColors.TextSecondary
+    val outputDeviceLabel = remoteDeviceName ?: connectedDevice?.let { deviceLabel(it) }
+
     val coreStrings = S.player.core
     // 外层水平边距取 md (16dp)，配合 40dp 按钮内 24dp 图标自带的 8dp 留白，视觉边缘与上方 lg (24dp) 对齐且不破坏相邻间距
     val rowModifier = Modifier
@@ -223,13 +227,41 @@ fun ActionButtons(
     if (isDefaultActionLayout) {
         // 未自定义时维持经典三段式：左设备、中音质/倍速居中、右分享与队列靠右成组
         DefaultActionRowLayout(modifier = rowModifier) {
-            MelodiaIconButton(onClick = onOutputDeviceClick) {
-                Icon(
-                    outputDeviceIcon,
-                    contentDescription = coreStrings.connectDeviceDesc,
-                    tint = MelodiaColors.TextSecondary,
-                    modifier = Modifier.size(24.dp)
-                )
+            if (outputDeviceLabel != null) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier
+                        // 点击反馈交给内层图标按钮，外层只把设备名一并纳入点击区
+                        .pressable(MelodiaPress.None, onClick = onOutputDeviceClick)
+                ) {
+                    MelodiaIconButton(onClick = onOutputDeviceClick) {
+                        Icon(
+                            outputDeviceIcon,
+                            contentDescription = coreStrings.connectDeviceDesc,
+                            tint = outputDeviceTint,
+                            modifier = Modifier.size(24.dp)
+                        )
+                    }
+                    Text(
+                        text = outputDeviceLabel,
+                        color = outputDeviceTint,
+                        fontSize = 12.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier
+                            .offset(x = (-4).dp)
+                            .padding(end = 4.dp)
+                    )
+                }
+            } else {
+                MelodiaIconButton(onClick = onOutputDeviceClick) {
+                    Icon(
+                        outputDeviceIcon,
+                        contentDescription = coreStrings.connectDeviceDesc,
+                        tint = outputDeviceTint,
+                        modifier = Modifier.size(24.dp)
+                    )
+                }
             }
             Box {
                 if (showPodcastSpeed) {
@@ -404,35 +436,75 @@ private fun WideLyricsControlButtons(
     }
 }
 
-// 默认底部操作行：左设备、中音质/倍速尽量居中、右按钮靠右成组；空间不足时隐藏中间项避免重叠
+internal data class DefaultActionRowPlacement(
+    val showCenter: Boolean,
+    val centerX: Int,
+    val deviceMaxWidth: Int,
+    val buttonsX: Int
+)
+
+// 先按整行居中测定音质/倍速槽位，再把音质左侧（或无音质时的右侧按钮前）的剩余宽度交给设备名，防止设备名挤走居中项
+internal fun calculateDefaultActionRowLayout(
+    totalWidth: Int,
+    buttonsWidth: Int,
+    centerWidth: Int,
+    gapPx: Int,
+    minQualityWidthPx: Int,
+    minDeviceIconWidthPx: Int
+): DefaultActionRowPlacement {
+    val buttonsX = (totalWidth - buttonsWidth).coerceAtLeast(0)
+    val maxRightForCenter = (buttonsX - gapPx).coerceAtLeast(0)
+    val minCenterX = if (minDeviceIconWidthPx > 0) minDeviceIconWidthPx + gapPx else 0
+    val availableForCenter = (maxRightForCenter - minCenterX).coerceAtLeast(0)
+    val maxCenterX = (maxRightForCenter - centerWidth).coerceAtLeast(minCenterX)
+    val idealCenterX = (totalWidth - centerWidth) / 2
+    val centerX = idealCenterX.coerceIn(minCenterX, maxCenterX)
+    val showCenter = centerWidth > 0 &&
+        availableForCenter >= minQualityWidthPx &&
+        centerX + centerWidth <= maxRightForCenter
+    val deviceMaxWidth = ((if (showCenter) centerX else buttonsX) - gapPx).coerceAtLeast(0)
+    return DefaultActionRowPlacement(
+        showCenter = showCenter,
+        centerX = centerX,
+        deviceMaxWidth = deviceMaxWidth,
+        buttonsX = buttonsX
+    )
+}
+
+// 默认底部操作行：左设备（可带设备名）、中音质/倍速尽量居中、右按钮靠右成组；空间不足时隐藏中间项避免重叠
 @Composable
 private fun DefaultActionRowLayout(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
     Layout(content = content, modifier = modifier) { measurables, constraints ->
         val width = constraints.maxWidth
         val loose = constraints.copy(minWidth = 0, minHeight = 0)
         val gap = MelodiaSpacing.sm.roundToPx()
+        val minQualityWidth = MinQualityDisplayWidth.roundToPx()
+        val minDeviceIconWidth = DefaultDeviceIconButtonSize.roundToPx()
         val buttons = measurables[2].measure(loose)
         val buttonsX = (width - buttons.width).coerceAtLeast(0)
-        val device = measurables[0].measure(loose.copy(maxWidth = buttonsX))
-        val deviceRight = if (device.width > 0) device.width + gap else 0
-        val centerMaxWidth = (buttonsX - gap - deviceRight).coerceAtLeast(0)
+        val centerMaxWidth = (buttonsX - gap - minDeviceIconWidth - gap).coerceAtLeast(0)
         val center = measurables[1].measure(loose.copy(maxWidth = centerMaxWidth))
-        val idealCenterX = (width - center.width) / 2
-        val centerX = idealCenterX.coerceIn(deviceRight, (buttonsX - gap - center.width).coerceAtLeast(deviceRight))
-        val showCenter = centerMaxWidth >= MinQualityDisplayWidth.roundToPx() &&
-            center.width > 0 &&
-            centerX + center.width <= buttonsX - gap
-        val height = maxOf(device.height, if (showCenter) center.height else 0, buttons.height)
+        val placement = calculateDefaultActionRowLayout(
+            totalWidth = width,
+            buttonsWidth = buttons.width,
+            centerWidth = center.width,
+            gapPx = gap,
+            minQualityWidthPx = minQualityWidth,
+            minDeviceIconWidthPx = minDeviceIconWidth
+        )
+        val device = measurables[0].measure(loose.copy(maxWidth = placement.deviceMaxWidth))
+        val height = maxOf(device.height, if (placement.showCenter) center.height else 0, buttons.height)
         layout(width, height) {
             if (device.width > 0) device.placeRelative(0, (height - device.height) / 2)
-            if (showCenter) center.placeRelative(centerX, (height - center.height) / 2)
-            buttons.placeRelative(buttonsX, (height - buttons.height) / 2)
+            if (placement.showCenter) center.placeRelative(placement.centerX, (height - center.height) / 2)
+            buttons.placeRelative(placement.buttonsX, (height - buttons.height) / 2)
         }
     }
 }
 
 private const val ActionRowQualityId = "actionRowQuality"
 private val MinQualityDisplayWidth = 36.dp
+private val DefaultDeviceIconButtonSize = 40.dp
 
 // 底部操作行：严格按子项顺序在整行内等距分布；跳过宽度为 0 的空项，空间不足时压缩或隐藏音质标签避免遮挡按钮
 @Composable

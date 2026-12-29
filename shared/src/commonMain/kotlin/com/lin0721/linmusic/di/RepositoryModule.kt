@@ -81,6 +81,8 @@ import com.lin0721.linmusic.feature.newworks.data.NewWorksRepositoryImpl
 import com.lin0721.linmusic.feature.player.data.PlayerRepository
 import com.lin0721.linmusic.feature.player.data.AiGuideTrackInfoProviderImpl
 import com.lin0721.linmusic.feature.player.data.PlayerRepositoryImpl
+import com.lin0721.linmusic.feature.player.domain.CurrentTrackWorkSource
+import com.lin0721.linmusic.feature.playlist.data.AlbumWorkRepository
 import com.lin0721.linmusic.feature.playlist.data.PlaylistRepository
 import com.lin0721.linmusic.feature.playlist.domain.CreatePlaylistAndAddSongUseCase
 import com.lin0721.linmusic.feature.playlist.domain.CollectionActionsDelegate
@@ -327,6 +329,8 @@ val repositoryModule = module {
 
     // 歌单/专辑数据仓储（feature/playlist）
     singleOf(::PlaylistRepositoryImpl)
+    single { AlbumWorkRepository(playlistApi = get(), offline = get()) }
+    single { CurrentTrackWorkSource(playbackController = get(), playerRepository = get(), albumWorkRepository = get()) }
     single { ExtensionRegistry() }
     single { PluginContent(get()) }
     single<PlaylistRepository> { PluginAwarePlaylistRepository(get<PlaylistRepositoryImpl>(), get()) }

@@ -33,8 +33,14 @@ import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.LinkAnnotation
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextLinkStyles
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withLink
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -42,6 +48,7 @@ import coil3.compose.AsyncImage
 import coil3.compose.SubcomposeAsyncImage
 import coil3.request.ImageRequest
 import coil3.request.crossfade
+import com.lin0721.linmusic.core.download.yearFromEpochMillis
 import com.lin0721.linmusic.core.i18n.S
 import com.lin0721.linmusic.core.ui.components.CoverPlaceholder
 import com.lin0721.linmusic.core.ui.components.CoverPreviewBounds
@@ -56,6 +63,7 @@ import com.lin0721.linmusic.core.ui.theme.MelodiaSpacing
 import com.lin0721.linmusic.core.ui.theme.extractBaseColorFromUrl
 import com.lin0721.linmusic.core.ui.theme.headerCoverBase
 import com.lin0721.linmusic.core.ui.theme.smoothVerticalGradient
+import com.lin0721.linmusic.core.model.Artist
 import com.lin0721.linmusic.core.model.PlaylistDetail
 import com.lin0721.linmusic.core.ui.theme.themedShadow
 import com.lin0721.linmusic.core.ui.theme.uiTween
@@ -63,7 +71,6 @@ import com.lin0721.linmusic.core.ui.icons.MelodiaIcons
 import com.lin0721.linmusic.core.ui.icons.CheckCircleFilled
 import com.lin0721.linmusic.core.ui.icons.Shuffle
 import com.lin0721.linmusic.core.ui.icons.AddCircle
-import com.lin0721.linmusic.core.ui.icons.CheckCircle
 import com.lin0721.linmusic.core.ui.icons.ChevronRight
 import com.lin0721.linmusic.core.ui.icons.Download
 import com.lin0721.linmusic.core.ui.icons.MoreVert
@@ -108,7 +115,10 @@ fun PlaylistHeaderItem(
     canShare: Boolean = !isPluginCollectionId(playlist.id),
     isKugou: Boolean = false,
     overlayLikedHeart: Boolean = false,
-    platform: MusicPlatform = if (isKugou) MusicPlatform.KUGOU else MusicPlatform.NETEASE
+    platform: MusicPlatform = if (isKugou) MusicPlatform.KUGOU else MusicPlatform.NETEASE,
+    isAlbum: Boolean = false,
+    artistEntityIds: Map<Long, String> = emptyMap(),
+    onArtistClick: (Long) -> Unit = {}
 ) {
     val p = S.playlist
     val common = S.common
@@ -239,8 +249,22 @@ fun PlaylistHeaderItem(
                         } else {
                             Modifier
                         }
-                        Row(
+                        val albumByline = if (creator == null && isAlbum) {
+                            albumByline(
+                                typeLabel = p.typeAlbum,
+                                artists = playlist.artists,
+                                year = yearFromEpochMillis(playlist.albumPublishTime),
+                                linkColor = MaterialTheme.colorScheme.onSurface,
+                                isLinkable = { it > 0L || it in artistEntityIds },
+                                onArtistClick = onArtistClick
+                            )
+                        } else {
+                            null
+                        }
+                        val showBadge = isKugou && showsPlatformBadge(platform)
+                        if (creator != null || albumByline != null || showBadge) Row(
                             verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
                             modifier = creatorModifier
                         ) {
                             if (creator != null) {
@@ -251,17 +275,18 @@ fun PlaylistHeaderItem(
                                         .size(20.dp)
                                         .clip(CircleShape)
                                 )
-                                Spacer(Modifier.width(6.dp))
                                 Text(creator.nickname, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
-                            } else {
-                                Icon(MelodiaIcons.CheckCircle, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(16.dp))
-                                Spacer(Modifier.width(6.dp))
-                                Text(if (isKugou) platformScopedLabel(platform, S.artist.tabMusic) else p.madeForYouLabel, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
+                            } else if (albumByline != null) {
+                                Text(
+                                    text = albumByline,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    fontSize = 13.sp,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f, fill = false)
+                                )
                             }
-                            if (isKugou && showsPlatformBadge(platform)) {
-                                Spacer(Modifier.width(6.dp))
-                                PlatformBadge(platform)
-                            }
+                            if (showBadge) PlatformBadge(platform)
                         }
                         val description = playlist.description
                         if (!description.isNullOrBlank()) {
@@ -415,5 +440,33 @@ fun PlaylistHeaderItem(
             overlayLikedHeart = overlayLikedHeart,
             onDismiss = { showDescriptionSheet = false }
         )
+    }
+}
+
+// 专辑署名行「专辑 · 歌手 · 年份」，歌手可分别点击；歌手与年份都缺失时返回 null
+internal fun albumByline(
+    typeLabel: String,
+    artists: List<Artist>,
+    year: Int,
+    linkColor: Color,
+    isLinkable: (Long) -> Boolean,
+    onArtistClick: (Long) -> Unit
+): AnnotatedString? {
+    val namedArtists = artists.filter { it.name.isNotBlank() }
+    if (namedArtists.isEmpty() && year <= 0) return null
+    val linkStyles = TextLinkStyles(style = SpanStyle(color = linkColor))
+    return buildAnnotatedString {
+        append(typeLabel)
+        namedArtists.forEachIndexed { index, artist ->
+            append(if (index == 0) " · " else " / ")
+            if (isLinkable(artist.id)) {
+                withLink(LinkAnnotation.Clickable("artist_${artist.id}", linkStyles) { onArtistClick(artist.id) }) {
+                    append(artist.name)
+                }
+            } else {
+                append(artist.name)
+            }
+        }
+        if (year > 0) append(" · $year")
     }
 }

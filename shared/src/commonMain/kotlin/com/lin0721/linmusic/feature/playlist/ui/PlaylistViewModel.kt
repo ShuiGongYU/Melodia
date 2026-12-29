@@ -104,12 +104,15 @@ import com.lin0721.linmusic.feature.create.data.playlistPrivacyOf
 import com.lin0721.linmusic.feature.home.data.DailySong
 import com.lin0721.linmusic.feature.home.data.HomeRepository
 import com.lin0721.linmusic.feature.library.data.LibraryRepository
+import com.lin0721.linmusic.feature.playlist.data.AlbumWorkRepository
 import com.lin0721.linmusic.feature.playlist.data.PlaylistRepository
+import com.lin0721.linmusic.feature.playlist.domain.AlbumWork
 import com.lin0721.linmusic.feature.playlist.domain.CreatePlaylistAndAddSongUseCase
 import com.lin0721.linmusic.feature.playlist.domain.SongCollectDelegate
 import com.lin0721.linmusic.feature.playlist.domain.TrackBatchActionsDelegate
 import com.lin0721.linmusic.feature.playlist.domain.UpdatePlaylistCoverUseCase
 import com.lin0721.linmusic.feature.playlist.domain.pendingTrackIds
+import com.lin0721.linmusic.feature.playlist.domain.resolveVisibleAlbumWorks
 import com.lin0721.linmusic.feature.playlist.domain.withLoadedTracks
 import com.lin0721.linmusic.feature.playlist.presentation.TrackSelection
 import com.lin0721.linmusic.feature.search.data.SearchRepository
@@ -207,7 +210,8 @@ class PlaylistViewModel(
     private val platformDiscoverRouter: PlatformDiscoverRouter? = null,
     private val playlistContentStore: PlaylistContentStore? = null,
     private val libraryListStore: LibraryListStore? = null,
-    private val artistAvatarResolver: ArtistAvatarResolver? = null
+    private val artistAvatarResolver: ArtistAvatarResolver? = null,
+    private val albumWorkRepository: AlbumWorkRepository? = null
 ) : ViewModel() {
 
     private val contentStore: PlaylistContentStore by lazy {
@@ -225,6 +229,7 @@ class PlaylistViewModel(
 
     private var isAlbumMode = false
     private var loadJob: Job? = null
+    private var albumWorksJob: Job? = null
     // 起播/下载前补全全部曲目的任务，切换歌单时需一并取消，避免补全完成后误播上一个歌单
     private var fullTrackJob: Job? = null
     // 听歌排行切换时间范围时取消上一次请求，避免旧结果后到覆盖
@@ -317,6 +322,19 @@ class PlaylistViewModel(
         }
         localizeSyntheticPlaylist(resolved, strings)
     }.stateIn(viewModelScope, SharingStarted.Eagerly, PlaylistUiState.Loading)
+
+    private val _rawAlbumWorks = MutableStateFlow<List<AlbumWork>>(emptyList())
+    private val _albumWorksAlbumId = MutableStateFlow<Long?>(null)
+
+    val albumWorks: StateFlow<List<AlbumWork>> = combine(
+        _rawAlbumWorks,
+        _albumWorksAlbumId,
+        uiState
+    ) { raw, albumId, state ->
+        if (albumId == null || raw.isEmpty() || state !is PlaylistUiState.Success) return@combine emptyList()
+        if (state.platform != MusicPlatform.NETEASE || !isAlbumMode || state.playlist.id != albumId) return@combine emptyList()
+        resolveVisibleAlbumWorks(raw, state.playlist.tracks.map { it.id })
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
     private fun buildUnifiedTrackMap(
         base: List<UnifiedTrack> = _baseUnifiedTracks.value,
@@ -584,6 +602,7 @@ class PlaylistViewModel(
             recommendationsLoadedForId = null
             albumSubscribedCheckedId = null
         }
+        clearAlbumWorks()
         requestedEntityId = entityId
         isAlbumMode = isAlbum
         currentNeteaseIsLiked = false
@@ -955,8 +974,12 @@ class PlaylistViewModel(
         if (requestedPlaylistId != id || isAlbumMode != isAlbum) {
             _selection.value = TrackSelection()
             stopExternalTracks()
+            clearAlbumWorks()
             recommendationsLoadedForId = null
             albumSubscribedCheckedId = null
+        }
+        if (!isAlbum || id <= 0L) {
+            clearAlbumWorks()
         }
         requestedPlaylistId = id
         requestedEntityId = id.toString()
@@ -998,7 +1021,8 @@ class PlaylistViewModel(
                                     al = song.al,
                                     fee = song.fee,
                                     privilege = song.privilege,
-                                    dt = song.dt
+                                    dt = song.dt,
+                                    tns = song.tns
                                 )
                             }
                             songQualityCache?.prefetch(tracks)
@@ -1029,6 +1053,29 @@ class PlaylistViewModel(
         }
         loadJob = viewModelScope.launch(start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) {
             observeContentStore(key)
+        }
+        if (isAlbum && id > 0L && _rawAlbumWorks.value.isEmpty() && albumWorksJob?.isActive != true) {
+            loadAlbumWorks(id)
+        }
+    }
+
+    private fun clearAlbumWorks() {
+        albumWorksJob?.cancel()
+        albumWorksJob = null
+        _albumWorksAlbumId.value = null
+        _rawAlbumWorks.value = emptyList()
+    }
+
+    private fun loadAlbumWorks(albumId: Long) {
+        val repo = albumWorkRepository ?: return
+        albumWorksJob?.cancel()
+        _albumWorksAlbumId.value = albumId
+        _rawAlbumWorks.value = emptyList()
+        albumWorksJob = viewModelScope.launch {
+            val works = repo.getAlbumWorks(albumId)
+            if (requestedPlaylistId == albumId && isAlbumMode && _albumWorksAlbumId.value == albumId) {
+                _rawAlbumWorks.value = works
+            }
         }
     }
 
@@ -2133,6 +2180,25 @@ class PlaylistViewModel(
         viewModelScope.launch { _toastEvent.emit(AppI18n.current.playlist.toastAddedToQueue(queueItems.size)) }
     }
 
+    private fun tracksOfWork(work: AlbumWork): List<Track> {
+        val state = uiState.value as? PlaylistUiState.Success ?: return emptyList()
+        val byId = state.playlist.tracks.associateBy { it.id }
+        return work.movements.mapNotNull { byId[it.songId] }
+    }
+
+    fun playWork(work: AlbumWork) {
+        val unplayable = unplayableIds.value
+        val playableTracks = tracksOfWork(work).filterNot { it.id in unplayable }
+        val first = playableTracks.firstOrNull() ?: return
+        playSongInList(first, playableTracks)
+    }
+
+    fun addWorkToPlayNext(work: AlbumWork) {
+        val tracks = tracksOfWork(work)
+        if (tracks.isEmpty()) return
+        addTracksToPlayNext(tracks)
+    }
+
     private fun resolveTrackForCollect(songId: Long): UnifiedTrack? {
         unifiedTracks.value[songId]?.let { return it }
         val success = _uiState.value as? PlaylistUiState.Success
@@ -2892,7 +2958,8 @@ class PlaylistViewModel(
                             al = song.al,
                             fee = song.fee,
                             privilege = song.privilege,
-                            dt = song.dt
+                            dt = song.dt,
+                            tns = song.tns
                         )
                     }
                     songQualityCache?.prefetch(newTracks)

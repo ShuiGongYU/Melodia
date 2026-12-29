@@ -17,6 +17,12 @@ import androidx.compose.material3.*
 import com.lin0721.linmusic.core.ui.icons.MelodiaIcons
 import com.lin0721.linmusic.core.ui.icons.ChevronRight
 import com.lin0721.linmusic.core.ui.icons.Locate
+import com.lin0721.linmusic.core.ui.theme.MelodiaSpacing
+import com.lin0721.linmusic.feature.playlist.domain.AlbumWork
+import com.lin0721.linmusic.feature.playlist.domain.AlbumWorkListItem
+import com.lin0721.linmusic.feature.playlist.domain.buildAlbumWorkList
+import com.lin0721.linmusic.feature.playlist.domain.findAlbumWorkHeaderKey
+import com.lin0721.linmusic.feature.playlist.domain.findAlbumWorkItemIndex
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -157,7 +163,11 @@ fun PlaylistContent(
     rank: PlaylistRankState? = null,
     onSelectRankPeriod: (UnifiedRankPeriod) -> Unit = {},
     onSelectRankFilter: (RankFilter) -> Unit = {},
-    onRetryRankSwitch: () -> Unit = {}
+    onRetryRankSwitch: () -> Unit = {},
+    isAlbum: Boolean = false,
+    albumWorks: List<AlbumWork> = emptyList(),
+    onPlayWork: (AlbumWork) -> Unit = {},
+    onAddWorkToPlayNext: (AlbumWork) -> Unit = {}
 ) {
     val motion = LocalUiMotion.current
     val density = LocalDensity.current
@@ -195,6 +205,18 @@ fun PlaylistContent(
             it.name.contains(searchQuery, true) || it.ar.any { a -> a.name.contains(searchQuery, true) }
         }
     }
+    var collapsedWorkKeys by remember(playlist.id) { mutableStateOf(emptySet<String>()) }
+    val effectiveWorks = remember(albumWorks, searchQuery, sortOption) {
+        effectiveAlbumWorks(albumWorks, searchQuery, sortOption)
+    }
+    val albumWorkItems = remember(filteredTracks, effectiveWorks, collapsedWorkKeys) {
+        if (effectiveWorks.isEmpty()) emptyList()
+        else buildAlbumWorkList(filteredTracks, effectiveWorks, collapsedWorkKeys)
+    }
+    val hasWorkGroups = remember(albumWorkItems) {
+        albumWorkItems.any { it is AlbumWorkListItem.Header }
+    }
+    val showOwnedActionPills = canRemoveFromPlaylist && !isDailyRecommend
 
     // ── 定位当前播放歌曲：目标不在已加载/未过滤出的范围内时展示悬浮按钮
     val targetTrackId = currentTrackId?.toLongOrNull()
@@ -208,12 +230,16 @@ fun PlaylistContent(
     }
     // 曲目行在 LazyColumn 里的起始下标：header + 视条件出现的胶囊行/日期行
     val trackListStartIndex = 1 +
-        (if (canRemoveFromPlaylist && !isDailyRecommend) 1 else 0) +
+        (if (showOwnedActionPills) 1 else 0) +
         (if (playlist.id == -1L && showHistoryDatePicker) 1 else 0) +
         (if (playlist.id == -2L) 1 else 0)
 
-    val targetIndexInFiltered = remember(filteredTracks, targetTrackId) {
-        if (targetTrackId == null) -1 else filteredTracks.indexOfFirst { it.id == targetTrackId }
+    val targetIndexInFiltered = remember(filteredTracks, albumWorkItems, hasWorkGroups, targetTrackId) {
+        when {
+            targetTrackId == null -> -1
+            hasWorkGroups -> findAlbumWorkItemIndex(albumWorkItems, targetTrackId)
+            else -> filteredTracks.indexOfFirst { it.id == targetTrackId }
+        }
     }
     val rankSwitching = rank != null && (rank.isSwitching || rank.switchError != null)
     val songsHidden = historySongsLoading || rankSwitching
@@ -235,9 +261,19 @@ fun PlaylistContent(
     val overlayHeight = TOP_BAR_HEIGHT + statusBarHeight
 
     var pendingLocateTrackId by remember { mutableStateOf<Long?>(null) }
-    LaunchedEffect(pendingLocateTrackId, filteredTracks) {
+    LaunchedEffect(pendingLocateTrackId, filteredTracks, albumWorkItems, effectiveWorks, hasWorkGroups, collapsedWorkKeys) {
         val id = pendingLocateTrackId ?: return@LaunchedEffect
-        val index = filteredTracks.indexOfFirst { it.id == id }
+        val headerKey = if (effectiveWorks.isNotEmpty()) findAlbumWorkHeaderKey(effectiveWorks, id) else null
+        if (headerKey != null && headerKey in collapsedWorkKeys) {
+            // 先展开目标所在组，等下一轮扁平列表重建后再滚动定位
+            collapsedWorkKeys = collapsedWorkKeys - headerKey
+            return@LaunchedEffect
+        }
+        val index = if (hasWorkGroups) {
+            findAlbumWorkItemIndex(albumWorkItems, id)
+        } else {
+            filteredTracks.indexOfFirst { it.id == id }
+        }
         if (index < 0) return@LaunchedEffect
         val itemIndex = trackListStartIndex + index
         // 先粗定位让目标行进入可测量范围，再用真实测量结果二次校正，使其停在屏幕正中央
@@ -375,14 +411,24 @@ fun PlaylistContent(
                             canShare = canShare ?: !com.lin0721.linmusic.core.plugin.isPluginCollectionId(playlist.id),
                             isKugou = isKugou,
                             platform = platform,
-                            overlayLikedHeart = overlayLikedHeart
+                            overlayLikedHeart = overlayLikedHeart,
+                            isAlbum = isAlbum,
+                            artistEntityIds = artistEntityIds,
+                            onArtistClick = { artistId ->
+                                val entityId = artistEntityIds[artistId]
+                                if (entityId != null && onArtistEntityClick != null) {
+                                    onArtistEntityClick(entityId)
+                                } else {
+                                    onArtistClick(artistId)
+                                }
+                            }
                         )
                     }
                 }
             }
 
             // 自建歌单快捷操作小胶囊行；搜索展开意图确定后同样淡出收起
-            if (canRemoveFromPlaylist && !isDailyRecommend) {
+            if (showOwnedActionPills) {
                 item(key = "action_pills") {
                     AnimatedVisibility(
                         visible = !searchFullyRevealed,
@@ -443,28 +489,62 @@ fun PlaylistContent(
             } else if (rank != null && rankSwitching) {
                 rankSwitchItem(rank, onRetryRankSwitch)
             } else {
-                playlistTrackItems(
-                    tracks             = filteredTracks,
-                    currentTrackId     = currentTrackId,
-                    isPlaying          = isPlaying,
-                    likedSongIds       = likedSongIds,
-                    isLoggedIn         = isLoggedIn,
-                    onPlaySong         = onPlaySong,
-                    onLikeClick        = onLikeClick,
-                    onQuickLike        = onQuickLike,
-                    showLikedBadge     = showLikedBadge,
-                    onOpenCollectSheet = { collectSongId = it },
-                    onToggleLike       = onToggleLike,
-                    onMoreClick        = { activeSongMoreOptions = it },
-                    trackPlayCounts    = trackPlayCounts,
-                    unplayableIds      = unplayableIds,
-                    selectionUi        = selectionUi,
-                    externalPlatforms  = externalPlatforms,
-                    showIndex          = showTrackIndex,
-                    rank               = rank,
-                    animateItems       = animateSortTransition && searchQuery.isEmpty() && pendingLocateTrackId == null,
-                    onSwipeToQueue     = onAddToPlayNext
-                )
+                if (hasWorkGroups) {
+                    playlistAlbumWorkItems(
+                        items              = albumWorkItems,
+                        totalTrackCount    = filteredTracks.size,
+                        collapsedKeys      = collapsedWorkKeys,
+                        currentTrackId     = currentTrackId,
+                        isPlaying          = isPlaying,
+                        likedSongIds       = likedSongIds,
+                        isLoggedIn         = isLoggedIn,
+                        onPlaySong         = onPlaySong,
+                        onToggleWork       = { headerKey ->
+                            collapsedWorkKeys = if (headerKey in collapsedWorkKeys) {
+                                collapsedWorkKeys - headerKey
+                            } else {
+                                collapsedWorkKeys + headerKey
+                            }
+                        },
+                        onPlayWork         = onPlayWork,
+                        onAddWorkToPlayNext = onAddWorkToPlayNext,
+                        onLikeClick        = onLikeClick,
+                        onQuickLike        = onQuickLike,
+                        showLikedBadge     = showLikedBadge,
+                        onOpenCollectSheet = { collectSongId = it },
+                        onMoreClick        = { activeSongMoreOptions = it },
+                        trackPlayCounts    = trackPlayCounts,
+                        unplayableIds      = unplayableIds,
+                        selectionUi        = selectionUi,
+                        externalPlatforms  = externalPlatforms,
+                        showIndex          = showTrackIndex,
+                        animateItems       = pendingLocateTrackId == null,
+                        onSwipeToQueue     = onAddToPlayNext
+                    )
+                } else {
+                    playlistTrackItems(
+                        tracks             = filteredTracks,
+                        currentTrackId     = currentTrackId,
+                        isPlaying          = isPlaying,
+                        likedSongIds       = likedSongIds,
+                        isLoggedIn         = isLoggedIn,
+                        onPlaySong         = onPlaySong,
+                        onLikeClick        = onLikeClick,
+                        onQuickLike        = onQuickLike,
+                        showLikedBadge     = showLikedBadge,
+                        onOpenCollectSheet = { collectSongId = it },
+                        onToggleLike       = onToggleLike,
+                        onMoreClick        = { activeSongMoreOptions = it },
+                        trackPlayCounts    = trackPlayCounts,
+                        unplayableIds      = unplayableIds,
+                        selectionUi        = selectionUi,
+                        externalPlatforms  = externalPlatforms,
+                        showIndex          = showTrackIndex,
+                        rank               = rank,
+                        animateItems       = animateSortTransition && searchQuery.isEmpty() && pendingLocateTrackId == null,
+                        onSwipeToQueue     = onAddToPlayNext
+                    )
+                }
 
                 if (isLoadingMoreTracks) {
                     item(key = "track_load_more") {
