@@ -250,8 +250,9 @@ private fun MainSettingsMenu(
     val localMode by viewModel.isLocalMode.collectAsStateWithLifecycle()
     val settingsStrings = S.settings
     var query by rememberSaveable { mutableStateOf("") }
-    val searchResult = remember(query, localMode, settingsStrings) {
-        SettingsSearchIndex.search(query, localMode, settingsStrings)
+    val supportsTabletPlayer = supportsMelodiaTabletPlayer
+    val searchResult = remember(query, localMode, settingsStrings, supportsTabletPlayer) {
+        SettingsSearchIndex.search(query, localMode, settingsStrings, supportsTabletPlayer)
     }
     val highlightColor = MelodiaColors.AccentText
 

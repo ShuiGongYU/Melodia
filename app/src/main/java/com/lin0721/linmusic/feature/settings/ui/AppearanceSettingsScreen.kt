@@ -33,7 +33,7 @@ import com.lin0721.linmusic.core.ui.theme.BottomSheetShape
 import com.lin0721.linmusic.core.ui.theme.LocalMelodiaWindowSizeClass
 import com.lin0721.linmusic.core.ui.theme.MelodiaSpacing
 import com.lin0721.linmusic.core.ui.theme.MelodiaWindowSizeClass
-import com.lin0721.linmusic.core.ui.theme.usesMelodiaTabletSizing
+import com.lin0721.linmusic.core.ui.theme.supportsMelodiaTabletPlayer
 import com.lin0721.linmusic.core.ui.icons.MelodiaIcons
 import com.lin0721.linmusic.core.ui.icons.Check
 
@@ -68,6 +68,7 @@ fun AppearanceSettingsView(viewModel: SettingsViewModel) {
     val hotSearchEnabled by viewModel.hotSearchEnabled.collectAsStateWithLifecycle()
     val playlistTagsEnabled by viewModel.playlistTagsEnabled.collectAsStateWithLifecycle()
     val searchSuggestionEnabled by viewModel.searchSuggestionEnabled.collectAsStateWithLifecycle()
+    val supportsTabletPlayer = supportsMelodiaTabletPlayer
 
     var showLanguageSheet by remember { mutableStateOf(false) }
     var showBottomBarSheet by remember { mutableStateOf(false) }
@@ -226,14 +227,14 @@ fun AppearanceSettingsView(viewModel: SettingsViewModel) {
                 }
             }
 
-            item {
-                SettingsGroupCard(sectionTitles[2]) {
-                    SettingsRow(
-                        title = settingsStrings.playerPageModeTitle(playerModeLabel),
-                        subtitle = playerModeSubtitle,
-                        onClick = { showPlayerModeSheet = true }
-                    )
-                    if (usesMelodiaTabletSizing) {
+            if (supportsTabletPlayer) {
+                item {
+                    SettingsGroupCard(sectionTitles[2]) {
+                        SettingsRow(
+                            title = settingsStrings.playerPageModeTitle(playerModeLabel),
+                            subtitle = playerModeSubtitle,
+                            onClick = { showPlayerModeSheet = true }
+                        )
                         HorizontalDivider(color = MelodiaColors.Divider)
                         SettingsRow(
                             title = settingsStrings.playerStyleTitle,
@@ -243,21 +244,21 @@ fun AppearanceSettingsView(viewModel: SettingsViewModel) {
                             ),
                             onClick = { showPlayerStyleSheet = true }
                         )
-                    }
-                    if (playerPageMode != SettingsPreferences.PLAYER_PAGE_MODE_FULLSCREEN) {
-                        HorizontalDivider(color = MelodiaColors.Divider)
-                        SettingsRow(
-                            title = settingsStrings.sidePlayerPositionTitle(sidePositionLabel),
-                            subtitle = settingsStrings.sidePlayerPositionSubtitle(sidePositionLabel),
-                            onClick = { showSidePositionSheet = true }
-                        )
-                        HorizontalDivider(color = MelodiaColors.Divider)
-                        SettingsSwitchRow(
-                            title = settingsStrings.sidePlayerPinnedTitle,
-                            subtitle = settingsStrings.sidePlayerPinnedSubtitle,
-                            checked = sidePlayerPinned,
-                            onCheckedChange = { viewModel.updateSidePlayerPinned(it) }
-                        )
+                        if (playerPageMode != SettingsPreferences.PLAYER_PAGE_MODE_FULLSCREEN) {
+                            HorizontalDivider(color = MelodiaColors.Divider)
+                            SettingsRow(
+                                title = settingsStrings.sidePlayerPositionTitle(sidePositionLabel),
+                                subtitle = settingsStrings.sidePlayerPositionSubtitle(sidePositionLabel),
+                                onClick = { showSidePositionSheet = true }
+                            )
+                            HorizontalDivider(color = MelodiaColors.Divider)
+                            SettingsSwitchRow(
+                                title = settingsStrings.sidePlayerPinnedTitle,
+                                subtitle = settingsStrings.sidePlayerPinnedSubtitle,
+                                checked = sidePlayerPinned,
+                                onCheckedChange = { viewModel.updateSidePlayerPinned(it) }
+                            )
+                        }
                     }
                 }
             }

@@ -80,6 +80,11 @@ val usesMelodiaTabletSizing: Boolean
     @Composable get() = LocalMelodiaWindowSizeClass.current == MelodiaWindowSizeClass.Expanded &&
         !LocalMelodiaShortHeight.current
 
+// 侧边播放页与播放页样式只在平板上可用。面板展开会把内容区断点压成 Compact，所以按整窗判断
+val supportsMelodiaTabletPlayer: Boolean
+    @Composable get() = rememberMelodiaWindowSizeClass() == MelodiaWindowSizeClass.Expanded &&
+        !LocalMelodiaShortHeight.current
+
 private const val SHORT_PANE_MAX_FRACTION = 0.46f
 
 // 矮屏左右分栏的左栏宽度：等于窗口高度，正好放一张顶满的方形封面；窗口偏方时收到不过半
