@@ -194,7 +194,8 @@ internal fun Workspace(
             desktopPreferences = deps.desktopPreferences,
             isFullscreen = isFullscreen,
             onClose = state::closeLyricsView,
-            aiGuideViewModel = deps.aiGuideViewModel
+            aiGuideViewModel = deps.aiGuideViewModel,
+            aiGuideConfigStore = deps.aiGuideConfigStore
         )
         // 全屏歌词盖住了右侧栏，队列、设备等面板在它之上浮出
         if (lyricsView.isOpen && dockOpen && dockOverlay != null) {

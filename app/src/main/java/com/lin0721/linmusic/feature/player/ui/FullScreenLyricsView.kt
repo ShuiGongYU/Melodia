@@ -129,6 +129,7 @@ fun FullScreenLyricsView(
     coverage: LyricsOverlayCoverage? = null,
     isFullyEntered: () -> Boolean = { true },
     aiGuideTrack: AiGuideTrack? = null,
+    isAiGuideConfigured: Boolean = false,
     initialShowAiGuide: Boolean = false,
     aiGuideViewModel: AiGuideViewModel = koinViewModel(),
     onOpenAiGuideSettings: () -> Unit = {},
@@ -170,6 +171,10 @@ fun FullScreenLyricsView(
     var showSettingsSheet by remember { mutableStateOf(false) }
     var showShareSheet by remember { mutableStateOf(false) }
     var showAiGuide by remember(initialShowAiGuide) { mutableStateOf(initialShowAiGuide) }
+    val isAiGuideAvailable = isAiGuideConfigured && aiGuideTrack != null
+    LaunchedEffect(isAiGuideAvailable) {
+        if (!isAiGuideAvailable) showAiGuide = false
+    }
 
     val scheduleAutoHide: () -> Unit = {
         autoHideJob?.cancel()
@@ -373,17 +378,19 @@ fun FullScreenLyricsView(
                 isPersonalFm = isPersonalFm,
                 isPodcast = isPodcast,
                 controlsVisible = areControlsVisible,
-                showAiGuide = showAiGuide,
+                showAiGuide = showAiGuide && isAiGuideAvailable,
                 aiGuideTrack = aiGuideTrack,
                 aiGuideViewModel = aiGuideViewModel,
                 onToggleControls = toggleControls,
                 onTouchControls = scheduleAutoHide,
                 onClose = onClose,
                 onMoreClick = onMoreClick,
-                onToggleAiGuide = {
-                    showAiGuide = !showAiGuide
-                    if (showAiGuide) autoHideJob?.cancel() else scheduleAutoHide()
-                },
+                onToggleAiGuide = if (isAiGuideAvailable) {
+                    {
+                        showAiGuide = !showAiGuide
+                        if (showAiGuide) autoHideJob?.cancel() else scheduleAutoHide()
+                    }
+                } else null,
                 onOpenAiGuideSettings = onOpenAiGuideSettings,
                 onSeek = handleSeek,
                 onTogglePlay = onTogglePlay,
@@ -505,9 +512,13 @@ fun FullScreenLyricsView(
                         onDragStart = { dragState.onHeaderDragStart() },
                         onDragRelease = { velocity -> dragState.handleDragRelease(velocity = velocity) },
                         showAiGuide = showAiGuide,
-                        onToggleAiGuide = {
-                            showAiGuide = !showAiGuide
-                            revealControls()
+                        onToggleAiGuide = if (isAiGuideAvailable) {
+                            {
+                                showAiGuide = !showAiGuide
+                                revealControls()
+                            }
+                        } else {
+                            null
                         }
                     )
                 }
@@ -515,7 +526,7 @@ fun FullScreenLyricsView(
                 val aiGuideEnterSpec = uiTween<Float>(200)
                 val aiGuideExitSpec = uiTween<Float>(160)
                 AnimatedContent(
-                    targetState = showAiGuide,
+                    targetState = showAiGuide && isAiGuideAvailable,
                     transitionSpec = { fadeIn(aiGuideEnterSpec) togetherWith fadeOut(aiGuideExitSpec) },
                     modifier = Modifier.fillMaxWidth().weight(1f),
                     label = "lyrics_ai_guide_switch"

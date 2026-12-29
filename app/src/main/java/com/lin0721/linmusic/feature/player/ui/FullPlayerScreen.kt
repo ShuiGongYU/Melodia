@@ -1554,6 +1554,7 @@ private fun FullPlayerScreenContent(
                 fullscreenContentWidth = fullscreenContentWidth,
                 fullscreenProgress = fullscreenProgress,
                 aiGuideTrack = aiGuideTrack,
+                isAiGuideConfigured = aiGuideConfig.isConfigured,
                 onLyricsVisibleChange = onLyricsAreaVisibleChange,
                 onEditCardsClick = { overlays.showCardEditorSheet = true },
                 onCardArtistClick = cardArtistClick,
@@ -1617,6 +1618,7 @@ private fun FullPlayerScreenContent(
             },
             trackId = currentTrack.mediaId,
             aiGuideTrack = aiGuideTrack,
+            isAiGuideConfigured = aiGuideConfig.isConfigured,
             initialShowAiGuide = openLyricsInAiGuide,
             aiGuideViewModel = aiGuideViewModel,
             onOpenAiGuideSettings = {
@@ -2397,6 +2399,7 @@ private fun FullPlayerWideHost(
     fullscreenContentWidth: Dp,
     fullscreenProgress: () -> Float,
     aiGuideTrack: AiGuideTrack?,
+    isAiGuideConfigured: Boolean,
     onLyricsVisibleChange: (Boolean) -> Unit,
     onEditCardsClick: () -> Unit,
     onCardArtistClick: (Long) -> Unit,
@@ -2436,6 +2439,7 @@ private fun FullPlayerWideHost(
         lyricsMaxWidth = pluginWideLayout?.frame?.lyricsMaxWidth,
         showCards = !(pluginWideLayout?.extendedApi == true && pluginWideLayout.frame.cards == false),
         aiGuideTrack = aiGuideTrack,
+        isAiGuideConfigured = isAiGuideConfigured,
         aiGuideViewModel = parts.aiGuideViewModel ?: koinViewModel(),
         onOpenAiGuideSettings = parts.onOpenAiGuideSettings,
         sourceBar = { barModifier ->

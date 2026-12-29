@@ -94,6 +94,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
+import com.lin0721.linmusic.core.aiguide.AiGuideConfig
+import com.lin0721.linmusic.core.aiguide.AiGuideConfigStore
 import com.lin0721.linmusic.core.aiguide.toAiGuideTrack
 import com.lin0721.linmusic.core.i18n.S
 import com.lin0721.linmusic.desktop.ui.settings.SettingsCategory
@@ -159,6 +161,7 @@ import com.lin0721.linmusic.feature.player.presentation.lyricsPlaceholder
 import com.lin0721.linmusic.feature.player.presentation.secondaryText
 import com.lin0721.linmusic.feature.player.ui.PlayerViewModel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.flowOf
 import kotlin.math.abs
 import kotlin.math.roundToInt
 import com.lin0721.linmusic.core.ui.icons.MelodiaIcons
@@ -207,8 +210,17 @@ fun LyricsViewOverlay(
     isFullscreen: Boolean,
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
-    aiGuideViewModel: AiGuideViewModel? = null
+    aiGuideViewModel: AiGuideViewModel? = null,
+    aiGuideConfigStore: AiGuideConfigStore? = null
 ) {
+    val aiGuideConfig by (aiGuideConfigStore?.config ?: remember { flowOf(AiGuideConfig()) }).collectAsState(initial = null)
+    val isAiGuideConfigured = aiGuideConfig?.isConfigured == true
+    LaunchedEffect(aiGuideConfig, state.guideMode) {
+        val config = aiGuideConfig
+        if (config != null && !config.isConfigured && state.guideMode) {
+            state.guideMode = false
+        }
+    }
     AnimatedVisibility(
         visible = state.isOpen,
         modifier = modifier,
@@ -278,7 +290,8 @@ fun LyricsViewOverlay(
             onClose = onClose,
             guideMode = state.guideMode,
             onGuideModeChange = { state.guideMode = it },
-            aiGuideViewModel = aiGuideViewModel
+            aiGuideViewModel = aiGuideViewModel,
+            isAiGuideConfigured = isAiGuideConfigured
         )
     }
 }
@@ -329,7 +342,8 @@ private fun LyricsViewContent(
     lyricsSettled: Boolean = false,
     guideMode: Boolean = false,
     onGuideModeChange: (Boolean) -> Unit = {},
-    aiGuideViewModel: AiGuideViewModel? = null
+    aiGuideViewModel: AiGuideViewModel? = null,
+    isAiGuideConfigured: Boolean = false
 ) {
     // 深色与移动端全屏歌词同一配方；浅色下封面浅调铺底配深字
     val base = rememberCoverBase(track.artworkUri)
@@ -350,16 +364,26 @@ private fun LyricsViewContent(
         }
     }
 
+    val podcast by playerViewModel.podcastState.collectAsState()
     var settingsOpen by remember { mutableStateOf(false) }
-    val showGuideButton = aiGuideViewModel != null
-    val guideTrack = remember(currentQueueItem) { currentQueueItem?.toAiGuideTrack() }
+    val isCurrentPodcast = (currentQueueItem?.radioId ?: 0L) > 0L ||
+        (currentQueueItem?.songId == track.songId && podcast.isPodcast)
+    val guideTrack = remember(currentQueueItem, isCurrentPodcast) {
+        currentQueueItem?.toAiGuideTrack()?.takeIf { !isCurrentPodcast }
+    }
+    val showGuideButton = aiGuideViewModel != null && isAiGuideConfigured && guideTrack != null
+    LaunchedEffect(guideTrack, guideMode) {
+        if (guideMode && guideTrack == null) {
+            onGuideModeChange(false)
+        }
+    }
     val latestGuideTrack by rememberUpdatedState(guideTrack)
     // 队列先于播放信息更新，两者一致时歌词状态才属于当前曲目
     val guideLyricsSettled = lyricsSettled && currentQueueItem?.songId == track.songId
-    LaunchedEffect(aiGuideViewModel, guideMode, guideTrack, guideLyricsSettled) {
+    LaunchedEffect(aiGuideViewModel, guideMode, showGuideButton, guideTrack, guideLyricsSettled) {
         aiGuideViewModel?.setSlotVisible(
             slot = AiGuideSlot.LYRICS_VIEW,
-            visible = guideMode,
+            visible = guideMode && showGuideButton,
             track = guideTrack,
             lyricsSettled = guideLyricsSettled
         )
