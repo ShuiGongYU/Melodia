@@ -594,7 +594,7 @@ class PlayerViewModel(
 
     fun toggleSubscribe() = podcastPlayer.toggleSubscribe { _toastEvent.emit(it) }
 
-    fun loadPodcastRadioContent(radioId: Long) = podcastPlayer.loadRadioContent(radioId)
+    fun loadPodcastRadioContent(radioId: Long, songId: Long) = podcastPlayer.loadRadioContent(radioId, songId)
 
     fun playPodcastProgram(program: PodcastProgram) {
         val programs = podcastPlayer.radioContent.value.programs

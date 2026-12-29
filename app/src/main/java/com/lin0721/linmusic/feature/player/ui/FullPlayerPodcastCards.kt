@@ -103,7 +103,7 @@ private fun PodcastIntroCard(
 ) {
     val p = S.podcast
     val motion = LocalUiMotion.current
-    var expanded by remember(currentSongId) { mutableStateOf(false) }
+    var expanded by remember(currentSongId, body) { mutableStateOf(false) }
     var hasOverflow by remember(currentSongId, body) { mutableStateOf(false) }
 
     Surface(

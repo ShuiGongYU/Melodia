@@ -46,10 +46,13 @@ data class PodcastRadioContentState(
     // 节目列表已取到或已失败；为假时还不能断定没有内容
     val isSettled: Boolean = false
 ) {
-    val hasCards: Boolean get() = radioDesc.isNotBlank() || programs.isNotEmpty()
+    // 只有当前这一期且没写简介时，排不出任何卡片
+    fun hasCards(currentSongId: Long): Boolean =
+        radioDesc.isNotBlank() || programs.any { it.songId != currentSongId || it.description.isNotBlank() }
 }
 
-private data class RadioInfo(val name: String, val subscribed: Boolean, val desc: String = "")
+// desc 为空表示详情还没取到
+private data class RadioInfo(val name: String, val subscribed: Boolean, val desc: String? = null)
 
 // 跟随播放器的当前节目，维护其所属电台的订阅状态并提供订阅切换；全局单例，迷你条与全屏页共用同一份状态
 class PodcastPlayerController(
@@ -77,6 +80,7 @@ class PodcastPlayerController(
     // 电台详情与节目列表缓存；登录账号变化后整体作废
     private val cache = HashMap<Long, RadioInfo>()
     private val programsCache = HashMap<Long, List<PodcastProgram>>()
+    private val requestedSongIds = HashSet<Long>()
     private var loadingContentRadioId: Long = 0L
     private var contentLoadJob: Job? = null
     private var cachedUid: Long? = null
@@ -89,9 +93,12 @@ class PodcastPlayerController(
                 userPreferences.userProfile.map { it?.uid }.distinctUntilChanged()
             ) { item, context, uid -> Triple(item, context, uid) }
                 .collectLatest { (item, context, uid) ->
-                    if (uid != cachedUid) {
+                    val hadContent = _radioContent.value.isSettled || loadingContentRadioId != 0L
+                    val isAccountChanged = uid != cachedUid
+                    if (isAccountChanged) {
                         cache.clear()
                         programsCache.clear()
+                        requestedSongIds.clear()
                         contentLoadJob?.cancel()
                         loadingContentRadioId = 0L
                         _radioContent.value = PodcastRadioContentState()
@@ -122,51 +129,50 @@ class PodcastPlayerController(
                             programs = cachedPrograms.orEmpty(),
                             isSettled = cachedPrograms != null
                         )
-                    } else if (info != null && _radioContent.value.radioDesc != info.desc) {
+                    } else if (info?.desc != null) {
                         _radioContent.update { it.copy(radioDesc = info.desc) }
                     }
-                    if (radioId > 0 && info == null) loadRadio(radioId)
+                    // 播放页一直开着时不会再来请求，换账号后由这里补上
+                    if (isAccountChanged && hadContent) loadRadioContent(radioId, item?.songId ?: 0L)
+                    if (radioId > 0 && info?.desc == null) loadRadio(radioId)
                 }
         }
     }
 
-    // 仅由平板播放页（全屏与侧栏）触发；同一电台已加载或加载中不重复请求，失败不缓存以便重试
-    fun loadRadioContent(radioId: Long) {
-        if (radioId <= 0L) return
+    // 仅由平板播放页（全屏与侧栏）触发；同一电台不重复请求，失败不缓存，换到下一期时再试
+    fun loadRadioContent(radioId: Long, songId: Long) {
+        if (radioId <= 0L || radioId != _state.value.radioId || loadingContentRadioId == radioId) return
         val cachedPrograms = programsCache[radioId]
-        val cachedDesc = cache[radioId]?.desc.orEmpty()
         if (cachedPrograms != null) {
-            if (_radioContent.value.radioId != radioId || _radioContent.value.programs != cachedPrograms || _radioContent.value.radioDesc != cachedDesc) {
-                _radioContent.value = PodcastRadioContentState(
-                    radioId = radioId,
-                    radioDesc = cachedDesc,
-                    programs = cachedPrograms,
-                    isSettled = true
-                )
-            }
-            return
+            showContent(radioId, cachedPrograms)
+            // 列表里没有这一期时可能是电台刚更新，每期只补取一次
+            if (songId in requestedSongIds || cachedPrograms.any { it.songId == songId }) return
+        } else {
+            _radioContent.value = PodcastRadioContentState(radioId = radioId, radioDesc = cache[radioId]?.desc.orEmpty())
         }
-        if (loadingContentRadioId == radioId) return
+        requestedSongIds += songId
         contentLoadJob?.cancel()
         loadingContentRadioId = radioId
-        _radioContent.value = PodcastRadioContentState(radioId = radioId, radioDesc = cachedDesc)
         contentLoadJob = scope.launch {
             val page = fetch(repository.getRadioPrograms(radioId = radioId, offset = 0, asc = false))
-            val isStale = loadingContentRadioId != radioId || _state.value.radioId != radioId
-            if (isStale) return@launch
+            if (loadingContentRadioId != radioId) return@launch
             loadingContentRadioId = 0L
             if (page != null) {
                 programsCache[radioId] = page.items
-                _radioContent.value = PodcastRadioContentState(
-                    radioId = radioId,
-                    radioDesc = cache[radioId]?.desc.orEmpty(),
-                    programs = page.items,
-                    isSettled = true
-                )
+                showContent(radioId, page.items)
             } else {
                 _radioContent.update { if (it.radioId == radioId) it.copy(isSettled = true) else it }
             }
         }
+    }
+
+    private fun showContent(radioId: Long, programs: List<PodcastProgram>) {
+        _radioContent.value = PodcastRadioContentState(
+            radioId = radioId,
+            radioDesc = cache[radioId]?.desc.orEmpty(),
+            programs = programs,
+            isSettled = true
+        )
     }
 
     // 订阅或取消订阅当前节目所属电台。订阅接口未登录时同样返回成功却不生效，必须先拦住
@@ -194,7 +200,7 @@ class PodcastPlayerController(
 
             if (result.isSuccess) {
                 val existing = cache[radioId]
-                cache[radioId] = RadioInfo(existing?.name ?: current.radioName, target, existing?.desc.orEmpty())
+                cache[radioId] = RadioInfo(existing?.name ?: current.radioName, target, existing?.desc)
                 _state.update {
                     if (it.radioId == radioId) it.copy(subscribed = target, isSubscribing = false) else it
                 }

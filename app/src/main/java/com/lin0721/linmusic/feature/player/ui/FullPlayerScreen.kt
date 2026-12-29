@@ -781,9 +781,7 @@ private fun FullPlayerScreenContent(
     val showPodcastCards = podcast.isPodcast && showInfoCards && sidebarFullscreenProgress != null
     val podcastContent by viewModel.podcastRadioContent.collectAsStateWithLifecycle()
     val podcastProgress by viewModel.podcastProgress.collectAsStateWithLifecycle()
-    LaunchedEffect(showPodcastCards, isPlayerVisible, podcast.radioId) {
-        if (showPodcastCards && isPlayerVisible) viewModel.loadPodcastRadioContent(podcast.radioId)
-    }
+    val currentSongId = currentTrack.mediaId.toLongOrNull() ?: 0L
     val fillScreenEnabled = (allCardsHidden && !showPodcastCards) || fillWithCards
     val fillTail = MelodiaSpacing.md + navigationBarBottomPadding
     // 小歌词腾出的高度均分给各区块间距
@@ -852,6 +850,10 @@ private fun FullPlayerScreenContent(
     val showTabletLayout = layoutFlags.showTabletLayout
     val composeColumnLayout = layoutFlags.composeColumnLayout
     val composeTabletLayout = layoutFlags.composeTabletLayout
+    val needsPodcastContent = podcast.isPodcast && isPlayerVisible && (showPodcastCards || composeTabletLayout)
+    LaunchedEffect(needsPodcastContent, podcast.radioId, currentSongId) {
+        if (needsPodcastContent) viewModel.loadPodcastRadioContent(podcast.radioId, currentSongId)
+    }
     val coverTransition = layoutFlags.coverTransition
     // 侧栏铺开途中两页同时在排版，竖屏平板页也是列表，不能共用一个滚动状态
     val tabletListState = if (hasFullscreenHostSplit && composeTabletLayout) rememberLazyListState() else listState
@@ -1404,7 +1406,7 @@ private fun FullPlayerScreenContent(
                     if (showPodcastCards) {
                         fullPlayerPodcastCards(
                             content = podcastContent,
-                            currentSongId = currentTrack.mediaId.toLongOrNull() ?: 0L,
+                            currentSongId = currentSongId,
                             progressMap = podcastProgress,
                             cardColor = null,
                             onSeeAll = openPlaylistSource,
@@ -1972,9 +1974,6 @@ private fun FullPlayerTabletHost(
     val podcastContent by viewModel.podcastRadioContent.collectAsStateWithLifecycle()
     val podcastProgress by viewModel.podcastProgress.collectAsStateWithLifecycle()
     val currentSongId = parts.currentKey.toString().toLongOrNull() ?: 0L
-    LaunchedEffect(isPodcast, isPlayerVisible, parts.podcast.radioId) {
-        if (isPodcast && isPlayerVisible) viewModel.loadPodcastRadioContent(parts.podcast.radioId)
-    }
     val currentLandscapeStyle = landscapeStyle
     val currentPortraitStyle = portraitStyle
     val isLyricsAreaVisible = rememberLyricsAreaVisible(songDetailState, isPodcast)
@@ -1986,7 +1985,7 @@ private fun FullPlayerTabletHost(
     }
     // 平板页不排歌词卡，插件卡片也算内容
     val hasAnyCard = showsCards && if (isPodcast) {
-        podcastContent.hasCards
+        podcastContent.hasCards(currentSongId)
     } else {
         PlayerCardEntries.ordered(cardEntries, visibleCards.cards, visibleCards.allSettled)
             .any { it.card != FullPlayerCard.LYRICS }
