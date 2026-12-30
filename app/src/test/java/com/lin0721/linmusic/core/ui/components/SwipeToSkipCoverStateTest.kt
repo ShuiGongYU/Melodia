@@ -110,6 +110,58 @@ class SwipeToSkipCoverStateTest {
         assertEquals(-100f, state.offsetX)
     }
 
+    private fun resolve(
+        offsetX: Float,
+        velocity: Float = 0f,
+        dragStartX: Float = 0f,
+        confirmed: SwipeDirection? = null
+    ): SwipeDirection? = resolveSwipe(offsetX, dragStartX, velocity, 1000f, true, true, confirmed)
+
+    @Test
+    fun `没有在途切歌时按位移或甩动速度判定方向`() {
+        assertEquals(SwipeDirection.NEXT, resolve(-400f))
+        assertEquals(SwipeDirection.PREVIOUS, resolve(400f))
+        assertEquals(SwipeDirection.NEXT, resolve(-50f, velocity = -2000f))
+        assertEquals(SwipeDirection.PREVIOUS, resolve(50f, velocity = 2000f))
+        assertNull(resolve(-200f))
+    }
+
+    @Test
+    fun `切歌落地前快速滑回只撤销，不切到另一侧`() {
+        assertNull(resolve(-300f, velocity = 5000f, dragStartX = -900f, confirmed = SwipeDirection.NEXT))
+        assertNull(resolve(400f, velocity = 5000f, dragStartX = -300f, confirmed = SwipeDirection.NEXT))
+        assertNull(resolve(300f, velocity = -5000f, dragStartX = 900f, confirmed = SwipeDirection.PREVIOUS))
+        assertNull(resolve(-400f, velocity = -5000f, dragStartX = 300f, confirmed = SwipeDirection.PREVIOUS))
+    }
+
+    @Test
+    fun `切歌落地前慢速滑回足够距离也撤销`() {
+        assertNull(resolve(-500f, dragStartX = -900f, confirmed = SwipeDirection.NEXT))
+        assertNull(resolve(500f, dragStartX = 900f, confirmed = SwipeDirection.PREVIOUS))
+    }
+
+    @Test
+    fun `切歌落地前同方向再滑或只轻碰时保持原切歌`() {
+        assertEquals(SwipeDirection.NEXT, resolve(-1000f, velocity = -3000f, dragStartX = -600f, confirmed = SwipeDirection.NEXT))
+        assertEquals(SwipeDirection.NEXT, resolve(-880f, dragStartX = -900f, confirmed = SwipeDirection.NEXT))
+        assertEquals(SwipeDirection.PREVIOUS, resolve(880f, dragStartX = 900f, confirmed = SwipeDirection.PREVIOUS))
+    }
+
+    @Test
+    fun `切歌已执行后滑回，队列退回原位即解冻并归位`() {
+        val state = stateAt("B", "A", "C", 1)
+        state.beginTransition()
+        state.confirmedSwipe = SwipeDirection.NEXT
+        state.isSwipeExecuted = true
+        state.markSwipeReverted()
+
+        assertNull(state.syncCurrentKey("B", "A", "C", SwipeQueueTarget(1, "B")))
+
+        assertNull(state.confirmedSwipe)
+        assertFalse(state.isTransitioning)
+        assertEquals(0f, state.offsetX)
+    }
+
     @Test
     fun `旧收尾任务结束不会清空新任务`() {
         val state = stateAt("B", "A", "C", 1)

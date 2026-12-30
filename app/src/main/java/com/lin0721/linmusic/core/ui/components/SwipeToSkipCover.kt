@@ -52,6 +52,36 @@ private const val SwipeConfirmVelocityPx = 1200f
 // 点击上一首/下一首按钮、或播完自动切歌等非拖拽路径触发切歌时，判断应该模拟哪个方向的滑入动画
 enum class SwipeDirection { NEXT, PREVIOUS }
 
+// 松手时判定切歌方向，不切歌返回 null。confirmed 是已确认但画面还没落地的切歌，
+// 这时往回滑只算撤销，不能接着切到另一侧那首
+internal fun resolveSwipe(
+    offsetX: Float,
+    dragStartX: Float,
+    velocity: Float,
+    containerWidthPx: Float,
+    canSwipeToPrevious: Boolean,
+    canSwipeToNext: Boolean,
+    confirmed: SwipeDirection?
+): SwipeDirection? {
+    val threshold = containerWidthPx * SwipeConfirmFraction
+    val swipedNext = offsetX < -threshold || velocity < -SwipeConfirmVelocityPx
+    val swipedPrevious = offsetX > threshold || velocity > SwipeConfirmVelocityPx
+    val movedX = offsetX - dragStartX
+    return when (confirmed) {
+        SwipeDirection.NEXT -> confirmed.takeIf {
+            canSwipeToNext && swipedNext && velocity <= SwipeConfirmVelocityPx && movedX <= threshold
+        }
+        SwipeDirection.PREVIOUS -> confirmed.takeIf {
+            canSwipeToPrevious && swipedPrevious && velocity >= -SwipeConfirmVelocityPx && movedX >= -threshold
+        }
+        null -> when {
+            canSwipeToNext && swipedNext -> SwipeDirection.NEXT
+            canSwipeToPrevious && swipedPrevious -> SwipeDirection.PREVIOUS
+            else -> null
+        }
+    }
+}
+
 // 队列当前位置：key 与当前曲目不一致说明队列先行、曲目数据还没跟上；
 // index 用于相邻同一首歌时判断切歌是否已落地（此时 key 不会变）
 @Immutable
@@ -70,6 +100,10 @@ class SwipeToSkipCoverState {
     internal var settleJob by mutableStateOf<Job?>(null)
         private set
     internal var isDragActive by mutableStateOf(false)
+    internal var dragStartX = 0f
+    // 已确认、画面还没落地的切歌；收尾动画跑完才真正执行
+    internal var confirmedSwipe: SwipeDirection? = null
+    internal var isSwipeExecuted = false
     private var syncedKey: Any? = null
     private var lastPreviousKey: Any? = null
     private var lastNextKey: Any? = null
@@ -108,6 +142,12 @@ class SwipeToSkipCoverState {
         isTransitioning = false
         isDragConfirmed = false
         resetFreezeTracking()
+    }
+
+    // 切歌已执行才滑回：队列会退回原位，视为已移动过，收尾结束即可解冻
+    internal fun markSwipeReverted() {
+        confirmedSwipe = null
+        confirmedQueueMoved = true
     }
 
     // 撤销来不及：保持"过渡中"冻结，但不再压制新歌数据落地时该补的滑入动画
@@ -179,6 +219,7 @@ class SwipeToSkipCoverState {
         queueWasAhead = false
         confirmedQueueIndex = null
         confirmedQueueMoved = false
+        confirmedSwipe = null
     }
 }
 
@@ -198,32 +239,51 @@ private fun settleSwipe(
     motion: UiMotion
 ) {
     val containerWidthPx = state.containerWidthPx
-    val threshold = containerWidthPx * SwipeConfirmFraction
-    val confirmNext = canSwipeToNext &&
-        (state.offsetX < -threshold || velocity < -SwipeConfirmVelocityPx)
-    val confirmPrevious = canSwipeToPrevious &&
-        (state.offsetX > threshold || velocity > SwipeConfirmVelocityPx)
+    val confirmed = state.confirmedSwipe
+    val direction = resolveSwipe(
+        offsetX = state.offsetX,
+        dragStartX = state.dragStartX,
+        velocity = velocity,
+        containerWidthPx = containerWidthPx,
+        canSwipeToPrevious = canSwipeToPrevious,
+        canSwipeToNext = canSwipeToNext,
+        confirmed = confirmed
+    )
+    val isReverted = direction == null && confirmed != null && state.isSwipeExecuted
+    if (isReverted) {
+        state.markSwipeReverted()
+        if (!onCancelPending()) {
+            if (confirmed == SwipeDirection.NEXT) onConfirmPrevious() else onConfirmNext()
+        }
+    } else if (direction == null && confirmed != null) {
+        // 切歌还没执行就滑回来，直接作废，不用通知播放器撤销
+        state.cancelTransition()
+    }
     // 这次手势没有再次确认方向，但之前已经有一次确认过的切歌还没落地，说明用户是在快速滑回去取消
-    val wasTransitioning = state.isTransitioning
-    if (confirmNext || confirmPrevious) {
+    val wasTransitioning = state.isTransitioning && !isReverted
+    if (direction != null) {
         state.beginTransition()
+        state.confirmedSwipe = direction
+        state.isSwipeExecuted = false
     }
     state.trackSettleJob(scope.launch {
-        when {
-            confirmNext -> {
+        when (direction) {
+            SwipeDirection.NEXT -> {
                 animate(state.offsetX, -containerWidthPx, velocity, motion.spec(SwipeCoverSpringSpec)) { value, _ ->
                     state.offsetX = value
                 }
+                state.isSwipeExecuted = true
                 onConfirmNext()
                 // 位移停在滑出终点，等 syncCurrentKey 检测到真实曲目数据到位后再归零
             }
-            confirmPrevious -> {
+            SwipeDirection.PREVIOUS -> {
                 animate(state.offsetX, containerWidthPx, velocity, motion.spec(SwipeCoverSpringSpec)) { value, _ ->
                     state.offsetX = value
                 }
+                state.isSwipeExecuted = true
                 onConfirmPrevious()
             }
-            else -> {
+            null -> {
                 animate(state.offsetX, 0f, velocity, motion.spec(SwipeCoverSpringSpec)) { value, _ ->
                     state.offsetX = value
                 }
@@ -257,7 +317,10 @@ fun rememberSwipeToSkipDragModifier(
             val maxPrevious = if (canSwipeToPrevious) state.containerWidthPx else 0f
             state.offsetX = (state.offsetX + delta).coerceIn(-maxNext, maxPrevious)
         },
-        onDragStarted = { state.isDragActive = true },
+        onDragStarted = {
+            state.dragStartX = state.offsetX
+            state.isDragActive = true
+        },
         onDragStopped = { velocity ->
             state.isDragActive = false
             settleSwipe(state, velocity, canSwipeToPrevious, canSwipeToNext, onConfirmPrevious, onConfirmNext, onCancelPending, scope, motion)
@@ -328,6 +391,10 @@ fun SwipeToSkipCover(
     var confirmedQueueIndex by remember { mutableStateOf<Int?>(null) }
     // 收尾动画期间也可能切歌后又回到原位置，记录已观察到的队列移动
     var confirmedQueueMoved by remember { mutableStateOf(false) }
+    var dragStartX by remember { mutableFloatStateOf(0f) }
+    // 已确认、画面还没落地的切歌；收尾动画跑完才真正执行
+    var confirmedSwipe by remember { mutableStateOf<SwipeDirection?>(null) }
+    var isSwipeExecuted by remember { mutableStateOf(false) }
     val latestQueueIndex by rememberUpdatedState(queueTarget?.index)
     val latestOnLongClick by rememberUpdatedState(onLongClick)
     var primaryCoverBounds by remember { mutableStateOf<CoverPreviewBounds?>(null) }
@@ -350,6 +417,7 @@ fun SwipeToSkipCover(
             queueWasAhead = false
             confirmedQueueIndex = null
             confirmedQueueMoved = false
+            confirmedSwipe = null
         }
     }
     // 曲目刚换还没同步时先不刷新，下面要靠旧的邻居判断滑入方向
@@ -403,6 +471,7 @@ fun SwipeToSkipCover(
         queueWasAhead = false
         confirmedQueueIndex = null
         confirmedQueueMoved = false
+        confirmedSwipe = null
     }
     LaunchedEffect(pendingSlideInKey) {
         if (pendingSlideInKey != null) {
@@ -435,37 +504,64 @@ fun SwipeToSkipCover(
                             val maxPrevious = if (canSwipeToPrevious) containerWidthPx else 0f
                             offsetX = (offsetX + delta).coerceIn(-maxNext, maxPrevious)
                         },
-                        onDragStarted = { isDragActive = true },
+                        onDragStarted = {
+                            dragStartX = offsetX
+                            isDragActive = true
+                        },
                         onDragStopped = { velocity ->
                             isDragActive = false
-                            val threshold = containerWidthPx * SwipeConfirmFraction
-                            val confirmNext = canSwipeToNext &&
-                                (offsetX < -threshold || velocity < -SwipeConfirmVelocityPx)
-                            val confirmPrevious = canSwipeToPrevious &&
-                                (offsetX > threshold || velocity > SwipeConfirmVelocityPx)
+                            val swipeInFlight = confirmedSwipe
+                            val direction = resolveSwipe(
+                                offsetX = offsetX,
+                                dragStartX = dragStartX,
+                                velocity = velocity,
+                                containerWidthPx = containerWidthPx,
+                                canSwipeToPrevious = canSwipeToPrevious,
+                                canSwipeToNext = canSwipeToNext,
+                                confirmed = swipeInFlight
+                            )
+                            val isReverted = direction == null && swipeInFlight != null && isSwipeExecuted
+                            if (isReverted) {
+                                // 队列会退回原位，视为已移动过，收尾结束即可解冻
+                                confirmedQueueMoved = true
+                                if (!onCancelPending()) {
+                                    if (swipeInFlight == SwipeDirection.NEXT) onConfirmPrevious() else onConfirmNext()
+                                }
+                            } else if (direction == null && swipeInFlight != null) {
+                                // 切歌还没执行就滑回来，直接作废，不用通知播放器撤销
+                                isTransitioning = false
+                                isDragConfirmed = false
+                                queueWasAhead = false
+                                confirmedQueueIndex = null
+                                confirmedQueueMoved = false
+                            }
+                            confirmedSwipe = direction
+                            isSwipeExecuted = false
                             // 这次没有再次确认方向，但之前已经有一次确认过的切歌还没落地，说明是在快速滑回取消
-                            val wasTransitioning = isTransitioning
-                            if (confirmNext || confirmPrevious) {
+                            val wasTransitioning = isTransitioning && !isReverted
+                            if (direction != null) {
                                 isTransitioning = true
                                 isDragConfirmed = true
                                 confirmedQueueIndex = latestQueueIndex
                                 confirmedQueueMoved = false
                             }
                             val job = scope.launch {
-                                when {
-                                    confirmNext -> {
+                                when (direction) {
+                                    SwipeDirection.NEXT -> {
                                         animate(offsetX, -containerWidthPx, velocity, motion.spec(SwipeCoverSpringSpec)) { value, _ ->
                                             offsetX = value
                                         }
+                                        isSwipeExecuted = true
                                         onConfirmNext()
                                     }
-                                    confirmPrevious -> {
+                                    SwipeDirection.PREVIOUS -> {
                                         animate(offsetX, containerWidthPx, velocity, motion.spec(SwipeCoverSpringSpec)) { value, _ ->
                                             offsetX = value
                                         }
+                                        isSwipeExecuted = true
                                         onConfirmPrevious()
                                     }
-                                    else -> {
+                                    null -> {
                                         animate(offsetX, 0f, velocity, motion.spec(SwipeCoverSpringSpec)) { value, _ ->
                                             offsetX = value
                                         }
