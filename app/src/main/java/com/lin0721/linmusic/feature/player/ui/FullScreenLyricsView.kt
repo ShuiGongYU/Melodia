@@ -156,6 +156,7 @@ fun FullScreenLyricsView(
     val fullScreenLyricLineSpacing by settingsPreferences.fullScreenLyricLineSpacing.collectAsStateWithLifecycle(initialValue = 24)
     val fullScreenLyricSecondarySpacing by settingsPreferences.fullScreenLyricSecondarySpacing.collectAsStateWithLifecycle(initialValue = 6)
     val fullScreenLyricAutoHideControls by settingsPreferences.fullScreenLyricAutoHideControls.collectAsStateWithLifecycle(initialValue = false)
+    val fullScreenLyricPlayNearTop by settingsPreferences.fullScreenLyricPlayNearTop.collectAsStateWithLifecycle(initialValue = false)
     val fullScreenLyricCenterFirstLine by settingsPreferences.fullScreenLyricCenterFirstLine.collectAsStateWithLifecycle(initialValue = false)
     val fullScreenLyricKeepScreenOn by settingsPreferences.fullScreenLyricKeepScreenOn.collectAsStateWithLifecycle(initialValue = false)
     // 矮屏单句歌词固定默认隐藏控件、3 秒无操作收起，不读写用户自动隐藏开关
@@ -425,6 +426,7 @@ fun FullScreenLyricsView(
                 val lyricsList: @Composable (Modifier) -> Unit = { listModifier ->
                     FullScreenLyricsList(
                         centerFirstLine = fullScreenLyricCenterFirstLine,
+                        playNearTop = fullScreenLyricPlayNearTop,
                         modifier = listModifier,
                         lyrics = lyrics,
                         currentIndex = currentIndex,
@@ -649,8 +651,18 @@ fun FullScreenLyricsView(
                 onAutoHideControlsChange = { enabled ->
                     scope.launch { settingsPreferences.saveFullScreenLyricAutoHideControls(enabled) }
                 },
+                playNearTop = fullScreenLyricPlayNearTop,
+                onPlayNearTopChange = { enabled ->
+                    if (enabled != fullScreenLyricPlayNearTop) {
+                        timerJob?.cancel()
+                        isUserScrolling = false
+                    }
+                    scope.launch { settingsPreferences.saveFullScreenLyricPlayNearTop(enabled) }
+                },
                 centerFirstLine = fullScreenLyricCenterFirstLine,
                 onCenterFirstLineChange = { enabled ->
+                    timerJob?.cancel()
+                    isUserScrolling = false
                     scope.launch { settingsPreferences.saveFullScreenLyricCenterFirstLine(enabled) }
                 },
                 keepScreenOn = fullScreenLyricKeepScreenOn,

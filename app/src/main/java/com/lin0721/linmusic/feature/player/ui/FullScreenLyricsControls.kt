@@ -391,6 +391,8 @@ fun FullScreenLyricsSettingsSheet(
     onAmllLyricsEnabledChange: (Boolean) -> Unit = {},
     autoHideControls: Boolean = false,
     onAutoHideControlsChange: (Boolean) -> Unit = {},
+    playNearTop: Boolean,
+    onPlayNearTopChange: (Boolean) -> Unit,
     centerFirstLine: Boolean = false,
     onCenterFirstLineChange: (Boolean) -> Unit = {},
     keepScreenOn: Boolean = false,
@@ -540,6 +542,36 @@ fun FullScreenLyricsSettingsSheet(
                             endLabel = lyricsStrings.spacingWide
                         )
 
+                        Spacer(modifier = Modifier.height(4.dp))
+
+                        Text(
+                            text = lyricsStrings.positionLabel,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            fontSize = 13.sp,
+                            modifier = Modifier.padding(top = 4.dp, bottom = 4.dp)
+                        )
+                        val positions = listOf(
+                            true to lyricsStrings.positionUpper,
+                            false to lyricsStrings.positionCenter
+                        )
+                        SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                            positions.forEachIndexed { index, (isUpper, label) ->
+                                val isSelected = playNearTop == isUpper
+                                SegmentedButton(
+                                    selected = isSelected,
+                                    onClick = { onPlayNearTopChange(isUpper) },
+                                    shape = SegmentedButtonDefaults.itemShape(index = index, count = positions.size),
+                                    colors = segmentedColors,
+                                    icon = {}
+                                ) {
+                                    Text(
+                                        text = label,
+                                        fontSize = 13.sp,
+                                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal
+                                    )
+                                }
+                            }
+                        }
                         Spacer(modifier = Modifier.height(4.dp))
 
                         // 歌词对齐方式分段选择器

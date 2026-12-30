@@ -1768,6 +1768,7 @@ private fun FullPlayerLyricsSettingsSheetHost(
     val lineSpacing by settingsPreferences.fullScreenLyricLineSpacing.collectAsStateWithLifecycle(initialValue = 24)
     val secondarySpacing by settingsPreferences.fullScreenLyricSecondarySpacing.collectAsStateWithLifecycle(initialValue = 6)
     val alignment by settingsPreferences.fullScreenLyricAlignment.collectAsStateWithLifecycle(initialValue = "left")
+    val playNearTop by settingsPreferences.fullScreenLyricPlayNearTop.collectAsStateWithLifecycle(initialValue = false)
     val advancedKaraokeEffect by settingsPreferences.fullScreenKaraokeAdvancedEffect.collectAsStateWithLifecycle(initialValue = true)
     val springScroll by settingsPreferences.fullScreenLyricSpringScroll.collectAsStateWithLifecycle(initialValue = false)
     val neteaseLyricsEnabled by settingsPreferences.neteaseLyricsEnabled.collectAsStateWithLifecycle(initialValue = true)
@@ -1783,6 +1784,8 @@ private fun FullPlayerLyricsSettingsSheetHost(
         onSecondarySpacingChange = { spacing -> coroutineScope.launch { settingsPreferences.saveFullScreenLyricSecondarySpacing(spacing) } },
         alignment = alignment,
         onAlignmentChange = { align -> coroutineScope.launch { settingsPreferences.saveFullScreenLyricAlignment(align) } },
+        playNearTop = playNearTop,
+        onPlayNearTopChange = { enabled -> coroutineScope.launch { settingsPreferences.saveFullScreenLyricPlayNearTop(enabled) } },
         secondaryMode = secondaryMode,
         onSecondaryModeChange = { mode -> coroutineScope.launch { settingsPreferences.saveFullScreenLyricSecondaryMode(mode) } },
         hasTranslation = hasTranslation,

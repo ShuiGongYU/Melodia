@@ -202,6 +202,9 @@ interface PlayerLyricStrings {
     val alignLabel: String
     val alignLeft: String
     val alignCenter: String
+    val positionLabel: String
+    val positionCenter: String
+    val positionUpper: String
     val alignRight: String
     val secondaryTextLabel: String
     val secondaryTranslation: String
