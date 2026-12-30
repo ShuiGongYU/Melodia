@@ -65,6 +65,9 @@ import com.lin0721.linmusic.core.player.QueueItem
 import com.lin0721.linmusic.feature.player.domain.CurrentTrackWorkSource
 import com.lin0721.linmusic.feature.player.domain.SongWikiData
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
@@ -611,6 +614,7 @@ class PlayerViewModel(
 
     private var currentSongId: Long = -1L
     private var currentQueueAlbumName: String = ""
+    private var artistRelatedJob: Job? = null
 
     init {
         loadLikedSongIds()
@@ -869,6 +873,8 @@ class PlayerViewModel(
                 .map { it?.songId ?: -1L }
                 .distinctUntilChanged()
                 .collectLatest { songId ->
+                    // 聚焦艺人的请求独立于歌曲详情协程，切歌（包含停止）时一并取消。
+                    cancelArtistRelatedJob()
                     if (songId == -1L) {
                         if (currentSongId != -1L) {
                             currentSongId = -1L
@@ -1081,23 +1087,28 @@ class PlayerViewModel(
                             selectedArtistIndex = 0
                         )
                     }
+                    // 初始选择和手动选择共享同一个请求，避免先前的艺人覆盖新选择。
+                    val firstId = validArtists.first().id
+                    replaceArtistRelatedJob {
+                        launch { loadArtistAlbums(firstId) }
+                        launch { loadSimilarArtists(firstId) }
+                    }
                     coroutineScope {
                         // 并发异步加载全部艺人的卡片详情与关注状态
                         validArtists.forEach { ar ->
                             launch { loadSingleArtistCard(ar.id) }
                         }
-                        // 优先加载首位聚焦艺人的更多专辑与类似推荐
-                        val firstId = validArtists.first().id
-                        launch { loadArtistAlbums(firstId) }
-                        launch { loadSimilarArtists(firstId) }
                     }
                 } else {
+                    cancelArtistRelatedJob()
                     _songDetailState.update {
                         it.copy(
                             artists = emptyList(),
                             selectedArtistIndex = 0,
                             artistAlbums = emptyList(),
-                            similarArtists = emptyList()
+                            similarArtists = emptyList(),
+                            isArtistAlbumsLoading = false,
+                            isSimilarArtistsLoading = false
                         )
                     }
                 }
@@ -1212,11 +1223,13 @@ class PlayerViewModel(
                 isArtistAlbumsLoading = true
             )
         }
+        replaceArtistRelatedJob {
+            loadKugouArtistAlbums(service, links.artists.first().id)
+        }
         coroutineScope {
             links.artists.forEachIndexed { index, artistLink ->
                 launch { loadKugouSingleArtistCard(service, index, artistLink, item.artist) }
             }
-            launch { loadKugouArtistAlbums(service, links.artists.first().id) }
         }
     }
 
@@ -1227,6 +1240,7 @@ class PlayerViewModel(
         fallbackArtistName: String
     ) {
         val dto = service.getArtistDetail(artistLink.id).getOrNull()
+        currentCoroutineContext().ensureActive()
         val numericId = artistLink.id.toLongOrNull() ?: 0L
         _songDetailState.update { state ->
             val updated = state.artists.mapIndexed { idx, card ->
@@ -1275,6 +1289,7 @@ class PlayerViewModel(
                 )
             }
             .orEmpty()
+        currentCoroutineContext().ensureActive()
         _songDetailState.update {
             it.copy(artistAlbums = albums, isArtistAlbumsLoading = false)
         }
@@ -1423,7 +1438,15 @@ class PlayerViewModel(
     fun loadMoreCommentFloor() = commentsController.loadMoreFloor()
     fun closeCommentFloor() = commentsController.closeFloor()
 
-    private var artistRelatedJob: Job? = null
+    private fun cancelArtistRelatedJob() {
+        artistRelatedJob?.cancel()
+        artistRelatedJob = null
+    }
+
+    private fun replaceArtistRelatedJob(block: suspend CoroutineScope.() -> Unit) {
+        cancelArtistRelatedJob()
+        artistRelatedJob = viewModelScope.launch(block = block)
+    }
 
     // 切换聚焦选中的艺人，按当前曲目平台分流刷新专辑与相似艺人
     fun selectArtist(index: Int) {
@@ -1434,15 +1457,14 @@ class PlayerViewModel(
         if (state.artistEntityIds.isNotEmpty()) return
         val targetArtist = state.artists[index]
         val isKugou = state.isKugou || playerManager.currentQueueItem.value?.effectivePlatform == MusicPlatform.KUGOU
-        artistRelatedJob?.cancel()
-        artistRelatedJob = viewModelScope.launch {
+        replaceArtistRelatedJob {
             if (isKugou) {
                 _songDetailState.update { it.copy(similarArtists = emptyList(), isSimilarArtistsLoading = false) }
-                val service = kugouArtistService ?: return@launch
+                val service = kugouArtistService ?: return@replaceArtistRelatedJob
                 val singerId = targetArtist.rawArtistId.takeIf { it.isNotBlank() }
                     ?: state.kugouLinks?.artists?.getOrNull(index)?.id
                     ?: targetArtist.artistId.takeIf { it > 0L }?.toString()
-                    ?: return@launch
+                    ?: return@replaceArtistRelatedJob
                 launch { loadKugouArtistAlbums(service, singerId) }
                 if (targetArtist.artistDetail == null && !targetArtist.isLoading) {
                     launch {
