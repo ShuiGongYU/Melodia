@@ -473,6 +473,7 @@ internal fun settingsEntries(
     val hotSearchEnabled by common.hotSearchEnabled.collectAsState()
     val playlistTagsEnabled by common.playlistTagsEnabled.collectAsState()
     val searchSuggestionEnabled by common.searchSuggestionEnabled.collectAsState()
+    val blockedCommenters = common.commentBlockList.collectAsState().value.users
     val homeRecentPlayEnabled by common.homeRecentPlayEnabled.collectAsState()
     val showPlaybackQuality by common.showPlaybackQuality.collectAsState()
     val showSongMaxQuality by common.showSongMaxQuality.collectAsState()
@@ -1235,6 +1236,24 @@ internal fun settingsEntries(
                 group = SIMPLIFY_GROUP
             ) {
                 SettingSwitch(searchSuggestionEnabled, onChange = common::updateSearchSuggestionEnabled)
+            }
+        )
+        add(
+            rowEntry(
+                "blocklist", SettingsCategory.Interface, S.settings.blocklistTitle,
+                subtitle = S.settings.blocklistSubtitle(blockedCommenters.size),
+                keywords = listOf(S.playlist.commentsDesc, S.social.comment.actionBlock, S.settings.blocklistRemoveDesc),
+                group = SIMPLIFY_GROUP
+            ) {
+                var editing by remember { mutableStateOf(false) }
+                SettingsActionButton(S.settings.blocklistManage, onClick = { editing = true })
+                if (editing) {
+                    BlocklistDialog(
+                        users = blockedCommenters,
+                        onUnblock = common::unblockCommenter,
+                        onDismiss = { editing = false }
+                    )
+                }
             }
         )
         add(

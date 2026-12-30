@@ -433,6 +433,12 @@ object ZhCnStrings : MelodiaStrings {
         override val playlistTagsSubtitle = "在搜索页显示精品歌单分类"
         override val searchSuggestionTitle = "搜索联想"
         override val searchSuggestionSubtitle = "输入时显示联想词与匹配的歌手、专辑，不影响搜索历史"
+        override val blocklistTitle = "黑名单"
+        override val blocklistHint = "不显示这些人的评论，点击可解除屏蔽"
+        override val blocklistEmpty = "黑名单为空，可在评论菜单中屏蔽"
+        override val blocklistRemoveDesc = "解除屏蔽"
+        override val blocklistManage = "管理"
+        override fun blocklistSubtitle(count: Int) = if (count > 0) "已屏蔽 $count 人的评论" else "在评论菜单中屏蔽的人会显示在这里"
 
         override val systemLockscreenTitle = "启用系统锁屏显示"
         override val systemLockscreenSubtitle = "在锁屏界面展示播放控制器与歌词面板"
@@ -556,6 +562,7 @@ object ZhCnStrings : MelodiaStrings {
             SettingsSearchEntryText("appearance_hot_search", "APPEARANCE", 3, "热搜榜", "搜索 热搜 排行 精简"),
             SettingsSearchEntryText("appearance_playlist_tags", "APPEARANCE", 3, "歌单分类", "搜索 精品歌单 分类 标签 精简"),
             SettingsSearchEntryText("appearance_search_suggestion", "APPEARANCE", 3, "搜索联想", "搜索 建议 联想 补全 精简"),
+            SettingsSearchEntryText("appearance_blocklist", "APPEARANCE", 3, "黑名单", "评论 屏蔽 拉黑 解除"),
 
             SettingsSearchEntryText("system_lockscreen", "SYSTEM", 0, "启用系统锁屏显示", "锁屏 控制器"),
             SettingsSearchEntryText("system_car_mode", "SYSTEM", 1, "车载模式蓝牙自动启动", "蓝牙 车机 自动播放"),

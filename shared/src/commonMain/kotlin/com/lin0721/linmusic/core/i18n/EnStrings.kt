@@ -440,6 +440,13 @@ object EnStrings : MelodiaStrings {
         override val playlistTagsSubtitle = "Show curated playlist categories on the Search page"
         override val searchSuggestionTitle = "Search Autocomplete"
         override val searchSuggestionSubtitle = "Show query suggestions and matching artists/albums while typing"
+        override val blocklistTitle = "Blocklist"
+        override val blocklistHint = "Comments from these people are hidden. Tap to unblock"
+        override val blocklistEmpty = "Nobody is blocked. Block someone from the comment menu"
+        override val blocklistRemoveDesc = "Unblock"
+        override val blocklistManage = "Manage"
+        override fun blocklistSubtitle(count: Int) =
+            if (count > 0) "Blocked people: $count" else "People you block from the comment menu appear here"
 
         override val systemLockscreenTitle = "Lock Screen Controls"
         override val systemLockscreenSubtitle = "Show playback controls and lyrics on the lock screen"
@@ -563,6 +570,7 @@ object EnStrings : MelodiaStrings {
             SettingsSearchEntryText("appearance_hot_search", "APPEARANCE", 3, "Trending Searches", "search hot ranking declutter"),
             SettingsSearchEntryText("appearance_playlist_tags", "APPEARANCE", 3, "Playlist Categories", "search playlist tags declutter"),
             SettingsSearchEntryText("appearance_search_suggestion", "APPEARANCE", 3, "Search Autocomplete", "search suggestions autocomplete declutter"),
+            SettingsSearchEntryText("appearance_blocklist", "APPEARANCE", 3, "Blocklist", "comment block hide unblock"),
 
             SettingsSearchEntryText("system_lockscreen", "SYSTEM", 0, "Lock Screen Controls", "lockscreen controls"),
             SettingsSearchEntryText("system_car_mode", "SYSTEM", 1, "Car Mode Auto-Play", "bluetooth car auto play"),

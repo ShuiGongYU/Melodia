@@ -3,6 +3,8 @@ package com.lin0721.linmusic.feature.settings.ui
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.lin0721.linmusic.core.auth.UserPreferences
+import com.lin0721.linmusic.core.comment.BlockedCommenter
+import com.lin0721.linmusic.core.comment.CommentBlockList
 import com.lin0721.linmusic.core.i18n.AppLanguage
 import com.lin0721.linmusic.core.kugou.KugouClientMode
 import com.lin0721.linmusic.core.kugou.KugouConfig
@@ -83,6 +85,7 @@ class CommonSettingsViewModel(
     val hotSearchEnabled = settingsPreferences.hotSearchEnabled.asState(true)
     val playlistTagsEnabled = settingsPreferences.playlistTagsEnabled.asState(true)
     val searchSuggestionEnabled = settingsPreferences.searchSuggestionEnabled.asState(true)
+    val commentBlockList = settingsPreferences.commentBlockStore.blockList.asState(CommentBlockList())
     val homeRecentPlayEnabled = settingsPreferences.homeRecentPlayEnabled.asState(true)
     val showPlaybackQuality = settingsPreferences.showPlaybackQuality.asState(false)
     val showSongMaxQuality = settingsPreferences.showSongMaxQuality.asState(false)
@@ -172,6 +175,7 @@ class CommonSettingsViewModel(
     fun updatePlaylistTagsEnabled(enabled: Boolean) = launchSave { settingsPreferences.savePlaylistTagsEnabled(enabled) }
 
     fun updateSearchSuggestionEnabled(enabled: Boolean) = launchSave { settingsPreferences.saveSearchSuggestionEnabled(enabled) }
+    fun unblockCommenter(user: BlockedCommenter) = launchSave { settingsPreferences.commentBlockStore.unblock(user) }
 
     fun updateHomeRecentPlayEnabled(enabled: Boolean) = launchSave { settingsPreferences.saveHomeRecentPlayEnabled(enabled) }
 

@@ -11,6 +11,7 @@ import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import com.lin0721.linmusic.core.AppEnvironment
 import com.lin0721.linmusic.core.auth.UserPreferences
+import com.lin0721.linmusic.core.comment.CommentBlockStore
 import com.lin0721.linmusic.core.i18n.AppLanguage
 import com.lin0721.linmusic.core.kugou.KugouClientMode
 import com.lin0721.linmusic.core.lanlink.LanLinkPlaybackMode
@@ -63,6 +64,8 @@ class SettingsPreferences(
     private val userPreferences: UserPreferences? = null,
     private val clockMs: () -> Long = { System.currentTimeMillis() }
 ) : LanLinkPlaybackModeStore {
+
+    val commentBlockStore = CommentBlockStore(dataStore)
 
     companion object {
         // 旧全局音质键仅作首次迁移回退，不再写入
@@ -253,6 +256,7 @@ class SettingsPreferences(
         // 全屏歌词自动隐藏控制组件，默认 false
         private val KEY_FULL_SCREEN_LYRIC_AUTO_HIDE_CONTROLS = booleanPreferencesKey("full_screen_lyric_auto_hide_controls")
         private val KEY_FULL_SCREEN_LYRIC_CENTER_FIRST_LINE = booleanPreferencesKey("full_screen_lyric_center_first_line")
+        private val KEY_FULL_SCREEN_LYRIC_PLAY_NEAR_TOP = booleanPreferencesKey("full_screen_lyric_play_near_top")
         // 歌词界面播放时保持屏幕常亮，默认 false
         private val KEY_FULL_SCREEN_LYRIC_KEEP_SCREEN_ON = booleanPreferencesKey("full_screen_lyric_keep_screen_on")
         // 全屏播放页信息卡片顺序与显隐，格式见 FullPlayerCardLayout
@@ -1329,6 +1333,16 @@ class SettingsPreferences(
     suspend fun saveFullScreenLyricCenterFirstLine(enabled: Boolean) {
         dataStore.edit { prefs ->
             prefs[KEY_FULL_SCREEN_LYRIC_CENTER_FIRST_LINE] = enabled
+        }
+    }
+
+    val fullScreenLyricPlayNearTop: Flow<Boolean> = dataStore.data.map { prefs ->
+        prefs[KEY_FULL_SCREEN_LYRIC_PLAY_NEAR_TOP] ?: false
+    }
+
+    suspend fun saveFullScreenLyricPlayNearTop(enabled: Boolean) {
+        dataStore.edit { prefs ->
+            prefs[KEY_FULL_SCREEN_LYRIC_PLAY_NEAR_TOP] = enabled
         }
     }
 

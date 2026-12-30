@@ -30,6 +30,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -37,7 +38,9 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.lin0721.linmusic.core.comment.commentAutoLoad
 import com.lin0721.linmusic.core.comment.presentation.commentViewerId
+import com.lin0721.linmusic.core.comment.visible
 import com.lin0721.linmusic.core.i18n.AppI18n
 import com.lin0721.linmusic.core.i18n.S
 import com.lin0721.linmusic.core.comment.data.CommentSortType
@@ -46,6 +49,7 @@ import com.lin0721.linmusic.core.comment.presentation.allComments
 import com.lin0721.linmusic.core.comment.ui.CommentsState
 import com.lin0721.linmusic.core.model.CommentItem
 import com.lin0721.linmusic.core.platform.PlatformMessages
+import com.lin0721.linmusic.core.preferences.SettingsPreferences
 import com.lin0721.linmusic.core.source.MusicPlatform
 import com.lin0721.linmusic.core.ui.theme.paneBackdrop
 import com.lin0721.linmusic.desktop.ui.components.TabBar
@@ -57,6 +61,8 @@ import com.lin0721.linmusic.desktop.ui.components.OverlayPanelHeader
 import com.lin0721.linmusic.desktop.ui.components.uiTween
 import com.lin0721.linmusic.desktop.ui.shell.LocalDesktopNavigator
 import com.lin0721.linmusic.desktop.ui.theme.DesktopColors
+import kotlinx.coroutines.launch
+import org.koin.java.KoinJavaComponent.getKoin
 
 private const val FLOOR_FADE_MS = 150
 
@@ -79,9 +85,15 @@ fun CommentsPanel(
     modifier: Modifier = Modifier
 ) {
     val navigator = LocalDesktopNavigator.current
-    val state by host.commentsState.collectAsState()
+    val blockStore = remember { getKoin().get<SettingsPreferences>() }.commentBlockStore
+    val rawState by host.commentsState.collectAsState()
+    val state = blockStore.visible(rawState)
     val composerState by host.composerState.collectAsState()
-    val floorState by host.floorState.collectAsState()
+    val rawFloorState by host.floorState.collectAsState()
+    val floorState = blockStore.visible(rawFloorState)
+    LaunchedEffect(rawFloorState, floorState) {
+        if (rawFloorState is CommentFloorState.Success && floorState is CommentFloorState.Idle) host.closeFloor()
+    }
     val userProfile by host.userProfile.collectAsState()
     val platformAccounts by host.platformAccounts.collectAsState()
     val subtitle by host.subtitleFlow.collectAsState(initial = host.subtitle)
@@ -116,6 +128,15 @@ fun CommentsPanel(
         } else {
             replyTarget = comment
             focusRequester.requestFocus()
+        }
+    }
+
+    val blockScope = rememberCoroutineScope()
+    val commentStrings = S.social.comment
+    val blockCommenter: (CommentItem) -> Unit = { comment ->
+        if (replyTarget?.user == comment.user) replyTarget = null
+        blockScope.launch {
+            navigator.showMessage(if (blockStore.block(comment.user)) commentStrings.blockedToast else commentStrings.blockFailedToast)
         }
     }
 
@@ -163,6 +184,7 @@ fun CommentsPanel(
                             floorOwner = comment
                             host.openFloor(comment)
                         },
+                        onBlock = blockCommenter,
                         onDelete = { comment -> deleteTarget = comment }
                     )
                 }
@@ -202,6 +224,7 @@ fun CommentsPanel(
                 composerState = composerState,
                 currentUserId = currentUserId,
                 host = host,
+                onBlock = blockCommenter,
                 onRequestDelete = { comment -> deleteTarget = comment },
                 commentsState = successState,
                 modifier = Modifier.paneBackdrop(DesktopColors.Pane).clickable(
@@ -245,12 +268,14 @@ private fun CommentList(
     currentUserId: Long?,
     onReply: (CommentItem) -> Unit,
     onExpandFloor: (CommentItem) -> Unit,
+    onBlock: (CommentItem) -> Unit,
     onDelete: (CommentItem) -> Unit
 ) {
     val comments = remember(state.hotComments, state.comments) { allComments(state) }
     if (comments.isEmpty()) {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            Text(S.social.comment.emptyComments, color = DesktopColors.TextGray, fontSize = 14.sp)
+            if (state.hasMore) BlockedPageHint(enabled = !state.isLoadingMore, onLoadMore = host::loadMore)
+            else Text(S.social.comment.emptyComments, color = DesktopColors.TextGray, fontSize = 14.sp)
         }
         return
     }
@@ -262,9 +287,13 @@ private fun CommentList(
             lastVisible >= comments.size - LOAD_MORE_THRESHOLD
         }
     }
-    LaunchedEffect(nearEnd, state.hasMore, state.isLoadingMore, state.loadMoreError) {
-        if (nearEnd && state.hasMore && !state.isLoadingMore && state.loadMoreError == null) host.loadMore()
-    }
+    val needsManualLoad = commentAutoLoad(
+        listKey = state.sortType,
+        nearEnd = nearEnd,
+        visibleCount = comments.size,
+        canLoadMore = state.hasMore && !state.isLoadingMore && state.loadMoreError == null,
+        onLoadMore = host::loadMore
+    )
 
     HoverScrollbarBox(listState) {
         LazyColumn(
@@ -279,6 +308,7 @@ private fun CommentList(
                     onLike = { host.like(comment) },
                     onReply = if (state.readOnly || !state.canReply) null else ({ onReply(comment) }),
                     onExpandFloor = if (!state.supportsFloor) null else ({ onExpandFloor(comment) }),
+                    onBlock = if (state.isOwnComment(comment, currentUserId)) null else ({ onBlock(comment) }),
                     onDelete = if (state.canDeleteComment(comment, currentUserId)) {
                         { onDelete(comment) }
                     } else null
@@ -287,10 +317,21 @@ private fun CommentList(
             if (state.isLoadingMore) {
                 item { Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) { Spinner(20) } }
             }
+            if (needsManualLoad) {
+                item(key = "blocked_page_hint") { BlockedPageHint(onLoadMore = host::loadMore) }
+            }
             state.loadMoreError?.let { message ->
                 item(key = "load_more_error") { LoadMoreError(message, host::loadMore) }
             }
         }
+    }
+}
+
+// 整页评论都被屏蔽时停止自动翻页，由用户点击继续
+@Composable
+internal fun BlockedPageHint(enabled: Boolean = true, onLoadMore: () -> Unit) {
+    Box(Modifier.fillMaxWidth().padding(8.dp), contentAlignment = Alignment.Center) {
+        DialogButton(S.social.comment.blockedPageHint, onClick = onLoadMore, enabled = enabled)
     }
 }
 

@@ -316,6 +316,10 @@ interface CommentStrings {
     val sortLatest: String
     val actionCopy: String
     val actionReply: String
+    val actionBlock: String
+    val blockedToast: String
+    val blockFailedToast: String
+    val blockedPageHint: String
     val actionShare: String
     val shareCommentChooserTitle: String
     val qqCommentNotFound: String

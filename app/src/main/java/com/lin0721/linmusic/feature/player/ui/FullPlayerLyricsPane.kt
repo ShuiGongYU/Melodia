@@ -89,6 +89,11 @@ fun FullPlayerLyricsPane(
     val isPureMusic = lyrics.size == 1 && lyrics[0].text == "纯音乐"
     val hasLyrics = lyrics.isNotEmpty() && !isPureMusic
 
+    LaunchedEffect(lyricsSettings.playNearTop) {
+        resumeJob?.cancel()
+        isUserScrollingLyrics = false
+    }
+
     LaunchedEffect(isPlaying) {
         if (isPlaying && isUserScrollingLyrics) isUserScrollingLyrics = false
         if (!isPlaying) resumeJob?.cancel()
@@ -179,6 +184,7 @@ fun FullPlayerLyricsPane(
                 secondarySpacing = lyricsSettings.secondarySpacing,
                 advancedKaraokeEffect = lyricsSettings.karaokeAdvanced,
                 springScrollEnabled = lyricsSettings.springScroll,
+                playNearTop = lyricsSettings.playNearTop,
                 isPlaying = isPlaying,
                 showSeekGuide = true,
                 userScrollEnabled = false,

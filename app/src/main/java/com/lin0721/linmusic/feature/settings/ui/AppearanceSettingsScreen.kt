@@ -68,10 +68,12 @@ fun AppearanceSettingsView(viewModel: SettingsViewModel) {
     val hotSearchEnabled by viewModel.hotSearchEnabled.collectAsStateWithLifecycle()
     val playlistTagsEnabled by viewModel.playlistTagsEnabled.collectAsStateWithLifecycle()
     val searchSuggestionEnabled by viewModel.searchSuggestionEnabled.collectAsStateWithLifecycle()
+    val blockedCommenters = viewModel.commentBlockList.collectAsStateWithLifecycle().value.users
     val supportsTabletPlayer = supportsMelodiaTabletPlayer
 
     var showLanguageSheet by remember { mutableStateOf(false) }
     var showBottomBarSheet by remember { mutableStateOf(false) }
+    var showBlocklistSheet by remember { mutableStateOf(false) }
     var showPlayerModeSheet by remember { mutableStateOf(false) }
     var showPlayerStyleSheet by remember { mutableStateOf(false) }
     var showSidePositionSheet by remember { mutableStateOf(false) }
@@ -330,6 +332,14 @@ fun AppearanceSettingsView(viewModel: SettingsViewModel) {
                             onCheckedChange = { viewModel.updateSearchSuggestionEnabled(it) }
                         )
                     }
+                    if (SettingsPlatformFilter.isItemVisible(SettingsSubMenu.APPEARANCE, settingsStrings.blocklistTitle, localMode)) {
+                        HorizontalDivider(color = MelodiaColors.Divider)
+                        SettingsRow(
+                            title = settingsStrings.blocklistTitle,
+                            subtitle = settingsStrings.blocklistSubtitle(blockedCommenters.size),
+                            onClick = { showBlocklistSheet = true }
+                        )
+                    }
                 }
             }
     }
@@ -369,6 +379,14 @@ fun AppearanceSettingsView(viewModel: SettingsViewModel) {
                 selected = sidePlayerPosition,
                 onSelect = viewModel::updateSidePlayerPosition,
                 onDismiss = { showSidePositionSheet = false }
+            )
+        }
+
+        if (showBlocklistSheet) {
+            BlocklistSheet(
+                users = blockedCommenters,
+                onUnblock = viewModel::unblockCommenter,
+                onDismiss = { showBlocklistSheet = false }
             )
         }
 

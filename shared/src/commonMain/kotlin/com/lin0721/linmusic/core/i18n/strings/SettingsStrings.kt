@@ -192,6 +192,12 @@ interface SettingsStrings {
     val playlistTagsSubtitle: String
     val searchSuggestionTitle: String
     val searchSuggestionSubtitle: String
+    val blocklistTitle: String
+    val blocklistHint: String
+    val blocklistEmpty: String
+    val blocklistRemoveDesc: String
+    val blocklistManage: String
+    fun blocklistSubtitle(count: Int): String
 
     // 系统与集成
     val systemLockscreenTitle: String

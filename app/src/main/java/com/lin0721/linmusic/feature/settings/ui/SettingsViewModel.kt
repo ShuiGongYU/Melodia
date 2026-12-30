@@ -4,6 +4,8 @@ import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.lin0721.linmusic.BuildConfig
+import com.lin0721.linmusic.core.comment.BlockedCommenter
+import com.lin0721.linmusic.core.comment.CommentBlockList
 import com.lin0721.linmusic.core.player.CrossfadePolicy
 import com.lin0721.linmusic.core.player.domain.LyricFilterConfig
 import com.lin0721.linmusic.core.player.domain.LyricFilterRules
@@ -114,6 +116,7 @@ class SettingsViewModel(
     val hotSearchEnabled = settingsPreferences.hotSearchEnabled.asState(true)
     val playlistTagsEnabled = settingsPreferences.playlistTagsEnabled.asState(true)
     val searchSuggestionEnabled = settingsPreferences.searchSuggestionEnabled.asState(true)
+    val commentBlockList = settingsPreferences.commentBlockStore.blockList.asState(CommentBlockList())
     val homeRecentPlayEnabled = settingsPreferences.homeRecentPlayEnabled.asState(true)
     val homeForYouEnabled = settingsPreferences.homeForYouEnabled.asState(true)
     val homeSearchButtonEnabled = settingsPreferences.homeSearchButtonEnabled.asState(true)
@@ -386,6 +389,7 @@ class SettingsViewModel(
     fun updatePlaylistTagsEnabled(enabled: Boolean) = launchSave { settingsPreferences.savePlaylistTagsEnabled(enabled) }
 
     fun updateSearchSuggestionEnabled(enabled: Boolean) = launchSave { settingsPreferences.saveSearchSuggestionEnabled(enabled) }
+    fun unblockCommenter(user: BlockedCommenter) = launchSave { settingsPreferences.commentBlockStore.unblock(user) }
 
     fun updateHomeRecentPlayEnabled(enabled: Boolean) = launchSave { settingsPreferences.saveHomeRecentPlayEnabled(enabled) }
 
