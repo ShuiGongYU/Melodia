@@ -216,7 +216,7 @@ fun FullScreenLyricsRow(
                         CompositingStrategy.Auto
                     }
                 }
-                .pressable(MelodiaPress.None) {
+                .pressable(MelodiaPress.None, enabled = !hideAbovePlayback) {
                     onClick()
                 },
             horizontalAlignment = horizontalAlignment
