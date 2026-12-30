@@ -326,19 +326,22 @@ fun SwipeToSkipCover(
     var queueWasAhead by remember { mutableStateOf(false) }
     // 拖拽确认时的队列位置，位置变了且 key 已追上即视为切歌落地
     var confirmedQueueIndex by remember { mutableStateOf<Int?>(null) }
+    // 收尾动画期间也可能切歌后又回到原位置，记录已观察到的队列移动
+    var confirmedQueueMoved by remember { mutableStateOf(false) }
     val latestQueueIndex by rememberUpdatedState(queueTarget?.index)
     val latestOnLongClick by rememberUpdatedState(onLongClick)
     var primaryCoverBounds by remember { mutableStateOf<CoverPreviewBounds?>(null) }
     val gestureBusy = isDragActive || settleJob?.isActive == true
+    val confirmed = confirmedQueueIndex
+    if (confirmed != null && queueTarget != null && queueTarget.index != confirmed) {
+        confirmedQueueMoved = true
+    }
     // 冻结判据只看队列是否先行：相邻曲目与当前同 key（重复曲目、循环回绕）不代表切歌中
     if (queueTarget?.isAheadOf(currentKey) == true) {
         isTransitioning = true
         queueWasAhead = true
     } else if (isTransitioning && !gestureBusy && syncedKey == currentKey) {
-        val confirmed = confirmedQueueIndex
-        val queueSettled = queueWasAhead ||
-            (confirmed != null && queueTarget != null && queueTarget.index != confirmed)
-        if (queueSettled) {
+        if (queueWasAhead || confirmedQueueMoved) {
             // key 没变但队列已落地（相邻同一首歌、或切歌失败退回），下面的 key 同步不会执行，在这里解冻；
             // 按钮切歌时队列可能晚到，不能打断正在跑的滑入动画
             if (isDragConfirmed) offsetX = 0f
@@ -346,6 +349,7 @@ fun SwipeToSkipCover(
             isDragConfirmed = false
             queueWasAhead = false
             confirmedQueueIndex = null
+            confirmedQueueMoved = false
         }
     }
     // 曲目刚换还没同步时先不刷新，下面要靠旧的邻居判断滑入方向
@@ -398,6 +402,7 @@ fun SwipeToSkipCover(
         isDragConfirmed = false
         queueWasAhead = false
         confirmedQueueIndex = null
+        confirmedQueueMoved = false
     }
     LaunchedEffect(pendingSlideInKey) {
         if (pendingSlideInKey != null) {
@@ -444,8 +449,9 @@ fun SwipeToSkipCover(
                                 isTransitioning = true
                                 isDragConfirmed = true
                                 confirmedQueueIndex = latestQueueIndex
+                                confirmedQueueMoved = false
                             }
-                            settleJob = scope.launch {
+                            val job = scope.launch {
                                 when {
                                     confirmNext -> {
                                         animate(offsetX, -containerWidthPx, velocity, motion.spec(SwipeCoverSpringSpec)) { value, _ ->
@@ -469,12 +475,18 @@ fun SwipeToSkipCover(
                                                 isDragConfirmed = false
                                                 queueWasAhead = false
                                                 confirmedQueueIndex = null
+                                                confirmedQueueMoved = false
                                             } else {
                                                 isDragConfirmed = false
                                             }
                                         }
                                     }
                                 }
+                            }
+                            settleJob = job
+                            // 动画结束不会自行触发重组，清空后才能补上被跳过的同步
+                            job.invokeOnCompletion {
+                                if (settleJob === job) settleJob = null
                             }
                         }
                     )
