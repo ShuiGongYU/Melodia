@@ -78,6 +78,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -130,6 +131,65 @@ class PlayerDynamicCoverTest {
         storeScope.cancel()
         Dispatchers.resetMain()
         tempDir.deleteRecursively()
+    }
+
+    @Test
+    fun `清空播放后重播同一首歌重新获取歌词且连续更新不重复请求`() = runTest(scheduler) {
+        val settings = SettingsPreferences(testStore("settings_restart.preferences_pb"))
+        val userPrefs = UserPreferences(testStore("user_restart.preferences_pb"))
+        val controller = FakeController()
+        var requests = 0
+        var firstRequestCancelled = false
+        val resolver = LyricsResolver(
+            playbackRepository = unsupportedProxy<PlaybackRepository>(),
+            readLocalLyrics = {
+                requests++
+                if (requests == 1) {
+                    try {
+                        awaitCancellation()
+                    } finally {
+                        firstRequestCancelled = true
+                    }
+                } else {
+                    "[00:00.00]synthetic replay line"
+                }
+            },
+            localUriOf = { "local" },
+            processingDispatcher = testDispatcher
+        )
+        val vm = createViewModel(settings, userPrefs, controller, unsupportedProxy<PlayerRepository>(), resolver)
+        val item = QueueItem(-5L, "Local", "Artist", "")
+        controller.play(item)
+        advanceUntilIdle()
+        assertEquals(1, requests)
+        assertTrue(vm.songDetailState.value.isLyricsLoading)
+
+        // 同一曲目更新元数据时不应取消正在进行的歌词加载。
+        controller.play(item.copy(title = "Local updated"))
+        advanceUntilIdle()
+        assertEquals(1, requests)
+        assertFalse(firstRequestCancelled)
+
+        controller.stopAndClearQueue()
+        advanceUntilIdle()
+        assertTrue(firstRequestCancelled)
+        assertEquals(-1L, vm.songDetailState.value.songId)
+        assertFalse(vm.songDetailState.value.isLyricsLoading)
+        assertFalse(vm.songDetailState.value.isMiniLyricLoading)
+        assertTrue(vm.songDetailState.value.lyrics.isEmpty())
+        assertEquals(-1, vm.primaryLyricIndex.value)
+
+        controller.play(item)
+        advanceUntilIdle()
+        assertEquals(2, requests)
+        assertEquals(item.songId, vm.songDetailState.value.songId)
+        assertTrue(vm.songDetailState.value.lyrics.any { it.text == "synthetic replay line" })
+        assertFalse(vm.songDetailState.value.isLyricsLoading)
+        assertFalse(vm.songDetailState.value.isMiniLyricLoading)
+
+        controller.play(item.copy(title = "Local again"))
+        advanceUntilIdle()
+        assertEquals(2, requests)
     }
 
     @Test
@@ -737,7 +797,8 @@ class PlayerDynamicCoverTest {
         settings: SettingsPreferences,
         userPrefs: UserPreferences,
         controller: PlaybackController,
-        playerRepo: PlayerRepository
+        playerRepo: PlayerRepository,
+        lyricsResolverOverride: LyricsResolver? = null
     ): PlayerViewModel {
         val likeRepo = FakeSongLikeRepository()
         val resourceProvider = testResourceProvider
@@ -759,7 +820,7 @@ class PlayerDynamicCoverTest {
             externalSongLikes = ExternalSongLikes(externalStore, userPrefs) { emptyList() },
             settingsPreferences = settings
         )
-        val lyricsResolver = LyricsResolver(
+        val lyricsResolver = lyricsResolverOverride ?: LyricsResolver(
             playbackRepository = playbackRepo,
             readLocalLyrics = { null },
             localUriOf = { null },
@@ -850,7 +911,11 @@ class PlayerDynamicCoverTest {
         override fun removeFromQueue(index: Int) = Unit
         override fun moveInQueue(from: Int, to: Int) = Unit
         override fun clearQueue() = Unit
-        override fun stopAndClearQueue() = Unit
+        override fun stopAndClearQueue() {
+            _queue.value = emptyList()
+            _currentItem.value = null
+            _nowPlaying.value = null
+        }
         override fun toggleShuffle() = Unit
         override fun toggleRepeat() = Unit
         override fun rotatePlayMode() = Unit

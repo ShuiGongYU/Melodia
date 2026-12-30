@@ -869,7 +869,15 @@ class PlayerViewModel(
                 .map { it?.songId ?: -1L }
                 .distinctUntilChanged()
                 .collectLatest { songId ->
-                    if (songId != -1L && songId != currentSongId) {
+                    if (songId == -1L) {
+                        if (currentSongId != -1L) {
+                            currentSongId = -1L
+                            currentQueueAlbumName = ""
+                            clearState()
+                        }
+                        return@collectLatest
+                    }
+                    if (songId != currentSongId) {
                         currentSongId = songId
                         val currentItem = playerManager.currentQueueItem.value?.takeIf { it.songId == songId }
                             ?: playerManager.queue.value.firstOrNull { it.songId == songId }
@@ -970,6 +978,7 @@ class PlayerViewModel(
     ) {
         _songDetailState.value = PlayerSongDetailState(
             songId = songId,
+            isMiniLyricLoading = songId != -1L,
             isLiked = isLiked,
             isLocalOnly = isLocalOnly,
             isExternal = isExternal,
