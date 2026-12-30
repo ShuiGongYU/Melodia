@@ -19,6 +19,7 @@ import androidx.compose.foundation.lazy.LazyItemScope
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -333,14 +334,16 @@ private fun FullPlayerInfoCard(
         FullPlayerCard.ABOUT_ARTIST -> {
             val artistDetail = songState.artistDetail
             if (songState.artists.isNotEmpty()) {
-                AboutArtistPagerCard(
-                    artists = songState.artists,
-                    selectedIndex = songState.selectedArtistIndex,
-                    onSelectArtist = onSelectArtist,
-                    onFollowArtistClick = { artistId -> onFollowArtistClick(artistId) },
-                    cardColor = cardColor,
-                    onArtistClick = onArtistClick
-                )
+                key(songState.songId) {
+                    AboutArtistPagerCard(
+                        artists = songState.artists,
+                        selectedIndex = songState.selectedArtistIndex,
+                        onSelectArtist = onSelectArtist,
+                        onFollowArtistClick = { artistId -> onFollowArtistClick(artistId) },
+                        cardColor = cardColor,
+                        onArtistClick = onArtistClick
+                    )
+                }
             } else if (artistDetail != null) {
                 AboutArtistCard(
                     artistDetail = artistDetail,
