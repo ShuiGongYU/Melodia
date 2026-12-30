@@ -51,6 +51,7 @@ internal fun GlobalSongCommentOverlay(
     val commentsState by controller.commentsState.collectAsStateWithLifecycle()
     val composerState by controller.composerState.collectAsStateWithLifecycle()
     val floorState by controller.floorState.collectAsStateWithLifecycle()
+    val commentTargetVersion by controller.commentTargetVersion.collectAsStateWithLifecycle()
     val userProfile by controller.userProfile.collectAsStateWithLifecycle()
     val platformAccounts by controller.platformAccounts.collectAsStateWithLifecycle()
 
@@ -136,6 +137,7 @@ internal fun GlobalSongCommentOverlay(
                     commentsState = commentsState,
                     currentUserId = currentCommentUserId,
                     composerState = composerState,
+                    targetVersion = commentTargetVersion,
                     onBack = closeComments,
                     onSortChange = controller::changeSort,
                     onLikeComment = controller::likeComment,

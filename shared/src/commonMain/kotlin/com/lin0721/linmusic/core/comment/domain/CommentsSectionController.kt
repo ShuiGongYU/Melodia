@@ -75,6 +75,10 @@ class CommentsSectionController(
     private val _floorState = MutableStateFlow<CommentFloorState>(CommentFloorState.Idle)
     val floorState: StateFlow<CommentFloorState> = _floorState.asStateFlow()
 
+    // 每次更换评论对象时递增，界面据此清掉指向旧评论的回复对象
+    private val _targetVersion = MutableStateFlow(0)
+    val targetVersion: StateFlow<Int> = _targetVersion.asStateFlow()
+
     private var threadId: String = ""
     private var currentTarget: CommentTarget? = null
     private var currentKugouSpecialId: String? = null
@@ -95,8 +99,8 @@ class CommentsSectionController(
         if (this.currentTarget == null && this.threadId == threadId && _commentsState.value is CommentsState.Success) {
             return
         }
-        if ((this.currentTarget != null || this.threadId != threadId) && _floorState.value is CommentFloorState.Error) {
-            closeFloor()
+        if (this.currentTarget != null || this.threadId != threadId) {
+            onTargetChanged()
         }
         this.currentTarget = null
         this.currentKugouSpecialId = null
@@ -117,8 +121,8 @@ class CommentsSectionController(
         if (this.currentTarget == target && _commentsState.value is CommentsState.Success) {
             return
         }
-        if (this.currentTarget != target && _floorState.value is CommentFloorState.Error) {
-            closeFloor()
+        if (this.currentTarget != target) {
+            onTargetChanged()
         }
         this.currentTarget = target
         this.currentKugouSpecialId = null
@@ -127,6 +131,11 @@ class CommentsSectionController(
         this.currentPageNo = 1
         _commentsState.value = CommentsState.Loading(sortType = currentSortType)
         fetchPage(pageNo = 1, sortType = currentSortType, previousCursor = null, append = false)
+    }
+
+    private fun onTargetChanged() {
+        _targetVersion.value++
+        resetTransientUi()
     }
 
     fun retry() {
@@ -559,7 +568,7 @@ class CommentsSectionController(
         _floorState.value = CommentFloorState.Idle
     }
 
-    // 仅重置楼层与输入态，用于重开同一首歌时保留已加载列表
+    // 仅重置楼层与输入态，不动已加载列表
     fun resetTransientUi() {
         closeFloor()
         _composerState.value = CommentComposerState.Idle

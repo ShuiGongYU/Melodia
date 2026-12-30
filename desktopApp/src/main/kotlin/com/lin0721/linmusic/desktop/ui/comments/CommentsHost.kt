@@ -23,6 +23,7 @@ interface CommentsHost {
     val commentsState: StateFlow<CommentsState>
     val composerState: StateFlow<CommentComposerState>
     val floorState: StateFlow<CommentFloorState>
+    val targetVersion: StateFlow<Int>
     val userProfile: StateFlow<UserProfile?>
     val platformAccounts: StateFlow<Map<MusicPlatform, StoredAccount?>> get() = MutableStateFlow(emptyMap())
     val subtitle: String? get() = null
@@ -61,6 +62,7 @@ fun SongCommentController.asCommentsHost(): CommentsHost {
         override val commentsState = controller.commentsState
         override val composerState = controller.composerState
         override val floorState = controller.floorState
+        override val targetVersion = controller.commentTargetVersion
         override val userProfile = controller.userProfile
         override val platformAccounts = controller.platformAccounts
         override val subtitle: String? get() = formatSongCommentSubtitle(controller.activeRequest.value)
@@ -84,6 +86,7 @@ fun PlayerViewModel.asCommentsHost(): CommentsHost = object : CommentsHost {
     override val commentsState = this@asCommentsHost.commentsState
     override val composerState = this@asCommentsHost.composerState
     override val floorState = this@asCommentsHost.floorState
+    override val targetVersion = commentTargetVersion
     override val userProfile = this@asCommentsHost.userProfile
     override val platformAccounts = this@asCommentsHost.platformAccounts
 
@@ -103,6 +106,7 @@ fun PlaylistViewModel.asCommentsHost(): CommentsHost = object : CommentsHost {
     override val commentsState = this@asCommentsHost.commentsState
     override val composerState = this@asCommentsHost.composerState
     override val floorState = this@asCommentsHost.floorState
+    override val targetVersion = commentTargetVersion
     override val userProfile = this@asCommentsHost.userProfile
     override val platformAccounts = this@asCommentsHost.platformAccounts
 

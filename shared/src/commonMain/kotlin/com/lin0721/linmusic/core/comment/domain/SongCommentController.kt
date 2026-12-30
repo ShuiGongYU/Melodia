@@ -63,6 +63,7 @@ class SongCommentController(
     val commentsState: StateFlow<CommentsState> = commentsController.commentsState
     val composerState: StateFlow<CommentComposerState> = commentsController.composerState
     val floorState: StateFlow<CommentFloorState> = commentsController.floorState
+    val commentTargetVersion: StateFlow<Int> = commentsController.targetVersion
 
     val userProfile: StateFlow<UserProfile?> = userPreferences.userProfile.stateIn(
         scope = scope,

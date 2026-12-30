@@ -415,6 +415,7 @@ private fun FullPlayerScreenContent(
     }
     val composerState by viewModel.composerState.collectAsStateWithLifecycle()
     val floorState by viewModel.floorState.collectAsStateWithLifecycle()
+    val commentTargetVersion by viewModel.commentTargetVersion.collectAsStateWithLifecycle()
     LaunchedEffect(floorState is CommentFloorState.Idle, overlays.showCommentFloor) {
         if (viewModel.floorState.value is CommentFloorState.Idle) {
             overlays.showCommentFloor = false
@@ -1706,6 +1707,7 @@ private fun FullPlayerScreenContent(
             neteaseUserId = userProfile?.uid,
             platformAccounts = platformAccounts,
             composerState = composerState,
+            commentTargetVersion = commentTargetVersion,
             commentsBackDismissState = commentsBackDismissState,
             commentFloorBackDismissState = commentFloorBackDismissState,
             viewModel = viewModel,
@@ -2834,6 +2836,7 @@ private fun FullPlayerCommentOverlays(
     neteaseUserId: Long?,
     platformAccounts: Map<MusicPlatform, StoredAccount?>,
     composerState: CommentComposerState,
+    commentTargetVersion: Int,
     commentsBackDismissState: BackDismissState,
     commentFloorBackDismissState: BackDismissState,
     viewModel: PlayerViewModel,
@@ -2862,6 +2865,7 @@ private fun FullPlayerCommentOverlays(
                 commentsState = commentsState,
                 currentUserId = currentCommentUserId,
                 composerState = composerState,
+                targetVersion = commentTargetVersion,
                 onBack = onCloseComments,
                 onSortChange = viewModel::changeCommentSort,
                 onLikeComment = viewModel::likeComment,

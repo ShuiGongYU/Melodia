@@ -567,6 +567,7 @@ class PlayerViewModel(
     val commentsState: StateFlow<CommentsState> = commentsController.commentsState
     val composerState: StateFlow<com.lin0721.linmusic.core.comment.domain.CommentComposerState> = commentsController.composerState
     val floorState: StateFlow<com.lin0721.linmusic.core.comment.domain.CommentFloorState> = commentsController.floorState
+    val commentTargetVersion: StateFlow<Int> = commentsController.targetVersion
 
     val userProfile = userPreferences.userProfile.stateIn(
         scope = viewModelScope,

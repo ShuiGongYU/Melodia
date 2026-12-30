@@ -410,6 +410,7 @@ class PlaylistViewModel(
     val commentsState: StateFlow<CommentsState> = commentsController.commentsState
     val composerState: StateFlow<CommentComposerState> = commentsController.composerState
     val floorState: StateFlow<CommentFloorState> = commentsController.floorState
+    val commentTargetVersion: StateFlow<Int> = commentsController.targetVersion
 
     // 历史日推（每日推荐/听歌排行）浏览状态
     private val _historyRecommendState = MutableStateFlow(HistoryRecommendState())

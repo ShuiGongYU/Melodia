@@ -85,6 +85,7 @@ fun CommentsPanel(
     val userProfile by host.userProfile.collectAsState()
     val platformAccounts by host.platformAccounts.collectAsState()
     val subtitle by host.subtitleFlow.collectAsState(initial = host.subtitle)
+    val targetVersion by host.targetVersion.collectAsState()
     val sessionKey by host.sessionKeyFlow.collectAsState(initial = null)
     var floorOwner by remember { mutableStateOf<CommentItem?>(null) }
     val successState = state as? CommentsState.Success
@@ -93,7 +94,7 @@ fun CommentsPanel(
     val total = state.totalCount ?: 0
     var replyTarget by remember { mutableStateOf<CommentItem?>(null) }
     var deleteTarget by remember { mutableStateOf<CommentItem?>(null) }
-    LaunchedEffect(host, sessionKey) {
+    LaunchedEffect(host, sessionKey, targetVersion) {
         floorOwner = null
         replyTarget = null
         deleteTarget = null

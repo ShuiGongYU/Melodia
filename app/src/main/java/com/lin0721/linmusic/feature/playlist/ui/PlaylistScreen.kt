@@ -229,6 +229,7 @@ fun PlaylistScreen(
     var showCommentFloor by remember { mutableStateOf(false) }
     val composerState by viewModel.composerState.collectAsStateWithLifecycle()
     val floorState by viewModel.floorState.collectAsStateWithLifecycle()
+    val commentTargetVersion by viewModel.commentTargetVersion.collectAsStateWithLifecycle()
     LaunchedEffect(floorState is CommentFloorState.Idle, showCommentFloor) {
         if (viewModel.floorState.value is CommentFloorState.Idle) {
             showCommentFloor = false
@@ -891,6 +892,7 @@ fun PlaylistScreen(
                     commentsState = commentsState,
                     currentUserId = currentCommentUserId,
                     composerState = composerState,
+                    targetVersion = commentTargetVersion,
                     onBack = { showCommentsSheet = false },
                     onSortChange = viewModel::changeCommentSort,
                     onLikeComment = viewModel::likeComment,

@@ -61,6 +61,7 @@ fun CommentFullScreen(
     commentsState: CommentsState,
     currentUserId: Long?,
     composerState: CommentComposerState,
+    targetVersion: Int,
     onBack: () -> Unit,
     onSortChange: (CommentSortType) -> Unit,
     onLikeComment: (CommentItem) -> Unit,
@@ -75,7 +76,7 @@ fun CommentFullScreen(
     songTitle: String? = null,
     songArtist: String? = null
 ) {
-    var replyTarget by remember { mutableStateOf<CommentItem?>(null) }
+    var replyTarget by remember(targetVersion) { mutableStateOf<CommentItem?>(null) }
     val focusRequester = remember { FocusRequester() }
     val focusManager = LocalFocusManager.current
     val c = S.social.comment

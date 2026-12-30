@@ -3,6 +3,7 @@ package com.lin0721.linmusic.core.comment.domain
 import com.lin0721.linmusic.core.comment.data.CommentRepository
 import com.lin0721.linmusic.core.comment.data.FloorCommentsData
 import com.lin0721.linmusic.core.model.CommentItem
+import com.lin0721.linmusic.core.model.CommentUser
 import com.lin0721.linmusic.core.network.AppString
 import com.lin0721.linmusic.core.network.ResourceProvider
 import com.lin0721.linmusic.core.platform.TrackId
@@ -180,6 +181,109 @@ class CommentFloorLifecycleTest {
         repo.succeed(0, 101L)
         runCurrent()
         assertTrue(controller.floorState.value is CommentFloorState.Idle)
+    }
+
+    @Test
+    fun `楼层加载中切歌会关闭楼层且旧响应不再写入`() = runTest {
+        val repo = DeferredRepository()
+        val controller = controller(repo)
+        controller.openFloor(CommentItem(commentId = 10L))
+        runCurrent()
+        controller.load("R_SO_4_2")
+        runCurrent()
+        assertTrue(controller.floorState.value is CommentFloorState.Idle)
+        repo.succeed(0, 101L)
+        runCurrent()
+        assertTrue(controller.floorState.value is CommentFloorState.Idle)
+    }
+
+    @Test
+    fun `QQ楼层加载中切歌会关闭楼层且旧响应不再写入`() = runTest {
+        val repo = DeferredPlatformRepository()
+        val controller = routedController(repo)
+        controller.openFloor(CommentItem(commentId = 10L, commentKey = "old"))
+        runCurrent()
+        controller.loadTarget(CommentTarget.TrackTarget(TrackId.qq("other"), qqSongId = 124L))
+        runCurrent()
+        assertTrue(controller.floorState.value is CommentFloorState.Idle)
+        repo.succeed(0, "101")
+        runCurrent()
+        assertTrue(controller.floorState.value is CommentFloorState.Idle)
+    }
+
+    @Test
+    fun `已加载的楼层切歌后关闭且旧分页不再写入`() = runTest {
+        val repo = DeferredRepository()
+        val controller = controller(repo)
+        controller.openFloor(CommentItem(commentId = 10L))
+        runCurrent()
+        repo.succeed(0, 101L, hasMore = true)
+        runCurrent()
+        controller.loadMoreFloor()
+        runCurrent()
+        controller.load("R_SO_4_2")
+        runCurrent()
+        assertTrue(controller.floorState.value is CommentFloorState.Idle)
+        repo.succeed(1, 102L)
+        runCurrent()
+        assertTrue(controller.floorState.value is CommentFloorState.Idle)
+    }
+
+    @Test
+    fun `QQ已加载的楼层切歌后关闭`() = runTest {
+        val repo = DeferredPlatformRepository()
+        val controller = routedController(repo)
+        controller.openFloor(CommentItem(commentId = 10L, commentKey = "old"))
+        runCurrent()
+        repo.succeed(0, "101")
+        runCurrent()
+        controller.loadTarget(CommentTarget.TrackTarget(TrackId.qq("other"), qqSongId = 124L))
+        runCurrent()
+        assertTrue(controller.floorState.value is CommentFloorState.Idle)
+    }
+
+    @Test
+    fun `重复加载同一首歌不会关闭已打开的楼层`() = runTest {
+        val repo = DeferredRepository()
+        val controller = controller(repo)
+        controller.openFloor(CommentItem(commentId = 10L))
+        runCurrent()
+        repo.succeed(0, 101L)
+        runCurrent()
+        controller.load("R_SO_4_1")
+        runCurrent()
+        assertTrue(controller.floorState.value is CommentFloorState.Success)
+    }
+
+    @Test
+    fun `发送中切歌会恢复输入状态且旧结果不影响新歌`() = runTest {
+        val gate = CompletableDeferred<Result<CommentItem?>>()
+        val repo = object : CommentRepository by FakeCommentRepository() {
+            override fun addComment(threadId: String, content: String) = flow { emit(gate.await()) }
+        }
+        val controller = controller(repo)
+        controller.submitComment("content", CommentUser())
+        runCurrent()
+        assertTrue(controller.composerState.value is CommentComposerState.Submitting)
+        controller.load("R_SO_4_2")
+        runCurrent()
+        assertTrue(controller.composerState.value is CommentComposerState.Idle)
+        gate.complete(Result.failure(IllegalStateException("old request")))
+        runCurrent()
+        assertTrue(controller.composerState.value is CommentComposerState.Idle)
+    }
+
+    @Test
+    fun `仅在更换评论对象时递增版本`() = runTest {
+        val controller = controller(DeferredRepository())
+        val initial = controller.targetVersion.value
+        controller.load("R_SO_4_1")
+        controller.retry()
+        runCurrent()
+        assertEquals(initial, controller.targetVersion.value)
+        controller.load("R_SO_4_2")
+        runCurrent()
+        assertEquals(initial + 1, controller.targetVersion.value)
     }
 
     @Test
