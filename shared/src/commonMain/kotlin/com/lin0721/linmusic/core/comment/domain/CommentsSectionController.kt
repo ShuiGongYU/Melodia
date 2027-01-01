@@ -84,6 +84,8 @@ class CommentsSectionController(
     private var currentKugouSpecialId: String? = null
     private var currentSortType: CommentSortType = CommentSortType.RECOMMEND
     private var currentPageNo: Int = 1
+    // 主列表请求代次：切歌/复位/切排序（包括命中缓存）后，即使目标重新相同，迟到响应也不能写回。
+    private var pageRequestGeneration: Long = 0L
     // 楼层打开、关闭或复位后，旧请求不能覆盖当前楼层与分页游标。
     private var floorRequestToken: Long = 0L
     private var currentFloorPageNo: Int = 1
@@ -134,6 +136,7 @@ class CommentsSectionController(
     }
 
     private fun onTargetChanged() {
+        pageRequestGeneration++
         _targetVersion.value++
         resetTransientUi()
     }
@@ -153,6 +156,7 @@ class CommentsSectionController(
 
     fun changeSort(sortType: CommentSortType) {
         if (sortType == currentSortType) return
+        pageRequestGeneration++
         currentSortType = sortType
         val cached = sortCache[sortType]
         if (cached != null) {
@@ -168,6 +172,7 @@ class CommentsSectionController(
     }
 
     private fun fetchPage(pageNo: Int, sortType: CommentSortType, previousCursor: String?, append: Boolean) {
+        val requestGeneration = ++pageRequestGeneration
         if (!append && _commentsState.value !is CommentsState.Loading) {
             val lastTotal = (_commentsState.value as? CommentsState.Success)?.total
                 ?: _commentsState.value.totalCount
@@ -185,7 +190,7 @@ class CommentsSectionController(
         if (requestTarget != null && router != null) {
             scope.launch {
                 router.getComments(requestTarget, pageNo, PAGE_SIZE, cursor, sortType).collect { result ->
-                    if (requestTarget != currentTarget || sortType != currentSortType) return@collect
+                    if (requestGeneration != pageRequestGeneration || requestTarget != currentTarget || sortType != currentSortType) return@collect
                     result.onSuccess { data ->
                         currentPageNo = pageNo
                         if (!data.kugouSpecialId.isNullOrBlank()) {
@@ -243,8 +248,8 @@ class CommentsSectionController(
 
         scope.launch {
             repository.getCommentsV2(requestThreadId, pageNo, PAGE_SIZE, cursor, sortType).collect { result ->
-                // 请求发出后 threadId 变了（切歌）或排序又被切换过，说明这次响应已经过期，丢弃不覆盖当前状态
-                if (requestTarget != currentTarget || requestThreadId != threadId || sortType != currentSortType) return@collect
+                // 代次同时覆盖 A→B→A、排序切回和同目标的新请求，不能只比较 threadId/排序。
+                if (requestGeneration != pageRequestGeneration || requestTarget != currentTarget || requestThreadId != threadId || sortType != currentSortType) return@collect
                 result.onSuccess { data ->
                     currentPageNo = pageNo
                     val previous = if (append) _commentsState.value as? CommentsState.Success else null
@@ -576,6 +581,7 @@ class CommentsSectionController(
 
     // 切歌或关闭弹层时复位状态，避免异步解析期间残留上一首的列表、错误或楼层
     fun reset() {
+        pageRequestGeneration++
         threadId = ""
         currentTarget = null
         currentKugouSpecialId = null
