@@ -161,7 +161,15 @@ class CommentsSectionController(
         val cached = sortCache[sortType]
         if (cached != null) {
             currentPageNo = cached.pageNo
-            _commentsState.value = cached.state
+            // 点赞/发评/删评等可在分页尚未返回时保存列表快照；切回缓存后旧分页已失效。
+            // 保留当时的评论、页号和游标，只清理已失效的加载状态。
+            val restored = if (cached.state.isLoadingMore) {
+                cached.state.copy(isLoadingMore = false, loadMoreError = null)
+            } else {
+                cached.state
+            }
+            sortCache[sortType] = cached.copy(state = restored)
+            _commentsState.value = restored
         } else {
             val lastTotal = (_commentsState.value as? CommentsState.Success)?.total
                 ?: _commentsState.value.totalCount
