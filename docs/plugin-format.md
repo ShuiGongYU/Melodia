@@ -52,7 +52,7 @@
 | `kind` | format 2；`sandbox`（默认）或 `native`（桌面端原生插件，见「原生插件」一节） |
 | `main` | format 2；原生插件必需，入口类的完整类名 |
 | `platforms` | format 2；可选，`desktop`、`android`，不写表示所有平台。不包含当前平台时拒绝导入，未知平台会被忽略并提示 |
-| `apiVersion` | format 2；写成 `1.0`，沙盒插件可选，原生插件必需。主版本必须与应用一致，次版本不能高于应用，否则拒绝导入。当前应用提供 `1.13` |
+| `apiVersion` | format 2；写成 `1.0`，沙盒插件可选，原生插件必需。主版本必须与应用一致，次版本不能高于应用，否则拒绝导入。当前应用提供 `1.14` |
 
 format 1 的插件继续有效，其中的 `kind`、`platforms`、`apiVersion` 会被忽略。
 
@@ -428,6 +428,25 @@ API 1.5 起，区域的值也可以写成带 `layout` 字段的对象，用来�
 | `sourceLabel` | 播放来源，点击打开来源歌单（Android 全屏页，API 1.5） | |
 
 `size` 取 `small`、`medium`、`large`。没写 `buttons` 时使用该区域的全部按钮，但 API 1.6 新增的 `playMode`、`sleepTimer`、`comments`、`lyrics` 需要写明才会出现。
+
+### Android 操作按钮行（API 1.14）
+
+`android.fullPlayer`、`android.fullPlayerWide` 和 `android.lyrics` 的 `actions` 支持固定按钮和排列方式。
+
+```json
+{
+  "type": "actions",
+  "buttons": ["sleepTimer", "comments", "share"],
+  "fixed": true,
+  "width": "100%",
+  "arrange": "spaceBetween"
+}
+```
+
+- 显式提供 `buttons` 数组时默认固定按钮和顺序，不追加播客倍速按钮。省略 `buttons` 或指定 `fixed: false` 时跟随用户的工具行配置。此规则也适用于旧版 Android 插件，无须更新清单。
+- `arrange` 与 `row` 相同。要铺满父容器，请写 `width: "100%"`。`spacing` 默认为 4 dp，范围 0–64 dp，三种 `space…` 排列会自动分配间距。
+- `size` 控制图标按钮大小。小、中、大分别为 32、40、50 dp，默认中号。音质和倍速文字按钮沿用宿主的尺寸。
+- API 1.13 及以下的 Android 操作行保持原有间距、排列和尺寸。
 
 ### 播放状态绑定
 

@@ -121,6 +121,10 @@ class PlayerButtonLayoutTest {
             )
         )
 
+        val fixed = listOf("sleepTimer", "comments", "share")
+        assertEquals(fixed, PlayerButtonLayout.resolveActionButtons(fixed, config, fixed = true))
+        assertEquals(listOf("queue"), PlayerButtonLayout.resolveActionButtons(listOf("queue"), config, fixed = true))
+
         val normal = PlayerButtonLayout.resolveActionButtons(listOf("device", "queue", "share"), config)
         assertEquals(listOf("comments", "queue"), normal)
 
@@ -134,7 +138,9 @@ class PlayerButtonLayoutTest {
     @Test
     fun `未自定义时插件工具行保持原样内置布局走默认列表`() {
         val pluginButtons = listOf("device", "queue", "share", "quality", "more")
-        assertEquals(pluginButtons, PlayerButtonLayout.resolveActionButtons(pluginButtons, PlayerButtonLayout.DEFAULT))
+        assertEquals(pluginButtons, PlayerButtonLayout.resolveActionButtons(pluginButtons, PlayerButtonLayout.DEFAULT, fixed = true))
+        assertEquals(listOf("device", "quality", "share", "queue"),
+            PlayerButtonLayout.resolveActionButtons(pluginButtons, PlayerButtonLayout.DEFAULT, fixed = false))
         assertEquals(
             listOf("device", "quality", "share", "queue"),
             PlayerButtonLayout.resolveActionButtons(emptyList(), PlayerButtonLayout.DEFAULT)

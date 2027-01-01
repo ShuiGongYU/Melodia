@@ -200,6 +200,7 @@ data class PlayerLayoutNode(
     val timeFormat: TimeFormat = TimeFormat.POSITION,
     // controls / actions 的按钮及顺序
     val buttons: List<String> = emptyList(),
+    val fixedActions: Boolean = false,
     val size: LayoutSize = LayoutSize.MEDIUM,
     val text: String = "",
     val textStyle: LayoutTextStyle = LayoutTextStyle.BODY,
@@ -399,6 +400,7 @@ enum class PlayerLayoutArea(
         const val EXTENDED_API_MINOR = 12
         // 桌面歌词页扩展接口起始的 API 次版本
         const val DESKTOP_EXTENDED_API_MINOR = 13
+        const val ACTION_ROW_API_MINOR = 14
 
         fun fromKey(key: String): PlayerLayoutArea? = entries.firstOrNull { it.key == key }
     }
@@ -497,7 +499,12 @@ object PlayerLayoutParser {
         val node = parseTree(
             root, area.componentsFor(apiMinor), area.label, area.controlButtons, area.actionButtons,
             area.defaultControlButtons, area.defaultActionButtons, playerBindings = true, styles = styles,
-            hostActions = area.hostActions, extended = apiMinor >= PlayerLayoutArea.EXTENDED_API_MINOR, glowArea = area.supportsGlow(apiMinor)
+            hostActions = area.hostActions, extended = apiMinor >= PlayerLayoutArea.EXTENDED_API_MINOR, glowArea = area.supportsGlow(apiMinor),
+            androidActionApi = when (area) {
+                PlayerLayoutArea.ANDROID_FULL_PLAYER, PlayerLayoutArea.ANDROID_FULL_PLAYER_WIDE,
+                PlayerLayoutArea.ANDROID_LYRICS -> apiMinor
+                else -> null
+            }
         )
         if (node !is PlayerLayoutParseResult.Success) return node
         area.missingRequired(node.root)?.let { return PlayerLayoutParseResult.Failure(it) }
@@ -549,7 +556,8 @@ object PlayerLayoutParser {
         hostActions: Set<HostAction> = emptySet(),
         // API 1.12 起的节点字段与颜色表达式
         extended: Boolean = false,
-        glowArea: Boolean = false
+        glowArea: Boolean = false,
+        androidActionApi: Int? = null
     ): PlayerLayoutParseResult {
         val warnings = mutableListOf<String>()
         var count = 0
@@ -584,6 +592,17 @@ object PlayerLayoutParser {
                     children = children.take(MAX_PAGES)
                 }
             }
+            val androidActions = type == LayoutNodeType.ACTIONS && androidActionApi != null
+            val legacyActions = androidActions && (androidActionApi ?: 0) < PlayerLayoutArea.ACTION_ROW_API_MINOR
+            // 旧插件也可能把每个按钮放在独立的 actions 中，不能把整行用户配置填进每个槽位。
+            val explicitActions = androidActions && obj["buttons"] is JsonArray
+            val fixedActions = if (androidActions && "fixed" in obj) {
+                val value = (obj["fixed"] as? JsonPrimitive)?.takeUnless { it.isString }?.booleanOrNull
+                if (value == null || (value && !explicitActions)) {
+                    warnings += "actions.fixed 需要布尔值，固定时须显式提供 buttons，已忽略"
+                }
+                explicitActions && value != false
+            } else explicitActions
             val buttons = when (type) {
                 LayoutNodeType.CONTROLS -> buttons(obj, controlButtons, "播放控制", warnings) ?: defaultControls
                 LayoutNodeType.ACTIONS -> buttons(obj, actionButtons, "操作按钮", warnings) ?: defaultActions
@@ -615,7 +634,8 @@ object PlayerLayoutParser {
                 type = type,
                 children = children,
                 padding = padding(obj["padding"], warnings),
-                spacing = obj.float("spacing")?.coerceIn(0f, MAX_SPACING) ?: 0f,
+                spacing = if (legacyActions) 4f else obj.float("spacing")?.coerceIn(0f, MAX_SPACING)
+                    ?: if (androidActions) 4f else 0f,
                 align = enumValue(obj, "align", LayoutAlign::fromKey, warnings) ?: LayoutAlign.START,
                 weight = obj.float("weight")?.coerceIn(MIN_WEIGHT, MAX_WEIGHT),
                 width = obj.float("width")?.coerceIn(0f, MAX_DIMENSION),
@@ -626,7 +646,7 @@ object PlayerLayoutParser {
                 maxWidth = obj.float("maxWidth")?.coerceIn(0f, MAX_DIMENSION),
                 minHeight = obj.float("minHeight")?.coerceIn(0f, MAX_DIMENSION),
                 maxHeight = obj.float("maxHeight")?.coerceIn(0f, MAX_DIMENSION),
-                arrange = enumValue(obj, "arrange", LayoutArrange::fromKey, warnings),
+                arrange = if (legacyActions) null else enumValue(obj, "arrange", LayoutArrange::fromKey, warnings),
                 alignSelf = enumValue(obj, "alignSelf", LayoutPosition::fromKey, warnings),
                 offsetX = offset?.first ?: 0f,
                 offsetY = offset?.second ?: 0f,
@@ -672,7 +692,8 @@ object PlayerLayoutParser {
                     TimeFormat.POSITION
                 },
                 buttons = buttons,
-                size = enumValue(obj, "size", LayoutSize::fromKey, warnings) ?: LayoutSize.MEDIUM,
+                fixedActions = fixedActions,
+                size = if (legacyActions) LayoutSize.MEDIUM else enumValue(obj, "size", LayoutSize::fromKey, warnings) ?: LayoutSize.MEDIUM,
                 text = text,
                 textStyle = enumValue(obj, "style", LayoutTextStyle::fromKey, warnings) ?: LayoutTextStyle.BODY,
                 maxLines = obj.int("lines")?.coerceIn(1, MAX_LINES) ?: 1,

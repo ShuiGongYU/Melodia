@@ -49,6 +49,7 @@ import com.lin0721.linmusic.core.plugin.PlayerBindingState
 import com.lin0721.linmusic.core.plugin.PlayerLayoutNode
 import com.lin0721.linmusic.core.plugin.PlayerLayoutSpec
 import com.lin0721.linmusic.core.plugin.PlayerLayoutView
+import com.lin0721.linmusic.core.plugin.horizontalArrangement
 import com.lin0721.linmusic.core.plugin.layoutShape
 import com.lin0721.linmusic.core.plugin.resolve
 import com.lin0721.linmusic.core.ui.components.CoverPreviewBounds
@@ -342,6 +343,9 @@ class FullPlayerLayoutParts(
                 onDislikeNotSupported = onDislikeNotSupported
             )
             LayoutNodeType.ACTIONS -> PlayerActionRow(
+                fixed = node.fixedActions,
+                arrangement = node.horizontalArrangement(),
+                iconScale = node.size.scale,
                 buttons = node.buttons,
                 onOutputDeviceClick = onOutputDeviceClick,
                 onQueueClick = onQueueClick,
