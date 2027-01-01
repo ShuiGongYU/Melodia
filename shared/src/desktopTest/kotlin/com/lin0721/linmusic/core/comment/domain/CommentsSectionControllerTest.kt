@@ -201,6 +201,129 @@ class CommentsSectionControllerTest {
         assertEquals(202L, (controller.commentsState.value as CommentsState.Success).comments.single().commentId)
     }
 
+    private suspend fun TestScope.assertMutatedBusyCacheCanPage(
+        delete: Boolean,
+        oldPageFails: Boolean
+    ) {
+        data class PendingPage(
+            val page: Int, val cursor: String, val sort: CommentSortType,
+            val deferred: CompletableDeferred<Result<CommentsV2Data>>
+        )
+        val pending = mutableListOf<PendingPage>()
+        val fake = FakeCommentRepository().apply {
+            addCommentResult = Result.success(CommentItem(commentId = 303L))
+        }
+        val repository = object : CommentRepository by fake {
+            override fun getCommentsV2(
+                threadId: String, pageNo: Int, pageSize: Int, cursor: String, sortType: CommentSortType
+            ): Flow<Result<CommentsV2Data>> = flow {
+                val result = CompletableDeferred<Result<CommentsV2Data>>()
+                pending += PendingPage(pageNo, cursor, sortType, result)
+                emit(result.await())
+            }
+        }
+        val controller = CommentsSectionController(
+            scope = this, repository = repository, onToast = {}, resourceProvider = fakeResourceProvider
+        )
+        fun page(ids: List<Long>, total: Int, cursor: String, more: Boolean = true) =
+            Result.success(CommentsV2Data(
+                comments = ids.map { CommentItem(commentId = it) }, totalCount = total,
+                hasMore = more, cursor = cursor
+            ))
+        controller.load("R_SO_4_10")
+        runCurrent()
+        pending[0].deferred.complete(page(listOf(111L), 2, "rec"))
+        runCurrent()
+        controller.changeSort(CommentSortType.LATEST)
+        runCurrent()
+        pending[1].deferred.complete(page(listOf(201L, 202L), 2, "latest-1"))
+        runCurrent()
+        controller.loadMore()
+        runCurrent()
+        assertEquals(2, pending[2].page)
+        assertEquals("latest-1", pending[2].cursor)
+        assertTrue((controller.commentsState.value as CommentsState.Success).isLoadingMore)
+        if (delete) controller.deleteComment(CommentItem(commentId = 201L))
+        else controller.submitComment("new", testAuthor)
+        runCurrent()
+        val expected = if (delete) listOf(202L) else listOf(303L, 201L, 202L)
+        val total = if (delete) 1 else 3
+        val mutated = controller.commentsState.value as CommentsState.Success
+        assertEquals(expected, mutated.comments.map { it.commentId })
+        assertEquals(total, mutated.total)
+        // 发评/删评必须真实发生在分页仍在途时，使忙状态写入缓存。
+        assertTrue(mutated.isLoadingMore)
+        controller.changeSort(CommentSortType.RECOMMEND)
+        controller.changeSort(CommentSortType.LATEST)
+        runCurrent()
+        assertEquals(3, pending.size)
+        val restored = controller.commentsState.value as CommentsState.Success
+        assertEquals(expected, restored.comments.map { it.commentId })
+        assertEquals(total, restored.total)
+        assertEquals("latest-1", restored.cursor)
+        assertTrue(restored.hasMore)
+        assertFalse(restored.isLoadingMore)
+        assertEquals(null, restored.loadMoreError)
+        // 旧分页迟到（成功或失败）不得覆盖已恢复的快照。
+        val oldResult = if (oldPageFails) Result.failure(AppError.NetworkError) else page(listOf(999L), 999, "old")
+        pending[2].deferred.complete(oldResult)
+        runCurrent()
+        assertEquals(restored, controller.commentsState.value)
+        controller.loadMore()
+        runCurrent()
+        assertEquals(4, pending.size)
+        assertEquals(2, pending[3].page)
+        assertEquals("latest-1", pending[3].cursor)
+        assertEquals(CommentSortType.LATEST, pending[3].sort)
+        pending[3].deferred.complete(page(listOf(404L), total, "latest-2", more = false))
+        advanceUntilIdle()
+        val final = controller.commentsState.value as CommentsState.Success
+        assertEquals(expected + 404L, final.comments.map { it.commentId })
+        assertEquals("latest-2", final.cursor)
+        assertFalse(final.isLoadingMore)
+        assertEquals(null, final.loadMoreError)
+    }
+
+    @Test
+    fun `分页中发评后切回忙缓存旧成功无效且可继续分页`() = runTest {
+        assertMutatedBusyCacheCanPage(delete = false, oldPageFails = false)
+    }
+
+    @Test
+    fun `分页中乐观删评后切回忙缓存旧失败无效且可继续分页`() = runTest {
+        assertMutatedBusyCacheCanPage(delete = true, oldPageFails = true)
+    }
+
+    @Test
+    fun `同一有效主列表请求可多次发射且同排序无操作不会失效`() = runTest {
+        val next = CompletableDeferred<Unit>()
+        var requestCount = 0
+        val repository = object : CommentRepository by FakeCommentRepository() {
+            override fun getCommentsV2(
+                threadId: String, pageNo: Int, pageSize: Int, cursor: String, sortType: CommentSortType
+            ): Flow<Result<CommentsV2Data>> = flow {
+                requestCount++
+                emit(Result.success(CommentsV2Data(comments = listOf(CommentItem(commentId = 10L)))))
+                next.await()
+                emit(Result.success(CommentsV2Data(comments = listOf(CommentItem(commentId = 20L)))))
+            }
+        }
+        val controller = CommentsSectionController(
+            scope = this, repository = repository, onToast = {}, resourceProvider = fakeResourceProvider
+        )
+        controller.load("R_SO_4_10")
+        runCurrent()
+        assertEquals(10L, (controller.commentsState.value as CommentsState.Success).comments.single().commentId)
+        controller.changeSort(CommentSortType.RECOMMEND)
+        controller.load("R_SO_4_10")
+        runCurrent()
+        assertEquals(1, requestCount)
+        next.complete(Unit)
+        advanceUntilIdle()
+        assertEquals(20L, (controller.commentsState.value as CommentsState.Success).comments.single().commentId)
+        assertEquals(1, requestCount)
+    }
+
     @Test
     fun `load成功后状态为Success且带上第一页游标信息`() = runTest {
         val repository = FakeCommentRepository().apply {
