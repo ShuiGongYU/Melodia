@@ -24,6 +24,10 @@ import com.lin0721.linmusic.core.platform.repository.UnifiedFloorCommentsPage
 import com.lin0721.linmusic.core.source.MusicPlatform
 import com.lin0721.linmusic.core.qq.anonymousQqCommentService
 import com.lin0721.linmusic.core.qq.qqCommentListResponse
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.test.runCurrent
+import com.lin0721.linmusic.core.comment.data.CommentRepository
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.TestScope
@@ -52,6 +56,150 @@ class CommentsSectionControllerTest {
             onToast = {},
             resourceProvider = fakeResourceProvider
         )
+
+    @Test
+    fun `A切B再返回A时初次打开A的迟到主列表不得覆盖最新A`() = runTest {
+        val pending = mutableListOf<Pair<String, CompletableDeferred<Result<CommentsV2Data>>>>()
+        val repository = object : CommentRepository by FakeCommentRepository() {
+            override fun getCommentsV2(
+                threadId: String, pageNo: Int, pageSize: Int, cursor: String, sortType: CommentSortType
+            ): Flow<Result<CommentsV2Data>> = flow {
+                val result = CompletableDeferred<Result<CommentsV2Data>>()
+                pending += threadId to result
+                emit(result.await())
+            }
+        }
+        val controller = CommentsSectionController(
+            scope = this, repository = repository, onToast = {}, resourceProvider = fakeResourceProvider
+        )
+        controller.load("R_SO_4_10")
+        runCurrent()
+        controller.reset()
+        controller.load("R_SO_4_20")
+        runCurrent()
+        controller.reset()
+        controller.load("R_SO_4_10")
+        runCurrent()
+        assertEquals(listOf("R_SO_4_10", "R_SO_4_20", "R_SO_4_10"), pending.map { it.first })
+        fun page(id: Long) = Result.success(CommentsV2Data(comments = listOf(CommentItem(commentId = id))))
+        pending[2].second.complete(page(333L))
+        runCurrent()
+        assertEquals(333L, (controller.commentsState.value as CommentsState.Success).comments.single().commentId)
+        pending[1].second.complete(page(222L))
+        runCurrent()
+        assertEquals(333L, (controller.commentsState.value as CommentsState.Success).comments.single().commentId)
+        pending[0].second.complete(page(111L))
+        advanceUntilIdle()
+        assertEquals(333L, (controller.commentsState.value as CommentsState.Success).comments.single().commentId)
+    }
+
+    @Test
+    fun `QQ平台主列表先A后B再A时旧A不得覆盖新A`() = runTest {
+        val pending = mutableListOf<Pair<CommentTarget, CompletableDeferred<Result<UnifiedCommentsPage>>>>()
+        val repository = object : PlatformCommentRepository by RecordingQqRepository() {
+            override fun getComments(
+                target: CommentTarget, pageNo: Int, pageSize: Int, cursor: String, sortType: CommentSortType
+            ): Flow<Result<UnifiedCommentsPage>> = flow {
+                val result = CompletableDeferred<Result<UnifiedCommentsPage>>()
+                pending += target to result
+                emit(result.await())
+            }
+        }
+        val controller = CommentsSectionController(
+            scope = this, repository = FakeCommentRepository(), onToast = {}, resourceProvider = fakeResourceProvider,
+            platformCommentRouter = PlatformCommentRouter(mapOf(MusicPlatform.QQ to repository))
+        )
+        val a = CommentTarget.TrackTarget(TrackId.qq("a"), qqSongId = 10L)
+        val b = CommentTarget.TrackTarget(TrackId.qq("b"), qqSongId = 20L)
+        controller.loadTarget(a)
+        runCurrent()
+        controller.loadTarget(b)
+        runCurrent()
+        controller.loadTarget(a)
+        runCurrent()
+        assertEquals(listOf(a, b, a), pending.map { it.first })
+        fun page(id: String) = Result.success(UnifiedCommentsPage(listOf(UnifiedComment(id = id, platform = MusicPlatform.QQ))))
+        pending[2].second.complete(page("333"))
+        runCurrent()
+        assertEquals(333L, (controller.commentsState.value as CommentsState.Success).comments.single().commentId)
+        pending[1].second.complete(page("222"))
+        pending[0].second.complete(page("111"))
+        advanceUntilIdle()
+        assertEquals(333L, (controller.commentsState.value as CommentsState.Success).comments.single().commentId)
+    }
+
+    @Test
+    fun `切回已缓存排序后拒绝旧分页且允许重新分页`() = runTest {
+        val pending = mutableListOf<Pair<Pair<Int, CommentSortType>, CompletableDeferred<Result<CommentsV2Data>>>>()
+        val repository = object : CommentRepository by FakeCommentRepository() {
+            override fun getCommentsV2(
+                threadId: String, pageNo: Int, pageSize: Int, cursor: String, sortType: CommentSortType
+            ): Flow<Result<CommentsV2Data>> = flow {
+                val result = CompletableDeferred<Result<CommentsV2Data>>()
+                pending += (pageNo to sortType) to result
+                emit(result.await())
+            }
+        }
+        val controller = CommentsSectionController(
+            scope = this, repository = repository, onToast = {}, resourceProvider = fakeResourceProvider
+        )
+        fun page(id: Long, more: Boolean = false) =
+            Result.success(CommentsV2Data(comments = listOf(CommentItem(commentId = id)), hasMore = more, cursor = "next"))
+        controller.load("R_SO_4_10")
+        runCurrent()
+        pending[0].second.complete(page(101L, more = true))
+        runCurrent()
+        controller.loadMore()
+        runCurrent()
+        controller.changeSort(CommentSortType.LATEST)
+        runCurrent()
+        pending[2].second.complete(page(202L))
+        runCurrent()
+        controller.changeSort(CommentSortType.RECOMMEND)
+        runCurrent()
+        assertEquals(3, pending.size) // 缓存命中不重复请求
+        pending[1].second.complete(page(102L)) // 旧排序的分页迟到
+        runCurrent()
+        val cached = controller.commentsState.value as CommentsState.Success
+        assertEquals(listOf(101L), cached.comments.map { it.commentId })
+        assertTrue(cached.hasMore)
+        assertFalse(cached.isLoadingMore)
+        controller.loadMore()
+        runCurrent()
+        assertEquals(2 to CommentSortType.RECOMMEND, pending[3].first)
+        pending[3].second.complete(page(103L))
+        advanceUntilIdle()
+        assertEquals(listOf(101L, 103L), (controller.commentsState.value as CommentsState.Success).comments.map { it.commentId })
+    }
+
+    @Test
+    fun `同目标重试的旧失败被丢弃当前请求仍可更新`() = runTest {
+        val pending = mutableListOf<CompletableDeferred<Result<CommentsV2Data>>>()
+        val repository = object : CommentRepository by FakeCommentRepository() {
+            override fun getCommentsV2(
+                threadId: String, pageNo: Int, pageSize: Int, cursor: String, sortType: CommentSortType
+            ): Flow<Result<CommentsV2Data>> = flow {
+                val result = CompletableDeferred<Result<CommentsV2Data>>()
+                pending += result
+                emit(result.await())
+            }
+        }
+        val controller = CommentsSectionController(
+            scope = this, repository = repository, onToast = {}, resourceProvider = fakeResourceProvider
+        )
+        controller.load("R_SO_4_10")
+        runCurrent()
+        controller.retry()
+        runCurrent()
+        pending[0].complete(Result.failure(AppError.NetworkError))
+        runCurrent()
+        assertTrue(controller.commentsState.value is CommentsState.Loading)
+        // 同一次请求不可因重复选择当前排序而失效。
+        controller.changeSort(CommentSortType.RECOMMEND)
+        pending[1].complete(Result.success(CommentsV2Data(comments = listOf(CommentItem(commentId = 202L)))))
+        advanceUntilIdle()
+        assertEquals(202L, (controller.commentsState.value as CommentsState.Success).comments.single().commentId)
+    }
 
     @Test
     fun `load成功后状态为Success且带上第一页游标信息`() = runTest {
