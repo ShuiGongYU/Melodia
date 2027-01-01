@@ -20,6 +20,31 @@ data class SongCommentRequest(
 
 object SongCommentRequests {
 
+    data class PlayerSelection(val matchedQueueItem: QueueItem?, val isCurrentPodcast: Boolean) {
+        fun openComments(openSong: (SongCommentRequest) -> Unit, openLegacy: () -> Unit) {
+            val request = matchedQueueItem?.takeUnless { isCurrentPodcast }?.let(SongCommentRequests::fromQueueItem)
+            if (request != null) openSong(request) else openLegacy()
+        }
+    }
+
+    // 保留播放器原本以屏幕 mediaId 匹配队列的规则，播放器状态先于画面更新时不误选下一首。
+    fun selectPlayerTrack(
+        displayedMediaId: String,
+        currentQueueItem: QueueItem?,
+        queue: List<QueueItem>,
+        isPlayingPodcast: Boolean
+    ): PlayerSelection {
+        val currentTrackSongId = displayedMediaId.toLongOrNull()
+        val matchedQueueItem = currentQueueItem?.takeIf { it.songId.toString() == displayedMediaId }
+            ?: currentTrackSongId?.let { id -> queue.firstOrNull { it.songId == id } }
+        val isCurrentPodcast = if (matchedQueueItem != null) {
+            matchedQueueItem.radioId > 0L || (currentQueueItem?.songId == matchedQueueItem.songId && isPlayingPodcast)
+        } else {
+            isPlayingPodcast
+        }
+        return PlayerSelection(matchedQueueItem, isCurrentPodcast)
+    }
+
     fun fromTrack(
         track: Track,
         unified: UnifiedTrack? = null,

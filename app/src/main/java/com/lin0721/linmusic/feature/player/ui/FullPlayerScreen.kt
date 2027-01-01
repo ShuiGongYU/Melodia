@@ -44,6 +44,8 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.gestures.scrollBy
+import com.lin0721.linmusic.LocalOpenSongComments
+import com.lin0721.linmusic.core.comment.domain.SongCommentRequests
 import com.lin0721.linmusic.core.comment.domain.CommentComposerState
 import com.lin0721.linmusic.core.comment.domain.CommentFloorState
 import com.lin0721.linmusic.core.comment.ui.CommentFloorScreen
@@ -751,12 +753,16 @@ private fun FullPlayerScreenContent(
     // 未匹配云端的本地歌曲只有负数占位 id，没有可复制的链接；播客同样不生成歌曲链接
     // 切歌瞬间 currentQueueItem 可能先于 currentTrack 更新，按 mediaId 匹配避免链接错配
     val currentTrackSongId = currentTrack.mediaId.toLongOrNull()
-    val matchedQueueItem = currentQueueItem?.takeIf { it.songId.toString() == currentTrack.mediaId }
-        ?: currentTrackSongId?.let { id -> queue.firstOrNull { it.songId == id } }
-    val isCurrentPodcast = if (matchedQueueItem != null) {
-        matchedQueueItem.radioId > 0L || (currentQueueItem?.songId == matchedQueueItem.songId && podcast.isPodcast)
-    } else {
-        podcast.isPodcast
+    val playerSelection = SongCommentRequests.selectPlayerTrack(currentTrack.mediaId, currentQueueItem, queue, podcast.isPodcast)
+    val matchedQueueItem = playerSelection.matchedQueueItem
+    val isCurrentPodcast = playerSelection.isCurrentPodcast
+    val openSongComments = LocalOpenSongComments.current
+    // 阅读目标来自点击时看到的曲目；播放器中的评论预览仍跟随播放队列。
+    val openVisibleSongComments: () -> Unit = {
+        playerSelection.openComments(
+            openSong = openSongComments,
+            openLegacy = { overlays.showCommentsSheet = true }
+        )
     }
     val aiGuideTrack = matchedQueueItem?.toAiGuideTrack()?.takeIf { !isCurrentPodcast }
     val aiGuideAvailable = aiGuideConfig.isConfigured && aiGuideTrack != null
@@ -1082,7 +1088,7 @@ private fun FullPlayerScreenContent(
             lyricsCoverColors = lyricsCoverColors,
             sleepTimerActive = sleepTimerRemaining > 0L,
             onSleepTimerClick = { overlays.showTimerSheet = true },
-            onCommentsClick = { overlays.showCommentsSheet = true },
+            onCommentsClick = openVisibleSongComments,
             personalFmMode = personalFmMode,
             onPersonalFmModeClick = if (canSwitchFmMode) ({ overlays.showPersonalFmModeSheet = true }) else null,
             onTrashFm = viewModel::trashCurrentFmSong,
@@ -1405,7 +1411,7 @@ private fun FullPlayerScreenContent(
                         onToggleIntelligence = viewModel.playerManager::toggleIntelligence,
                         sleepTimerActive = sleepTimerRemaining > 0L,
                         onSleepTimerClick = { overlays.showTimerSheet = true },
-                        onCommentsClick = { overlays.showCommentsSheet = true },
+                        onCommentsClick = openVisibleSongComments,
                         onLyricsClick = { openFullScreenLyrics(false) },
                         onDislikeNotSupported = onDislikeNotSupported,
                         dynamicCoverProgressProvider = { dynamicCoverProgress.value },
@@ -1460,7 +1466,7 @@ private fun FullPlayerScreenContent(
                             isLyricsFullScreen = false
                             onOpenAiGuideSettings()
                         },
-                        onCommentsClick = { overlays.showCommentsSheet = true },
+                        onCommentsClick = openVisibleSongComments,
                         onRetryComments = viewModel::retryComments,
                         onFollowArtistClick = { artistId -> viewModel.toggleArtistFollow(artistId) },
                         onArtistClick = cardArtistClick,
