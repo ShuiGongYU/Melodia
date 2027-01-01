@@ -324,6 +324,207 @@ class CommentsSectionControllerTest {
         assertEquals(1, requestCount)
     }
 
+    private suspend fun TestScope.assertDelayedDeleteFailure(
+        roundTrip: Boolean,
+        failureBeforePage: Boolean,
+        oldPageFails: Boolean,
+        startFreshPageBeforeRollback: Boolean = false,
+        freshPageFinishesBeforeRollback: Boolean = false
+    ) {
+        data class PendingPage(
+            val page: Int, val cursor: String, val sort: CommentSortType,
+            val deferred: CompletableDeferred<Result<CommentsV2Data>>
+        )
+        val pending = mutableListOf<PendingPage>()
+        val deletion = CompletableDeferred<Result<Unit>>()
+        val fake = FakeCommentRepository().apply { addCommentResult = Result.success(CommentItem(commentId = 303L)) }
+        val repository = object : CommentRepository by fake {
+            override fun getCommentsV2(
+                threadId: String, pageNo: Int, pageSize: Int, cursor: String, sortType: CommentSortType
+            ): Flow<Result<CommentsV2Data>> = flow {
+                val result = CompletableDeferred<Result<CommentsV2Data>>()
+                pending += PendingPage(pageNo, cursor, sortType, result)
+                emit(result.await())
+            }
+            override fun deleteComment(threadId: String, commentId: Long): Flow<Result<Unit>> = flow {
+                emit(deletion.await())
+            }
+        }
+        val controller = CommentsSectionController(
+            scope = this, repository = repository, onToast = {}, resourceProvider = fakeResourceProvider
+        )
+        fun page(ids: List<Long>, total: Int, cursor: String, more: Boolean = true) =
+            Result.success(CommentsV2Data(
+                comments = ids.map { CommentItem(commentId = it) }, totalCount = total,
+                hasMore = more, cursor = cursor
+            ))
+        fun visible() = controller.commentsState.value as CommentsState.Success
+        controller.load("R_SO_4_10")
+        runCurrent()
+        pending[0].deferred.complete(page(listOf(111L, 201L), 2, "rec"))
+        runCurrent()
+        controller.changeSort(CommentSortType.LATEST)
+        runCurrent()
+        pending[1].deferred.complete(page(listOf(201L, 202L), 2, "latest-1"))
+        runCurrent()
+        controller.loadMore()
+        runCurrent()
+        controller.deleteComment(CommentItem(commentId = 201L))
+        runCurrent()
+        // 删评失败回滚时不得抹去之后一次已成功的发评。
+        controller.submitComment("new", testAuthor)
+        runCurrent()
+        assertEquals(listOf(303L, 202L), visible().comments.map { it.commentId })
+        assertTrue(visible().isLoadingMore)
+        if (roundTrip) {
+            controller.changeSort(CommentSortType.RECOMMEND)
+            assertEquals(listOf(111L), visible().comments.map { it.commentId })
+            controller.changeSort(CommentSortType.LATEST)
+            runCurrent()
+            assertFalse(visible().isLoadingMore)
+        }
+        if (startFreshPageBeforeRollback) {
+            controller.loadMore()
+            runCurrent()
+            assertEquals(4, pending.size)
+            assertTrue(visible().isLoadingMore)
+        }
+        val oldResponse = if (oldPageFails) Result.failure(AppError.NetworkError)
+            else page(listOf(404L), 3, "latest-2")
+        if (freshPageFinishesBeforeRollback) {
+            pending[3].deferred.complete(page(listOf(505L), 3, "fresh-2"))
+            runCurrent()
+        }
+        if (!failureBeforePage) {
+            pending[2].deferred.complete(oldResponse)
+            runCurrent()
+        }
+        deletion.complete(Result.failure(AppError.NetworkError))
+        runCurrent()
+        val expectedAfterRollback = listOf(303L, 201L, 202L) +
+            (if (freshPageFinishesBeforeRollback) listOf(505L) else if (!roundTrip && !failureBeforePage && !oldPageFails) listOf(404L) else emptyList())
+        assertEquals(expectedAfterRollback, visible().comments.map { it.commentId })
+        assertEquals(3, visible().total)
+        val realBusy = (startFreshPageBeforeRollback && !freshPageFinishesBeforeRollback) || (!roundTrip && failureBeforePage)
+        assertEquals(realBusy, visible().isLoadingMore)
+        if (failureBeforePage) {
+            pending[2].deferred.complete(oldResponse)
+            runCurrent()
+        }
+        if (roundTrip) {
+            assertEquals(expectedAfterRollback, visible().comments.map { it.commentId })
+            assertEquals(realBusy, visible().isLoadingMore)
+        }
+        if (startFreshPageBeforeRollback && !freshPageFinishesBeforeRollback) {
+            pending[3].deferred.complete(page(listOf(505L), 3, "fresh-2"))
+            runCurrent()
+        }
+        // 另一已受乐观删评影响的排序缓存也恢复原条目，但不覆盖新总数。
+        controller.changeSort(CommentSortType.RECOMMEND)
+        assertEquals(listOf(111L, 201L), visible().comments.map { it.commentId })
+        assertEquals(3, visible().total)
+        controller.changeSort(CommentSortType.LATEST)
+        assertFalse(visible().isLoadingMore)
+        val currentIds = visible().comments.map { it.commentId }
+        val currentCursor = visible().cursor
+        controller.loadMore()
+        runCurrent()
+        val fresh = pending.last()
+        assertEquals(currentCursor, fresh.cursor)
+        assertEquals(if (freshPageFinishesBeforeRollback || startFreshPageBeforeRollback || !roundTrip && !oldPageFails) 3 else 2, fresh.page)
+        fresh.deferred.complete(page(listOf(606L), 3, "fresh-final", more = false))
+        advanceUntilIdle()
+        assertEquals(currentIds + 606L, visible().comments.map { it.commentId })
+        assertFalse(visible().isLoadingMore)
+    }
+
+    @Test
+    fun `删评失败在排序往返后的旧分页成败前后均可恢复并续页`() = runTest {
+        for (before in listOf(false, true)) for (oldFails in listOf(false, true)) {
+            assertDelayedDeleteFailure(roundTrip = true, failureBeforePage = before, oldPageFails = oldFails)
+        }
+    }
+
+    @Test
+    fun `删评失败未切排序时不清除真实在途分页或回退游标`() = runTest {
+        for (before in listOf(false, true)) for (oldFails in listOf(false, true)) {
+            assertDelayedDeleteFailure(roundTrip = false, failureBeforePage = before, oldPageFails = oldFails)
+        }
+    }
+
+    @Test
+    fun `切回后删评失败保留新分页真实忙态及已返回的服务端总数`() = runTest {
+        for (finished in listOf(false, true)) {
+            assertDelayedDeleteFailure(
+                roundTrip = true, failureBeforePage = true, oldPageFails = true,
+                startFreshPageBeforeRollback = true, freshPageFinishesBeforeRollback = finished
+            )
+        }
+    }
+
+    @Test
+    fun `删评迟到失败不把条目插回同目标重新加载的新列表`() = runTest {
+        val pending = mutableListOf<CompletableDeferred<Result<CommentsV2Data>>>()
+        val deletion = CompletableDeferred<Result<Unit>>()
+        val repository = object : CommentRepository by FakeCommentRepository() {
+            override fun getCommentsV2(
+                threadId: String, pageNo: Int, pageSize: Int, cursor: String, sortType: CommentSortType
+            ): Flow<Result<CommentsV2Data>> = flow {
+                val result = CompletableDeferred<Result<CommentsV2Data>>()
+                pending += result
+                emit(result.await())
+            }
+            override fun deleteComment(threadId: String, commentId: Long): Flow<Result<Unit>> = flow { emit(deletion.await()) }
+        }
+        val controller = CommentsSectionController(
+            scope = this, repository = repository, onToast = {}, resourceProvider = fakeResourceProvider
+        )
+        controller.load("R_SO_4_10")
+        runCurrent()
+        pending[0].complete(Result.success(CommentsV2Data(comments = listOf(CommentItem(commentId = 201L)))))
+        runCurrent()
+        controller.deleteComment(CommentItem(commentId = 201L))
+        runCurrent()
+        controller.reset()
+        controller.load("R_SO_4_10")
+        runCurrent()
+        pending[1].complete(Result.success(CommentsV2Data(comments = listOf(CommentItem(commentId = 777L)), totalCount = 5)))
+        runCurrent()
+        val current = controller.commentsState.value
+        deletion.complete(Result.failure(AppError.NetworkError))
+        advanceUntilIdle()
+        assertEquals(current, controller.commentsState.value)
+    }
+
+    @Test
+    fun `同一Flow后续首屏已替换列表时删评失败不复活旧评论`() = runTest {
+        val second = CompletableDeferred<Unit>()
+        val deletion = CompletableDeferred<Result<Unit>>()
+        val repository = object : CommentRepository by FakeCommentRepository() {
+            override fun getCommentsV2(
+                threadId: String, pageNo: Int, pageSize: Int, cursor: String, sortType: CommentSortType
+            ): Flow<Result<CommentsV2Data>> = flow {
+                emit(Result.success(CommentsV2Data(comments = listOf(CommentItem(commentId = 201L)), totalCount = 1)))
+                second.await()
+                emit(Result.success(CommentsV2Data(comments = listOf(CommentItem(commentId = 777L)), totalCount = 5)))
+            }
+            override fun deleteComment(threadId: String, commentId: Long): Flow<Result<Unit>> = flow { emit(deletion.await()) }
+        }
+        val controller = CommentsSectionController(
+            scope = this, repository = repository, onToast = {}, resourceProvider = fakeResourceProvider
+        )
+        controller.load("R_SO_4_10")
+        runCurrent()
+        controller.deleteComment(CommentItem(commentId = 201L))
+        runCurrent()
+        second.complete(Unit)
+        runCurrent()
+        val current = controller.commentsState.value
+        deletion.complete(Result.failure(AppError.NetworkError))
+        advanceUntilIdle()
+        assertEquals(current, controller.commentsState.value)
+    }
+
     @Test
     fun `load成功后状态为Success且带上第一页游标信息`() = runTest {
         val repository = FakeCommentRepository().apply {
