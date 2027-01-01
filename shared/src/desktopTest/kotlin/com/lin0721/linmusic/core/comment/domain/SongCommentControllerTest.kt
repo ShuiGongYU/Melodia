@@ -258,6 +258,36 @@ class SongCommentControllerTest {
     }
 
     @Test
+    fun `播放自动下一首不会重定向用户已打开的评论页`() = runTest {
+        val repo = FakeCommentRepository().apply {
+            commentsV2Result = Result.success(CommentsV2Data(comments = emptyList(), totalCount = 0))
+        }
+        val (controller, scope) = newController(commentRepository = repo)
+        val a = com.lin0721.linmusic.core.player.QueueItem(10L, "A", "Artist", "")
+        val b = com.lin0721.linmusic.core.player.QueueItem(20L, "B", "Artist", "")
+        val queue = listOf(a, b)
+        fun render(id: String, current: com.lin0721.linmusic.core.player.QueueItem) =
+            SongCommentRequests.selectPlayerTrack(id, current, queue, false)
+        try {
+            render("10", a).openComments(controller::open) { error("unexpected legacy route") }
+            advanceUntilIdle()
+            val targetVersion = controller.commentTargetVersion.value
+            val nextSelection = render("20", b)
+            advanceUntilIdle()
+            assertEquals(SongCommentTarget.Netease(10L), controller.activeRequest.value?.target)
+            assertEquals(targetVersion, controller.commentTargetVersion.value)
+            assertEquals("R_SO_4_10", repo.lastGetCommentsV2Call?.threadId)
+            controller.close()
+            nextSelection.openComments(controller::open) { error("unexpected legacy route") }
+            advanceUntilIdle()
+            assertEquals(SongCommentTarget.Netease(20L), controller.activeRequest.value?.target)
+            assertEquals("R_SO_4_20", repo.lastGetCommentsV2Call?.threadId)
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
     fun `快速切歌时先进入Loading且旧解析结果不覆盖新曲目`() = runTest {
         val deferredA = CompletableDeferred<List<ExternalTrack>>()
         val deferredB = CompletableDeferred<List<ExternalTrack>>()

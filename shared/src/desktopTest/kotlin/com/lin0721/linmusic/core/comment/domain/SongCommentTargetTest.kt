@@ -152,4 +152,49 @@ class SongCommentTargetTest {
         assertEquals(SongCommentTarget.External(external), SongCommentRequests.fromQueueItem(kwItem)?.target)
         assertEquals(SongCommentTarget.Netease(200L), SongCommentRequests.fromQueueItem(neItem)?.target)
     }
+
+    @Test
+    fun `播放器按显示曲目而非先更新的队列打开评论`() {
+        val a = QueueItem(10L, "A", "Artist", "")
+        val b = QueueItem(20L, "B", "Artist", "")
+        val tracks = listOf(a, b)
+        val requests = mutableListOf<SongCommentRequest>()
+        var legacy = 0
+        fun open(id: String, current: QueueItem?, podcast: Boolean = false) {
+            SongCommentRequests.selectPlayerTrack(id, current, tracks, podcast)
+                .openComments({ requests.add(it) }, { legacy++ })
+        }
+        open("10", a) // 正常 A
+        open("10", b) // 屏幕 A，播放对象先变成 B
+        open("10", null) // 播放对象暂空，A 仍在队列内
+        open("20", b) // 用户主动打开 B
+        assertEquals(listOf(10L, 10L, 10L, 20L).map { SongCommentTarget.Netease(it) }, requests.map { it.target })
+        assertEquals(0, legacy)
+        open("20", b, podcast = true) // 旧播客：节目 ID 为正数但 radioId 未填充
+        assertEquals(1, legacy)
+        assertEquals(4, requests.size)
+    }
+
+    @Test
+    fun `未匹配本地负ID和播客保留原入口平台负ID可独立打开`() {
+        val local = QueueItem(-10L, "Local", "", "", localUri = "file:///test.mp3")
+        val qq = QueueItem(-11L, "QQ", "", "", external = ExternalTrack(
+            id = "mid_b", name = "QQ", artists = "", platform = MusicPlatform.QQ, qqSongId = 888L
+        ))
+        val radio = QueueItem(21L, "Podcast", "", "", radioId = 42L)
+        val tracks = listOf(local, qq, radio)
+        val requests = mutableListOf<SongCommentRequest>()
+        var legacy = 0
+        fun open(id: String, current: QueueItem?) =
+            SongCommentRequests.selectPlayerTrack(id, current, tracks, false)
+                .openComments({ requests.add(it) }, { legacy++ })
+        open("-10", local)
+        open("21", radio)
+        open("999", null) // 无匹配曲目仍保留旧入口
+        assertEquals(3, legacy)
+        assertTrue(requests.isEmpty())
+        open("-11", qq)
+        assertEquals(3, legacy)
+        assertEquals(SongCommentRequests.fromQueueItem(qq), requests.single())
+    }
 }
