@@ -54,9 +54,10 @@ sealed interface CommentFloorState {
 private data class TabCacheEntry(
     val state: CommentsState.Success,
     val pageNo: Int,
-    // 首屏替换后不再回滚上一份列表；分页追加保留列表身份，但其服务端总数已经更新。
+    // 首屏替换后不再回滚上一份列表；分页追加保留列表身份。
     val listGeneration: Long,
-    val pageResultGeneration: Long
+    // 当前 total 对应的服务端结果代次，不必等于本排序自己的最后分页代次。
+    val totalResultGeneration: Long
 )
 
 // 评论区共享逻辑：Player/Playlist 两个 ViewModel 各自持有一个实例并转发状态，
@@ -195,7 +196,7 @@ class CommentsSectionController(
     private fun cacheListMutation(state: CommentsState.Success, pageNo: Int) {
         val previous = sortCache[state.sortType]
         sortCache[state.sortType] = previous?.copy(state = state, pageNo = pageNo)
-            ?: (++pageResultSequence).let { TabCacheEntry(state, pageNo, it, it) }
+            ?: (++pageResultSequence).let { TabCacheEntry(state, pageNo, it, 0L) }
     }
 
     private fun fetchPage(pageNo: Int, sortType: CommentSortType, previousCursor: String?, append: Boolean) {
@@ -402,10 +403,14 @@ class CommentsSectionController(
                     _commentsState.value = updatedState
                     cacheListMutation(updatedState, currentPageNo)
 
-                    // 跨 Tab 同步更新总评论数
+                    // 跨 Tab 同步总评论数时也传递服务端总数来源，不改变各自的列表身份。
+                    val totalResultGeneration = sortCache.getValue(state.sortType).totalResultGeneration
                     sortCache.forEach { (type, entry) ->
                         if (type != state.sortType) {
-                            sortCache[type] = entry.copy(state = entry.state.copy(total = newTotal))
+                            sortCache[type] = entry.copy(
+                                state = entry.state.copy(total = newTotal),
+                                totalResultGeneration = totalResultGeneration
+                            )
                         }
                     }
                 }.onFailure { error ->
@@ -531,6 +536,7 @@ class CommentsSectionController(
         // 只记录本次删评前被影响的列表；在途分页可能使当前显示状态比缓存更新。
         cacheListMutation(currentState, currentPageNo)
         val previousEntries = sortCache.toMap()
+        val deleteWatermark = pageResultSequence
 
         val updated = currentState.copy(
             comments = currentState.comments.filterNot(::isSameComment),
@@ -591,8 +597,8 @@ class CommentsSectionController(
                         if (entry.listGeneration != before.listGeneration) return@forEach
                         val visible = (_commentsState.value as? CommentsState.Success)?.takeIf { it.sortType == sort && currentSortType == sort }
                         val latest = visible ?: entry.state
-                        // 新分页结果已经带回服务端总数；否则仅逆转本次乐观删除的计数变化。
-                        val restoreTotal = entry.pageResultGeneration == before.pageResultGeneration && before.state.total > 0
+                        // 当前总数可能由另一排序传播；只在它仍源自本次删除前的服务端结果时逆转计数。
+                        val restoreTotal = entry.totalResultGeneration <= deleteWatermark && before.state.total > 0
                         val restored = latest.copy(
                             comments = restoreRemoved(latest.comments, before.state.comments),
                             hotComments = restoreRemoved(latest.hotComments, before.state.hotComments),
