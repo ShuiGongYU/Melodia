@@ -53,7 +53,10 @@ sealed interface CommentFloorState {
 
 private data class TabCacheEntry(
     val state: CommentsState.Success,
-    val pageNo: Int
+    val pageNo: Int,
+    // 首屏替换后不再回滚上一份列表；分页追加保留列表身份，但其服务端总数已经更新。
+    val listGeneration: Long,
+    val pageResultGeneration: Long
 )
 
 // 评论区共享逻辑：Player/Playlist 两个 ViewModel 各自持有一个实例并转发状态，
@@ -86,6 +89,8 @@ class CommentsSectionController(
     private var currentPageNo: Int = 1
     // 主列表请求代次：切歌/复位/切排序（包括命中缓存）后，即使目标重新相同，迟到响应也不能写回。
     private var pageRequestGeneration: Long = 0L
+    // 同一个有效 Flow 也可能多次发出服务端页；每次成功结果都有独立身份。
+    private var pageResultSequence: Long = 0L
     // 楼层打开、关闭或复位后，旧请求不能覆盖当前楼层与分页游标。
     private var floorRequestToken: Long = 0L
     private var currentFloorPageNo: Int = 1
@@ -179,6 +184,20 @@ class CommentsSectionController(
         }
     }
 
+    private fun cacheFetchedPage(state: CommentsState.Success, pageNo: Int, append: Boolean) {
+        val generation = ++pageResultSequence
+        val previous = sortCache[state.sortType]
+        val listGeneration = if (append) previous?.listGeneration ?: generation else generation
+        sortCache[state.sortType] = TabCacheEntry(state, pageNo, listGeneration, generation)
+    }
+
+    // 乐观操作保留当前有效列表及服务端页结果的身份，不把一次局部修改当成首屏替换。
+    private fun cacheListMutation(state: CommentsState.Success, pageNo: Int) {
+        val previous = sortCache[state.sortType]
+        sortCache[state.sortType] = previous?.copy(state = state, pageNo = pageNo)
+            ?: (++pageResultSequence).let { TabCacheEntry(state, pageNo, it, it) }
+    }
+
     private fun fetchPage(pageNo: Int, sortType: CommentSortType, previousCursor: String?, append: Boolean) {
         val requestGeneration = ++pageRequestGeneration
         if (!append && _commentsState.value !is CommentsState.Loading) {
@@ -230,7 +249,7 @@ class CommentsSectionController(
                             supportsSort = interactive
                         )
                         _commentsState.value = newState
-                        sortCache[sortType] = TabCacheEntry(state = newState, pageNo = pageNo)
+                        cacheFetchedPage(newState, pageNo, append)
                     }.onFailure { error ->
                         if (append) {
                             val previous = _commentsState.value as? CommentsState.Success
@@ -277,7 +296,7 @@ class CommentsSectionController(
                         supportsFloor = !readOnly || platformCommentRouter != null
                     )
                     _commentsState.value = newState
-                    sortCache[sortType] = TabCacheEntry(state = newState, pageNo = pageNo)
+                    cacheFetchedPage(newState, pageNo, append)
                 }.onFailure { error ->
                     if (append) {
                         val previous = _commentsState.value as? CommentsState.Success
@@ -381,7 +400,7 @@ class CommentsSectionController(
                     val newTotal = state.total + 1
                     val updatedState = state.copy(comments = listOf(commentToInsert) + state.comments, total = newTotal)
                     _commentsState.value = updatedState
-                    sortCache[state.sortType] = TabCacheEntry(state = updatedState, pageNo = currentPageNo)
+                    cacheListMutation(updatedState, currentPageNo)
 
                     // 跨 Tab 同步更新总评论数
                     sortCache.forEach { (type, entry) ->
@@ -462,7 +481,7 @@ class CommentsSectionController(
             hotComments = listState.hotComments.map { it.adjusted() }
         )
         _commentsState.value = updated
-        sortCache[listState.sortType] = TabCacheEntry(state = updated, pageNo = currentPageNo)
+        cacheListMutation(updated, currentPageNo)
     }
 
     // 楼层回复不计入主列表总数，只改楼层与楼主的回复数
@@ -501,12 +520,17 @@ class CommentsSectionController(
             }
         }
         val newTotal = (currentState.total - 1).coerceAtLeast(0)
-        fun isSameComment(item: CommentItem): Boolean =
-            if (comment.commentKey.isNotBlank() && item.commentKey.isNotBlank()) {
-                item.commentKey == comment.commentKey
+        fun sameComment(first: CommentItem, second: CommentItem): Boolean =
+            if (first.commentKey.isNotBlank() && second.commentKey.isNotBlank()) {
+                first.commentKey == second.commentKey
             } else {
-                item.commentId == comment.commentId
+                first.commentId == second.commentId
             }
+        fun isSameComment(item: CommentItem): Boolean = sameComment(comment, item)
+
+        // 只记录本次删评前被影响的列表；在途分页可能使当前显示状态比缓存更新。
+        cacheListMutation(currentState, currentPageNo)
+        val previousEntries = sortCache.toMap()
 
         val updated = currentState.copy(
             comments = currentState.comments.filterNot(::isSameComment),
@@ -514,7 +538,7 @@ class CommentsSectionController(
             total = newTotal
         )
         _commentsState.value = updated
-        sortCache[currentState.sortType] = TabCacheEntry(state = updated, pageNo = currentPageNo)
+        cacheListMutation(updated, currentPageNo)
 
         // 跨 Tab 同步删除
         sortCache.forEach { (type, entry) ->
@@ -526,6 +550,18 @@ class CommentsSectionController(
                 )
                 sortCache[type] = entry.copy(state = updatedState)
             }
+        }
+
+        // 将本次删除的条目合回仍有效的当前列表，优先保持原相邻条目，而非覆盖整份状态。
+        fun restoreRemoved(current: List<CommentItem>, before: List<CommentItem>): List<CommentItem> {
+            if (current.any(::isSameComment)) return current
+            val index = before.indexOfFirst(::isSameComment)
+            if (index < 0) return current
+            fun position(item: CommentItem): Int? = current.indexOfFirst { sameComment(it, item) }.takeIf { it >= 0 }
+            val next = before.drop(index + 1).firstNotNullOfOrNull(::position)
+            val previous = before.take(index).asReversed().firstNotNullOfOrNull(::position)
+            val insertion = next ?: previous?.plus(1) ?: index.coerceIn(0, current.size)
+            return current.toMutableList().apply { add(insertion, before[index]) }
         }
 
         val requestTarget = currentTarget
@@ -544,11 +580,27 @@ class CommentsSectionController(
             } else {
                 repository.deleteComment(requestThreadId, comment.commentId)
             }
+            var rolledBack = false
             flow.collect { result ->
-                if (requestTarget != currentTarget || requestThreadId != threadId) return@collect
+                if (requestTarget != currentTarget || requestThreadId != threadId || rolledBack) return@collect
                 result.onFailure { error ->
-                    _commentsState.value = currentState
-                    sortCache[currentState.sortType] = TabCacheEntry(state = currentState, pageNo = currentPageNo)
+                    rolledBack = true
+                    previousEntries.forEach { (sort, before) ->
+                        val entry = sortCache[sort] ?: return@forEach
+                        // 首屏重新加载（含切歌重开）产生新列表，不能插回旧快照的条目。
+                        if (entry.listGeneration != before.listGeneration) return@forEach
+                        val visible = (_commentsState.value as? CommentsState.Success)?.takeIf { it.sortType == sort && currentSortType == sort }
+                        val latest = visible ?: entry.state
+                        // 新分页结果已经带回服务端总数；否则仅逆转本次乐观删除的计数变化。
+                        val restoreTotal = entry.pageResultGeneration == before.pageResultGeneration && before.state.total > 0
+                        val restored = latest.copy(
+                            comments = restoreRemoved(latest.comments, before.state.comments),
+                            hotComments = restoreRemoved(latest.hotComments, before.state.hotComments),
+                            total = latest.total + if (restoreTotal) 1 else 0
+                        )
+                        sortCache[sort] = entry.copy(state = restored)
+                        if (visible != null) _commentsState.value = restored
+                    }
                     onToast(error.toUserMessage(resourceProvider))
                 }
             }
