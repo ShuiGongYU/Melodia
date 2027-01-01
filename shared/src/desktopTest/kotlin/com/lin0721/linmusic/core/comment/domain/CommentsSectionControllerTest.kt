@@ -526,6 +526,73 @@ class CommentsSectionControllerTest {
     }
 
     @Test
+    fun `删评后分页权威总数经新发评同步其他排序时迟到删评失败不重复加总数`() = runTest {
+        val pending = mutableListOf<CompletableDeferred<Result<CommentsV2Data>>>()
+        val deletion = CompletableDeferred<Result<Unit>>()
+        val fake = FakeCommentRepository().apply {
+            addCommentResult = Result.success(CommentItem(commentId = 303L))
+        }
+        val repository = object : CommentRepository by fake {
+            override fun getCommentsV2(
+                threadId: String, pageNo: Int, pageSize: Int, cursor: String, sortType: CommentSortType
+            ): Flow<Result<CommentsV2Data>> = flow {
+                val result = CompletableDeferred<Result<CommentsV2Data>>()
+                pending += result
+                emit(result.await())
+            }
+            override fun deleteComment(threadId: String, commentId: Long): Flow<Result<Unit>> = flow {
+                emit(deletion.await())
+            }
+        }
+        val controller = CommentsSectionController(
+            scope = this, repository = repository, onToast = {}, resourceProvider = fakeResourceProvider
+        )
+        fun page(ids: List<Long>, total: Int, cursor: String) = Result.success(CommentsV2Data(
+            comments = ids.map { CommentItem(commentId = it) }, totalCount = total, hasMore = true, cursor = cursor
+        ))
+        fun visible() = controller.commentsState.value as CommentsState.Success
+        controller.load("R_SO_4_10")
+        runCurrent()
+        pending[0].complete(page(listOf(201L, 202L), 2, "rec-1"))
+        runCurrent()
+        controller.changeSort(CommentSortType.LATEST)
+        runCurrent()
+        pending[1].complete(page(listOf(201L, 202L), 2, "latest-1"))
+        runCurrent()
+        controller.loadMore()
+        runCurrent()
+        controller.deleteComment(CommentItem(commentId = 201L))
+        runCurrent()
+        assertEquals(1, visible().total)
+        assertTrue(visible().isLoadingMore)
+        // 本次删评仍在途，服务端分页已返回权威 total=2。
+        pending[2].complete(page(listOf(404L), 2, "latest-2"))
+        runCurrent()
+        assertEquals(2, visible().total)
+        controller.submitComment("new", testAuthor)
+        runCurrent()
+        assertEquals(3, visible().total)
+        assertEquals(listOf(303L, 202L, 404L), visible().comments.map { it.commentId })
+        // 推荐排序同步的是最新排序的服务端总数来源，而不仅一个整数。
+        controller.changeSort(CommentSortType.RECOMMEND)
+        assertEquals(3, visible().total)
+        assertEquals(listOf(202L), visible().comments.map { it.commentId })
+        controller.changeSort(CommentSortType.LATEST)
+        deletion.complete(Result.failure(AppError.NetworkError))
+        advanceUntilIdle()
+        assertEquals(3, visible().total)
+        assertEquals(listOf(303L, 201L, 202L, 404L), visible().comments.map { it.commentId })
+        assertEquals("latest-2", visible().cursor)
+        assertFalse(visible().isLoadingMore)
+        controller.changeSort(CommentSortType.RECOMMEND)
+        assertEquals(3, visible().total)
+        assertEquals(listOf(201L, 202L), visible().comments.map { it.commentId })
+        assertEquals("rec-1", visible().cursor)
+        assertFalse(visible().isLoadingMore)
+        assertEquals(3, pending.size) // 往返缓存未诱发额外请求
+    }
+
+    @Test
     fun `load成功后状态为Success且带上第一页游标信息`() = runTest {
         val repository = FakeCommentRepository().apply {
             commentsV2Result = Result.success(
