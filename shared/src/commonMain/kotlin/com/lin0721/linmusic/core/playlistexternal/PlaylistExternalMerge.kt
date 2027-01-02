@@ -6,6 +6,7 @@ import com.lin0721.linmusic.core.model.PlaylistTrackId
 import com.lin0721.linmusic.core.model.Track
 import com.lin0721.linmusic.core.platform.TrackId
 import com.lin0721.linmusic.core.platform.UnifiedTrack
+import com.lin0721.linmusic.core.platform.toDisplayTrack
 import com.lin0721.linmusic.core.player.QueueItem
 import com.lin0721.linmusic.core.source.ExternalTrack
 
@@ -31,25 +32,37 @@ fun mergeExternalTracks(
     neteaseTracks: List<Track>,
     trackIds: List<PlaylistTrackId>,
     entries: List<PlaylistExternalEntry>,
+    unifiedEntries: List<PlaylistUnifiedEntry> = emptyList(),
     fullyLoaded: Boolean
 ): List<Track> {
-    if (entries.isEmpty()) return neteaseTracks
+    val pending = mixedDisplayTracks(entries, unifiedEntries).sortedByDescending { it.first }
+    if (pending.isEmpty()) return neteaseTracks
     val addedAt = trackIds.associate { it.id to it.at }
-    val pending = entries.sortedByDescending { it.addedAt }.toMutableList()
     val result = ArrayList<Track>(neteaseTracks.size + pending.size)
+    var next = 0
     for (track in neteaseTracks) {
         val at = addedAt[track.id] ?: 0L
-        while (pending.isNotEmpty() && pending.first().addedAt > at) {
-            result.add(pending.removeAt(0).track.toPlaylistTrack())
-        }
+        while (next < pending.size && pending[next].first > at) result.add(pending[next++].second)
         result.add(track)
     }
-    if (fullyLoaded) pending.forEach { result.add(it.track.toPlaylistTrack()) }
+    if (fullyLoaded) while (next < pending.size) result.add(pending[next++].second)
     return result
 }
 
-fun List<PlaylistExternalEntry>.toTrackIds(): List<PlaylistTrackId> =
-    map { PlaylistTrackId(id = it.track.queueSongId, at = it.addedAt) }
+fun mixedTrackIds(
+    entries: List<PlaylistExternalEntry>,
+    unifiedEntries: List<PlaylistUnifiedEntry>
+): List<PlaylistTrackId> =
+    mixedDisplayTracks(entries, unifiedEntries).map { (addedAt, track) -> PlaylistTrackId(id = track.id, at = addedAt) }
+
+// 新旧两套存储可能有同一首歌，旧条目优先
+private fun mixedDisplayTracks(
+    entries: List<PlaylistExternalEntry>,
+    unifiedEntries: List<PlaylistUnifiedEntry>
+): List<Pair<Long, Track>> =
+    (entries.map { it.addedAt to it.track.toPlaylistTrack() } +
+        unifiedEntries.map { it.addedAt to it.track.toDisplayTrack() })
+        .distinctBy { it.second.id }
 
 // 跨平台歌单统一混排合并：支持任意平台歌单混入任意平台 UnifiedTrack
 fun mergeUnifiedPlaylistTracks(

@@ -35,6 +35,12 @@ class SongDetailRowsTest {
     }
 
     @Test
+    fun `歌曲自身有专辑时优先于百科`() {
+        val track = Track(al = Album(name = "本地专辑"))
+        assertEquals("本地专辑", songDetailRows(SongWikiData(album = "云盘专辑"), track).single().value)
+    }
+
+    @Test
     fun `没有专辑id时专辑行不可点击`() {
         val row = songDetailRows(SongWikiData(album = "某专辑"), null).single { it.label == "专辑" }
         assertEquals(null, row.action)

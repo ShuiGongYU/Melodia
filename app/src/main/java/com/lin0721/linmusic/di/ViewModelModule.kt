@@ -193,7 +193,8 @@ val viewModelModule = module {
             playlistContentStore = getOrNull(),
             libraryListStore = getOrNull(),
             artistAvatarResolver = getOrNull(),
-            albumWorkRepository = getOrNull()
+            albumWorkRepository = getOrNull(),
+            localPlaylistTrackResolver = getOrNull()
         )
     }
     viewModelOf(::ArtistViewModel)

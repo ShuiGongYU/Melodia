@@ -20,12 +20,18 @@ import androidx.compose.ui.unit.sp
 import com.lin0721.linmusic.core.i18n.AppI18n
 import com.lin0721.linmusic.core.i18n.S
 import com.lin0721.linmusic.core.localmusic.domain.LocalPlaylist
+import com.lin0721.linmusic.core.platform.UnifiedTrack
+import com.lin0721.linmusic.core.player.QueueItem
 import com.lin0721.linmusic.core.source.MusicPlatform
+import com.lin0721.linmusic.core.ui.components.PlaylistCollectItem
+import com.lin0721.linmusic.core.ui.components.PlaylistCollectState
 import com.lin0721.linmusic.desktop.data.local.LocalLibraryRepository
 import com.lin0721.linmusic.desktop.data.local.LocalTrack
 import com.lin0721.linmusic.desktop.ui.components.DesktopDialog
 import com.lin0721.linmusic.desktop.ui.components.DialogButton
 import com.lin0721.linmusic.desktop.ui.components.copyFileToClipboard
+import com.lin0721.linmusic.desktop.ui.library.CreatePlaylistDialog
+import com.lin0721.linmusic.desktop.ui.library.EMPTY_NAME_MESSAGE
 import com.lin0721.linmusic.desktop.ui.shell.DesktopNavigator
 import com.lin0721.linmusic.desktop.ui.shell.LocalDesktopNavigator
 import com.lin0721.linmusic.desktop.ui.shell.SongActionSources
@@ -103,12 +109,33 @@ internal fun rememberLocalTrackActions(repository: LocalLibraryRepository): Loca
 
 // 本地歌曲收藏到在线歌单；本地模式或未登录时返回 null，菜单不显示
 @Composable
-internal fun rememberOnlineCollectActions(songActions: SongActionSources): TrackActions? {
+internal fun rememberOnlineCollectActions(songActions: SongActionSources): LocalOnlineCollectActions? {
     val navigator = LocalDesktopNavigator.current
     val scope = rememberCoroutineScope()
     val collectState by songActions.collect.state.collectAsState()
     val likedSongIds by songActions.likes.likedSongIds.collectAsState()
-    val actions = rememberTrackActions(
+    var creatingUnmatchedFor by remember { mutableStateOf<UnifiedTrack?>(null) }
+
+    creatingUnmatchedFor?.let { unified ->
+        CreatePlaylistDialog(
+            onDismiss = { creatingUnmatchedFor = null },
+            onCreate = { name, _ ->
+                creatingUnmatchedFor = null
+                scope.launch {
+                    songActions.collect.createAndAddUnified(
+                        name = name,
+                        track = unified,
+                        likedSongIds = songActions.likes.likedSongIds.value,
+                        onToast = { navigator.showMessage(it) }
+                    )
+                }
+            },
+            onEmptyName = { navigator.showMessage(EMPTY_NAME_MESSAGE) },
+            showPrivacy = false
+        )
+    }
+
+    val matchedActions = rememberTrackActions(
         likedSongIds = likedSongIds,
         collectState = collectState,
         // 喜欢与下一首播放由本地菜单自行处理
@@ -138,7 +165,82 @@ internal fun rememberOnlineCollectActions(songActions: SongActionSources): Track
         }
     )
     val available = navigator.hasCloudAccount && LocalCurrentAccountPlatform.current != MusicPlatform.LOCAL
-    return actions.takeIf { available }
+    return if (!available) {
+        null
+    } else {
+        remember(matchedActions, collectState, likedSongIds, songActions, navigator) {
+            LocalOnlineCollectActions(
+                delegate = matchedActions,
+                songActions = songActions,
+                scope = scope,
+                navigator = navigator,
+                onRequestCreateUnmatched = { creatingUnmatchedFor = it }
+            )
+        }
+    }
+}
+
+@Stable
+internal class LocalOnlineCollectActions(
+    private val delegate: TrackActions,
+    private val songActions: SongActionSources,
+    private val scope: CoroutineScope,
+    private val navigator: DesktopNavigator,
+    private val onRequestCreateUnmatched: (UnifiedTrack) -> Unit
+) {
+    val matched: TrackActions get() = delegate
+
+    fun forUnmatched(unified: UnifiedTrack): TrackActions {
+        val stableId = QueueItem.fromUnified(unified).songId
+        return TrackActions(
+            likedSongIds = delegate.likedSongIds,
+            onQuickLike = {},
+            onToggleLike = {},
+            onPlayNext = {},
+            collectState = delegate.collectState,
+            onPrepareCollect = {
+                scope.launch {
+                    songActions.collect.prepareUnified(
+                        track = unified,
+                        likedSongIds = songActions.likes.likedSongIds.value,
+                        displaySongIdOverride = stableId,
+                        onToast = { navigator.showMessage(it) }
+                    )
+                }
+            },
+            onToggleCollect = { _, item ->
+                saveUnified(unified, listOf(item))
+            },
+            onSaveCollect = { _, items ->
+                saveUnified(unified, items)
+            },
+            onCreateAndAdd = { _, name ->
+                scope.launch {
+                    songActions.collect.createAndAddUnified(
+                        name = name,
+                        track = unified,
+                        likedSongIds = songActions.likes.likedSongIds.value,
+                        onToast = { navigator.showMessage(it) }
+                    )
+                }
+            },
+            onCreateCollect = { onRequestCreateUnmatched(unified) },
+            onDownloadAt = { _, _ -> },
+            canDownload = { false }
+        )
+    }
+
+    private fun saveUnified(unified: UnifiedTrack, items: List<PlaylistCollectItem>) {
+        scope.launch {
+            songActions.collect.saveUnified(
+                track = unified,
+                items = items,
+                likedSongIds = songActions.likes.likedSongIds.value,
+                onToast = { navigator.showMessage(it) },
+                onLikedChanged = { songActions.likes.syncLikedSongIds(it) }
+            )
+        }
+    }
 }
 
 @Composable

@@ -37,12 +37,16 @@ data class DownloadTrackInfo(
         get() = effectiveTrackId.platform
 }
 
+// 下载写标签只接受远程图片地址，避免把展示用的本机 file:/// 或 content:// 缩略图当成封面网址请求
+private fun String.remoteCoverUrlOrNull(): String? =
+    takeIf { it.startsWith("http://", ignoreCase = true) || it.startsWith("https://", ignoreCase = true) }
+
 fun Track.toDownloadTrackInfo() = DownloadTrackInfo(
     songId = id,
     songName = name,
     artistName = ar.joinToString("/") { it.name },
     albumName = al.name,
-    coverUrl = al.picUrl.takeIf { it.isNotBlank() },
+    coverUrl = al.picUrl.remoteCoverUrlOrNull(),
     albumYear = yearFromEpochMillis(publishTime),
     durationMs = dt
 )
@@ -54,7 +58,7 @@ fun UnifiedTrack.toDownloadTrackInfo(): DownloadTrackInfo {
         else -> -1L - id.canonical.hashCode().toLong().absoluteValue
     }
     val resolvedArtist = artistNames.ifBlank { artists.joinToString("/") { it.name } }
-    val resolvedCover = coverUrl.ifBlank { album?.coverUrl.orEmpty() }.takeIf { it.isNotBlank() }
+    val resolvedCover = coverUrl.ifBlank { album?.coverUrl.orEmpty() }.remoteCoverUrlOrNull()
     val publishMs = publishTimeMs.takeIf { it > 0L } ?: album?.publishTimeMs ?: 0L
     return DownloadTrackInfo(
         songId = legacySongId,

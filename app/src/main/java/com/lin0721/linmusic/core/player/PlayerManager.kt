@@ -1571,6 +1571,12 @@ class PlayerManager(
                 )
                 return@launch
             }
+            // 本机条目缺失文件时直接跳过，绝不回退换源或在线解析
+            if (item.effectivePlatform == MusicPlatform.LOCAL) {
+                val message = AppI18n.current.playlist.toastLocalFileMissing
+                skipToNextOnError(index, giveUpMessage = message, skipMessage = message)
+                return@launch
+            }
 
             // 本地已下载文件优先播放
             val localRecord = localRecordOf(item)
@@ -2179,7 +2185,7 @@ class PlayerManager(
         if (remainingMs > CrossfadePolicy.prefetchWindowMs(crossfadeEnabled)) return
         if (playbackQueue.playMode.value == PlayMode.SINGLE_LOOP) return
         val nextItem = playbackQueue.nextItemByMode() ?: return
-        if (nextItem.localUri != null) return
+        if (nextItem.localUri != null || nextItem.effectivePlatform == MusicPlatform.LOCAL) return
         if (prefetchTriggeredForSongId == nextItem.songId) return
         prefetchTriggeredForSongId = nextItem.songId
 

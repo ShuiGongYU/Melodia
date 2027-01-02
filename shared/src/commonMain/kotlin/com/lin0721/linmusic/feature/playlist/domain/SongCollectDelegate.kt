@@ -186,6 +186,16 @@ class SongCollectDelegate(
         legacySongId: Long? = null,
         onToast: suspend (String) -> Unit
     ) {
+        if (track.platform == MusicPlatform.LOCAL) {
+            // 已匹配网易云的本地歌曲按在线歌曲喜欢
+            val matchedId = legacySongId?.takeIf { it > 0L }
+            if (matchedId == null) {
+                onToast(AppI18n.current.playlist.toastLocalTrackCannotLike)
+                return
+            }
+            quickLikeUnified(track.copy(id = TrackId.netease(matchedId), localUri = null), matchedId, onToast)
+            return
+        }
         requirePrimaryLogin(onToast) ?: return
         val promptSongId = legacySongId ?: QueueItem.fromUnified(track).songId
         songLikeRepository.likeTrack(
@@ -402,8 +412,9 @@ class SongCollectDelegate(
         val isTrackLiked = track.id in likedTracks || displaySongId in likedSongIds
 
         val neteaseItems = if (profile != null) {
-            neteasePlaylists.map { playlist ->
+            neteasePlaylists.mapNotNull { playlist ->
                 val likedPl = playlist.isLikedPlaylist || isLikedSongsPlaylist(playlist.name, playlist.id, profile.uid)
+                if (track.platform == MusicPlatform.LOCAL && likedPl) return@mapNotNull null
                 val contains = if (likedPl) {
                     isTrackLiked
                 } else {
@@ -438,7 +449,8 @@ class SongCollectDelegate(
         }
 
         val kugouAccountId = kugouAccount?.accountId
-        val kugouItems = kugouPlaylists.map { playlist ->
+        val kugouItems = kugouPlaylists.mapNotNull { playlist ->
+            if (track.platform == MusicPlatform.LOCAL && playlist.isLikedPlaylist) return@mapNotNull null
             val key = kugouAccountId?.let { kugouTrackCacheKey(it, playlist.id) }
             val contains = if (playlist.isLikedPlaylist) {
                 isTrackLiked
@@ -710,6 +722,10 @@ class SongCollectDelegate(
             if (item.platform.usesPlatformRepository) {
                 val targetPlaylistId = item.entityId ?: return@forEach
                 if (currentPlatform == item.platform && item.isLikedPlaylist) {
+                    if (track.platform == MusicPlatform.LOCAL) {
+                        onToast(AppI18n.current.playlist.toastLocalTrackCannotLike)
+                        return@forEach
+                    }
                     songLikeRepository.likeTrack(
                         trackId = track.id,
                         like = item.isContains,
@@ -742,6 +758,10 @@ class SongCollectDelegate(
             val isLikedPl = item.isLikedPlaylist ||
                 (profile != null && isLikedSongsPlaylist(item.playlistName, item.playlistId, profile.uid))
             if (currentPlatform == MusicPlatform.NETEASE && isLikedPl) {
+                if (track.platform == MusicPlatform.LOCAL) {
+                    onToast(AppI18n.current.playlist.toastLocalTrackCannotLike)
+                    return@forEach
+                }
                 songLikeRepository.likeTrack(
                     trackId = track.id,
                     like = item.isContains,
@@ -934,17 +954,20 @@ class SongCollectDelegate(
     suspend fun createAndAddUnified(
         name: String,
         track: UnifiedTrack,
-        targetPlatform: MusicPlatform = track.platform.takeIf { it.usesPlatformRepository } ?: MusicPlatform.NETEASE,
+        targetPlatform: MusicPlatform? = null,
         likedSongIds: Set<Long>,
         onToast: suspend (String) -> Unit
     ) {
         val router = platformPlaylistRouter
-        if (targetPlatform.usesPlatformRepository && isPlatformRepoActive(targetPlatform) && router != null) {
-            router.createPlaylist(targetPlatform, name, isPrivate = false).firstOrNull()
+        // 本地歌曲没有所属平台，新歌单建到当前平台
+        val sourcePlatform = if (track.platform == MusicPlatform.LOCAL) userPreferences.currentPlatform.first() else track.platform
+        val platform = targetPlatform ?: sourcePlatform.takeIf { it.usesPlatformRepository } ?: MusicPlatform.NETEASE
+        if (platform.usesPlatformRepository && isPlatformRepoActive(platform) && router != null) {
+            router.createPlaylist(platform, name, isPrivate = false).firstOrNull()
                 ?.onSuccess { created ->
                     val addRes = router.addTracksToPlaylist(created.id, listOf(track)).firstOrNull()
                     val addedOk = addRes?.isSuccess == true
-                    val kugouAcc = userPreferences.activeAccountOf(targetPlatform).first()
+                    val kugouAcc = userPreferences.activeAccountOf(platform).first()
                     if (kugouAcc != null) {
                         kugouPlaylistsCache.remove(kugouAcc.accountId.canonical)
                         libraryListStore?.onPlaylistCreated(

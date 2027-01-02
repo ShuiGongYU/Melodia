@@ -7,12 +7,14 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import com.lin0721.linmusic.core.json.TolerantListSerializer
 import com.lin0721.linmusic.core.json.encodeKeepingUnknown
+import com.lin0721.linmusic.core.localmusic.domain.sanitizeForPlaylistPersistence
 import com.lin0721.linmusic.core.log.AppLogger
 import com.lin0721.linmusic.core.platform.PlaylistId
 import com.lin0721.linmusic.core.platform.TrackId
 import com.lin0721.linmusic.core.platform.UnifiedTrack
 import com.lin0721.linmusic.core.platform.toUnified
 import com.lin0721.linmusic.core.source.ExternalTrack
+import com.lin0721.linmusic.core.source.MusicPlatform
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
@@ -46,6 +48,15 @@ data class PlaylistExternalSnapshot(
     fun toV1Legacy(): PlaylistExternalSnapshot = PlaylistExternalSnapshot(
         entries = entries,
         tombstones = tombstones
+    )
+
+    // 剥离本机音频条目及其墓碑，供尚不支持 LOCAL 的旧协议版本同步
+    fun withoutLocalEntries(): PlaylistExternalSnapshot = copy(
+        unifiedEntries = unifiedEntries
+            .mapValues { (_, list) -> list.filterNot { it.track.platform == MusicPlatform.LOCAL } }
+            .filterValues { it.isNotEmpty() },
+        unifiedTombstones = unifiedTombstones
+            .filterNot { it.trackKey.startsWith("${MusicPlatform.LOCAL.key}:") }
     )
 }
 
@@ -179,7 +190,7 @@ class PlaylistExternalTrackStore(
 
             val fresh = tracks.distinctBy { it.id.canonical }
                 .filter { existingKeys.add(it.id.canonical) }
-                .map { PlaylistUnifiedEntry(track = it, addedAt = now) }
+                .map { PlaylistUnifiedEntry(track = it.sanitizeForPlaylistPersistence(), addedAt = now) }
             added = fresh.size
             if (added > 0) {
                 val updatedList = fresh + existingUnified

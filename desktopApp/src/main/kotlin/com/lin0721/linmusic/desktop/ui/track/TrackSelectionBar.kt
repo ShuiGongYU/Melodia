@@ -62,6 +62,7 @@ fun TrackSelectionBar(
     onImportToUnified: ((UnifiedUserPlaylist) -> Unit)? = null,
     canCollect: Boolean = true,
     canLike: Boolean = true,
+    canDownload: Boolean = true,
     // 非空时点下载直接按该档位下载，不弹音质菜单
     directDownloadLevel: String? = null
 ) {
@@ -119,15 +120,17 @@ fun TrackSelectionBar(
                 if (navigator.hasCloudAccount) onLike() else navigator.showMessage(AppI18n.current.playlist.toastLoginRequired)
             }
         }
-        Box {
-            SelectionActionButton(MelodiaIcons.Download, S.desktop.titleBarDownloads, hasSelection) {
-                if (directDownloadLevel != null) onDownload(directDownloadLevel) else downloadMenuOpen = true
+        if (canDownload) {
+            Box {
+                SelectionActionButton(MelodiaIcons.Download, S.desktop.titleBarDownloads, hasSelection) {
+                    if (directDownloadLevel != null) onDownload(directDownloadLevel) else downloadMenuOpen = true
+                }
+                DownloadQualityDropdown(
+                    expanded = downloadMenuOpen,
+                    onDismiss = { downloadMenuOpen = false },
+                    onSelectQuality = onDownload
+                )
             }
-            DownloadQualityDropdown(
-                expanded = downloadMenuOpen,
-                onDismiss = { downloadMenuOpen = false },
-                onSelectQuality = onDownload
-            )
         }
         if (canRemove) {
             SelectionActionButton(MelodiaIcons.Delete, S.common.delete, hasSelection, onClick = onRemove, tint = DangerColor)

@@ -415,11 +415,14 @@ private fun rememberPlaylistPlaybackState(
     }
     val playFrom: (Track) -> Unit = remember(customView, isShuffleActive, viewOf, viewModel) {
         { track ->
-            if (customView && !isShuffleActive) {
+            if (track.id in viewModel.missingLocalIds.value) {
+                viewModel.playTrackInPlaylist(track)
+            } else if (customView && !isShuffleActive) {
                 viewModel.playTrackInPlaylist(track)
             } else {
                 viewModel.ensureAllTracksLoaded { all ->
-                    val list = viewOf(all)
+                    val missingLocal = viewModel.missingLocalIds.value
+                    val list = if (missingLocal.isEmpty()) viewOf(all) else viewOf(all).filterNot { it.id in missingLocal }
                     val ordered = if (isShuffleActive) {
                         val remaining = list.filter { it.id != track.id }.shuffled()
                         listOf(track) + remaining
@@ -485,6 +488,11 @@ private fun PlaylistContent(
     val selection by viewModel.selection.collectAsState()
     val externalTracks by viewModel.externalTracks.collectAsState()
     val unifiedTracks by viewModel.unifiedTracks.collectAsState()
+    val missingLocalIds by viewModel.missingLocalIds.collectAsState()
+    val localFileIds by viewModel.localFileIds.collectAsState()
+    val localTrackIds = remember(unifiedTracks) {
+        unifiedTracks.filterValues { it.platform == MusicPlatform.LOCAL }.keys
+    }
     val historyState by viewModel.historyRecommendState.collectAsState()
     val albumWorks by viewModel.albumWorks.collectAsState()
 
@@ -534,7 +542,7 @@ private fun PlaylistContent(
         onSaveCollect = viewModel::savePlaylistCollection,
         onCreateAndAdd = viewModel::createPlaylistAndAddSong,
         onDownloadAt = viewModel::downloadTrack,
-        canDownload = { track -> track.id !in externalTracks && (isKugou || track.id > 0L) },
+        canDownload = { track -> track.id !in localTrackIds && track.id !in externalTracks && (isKugou || track.id > 0L) },
         onRemove = removeTrack,
         resolveCommentRequest = { track ->
             SongCommentRequests.fromTrack(
@@ -670,11 +678,12 @@ private fun PlaylistContent(
 
     val targetTrackId = nowPlaying?.songId
     // 混排的外部歌曲不在 trackIds 里，插入点未加载时也不在 tracks 里
-    val belongsToPlaylist = remember(playlist.trackIds, playlist.tracks, externalTracks, targetTrackId) {
+    val belongsToPlaylist = remember(playlist.trackIds, playlist.tracks, externalTracks, localTrackIds, targetTrackId) {
         targetTrackId != null && (
             playlist.trackIds.any { it.id == targetTrackId } ||
                 playlist.tracks.any { it.id == targetTrackId } ||
-                externalTracks.containsKey(targetTrackId)
+                externalTracks.containsKey(targetTrackId) ||
+                targetTrackId in localTrackIds
             )
     }
     val isTargetVisible by remember(shown, workItems, hasWorkGroups, targetTrackId, barHeightPx) {
@@ -837,6 +846,8 @@ private fun PlaylistContent(
                     Column(Modifier.paneBackdrop(DesktopColors.Pane).onSizeChanged { columnHeaderHeightPx = it.height }) {
                         if (selection.active) {
                             val shownIds = shown.map { it.id }
+                            val allSelectedLocal = selection.selectedIds.isNotEmpty() &&
+                                selection.selectedIds.all { it in localTrackIds }
                             TrackSelectionBar(
                                 count = selection.count,
                                 allSelected = shownIds.isNotEmpty() && selection.selectedIds.containsAll(shownIds),
@@ -851,7 +862,9 @@ private fun PlaylistContent(
                                 onDownload = viewModel::batchDownload,
                                 onRemove = { dialogState.showBatchRemove = true },
                                 onExit = viewModel::exitSelection,
-                                onImportToUnified = { target -> viewModel.batchAddToUnifiedPlaylist(target.id) }
+                                onImportToUnified = { target -> viewModel.batchAddToUnifiedPlaylist(target.id) },
+                                canLike = !allSelectedLocal,
+                                canDownload = !allSelectedLocal
                             )
                         }
                         // 作品分组没有列可对应，排序仍可从排序菜单选择
@@ -914,6 +927,7 @@ private fun PlaylistContent(
                                 artistEntityIds = state.artistEntityIds,
                                 albumEntityIds = state.albumEntityIds,
                                 columns = columnState,
+                                hasLocalFile = track.id in localFileIds,
                                 displayTitle = item.movementName,
                                 compactWorkRow = item.workIndex != null,
                                 movementTranslation = item.movementTranslation,
@@ -934,6 +948,8 @@ private fun PlaylistContent(
                     }
                     val trackSourcePlatform = externalTracks[track.id]?.platform
                         ?: unifiedTracks[track.id]?.platform?.takeIf { it != state.platform }
+                    val isLocalEntry = track.id in localTrackIds
+                    val isMissingLocal = track.id in missingLocalIds
                     TrackRow(
                         index = index,
                         track = track,
@@ -941,8 +957,9 @@ private fun PlaylistContent(
                         isCurrent = nowPlaying?.songId == track.id,
                         onPlay = { playbackState.playFrom(track) },
                         actions = actions,
-                        // 多选态下不可播放的歌曲也能勾选
-                        enabled = selection.active || track.id !in unplayableIds,
+                        // 缺失文件的 LOCAL 行保持可点击以弹提示，仅视觉置灰
+                        enabled = selection.active || isMissingLocal || track.id !in unplayableIds,
+                        dimmed = !selection.active && isMissingLocal,
                         selection = if (selection.active) {
                             TrackRowSelection(
                                 checked = track.id in selection.selectedIds,
@@ -956,6 +973,8 @@ private fun PlaylistContent(
                             .then(if (dragging || settling) Modifier.zIndex(1f) else if (LocalUiMotion.current.enabled) Modifier.animateItem() else Modifier),
                         addedAtText = if (hasDates) formatAddedDate(addedAt[track.id] ?: 0L) else null,
                         sourcePlatform = trackSourcePlatform,
+                        hasLocalFile = track.id in localFileIds,
+                        checkAvailability = !isLocalEntry,
                         // 外部歌曲的位置跟随加入时间，不参与拖动调序
                         reorder = if (!selection.active && isNativeReorderable && (canReorder || dragging)) {
                             TrackReorder(

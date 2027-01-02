@@ -1816,6 +1816,10 @@ class MpvPlaybackController(
         if (maxQualityLevel == null) {
             item.localUri?.takeIf { it.isNotBlank() }?.let { return Result.success(Playback(it, null)) }
         }
+        // 本机混排条目缺失文件时直接失败跳过，不走平台接口或换源插件
+        if (item.effectivePlatform == MusicPlatform.LOCAL) {
+            return Result.failure(IllegalStateException(AppI18n.current.playlist.toastLocalFileMissing))
+        }
         if (platformPlaybackRouter != null && platformEnablement.routesToRepository(item.effectivePlatform)) {
             if (maxQualityLevel == null) {
                 localAudioOf(item)?.let { return Result.success(Playback(it, null)) }

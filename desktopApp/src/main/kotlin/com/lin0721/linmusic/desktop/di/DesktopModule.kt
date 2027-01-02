@@ -84,10 +84,12 @@ import com.lin0721.linmusic.core.localmusic.data.DesktopJsonImporter
 import com.lin0721.linmusic.core.localmusic.data.LocalLibraryRepository as SharedLocalLibraryRepository
 import com.lin0721.linmusic.core.localmusic.data.LocalMatchService
 import com.lin0721.linmusic.core.localmusic.data.LocalPlaylistRepository
+import com.lin0721.linmusic.core.localmusic.domain.LocalPlaylistTrackResolver
 import com.lin0721.linmusic.core.localmusic.db.LocalMusicDatabase
 import com.lin0721.linmusic.core.localmusic.db.LocalMusicDatabaseFactory
 import com.lin0721.linmusic.desktop.data.local.LocalLibraryRepository
 import com.lin0721.linmusic.desktop.data.local.LocalScanner
+import com.lin0721.linmusic.desktop.data.local.toDesktopTrack
 import com.lin0721.linmusic.desktop.ui.local.LocalLibraryDesktopViewModel
 import com.lin0721.linmusic.desktop.plugin.DesktopNativePluginHost
 import com.lin0721.linmusic.desktop.plugin.GraalLxPluginRuntime
@@ -408,6 +410,13 @@ val desktopPlatformModule = module {
     single { LocalMatchService(get()) }
     single { SharedLocalLibraryRepository(trackDao = get()) }
     single { LocalPlaylistRepository(playlistDao = get(), libraryRepository = get()) }
+    single {
+        val localRepo = get<LocalLibraryRepository>()
+        LocalPlaylistTrackResolver(
+            localLibraryRepository = get<SharedLocalLibraryRepository>(),
+            coverUriOf = { sharedTrack -> localRepo.coverUri(sharedTrack.toDesktopTrack()) }
+        )
+    }
     // 首帧后按需预热：避免启动 DI 装配期间同步打开 Room 数据库与扫描磁盘
     single {
         LocalLibraryRepository(
@@ -474,7 +483,10 @@ val desktopPlatformModule = module {
         LyricsResolver(
             playbackRepository = get(),
             readLocalLyrics = { path -> withContext(Dispatchers.IO) { get<LocalLibraryRepository>().readLyrics(path) } },
-            localUriOf = { songId -> get<LocalLibraryRepository>().pathForSongId(songId) },
+            localUriOf = { songId ->
+                queueOf().firstOrNull { it.songId == songId }?.localUri?.takeIf { it.isNotBlank() }
+                    ?: get<LocalLibraryRepository>().pathForSongId(songId)
+            },
             readAmllLyrics = { songId -> amllLyricsClient.fetch(songId) },
             isAmllEnabled = { settingsPreferences.amllLyricsEnabled.first() },
             isQqEnabled = { settingsPreferences.qqLyricsEnabled.first() },
@@ -719,7 +731,8 @@ val desktopViewModelModule = module {
             playlistContentStore = getOrNull(),
             libraryListStore = getOrNull(),
             artistAvatarResolver = getOrNull(),
-            albumWorkRepository = getOrNull()
+            albumWorkRepository = getOrNull(),
+            localPlaylistTrackResolver = getOrNull()
         )
     }
     // 参数达到 Koin 构造引用的 22 个上限，显式列出避免后续新增参数静默置空

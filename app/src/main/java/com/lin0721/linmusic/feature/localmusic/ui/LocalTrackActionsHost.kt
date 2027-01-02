@@ -25,12 +25,15 @@ import com.lin0721.linmusic.core.i18n.AppI18n
 import com.lin0721.linmusic.core.i18n.S
 import com.lin0721.linmusic.core.ui.components.LoginBottomSheet
 import com.lin0721.linmusic.core.ui.components.MelodiaTextButton
+import com.lin0721.linmusic.core.localmusic.domain.toPlaylistUnifiedTrack
+import com.lin0721.linmusic.core.platform.toDeterministicLegacyId
 import com.lin0721.linmusic.core.ui.components.PlaylistCollectSheet
 import com.lin0721.linmusic.core.ui.components.ToastManager
 import com.lin0721.linmusic.core.ui.components.WebViewLoginScreen
 import com.lin0721.linmusic.core.ui.theme.ScreenSlideDurationMs
 import com.lin0721.linmusic.core.ui.theme.uiTween
 import com.lin0721.linmusic.feature.localmusic.domain.LocalTrack
+import com.lin0721.linmusic.feature.localmusic.domain.toShared
 import com.lin0721.linmusic.feature.localmusic.domain.LocalTrackSource
 import com.lin0721.linmusic.feature.localmusic.ui.components.rememberLocalCoverUrl
 import com.lin0721.linmusic.feature.localmusic.ui.playlist.LocalPlaylistPickerSheet
@@ -56,10 +59,12 @@ fun LocalTrackActionsHost(
     val likedLocations by viewModel.likedLocations.collectAsStateWithLifecycle()
     val collectState by viewModel.collectState.collectAsStateWithLifecycle()
     val isLocalMode by viewModel.isLocalMode.collectAsStateWithLifecycle()
+    val hasActiveOnlineAccount by viewModel.hasActiveOnlineAccount.collectAsStateWithLifecycle()
     val playlists by viewModel.playlists.collectAsStateWithLifecycle()
     val pickerTracks by viewModel.playlistPickerTracks.collectAsStateWithLifecycle()
     var deleteTarget by remember { mutableStateOf<LocalTrack?>(null) }
     var collectSongId by remember { mutableStateOf<Long?>(null) }
+    var collectLocalTrack by remember { mutableStateOf<LocalTrack?>(null) }
     var shareTarget by remember { mutableStateOf<com.lin0721.linmusic.core.model.Track?>(null) }
     var showLoginSheet by remember { mutableStateOf(false) }
     var showWebViewLogin by remember { mutableStateOf(false) }
@@ -165,6 +170,15 @@ fun LocalTrackActionsHost(
                 onDetailClick = { viewModel.openDetail(track) },
                 onDeleteClick = { deleteTarget = track },
                 onAddToPlaylistClick = { viewModel.openPlaylistPicker(listOf(track)) },
+                onCollectToOnlinePlaylistClick = if (!isLocalMode && hasActiveOnlineAccount) {
+                    {
+                        viewModel.closeTrackMenu()
+                        collectLocalTrack = track
+                        viewModel.prepareCollectLocalTrack(track)
+                    }
+                } else {
+                    null
+                },
                 isLiked = track.uri.toString() in likedLocations,
                 onToggleLikeClick = { viewModel.toggleLiked(track) },
                 onRemoveFromPlaylistClick = menu.playlistId?.let { playlistId -> { viewModel.removeFromPlaylist(playlistId, track) } }
@@ -194,6 +208,19 @@ fun LocalTrackActionsHost(
             onDismiss = { collectSongId = null },
             onSaveCollection = { id, items -> viewModel.savePlaylistCollection(id, items, silent = true) },
             onSaveNewCollection = { name, id -> viewModel.createPlaylistAndAddSong(name, id) }
+        )
+    }
+
+    collectLocalTrack?.let { localTrack ->
+        val collectId = remember(localTrack) {
+            localTrack.toShared().toPlaylistUnifiedTrack().id.toDeterministicLegacyId()
+        }
+        PlaylistCollectSheet(
+            songId = collectId,
+            collectState = collectState,
+            onDismiss = { collectLocalTrack = null },
+            onSaveCollection = { _, items -> viewModel.saveLocalTrackCollection(localTrack, items, silent = true) },
+            onSaveNewCollection = { name, _ -> viewModel.createPlaylistAndAddLocalTrack(name, localTrack) }
         )
     }
 

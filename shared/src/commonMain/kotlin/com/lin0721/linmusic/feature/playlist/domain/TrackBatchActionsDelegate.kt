@@ -78,6 +78,7 @@ class TrackBatchActionsDelegate(
         unplayableIds: Set<Long>,
         externals: Map<Long, ExternalTrack> = emptyMap(),
         unifiedTracks: Map<Long, UnifiedTrack> = emptyMap(),
+        buildQueueItem: (Track) -> QueueItem = { it.toQueueItem(externals, unifiedTracks) },
         onToast: suspend (String) -> Unit
     ): Boolean {
         val playable = tracks.filter { it.id !in unplayableIds }
@@ -86,7 +87,7 @@ class TrackBatchActionsDelegate(
             onToast(s.toastNoPlayableSelected)
             return false
         }
-        playerManager.addToPlayNext(playable.map { it.toQueueItem(externals, unifiedTracks) })
+        playerManager.addToPlayNext(playable.map(buildQueueItem))
         val skipped = tracks.size - playable.size
         onToast(s.toastAddedPlayNext(playable.size, skipped))
         return true
@@ -116,7 +117,10 @@ class TrackBatchActionsDelegate(
                 onToast = onToast
             )
         }
-        val (externalTracks, neteaseTracks) = tracks.partition { it.id in externals }
+        val (localTracks, nonLocalTracks) = tracks.partition {
+            unifiedTracks[it.id]?.platform == MusicPlatform.LOCAL
+        }
+        val (externalTracks, neteaseTracks) = nonLocalTracks.partition { it.id in externals }
         if (neteaseTracks.isNotEmpty()) {
             val result = if (playlistContentStore != null && !isImport) {
                 playlistContentStore.addNeteaseTracks(targetPlaylistId, neteaseTracks) {
@@ -133,6 +137,10 @@ class TrackBatchActionsDelegate(
         }
         if (externalTracks.isNotEmpty()) {
             externalStore.add(targetPlaylistId, externalTracks.mapNotNull { externals[it.id] })
+            playlistContentStore?.markNeteasePlaylistDirty(targetPlaylistId)
+        }
+        if (localTracks.isNotEmpty()) {
+            externalStore.add(PlaylistId.netease(targetPlaylistId), localTracks.mapNotNull { unifiedTracks[it.id] })
             playlistContentStore?.markNeteasePlaylistDirty(targetPlaylistId)
         }
         if (showSuccessToast) {
@@ -225,7 +233,7 @@ class TrackBatchActionsDelegate(
         }
         val (platformTracks, restTracks) = tracks.partition {
             val platform = unifiedTracks[it.id]?.platform ?: return@partition false
-            platformEnablement.routesToRepository(platform)
+            platform == MusicPlatform.LOCAL || platformEnablement.routesToRepository(platform)
         }
         val (externalTracks, neteaseTracks) = restTracks.partition { it.id in externals }
         return createPlaylistAndAddSongUseCase(name, neteaseTracks.map { it.id }, privacy).first().fold(
@@ -296,11 +304,16 @@ class TrackBatchActionsDelegate(
     ): Int {
         val liked = songLikeRepository.likedSongIds.value
         val likedUnified = songLikeRepository.likedTrackIds.value
-        val targets = tracks.filter { track ->
+        val likableTracks = tracks.filterNot { unifiedTracks[it.id]?.platform == MusicPlatform.LOCAL }
+        val s = AppI18n.current.playlist
+        if (likableTracks.isEmpty()) {
+            onToast(s.toastLocalTrackCannotLike)
+            return 0
+        }
+        val targets = likableTracks.filter { track ->
             val u = unifiedTracks[track.id]
             track.id !in liked && (u == null || u.id !in likedUnified)
         }
-        val s = AppI18n.current.playlist
         if (targets.isEmpty()) {
             onToast(s.toastAllAlreadyLiked)
             return 0

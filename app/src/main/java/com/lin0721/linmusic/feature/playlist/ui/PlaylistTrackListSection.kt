@@ -38,6 +38,7 @@ import androidx.compose.ui.unit.sp
 import com.lin0721.linmusic.core.i18n.S
 import com.lin0721.linmusic.core.model.Track
 import com.lin0721.linmusic.core.platform.repository.RankTrend
+import com.lin0721.linmusic.core.player.rememberQueueItemCoverUrl
 import com.lin0721.linmusic.core.source.MusicPlatform
 import com.lin0721.linmusic.core.ui.components.CollectToggleButton
 import com.lin0721.linmusic.core.ui.components.LocalShowSongTranslation
@@ -87,6 +88,10 @@ fun LazyListScope.playlistTrackItems(
     selectionUi: TrackSelectionUi = TrackSelectionUi(),
     // 混排进歌单的外部平台歌曲，歌名后显示来源角标
     externalPlatforms: Map<Long, MusicPlatform> = emptyMap(),
+    localTrackIds: Set<Long> = emptySet(),
+    localFileIds: Set<Long> = emptySet(),
+    missingLocalIds: Set<Long> = emptySet(),
+    localUris: Map<Long, String> = emptyMap(),
     showIndex: Boolean = false,
     showCover: Boolean = true,
     rank: PlaylistRankState? = null,
@@ -103,8 +108,23 @@ fun LazyListScope.playlistTrackItems(
     itemsIndexed(tracks, key = { _, track -> track.id }, contentType = { _, _ -> "track" }) { index, track ->
         val selecting = selectionUi.active
         val platform = externalPlatforms[track.id]
-        val rowData = remember(track, platform) {
-            track.toSongRowData(platform = platform, titleOverride = null)
+        val isLocalEntry = track.id in localTrackIds
+        val isMissingLocal = track.id in missingLocalIds
+        val hasLocalFile = track.id in localFileIds
+        val localUri = localUris[track.id]
+        val localCoverUrl = if (isLocalEntry || localUri != null) {
+            rememberQueueItemCoverUrl(coverUrl = "", songId = track.id, localUri = localUri)
+                .ifBlank { if (isLocalEntry) "" else track.al.picUrl }
+        } else {
+            track.al.picUrl
+        }
+        val rowData = remember(track, platform, localCoverUrl, isMissingLocal, hasLocalFile) {
+            val base = track.toSongRowData(platform = platform, titleOverride = null)
+            base.copy(
+                coverUrl = localCoverUrl,
+                hasLocalFile = hasLocalFile,
+                privilegeSt = if (isMissingLocal) -1 else base.privilegeSt
+            )
         }
         // 仅切排序时挂载 animateItem，避免搜索清空与跨屏定位并发时动画层重叠
         val rowModifier = if (animateItems) {
@@ -124,12 +144,12 @@ fun LazyListScope.playlistTrackItems(
                 indexSubLabel = rank?.trends?.get(track.id)?.shortLabel(S),
                 highlightTopIndex = rank != null,
                 showCover = showCover,
-                // 多选态下不可播放的歌曲也能勾选
-                enabled = selecting || track.id !in unplayableIds,
+                // 缺失文件的 LOCAL 行保持可点击以弹提示，视觉上由 privilegeSt = -1 置灰
+                enabled = selecting || isMissingLocal || track.id !in unplayableIds,
                 copyable = !selecting,
                 selectionChecked = if (selecting) track.id in selectionUi.selectedIds else null,
                 onClick = { if (selecting) selectionUi.onToggle(track.id) else onPlaySong(track) },
-                onSwipeToQueue = onSwipeToQueue?.let { cb -> { cb(track) } },
+                onSwipeToQueue = if (isMissingLocal) null else onSwipeToQueue?.let { cb -> { cb(track) } },
                 trailingSlot = {
                     if (!selecting) {
                         rank?.daysOnRank?.get(track.id)?.takeIf { it > 0 }?.let { days ->
@@ -145,7 +165,7 @@ fun LazyListScope.playlistTrackItems(
                             track = track,
                             likedSongIds = likedSongIds,
                             isLoggedIn = isLoggedIn,
-                            showLikedBadge = showLikedBadge,
+                            showLikedBadge = showLikedBadge && !isLocalEntry,
                             trackPlayCounts = trackPlayCounts,
                             onLikeClick = onLikeClick,
                             onQuickLike = onQuickLike,
@@ -182,6 +202,7 @@ fun LazyListScope.playlistAlbumWorkItems(
     unplayableIds: Set<Long> = emptySet(),
     selectionUi: TrackSelectionUi = TrackSelectionUi(),
     externalPlatforms: Map<Long, MusicPlatform> = emptyMap(),
+    localFileIds: Set<Long> = emptySet(),
     showIndex: Boolean = false,
     showCover: Boolean = true,
     animateItems: Boolean = false,
@@ -230,10 +251,12 @@ fun LazyListScope.playlistAlbumWorkItems(
                 val track = item.track
                 val selecting = selectionUi.active
                 val platform = externalPlatforms[track.id]
+                val hasLocalFile = track.id in localFileIds
                 val isInWork = item.workIndex != null
                 val showTranslation = LocalShowSongTranslation.current
-                val rowData = remember(track, platform, item.movementName, item.movementTranslation, item.showArtist, isInWork, showTranslation) {
+                val rowData = remember(track, platform, hasLocalFile, item.movementName, item.movementTranslation, item.showArtist, isInWork, showTranslation) {
                     val base = track.toSongRowData(platform = platform, titleOverride = item.movementName)
+                        .copy(hasLocalFile = hasLocalFile)
                     if (isInWork) {
                         // 译名与歌手共用第二行，复制时仍只取歌手
                         base.copy(

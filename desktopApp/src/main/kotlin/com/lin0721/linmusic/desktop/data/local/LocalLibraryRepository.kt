@@ -211,7 +211,7 @@ class LocalLibraryRepository(
     fun readLyrics(path: String): String? = LocalLyricsReader.read(path)
 
     fun toQueueItem(track: LocalTrack): QueueItem =
-        QueueItem(track.queueSongId, track.title, track.artist, coverUri(track).orEmpty(), localUri = track.path)
+        QueueItem(track.queueSongId, track.title, track.artist, coverUri(track).orEmpty(), localUri = track.path, albumName = track.album)
 
     // ─── 歌单 ───
 
@@ -642,6 +642,28 @@ internal fun SharedLocalTrack.toDesktopTrack(): LocalTrack = LocalTrack(
     },
     quality = qualityLevel
 )
+
+// location 与 Room 存储统一经 normalizePath 归一化，保证跨平台位置哈希一致
+internal fun LocalTrack.toSharedTrack(): SharedLocalTrack {
+    val normalized = normalizePath(path)
+    return SharedLocalTrack(
+        location = normalized,
+        mediaStoreId = 0L,
+        songId = songId,
+        title = title,
+        artist = artist,
+        album = album.ifBlank { null },
+        durationMs = durationMs,
+        sizeBytes = size,
+        path = normalized,
+        dateAddedMs = lastModified,
+        dateModifiedMs = lastModified,
+        source = LocalTrackSource.EXTERNAL,
+        hasEmbeddedCover = hasCover,
+        matchState = matchState.toShared(),
+        qualityLevel = quality
+    )
+}
 
 private fun LocalTrackEntity.toDesktopTrack(): LocalTrack = LocalTrack(
     path = location,

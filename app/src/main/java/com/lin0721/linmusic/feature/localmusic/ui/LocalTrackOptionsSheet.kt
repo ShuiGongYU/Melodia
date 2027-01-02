@@ -66,6 +66,7 @@ fun LocalTrackOptionsSheet(
     onDetailClick: () -> Unit,
     onDeleteClick: () -> Unit,
     onAddToPlaylistClick: () -> Unit,
+    onCollectToOnlinePlaylistClick: (() -> Unit)? = null,
     isLiked: Boolean = false,
     onToggleLikeClick: (() -> Unit)? = null,
     onRemoveFromPlaylistClick: (() -> Unit)? = null
@@ -152,6 +153,11 @@ fun LocalTrackOptionsSheet(
             }
             SheetOptionRow(icon = MelodiaIcons.PlaylistAdd, label = strings.optionAddToLocalPlaylist) {
                 runThenHide(onAddToPlaylistClick)
+            }
+            if (onCollectToOnlinePlaylistClick != null) {
+                SheetOptionRow(icon = MelodiaIcons.PlaylistAdd, label = S.playlist.collectToPlaylist) {
+                    runThenHide(onCollectToOnlinePlaylistClick)
+                }
             }
             if (onRemoveFromPlaylistClick != null) {
                 SheetOptionRow(icon = MelodiaIcons.PlaylistRemove, label = strings.optionRemoveFromPlaylist) {

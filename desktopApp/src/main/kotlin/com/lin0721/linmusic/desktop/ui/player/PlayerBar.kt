@@ -511,7 +511,7 @@ internal class PlayerBarParts(
     private fun currentLocalPath(): String? {
         val queue = controller.queue.value
         val index = controller.currentIndex.value
-        return queue.getOrNull(index)?.localUri?.takeIf { it.isNotBlank() }
+        return queue.getOrNull(index)?.localLibraryUri
     }
 
     // 插件布局节点到部件的映射；校验已保证只会出现本区域支持的组件
@@ -668,7 +668,7 @@ internal class PlayerBarParts(
         val navigator = LocalDesktopNavigator.current
         val queue by controller.queue.collectAsState()
         val currentIndex by controller.currentIndex.collectAsState()
-        val localPath = queue.getOrNull(currentIndex)?.localUri?.takeIf { it.isNotBlank() }
+        val localPath = queue.getOrNull(currentIndex)?.localLibraryUri
         val localLikedLocations = localLibrary?.likedLocations?.collectAsState()?.value ?: emptySet()
         val isLocalLiked = localPath != null && localLibrary?.isLiked(localPath, localLikedLocations) == true
         val songDetail by playerViewModel.songDetailState.collectAsState()

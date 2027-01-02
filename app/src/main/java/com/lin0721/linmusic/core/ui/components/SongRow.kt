@@ -108,6 +108,8 @@ data class SongRowData(
     val platform: MusicPlatform? = null,
     // 长按复制的歌名，为空时复制展示的 title
     val copyTitle: String? = null,
+    // 在线歌曲在本机曲库有对应文件，只影响来源标识
+    val hasLocalFile: Boolean = false,
     // 长按复制的歌手文本，为空时复制展示的 artist（artist 掺了专辑等附加信息时单独指定）
     val copyArtist: String? = null,
     // 网易云歌曲 id，非空时按开关显示最高音质徽标；外部平台、播客留空
@@ -124,7 +126,9 @@ data class SongRowData(
     val subtitleSuffix: String? = null,
     // 歌名译名：普通行接在歌名后；关闭 LocalShowSongTranslation 时不显示
     val translatedName: String? = null
-)
+) {
+    val sourceTagPlatform: MusicPlatform? get() = platform ?: MusicPlatform.LOCAL.takeIf { hasLocalFile }
+}
 
 // 歌曲行 VIP 徽标开关，在应用根部统一收集，避免每行首帧按默认值闪现
 val LocalShowSongVipBadge = compositionLocalOf { true }
@@ -356,9 +360,9 @@ fun SongRow(
                         Spacer(Modifier.width(6.dp))
                         DownloadBadgeIcon(fuzzy = downloadBadgeRecord.fuzzyMatched)
                     }
-                    if (showsPlatformBadge(data.platform)) {
+                    if (showsPlatformBadge(data.sourceTagPlatform)) {
                         Spacer(Modifier.width(6.dp))
-                        PlatformSourceTag(data.platform)
+                        PlatformSourceTag(data.sourceTagPlatform)
                     }
                 }
                 if (hasSubtitleRow) {
@@ -599,9 +603,9 @@ fun DraggableSongRow(
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f, fill = false)
                     )
-                    if (showsPlatformBadge(data.platform)) {
+                    if (showsPlatformBadge(data.sourceTagPlatform)) {
                         Spacer(Modifier.width(6.dp))
-                        PlatformSourceTag(data.platform)
+                        PlatformSourceTag(data.sourceTagPlatform)
                     }
                 }
                 Spacer(Modifier.height(2.dp))

@@ -199,6 +199,8 @@ fun TrackRow(
     actions: TrackActions? = null,
     localLike: LocalLikeControl? = null,
     enabled: Boolean = true,
+    // 缺失文件的本机条目需保持可点击以弹提示，仅在视觉上置灰
+    dimmed: Boolean = false,
     // 非 null 时在专辑后多一列“添加日期”（歌单页专用）
     addedAtText: String? = null,
     // 非 null 时整行可长按拖动
@@ -211,6 +213,8 @@ fun TrackRow(
     menuContent: (@Composable MenuScope.(dismiss: () -> Unit) -> Unit)? = null,
     // 混排进歌单的外部平台歌曲，歌名后显示来源角标
     sourcePlatform: MusicPlatform? = null,
+    // 在线歌曲在本机曲库有对应文件，仅补充“本地”徽标，不隐藏音质/VIP/在线操作
+    hasLocalFile: Boolean = false,
     // 网易云歌曲 id，非空时按开关在歌手前显示最高音质徽标；插件歌曲留空
     qualitySongId: Long? = null,
     // 本地未匹配歌曲的推断音质等级
@@ -261,7 +265,8 @@ fun TrackRow(
         knownSt = track.privilege?.st,
         downloaded = rememberSongDownloaded(track.id)
     )
-    val rowAlpha = if (!enabled || isUnavailable) DISABLED_ROW_ALPHA else 1f
+    val rowAlpha = if (!enabled || dimmed || isUnavailable) DISABLED_ROW_ALPHA else 1f
+    val isLocalEntry = sourcePlatform == MusicPlatform.LOCAL
 
     Box(
         modifier.fillMaxWidth()
@@ -339,6 +344,7 @@ fun TrackRow(
                             hovered = hovered,
                             selection = selection,
                             sourcePlatform = sourcePlatform,
+                            hasLocalFile = hasLocalFile,
                             qualitySongId = qualitySongId,
                             localQualityLevel = localQualityLevel,
                             artistEntityIds = artistEntityIds,
@@ -374,6 +380,7 @@ fun TrackRow(
                     hovered = hovered,
                     selection = selection,
                     sourcePlatform = sourcePlatform,
+                    hasLocalFile = hasLocalFile,
                     qualitySongId = qualitySongId,
                     localQualityLevel = localQualityLevel,
                     artistEntityIds = artistEntityIds,
@@ -396,11 +403,11 @@ fun TrackRow(
                     addedModifier = Modifier.width(ADDED_COLUMN_WIDTH)
                 )
             }
-            if (activeActions != null) {
+            if (activeActions != null && !isLocalEntry) {
                 TrackLikeButton(track, activeActions, hovered)
             } else if (localLike != null) {
                 LocalTrackLikeButton(localLike, hovered)
-            } else if (activeMenu != null) {
+            } else if (activeMenu != null || isLocalEntry) {
                 Spacer(Modifier.width(32.dp))
             }
             if (!rankDaysText.isNullOrBlank()) {
@@ -433,14 +440,14 @@ fun TrackRow(
                             Icon(MelodiaIcons.MoreHoriz, S.desktop.playlistMoreOptionsForTrack(track.name), tint = DesktopColors.TextGray)
                         }
                     }
-                    RowMenu(moreMenuOpen, DpOffset.Zero, track, activeActions, activeMenu, artistEntityIds, albumEntityIds, onPlay) {
+                    RowMenu(moreMenuOpen, DpOffset.Zero, track, activeActions, activeMenu, artistEntityIds, albumEntityIds, onPlay, isLocalEntry) {
                         moreMenuOpen = false
                     }
                 }
             }
         }
         if (hasMenu) {
-            RowMenu(contextMenuOffset != null, contextMenuOffset ?: DpOffset.Zero, track, activeActions, activeMenu, artistEntityIds, albumEntityIds, onPlay) {
+            RowMenu(contextMenuOffset != null, contextMenuOffset ?: DpOffset.Zero, track, activeActions, activeMenu, artistEntityIds, albumEntityIds, onPlay, isLocalEntry) {
                 contextMenuOffset = null
             }
         }
@@ -459,6 +466,7 @@ private fun TrackRowLeadingContent(
     hovered: Boolean,
     selection: TrackRowSelection?,
     sourcePlatform: MusicPlatform?,
+    hasLocalFile: Boolean,
     qualitySongId: Long?,
     localQualityLevel: String?,
     artistEntityIds: Map<Long, String>,
@@ -562,7 +570,8 @@ private fun TrackRowLeadingContent(
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f, fill = false)
             )
-            if (sourcePlatform != null) PlatformBadge(sourcePlatform, Modifier.padding(start = 6.dp))
+            val badgePlatform = sourcePlatform ?: MusicPlatform.LOCAL.takeIf { hasLocalFile }
+            if (badgePlatform != null) PlatformBadge(badgePlatform, Modifier.padding(start = 6.dp))
             titleTrailingSlot?.invoke()
         }
         val qualityBadge = rememberSongQualityBadge(
@@ -646,11 +655,12 @@ private fun RowMenu(
     artistEntityIds: Map<Long, String>,
     albumEntityIds: Map<Long, String>,
     onPlay: () -> Unit,
+    isLocalEntry: Boolean,
     onDismiss: () -> Unit
 ) {
     when {
         menuContent != null -> DesktopMenu(expanded = expanded, onDismiss = onDismiss, offset = offset) { menuContent(onDismiss) }
-        actions != null -> TrackMenu(expanded, offset, track, actions, onPlay, onDismiss, artistEntityIds, albumEntityIds)
+        actions != null -> TrackMenu(expanded, offset, track, actions, onPlay, onDismiss, artistEntityIds, albumEntityIds, isLocalEntry)
     }
 }
 
@@ -665,12 +675,13 @@ internal fun TrackMenu(
     onPlay: () -> Unit,
     onDismiss: () -> Unit,
     artistEntityIds: Map<Long, String> = emptyMap(),
-    albumEntityIds: Map<Long, String> = emptyMap()
+    albumEntityIds: Map<Long, String> = emptyMap(),
+    isLocalEntry: Boolean = false
 ) {
     val navigator = LocalDesktopNavigator.current
     val pluginCommands = LocalPluginCommands.current
     val isLiked = track.id in actions.likedSongIds
-    val artists = track.ar.filter { it.id > 0 || it.id in artistEntityIds }
+    val artists = if (isLocalEntry) emptyList() else track.ar.filter { it.id > 0 || it.id in artistEntityIds }
     DesktopMenu(expanded = expanded, onDismiss = onDismiss, offset = offset) {
         MenuItem(S.playlist.playDesc, icon = MelodiaIcons.Play, onClick = {
             onDismiss()
@@ -681,7 +692,7 @@ internal fun TrackMenu(
             actions.onPlayNext(track)
         })
         val listenTogether = LocalListenTogetherViewModel.current
-        if (listenTogether != null && listenTogether.state.value.active && track.id > 0L) {
+        if (!isLocalEntry && listenTogether != null && listenTogether.state.value.active && track.id > 0L) {
             MenuItem(S.playlist.addToListenTogetherQueue, icon = MelodiaIcons.Group, onClick = {
                 onDismiss()
                 listenTogether.addToRoomQueue(listOf(track.id)) { navigator.showMessage(it) }
@@ -697,14 +708,16 @@ internal fun TrackMenu(
                 navigator.showMessage(AppI18n.current.playlist.toastLoginRequired)
             })
         }
-        MenuItem(
-            if (isLiked) S.playlist.unlikeAction else S.playlist.likeAction,
-            icon = if (isLiked) MelodiaIcons.FavoriteFilled else MelodiaIcons.Favorite,
-            onClick = {
-                onDismiss()
-                actions.onToggleLike(track)
-            }
-        )
+        if (!isLocalEntry) {
+            MenuItem(
+                if (isLiked) S.playlist.unlikeAction else S.playlist.likeAction,
+                icon = if (isLiked) MelodiaIcons.FavoriteFilled else MelodiaIcons.Favorite,
+                onClick = {
+                    onDismiss()
+                    actions.onToggleLike(track)
+                }
+            )
+        }
         MenuDivider()
         when {
             artists.size > 1 -> SubMenuItem(S.desktop.viewArtistAction, icon = MelodiaIcons.Person) {
@@ -723,14 +736,14 @@ internal fun TrackMenu(
                 if (eid != null) navigator.openArtistEntity(eid, artist.name) else navigator.openArtist(artist.id, artist.name)
             })
         }
-        if (track.al.id > 0 || track.al.id in albumEntityIds) {
+        if (!isLocalEntry && (track.al.id > 0 || track.al.id in albumEntityIds)) {
             MenuItem(S.desktop.viewAlbumAction, icon = MelodiaIcons.Album, onClick = {
                 onDismiss()
                 val eid = albumEntityIds[track.al.id]
                 if (eid != null) navigator.openPlaylistEntity(eid, track.al.name, true) else navigator.openAlbum(track.al.id, track.al.name)
             })
         }
-        if (actions.canDownload(track)) {
+        if (!isLocalEntry && actions.canDownload(track)) {
             val directLevel = actions.directDownloadLevel
             if (directLevel != null) {
                 MenuItem(S.common.download, icon = MelodiaIcons.Download, onClick = {
@@ -744,11 +757,13 @@ internal fun TrackMenu(
                 )
             }
         }
-        actions.onReduceRecommend?.let { reduce ->
-            MenuItem(S.playlist.reduceRecommend, icon = MelodiaIcons.HeartBroken, onClick = {
-                onDismiss()
-                reduce(track)
-            })
+        if (!isLocalEntry) {
+            actions.onReduceRecommend?.let { reduce ->
+                MenuItem(S.playlist.reduceRecommend, icon = MelodiaIcons.HeartBroken, onClick = {
+                    onDismiss()
+                    reduce(track)
+                })
+            }
         }
         actions.resolveCommentRequest?.invoke(track)?.let { req ->
             MenuItem(S.playlist.commentsDesc, icon = MelodiaIcons.Comment, onClick = {
@@ -756,7 +771,7 @@ internal fun TrackMenu(
                 navigator.openSongComments(req)
             })
         }
-        if (track.id > 0L) {
+        if (!isLocalEntry && track.id > 0L) {
             MenuItem(S.playlist.shareDesc, icon = MelodiaIcons.Share, onClick = {
                 onDismiss()
                 navigator.openSongShareCard(
@@ -770,7 +785,7 @@ internal fun TrackMenu(
                 )
             })
         }
-        if (track.id > 0L) {
+        if (!isLocalEntry && track.id > 0L) {
             MenuItem(S.desktop.copySongLink, icon = MelodiaIcons.Link, onClick = {
                 onDismiss()
                 val ok = copySongLink(track.id)
@@ -789,14 +804,16 @@ internal fun TrackMenu(
                 remove(track)
             })
         }
-        actions.extraMenuItems?.invoke(this, track, onDismiss)
-        val pluginItems = rememberPluginCommands(PluginMenuLocation.SONG)
-        if (pluginItems.isNotEmpty()) MenuDivider()
-        pluginItems.forEach { item ->
-            MenuItem(item.title, icon = MelodiaIcons.Plugin, onClick = {
-                onDismiss()
-                pluginCommands?.run(item, track.toPluginArgs())
-            })
+        if (!isLocalEntry) {
+            actions.extraMenuItems?.invoke(this, track, onDismiss)
+            val pluginItems = rememberPluginCommands(PluginMenuLocation.SONG)
+            if (pluginItems.isNotEmpty()) MenuDivider()
+            pluginItems.forEach { item ->
+                MenuItem(item.title, icon = MelodiaIcons.Plugin, onClick = {
+                    onDismiss()
+                    pluginCommands?.run(item, track.toPluginArgs())
+                })
+            }
         }
     }
 }
