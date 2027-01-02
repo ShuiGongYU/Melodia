@@ -4,16 +4,21 @@ import kotlin.math.abs
 import kotlin.math.log10
 import kotlin.math.pow
 import kotlin.math.roundToInt
-import kotlin.math.sqrt
 
 // 均衡器频响曲线绘制与交互的纯数学换算
 object EqualizerCurveMath {
     const val MIN_FREQ_HZ = 20.0
     const val MAX_FREQ_HZ = 20_000.0
     const val Y_RANGE_DB = 15f
-    const val CURVE_STEPS = 160
+    // 曲线采样点数：兼顾平滑度与拖动帧率；点数过高会在每帧重算双二阶响应，低端机易掉帧
+    const val CURVE_STEPS = 96
+    private const val DEFAULT_SAMPLE_RATE = 48_000
+    private const val NARROW_Q = 2f
 
-    val GRID_LINES_DB: List<Float> = listOf(12f, 6f, -6f, -12f)
+    val GRID_LINES_DB: List<Float> = listOf(12f, 6f, 0f, -6f, -12f)
+
+    // 频率轴刻度：对数轴上等听感间隔的一组频点，让用户能直接看出每段落在哪个频段
+    val GRID_FREQ_HZ: List<Int> = listOf(50, 100, 200, 500, 1_000, 2_000, 5_000, 10_000)
 
     private val LOG_MIN = log10(MIN_FREQ_HZ)
     private val LOG_SPAN = log10(MAX_FREQ_HZ) - LOG_MIN
@@ -31,24 +36,27 @@ object EqualizerCurveMath {
         return top + ((yRangeDb - clamped) / (2f * yRangeDb)) * (bottom - top)
     }
 
-    fun yToGain(y: Float, top: Float, bottom: Float, yRangeDb: Float = Y_RANGE_DB): Float {
-        if (bottom <= top || yRangeDb <= 0f) return 0f
-        val ratio = ((y - top) / (bottom - top)).coerceIn(0f, 1f)
-        return yRangeDb - ratio * 2f * yRangeDb
-    }
-
     fun snapGain(gainDb: Float): Float = EqualizerBands.sanitizeGain(gainDb)
 
+    // frequencyToX 的逆映射：把曲面上的水平像素位置换算回频率（对数刻度）
+    fun xToFrequency(x: Float, left: Float, right: Float): Int {
+        if (right <= left) return EqualizerBands.MIN_FREQ_HZ
+        val ratio = ((x - left) / (right - left)).coerceIn(0f, 1f)
+        val freq = 10.0.pow(LOG_MIN + ratio * LOG_SPAN)
+        return freq.roundToInt().coerceIn(EqualizerBands.MIN_FREQ_HZ, EqualizerBands.MAX_FREQ_HZ)
+    }
+
+    // 曲面拖拽时按水平位置选中距离最近的频段
     fun findNearestBandIndex(
         x: Float,
         left: Float,
         right: Float,
-        frequencies: List<Int> = EqualizerBands.FREQUENCIES_HZ
+        frequencies: List<Int>
     ): Int {
-        val safeFreqs = EqualizerBands.normalizeFrequencies(frequencies)
+        if (frequencies.isEmpty()) return 0
         var bestIndex = 0
         var bestDistance = Float.MAX_VALUE
-        safeFreqs.forEachIndexed { index, freq ->
+        frequencies.forEachIndexed { index, freq ->
             val bandX = frequencyToX(freq.toDouble(), left, right)
             val dist = abs(bandX - x)
             if (dist < bestDistance) {
@@ -59,6 +67,7 @@ object EqualizerCurveMath {
         return bestIndex
     }
 
+    // 增益拖动越过 0 dB（含到达 0）时用于触发震动反馈
     fun crossedZero(previousGain: Float, newGain: Float): Boolean {
         val prev = snapGain(previousGain)
         val next = snapGain(newGain)
@@ -66,75 +75,25 @@ object EqualizerCurveMath {
         return (prev != 0f && next == 0f) || (prev < 0f && next > 0f) || (prev > 0f && next < 0f)
     }
 
-    // 单调三次样条穿过各频点，两端水平延伸；单调性保证曲线不越过相邻节点
-    fun sampleSplineCurve(
-        gains: List<Float>,
-        frequencies: List<Float> = EqualizerBands.FREQUENCIES_HZ.map { it.toFloat() },
-        steps: Int = CURVE_STEPS
+    // 圆点上下移动 1 dB 对应的增益变化：架形段在转折频率处只达到一半增益
+    fun knobGainRatio(type: EqualizerBandType): Float = if (type == EqualizerBandType.PEAKING) 1f else 2f
+
+    // 采样整体频响（dB），采样率要与 DSP 一致，否则会画出实际被旁通的段
+    fun sampleResponseCurve(
+        bands: List<EqualizerBand>,
+        steps: Int = CURVE_STEPS,
+        sampleRate: Int = DEFAULT_SAMPLE_RATE
     ): List<Pair<Double, Float>> {
-        val safeGains = EqualizerBands.normalizeGains(gains)
-        val safeFreqs = sanitizeSplineFrequencies(frequencies)
-        val nodeX = buildList {
-            add(LOG_MIN)
-            safeFreqs.forEach { add(log10(it)) }
-            add(LOG_MIN + LOG_SPAN)
-        }
-        val nodeY = buildList {
-            add(safeGains.first().toDouble())
-            safeGains.forEach { add(it.toDouble()) }
-            add(safeGains.last().toDouble())
-        }
-        val tangents = monotoneTangents(nodeX, nodeY)
+        val rate = if (sampleRate > 0) sampleRate else DEFAULT_SAMPLE_RATE
+        val coeffs = EqualizerPreamp.bandCoeffs(bands, rate)
         val safeSteps = steps.coerceAtLeast(2)
-        val sampleX = (List(safeSteps + 1) { LOG_MIN + LOG_SPAN * it / safeSteps } + nodeX).distinct().sorted()
-
-        var segment = 0
-        return sampleX.map { lx ->
-            while (segment < nodeX.size - 2 && lx > nodeX[segment + 1]) segment++
-            val x0 = nodeX[segment]
-            val h = nodeX[segment + 1] - x0
-            val t = if (h > 0.0) ((lx - x0) / h).coerceIn(0.0, 1.0) else 0.0
-            val t2 = t * t
-            val t3 = t2 * t
-            val y = (2 * t3 - 3 * t2 + 1) * nodeY[segment] +
-                (t3 - 2 * t2 + t) * h * tangents[segment] +
-                (-2 * t3 + 3 * t2) * nodeY[segment + 1] +
-                (t3 - t2) * h * tangents[segment + 1]
-            10.0.pow(lx) to y.toFloat()
-        }
-    }
-
-    // Fritsch–Carlson 单调切线
-    private fun monotoneTangents(xs: List<Double>, ys: List<Double>): DoubleArray {
-        val n = xs.size
-        val slopes = DoubleArray(n - 1) { i ->
-            val h = xs[i + 1] - xs[i]
-            if (h > 0.0) (ys[i + 1] - ys[i]) / h else 0.0
-        }
-        val tangents = DoubleArray(n) { i ->
-            when (i) {
-                0 -> slopes.first()
-                n - 1 -> slopes.last()
-                else -> if (slopes[i - 1] * slopes[i] <= 0.0) 0.0 else (slopes[i - 1] + slopes[i]) / 2.0
-            }
-        }
-        for (i in slopes.indices) {
-            val d = slopes[i]
-            if (d == 0.0) {
-                tangents[i] = 0.0
-                tangents[i + 1] = 0.0
-                continue
-            }
-            val a = tangents[i] / d
-            val b = tangents[i + 1] / d
-            val sum = a * a + b * b
-            if (sum > 9.0) {
-                val tau = 3.0 / sqrt(sum)
-                tangents[i] = tau * a * d
-                tangents[i + 1] = tau * b * d
-            }
-        }
-        return tangents
+        val grid = List(safeSteps + 1) { k -> MIN_FREQ_HZ * (MAX_FREQ_HZ / MIN_FREQ_HZ).pow(k.toDouble() / safeSteps) }
+        // 补上各段中心附近的点，否则高 Q 窄峰会漏采，圆点悬在曲线外
+        val peaks = bands.flatMap { band ->
+            val quarterWidth = band.freqHz / band.q.coerceAtLeast(EqualizerBands.MIN_Q).toDouble() / 4
+            if (band.q <= NARROW_Q) listOf(band.freqHz.toDouble()) else List(9) { band.freqHz + (it - 4) * quarterWidth }
+        }.filter { it in MIN_FREQ_HZ..MAX_FREQ_HZ }
+        return (grid + peaks).sorted().map { it to EqualizerPreamp.responseDb(coeffs, it, rate).toFloat() }
     }
 
     // 键盘输入的增益文本，兼容全角符号、逗号小数点与 dB 后缀；无法解析返回 null
@@ -154,11 +113,13 @@ object EqualizerCurveMath {
     }
 
     fun formatGainDb(gainDb: Float): String {
-        val tenths = (gainDb * 10f).roundToInt()
-        if (tenths == 0) return "0.0"
-        val sign = if (tenths > 0) "+" else "-"
-        val absTenths = abs(tenths)
-        return "$sign${absTenths / 10}.${absTenths % 10}"
+        val hundredths = (gainDb * 100f).roundToInt()
+        if (hundredths == 0) return "0.00"
+        val sign = if (hundredths > 0) "+" else "-"
+        val absH = abs(hundredths)
+        val whole = absH / 100
+        val frac = absH % 100
+        return "$sign$whole.${if (frac < 10) "0$frac" else frac}"
     }
 
     // 解析频率输入，支持 "1.2k"、"1200"、"1200Hz"、"1.2 kHz"；无法解析返回 null
@@ -200,6 +161,12 @@ object EqualizerCurveMath {
         }
     }
 
+    // 频率轴标签：短格式，避免 10 个刻度挤在一起
+    fun formatFrequencyAxisLabel(freqHz: Int): String = when {
+        freqHz >= 1000 -> "${freqHz / 1000}k"
+        else -> freqHz.toString()
+    }
+
     fun parseQInput(text: String): Float? {
         val normalized = normalizeNumericText(text)
             .replace("q", "", ignoreCase = true)
@@ -207,7 +174,7 @@ object EqualizerCurveMath {
             .trim()
         val value = normalized.toFloatOrNull() ?: return null
         if (!value.isFinite() || value <= 0f) return null
-        return EqualizerBands.sanitizeQ(value)
+        return EqualizerBands.sanitizeQForType(value, EqualizerBandType.PEAKING)
     }
 
     fun formatQ(q: Float): String {
@@ -216,11 +183,25 @@ object EqualizerCurveMath {
         } else {
             EqualizerBands.DEFAULT_PEAKING_Q
         }
-        val hundredths = (safe * 100f).roundToInt()
-        val whole = hundredths / 100
-        val frac = hundredths % 100
-        val fracText = if (frac < 10) "0$frac" else "$frac"
+        // 保留三位小数，避免 0.707 导出后丢精度
+        val thousandths = (safe * 1000f).roundToInt()
+        val whole = thousandths / 1000
+        val frac = thousandths % 1000
+        val fracText = frac.toString().padStart(3, '0')
         return "$whole.$fracText"
+    }
+
+    // Q 值按对数刻度映射到滑杆行程：0.2–1 这段常用区间不再被挤到行程最左端
+    fun logToRatio(value: Float, min: Float, max: Float): Float {
+        if (max <= min || min <= 0f || value <= 0f) return 0f
+        val v = value.coerceIn(min, max)
+        return (log10(v / min) / log10(max / min)).coerceIn(0f, 1f)
+    }
+
+    fun ratioToLog(ratio: Float, min: Float, max: Float): Float {
+        if (max <= min || min <= 0f) return min
+        val t = ratio.coerceIn(0f, 1f).toDouble()
+        return (min.toDouble() * (max.toDouble() / min.toDouble()).pow(t)).toFloat()
     }
 
     private fun normalizeNumericText(text: String): String = text.trim()
@@ -230,18 +211,4 @@ object EqualizerCurveMath {
         .replace('，', '.')
         .replace(',', '.')
         .replace('。', '.')
-
-    private fun sanitizeSplineFrequencies(frequencies: List<Float>): DoubleArray {
-        val result = DoubleArray(EqualizerBands.BAND_COUNT) { index ->
-            val raw = frequencies.getOrElse(index) { EqualizerBands.FREQUENCIES_HZ[index].toFloat() }.toDouble()
-            val safe = if (raw.isFinite() && raw > 0.0) raw else EqualizerBands.FREQUENCIES_HZ[index].toDouble()
-            safe.coerceIn(MIN_FREQ_HZ, MAX_FREQ_HZ)
-        }
-        for (i in 1 until EqualizerBands.BAND_COUNT) {
-            if (result[i] <= result[i - 1]) {
-                result[i] = (result[i - 1] * 1.001).coerceAtMost(MAX_FREQ_HZ)
-            }
-        }
-        return result
-    }
 }

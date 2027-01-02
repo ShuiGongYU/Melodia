@@ -46,7 +46,7 @@ class MpvEqualizerSupportTest {
         advanceTimeBy(1L)
         runCurrent()
         assertEquals(2, applied.size)
-        assertEquals(true to step3, applied.last())
+        assertEquals(true to step3.normalized(), applied.last())
     }
 
     @Test
@@ -67,7 +67,7 @@ class MpvEqualizerSupportTest {
         runCurrent()
 
         assertEquals(2, applied.size)
-        assertEquals(false to boosted, applied.last())
+        assertEquals(false to boosted.normalized(), applied.last())
     }
 
     @Test

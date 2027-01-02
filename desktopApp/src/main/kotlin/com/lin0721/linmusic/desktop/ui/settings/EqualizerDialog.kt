@@ -3,9 +3,7 @@ package com.lin0721.linmusic.desktop.ui.settings
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -18,7 +16,7 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
@@ -34,7 +32,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.PointerIcon
 import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.ui.text.font.FontWeight
@@ -46,9 +44,10 @@ import com.lin0721.linmusic.core.player.equalizer.EqualizerCurveMath
 import com.lin0721.linmusic.core.player.equalizer.EqualizerPreset
 import com.lin0721.linmusic.core.player.equalizer.EqualizerPresets
 import com.lin0721.linmusic.core.player.equalizer.EqualizerProfile
-import com.lin0721.linmusic.core.player.equalizer.ui.EqualizerCurveEditor
 import com.lin0721.linmusic.core.player.equalizer.ui.AnimatedChipLabel
+import com.lin0721.linmusic.core.player.equalizer.ui.EqualizerCurveEditor
 import com.lin0721.linmusic.core.player.equalizer.ui.presetChipKey
+import com.lin0721.linmusic.core.player.equalizer.ui.rememberEqualizerEditorState
 import com.lin0721.linmusic.core.player.equalizer.ui.revealItem
 import com.lin0721.linmusic.core.ui.icons.MelodiaIcons
 import com.lin0721.linmusic.desktop.ui.components.DesktopDialog
@@ -79,11 +78,14 @@ internal fun EqualizerDialog(
 
     val builtinPresets = remember(audio) { EqualizerPresets.builtins() }
     val chipEntries = remember(state.presetId, builtinPresets, state.customPresets, audio) {
+        // 桌面端没有收纳入口，预设全部显示
+        val visibleBuiltins = builtinPresets
+        val visibleCustoms = state.customPresets
         buildList {
-            builtinPresets.forEach { preset ->
+            visibleCustoms.forEach { preset ->
                 add(DesktopPresetChipEntry(id = preset.id, label = preset.name, preset = preset))
             }
-            state.customPresets.forEach { preset ->
+            visibleBuiltins.forEach { preset ->
                 add(DesktopPresetChipEntry(id = preset.id, label = preset.name, preset = preset))
             }
             // 放在末尾，出现或消失时不挤动前面的预设
@@ -100,13 +102,7 @@ internal fun EqualizerDialog(
     }
 
     val selectedUserPreset = state.customPresets.firstOrNull { it.id == state.presetId }?.takeIf { state.enabled }
-    val presetChipColors = FilterChipDefaults.filterChipColors(
-        containerColor = DesktopColors.Surface,
-        labelColor = DesktopColors.TextGray,
-        iconColor = DesktopColors.TextGray,
-        selectedContainerColor = DesktopColors.TextPrimary,
-        selectedLabelColor = DesktopColors.WindowBackground
-    )
+    val presetChipColors = equalizerChipColors()
 
     val chipListState = rememberLazyListState()
     LaunchedEffect(state.presetId, chipEntries.size) {
@@ -165,35 +161,7 @@ internal fun EqualizerDialog(
             )
         }
 
-        Spacer(Modifier.height(12.dp))
-
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(12.dp))
-                .background(DesktopColors.Surface)
-                .padding(horizontal = 10.dp, vertical = 12.dp)
-        ) {
-            EqualizerCurveEditor(
-                gains = state.gains,
-                frequencies = state.frequencies,
-                qs = state.qs,
-                enabled = state.enabled,
-                curveColor = DesktopColors.Accent,
-                gridColor = DesktopColors.Divider,
-                zeroLineColor = DesktopColors.Outline,
-                labelColor = DesktopColors.TextGray,
-                knobFillColor = DesktopColors.PopupSurface,
-                valueTextColor = DesktopColors.TextPrimary,
-                onDragGain = viewModel::onDragGain,
-                onDragEnd = viewModel::onDragEnd,
-                onGainInput = viewModel::setBandGain,
-                onFrequencyInput = viewModel::setBandFrequency,
-                onQInput = viewModel::setBandQ
-            )
-        }
-
-        Spacer(Modifier.height(12.dp))
+        Spacer(Modifier.height(4.dp))
 
         LazyRow(
             state = chipListState,
@@ -210,22 +178,52 @@ internal fun EqualizerDialog(
                     enabled = state.enabled,
                     label = { AnimatedChipLabel(entry.label) { Text(it, fontSize = 12.sp) } },
                     colors = presetChipColors,
+                    shape = CircleShape,
                     border = null,
                     modifier = Modifier.animateItem().pointerHoverIcon(PointerIcon.Hand)
                 )
             }
-            item(key = "save_preset_action") {
-                FilterChip(
-                    selected = false,
-                    onClick = { showSaveDialog = true },
-                    enabled = state.enabled,
-                    label = { Text(audio.eqSaveAsPreset, fontSize = 12.sp) },
-                    leadingIcon = { Icon(MelodiaIcons.Plus, contentDescription = null, modifier = Modifier.size(14.dp)) },
-                    colors = presetChipColors,
-                    border = null,
-                    modifier = Modifier.animateItem().pointerHoverIcon(PointerIcon.Hand)
-                )
+            if (state.presetId == EqualizerPresets.CUSTOM_ID) {
+                item(key = "save_preset_action") {
+                    FilterChip(
+                        selected = false,
+                        onClick = { showSaveDialog = true },
+                        enabled = state.enabled,
+                        label = { Text(audio.eqSaveAsPreset, fontSize = 12.sp) },
+                        leadingIcon = { Icon(MelodiaIcons.Plus, contentDescription = null, modifier = Modifier.size(14.dp)) },
+                        colors = presetChipColors,
+                        shape = CircleShape,
+                        border = null,
+                        modifier = Modifier.animateItem().pointerHoverIcon(PointerIcon.Hand)
+                    )
+                }
             }
+        }
+
+        Spacer(Modifier.height(4.dp))
+
+        val editor = rememberEqualizerEditorState(state.bands)
+        // 窗口较矮时只滚动调节区，预设和关闭按钮保持可见
+        Column(
+            modifier = Modifier
+                .weight(1f, fill = false)
+                .verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            EqualizerCurveEditor(
+                state = editor,
+                enabled = state.enabled,
+                curveColor = DesktopColors.Accent,
+                gridColor = DesktopColors.Overlay.copy(alpha = 0.14f),
+                labelColor = DesktopColors.TextGray,
+                knobColor = DesktopColors.TextPrimary,
+                backgroundColor = DesktopColors.PopupSurface,
+                onDragGain = viewModel::onDragGain,
+                onDragEnd = viewModel::onDragEnd,
+                onFrequencyInput = viewModel::setBandFrequency,
+                modifier = Modifier.height(210.dp)
+            )
+            EqualizerBandPanel(editor = editor, enabled = state.enabled, viewModel = viewModel)
         }
 
         Spacer(Modifier.height(12.dp))
@@ -272,9 +270,9 @@ internal fun EqualizerDialog(
     }
 
     if (showSaveDialog) {
-        DesktopPresetNameDialog(
+        EqualizerInputDialog(
             title = audio.eqSavePresetTitle,
-            initialName = "",
+            initialText = "",
             placeholder = audio.eqPresetNameHint,
             confirmLabel = audio.eqSavePresetAction,
             cancelLabel = audio.eqCancelAction,
@@ -287,9 +285,9 @@ internal fun EqualizerDialog(
     }
 
     renamingPreset?.let { target ->
-        DesktopPresetNameDialog(
+        EqualizerInputDialog(
             title = audio.eqRenamePresetTitle,
-            initialName = target.name,
+            initialText = target.name,
             placeholder = audio.eqPresetNameHint,
             confirmLabel = audio.eqConfirmAction,
             cancelLabel = audio.eqCancelAction,
@@ -326,6 +324,18 @@ internal fun EqualizerDialog(
         }
     }
 }
+
+@Composable
+internal fun equalizerChipColors(
+    selectedContainerColor: Color = DesktopColors.TextPrimary,
+    selectedLabelColor: Color = DesktopColors.WindowBackground
+) = FilterChipDefaults.filterChipColors(
+    containerColor = DesktopColors.Surface,
+    labelColor = DesktopColors.TextGray,
+    iconColor = DesktopColors.TextGray,
+    selectedContainerColor = selectedContainerColor,
+    selectedLabelColor = selectedLabelColor
+)
 
 @Composable
 private fun DesktopDeviceProfilesDialog(
@@ -399,16 +409,17 @@ private fun DesktopDeviceProfilesDialog(
 }
 
 @Composable
-private fun DesktopPresetNameDialog(
+internal fun EqualizerInputDialog(
     title: String,
-    initialName: String,
+    initialText: String,
     placeholder: String,
     confirmLabel: String,
     cancelLabel: String,
     onConfirm: (String) -> Unit,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    isValid: (String) -> Boolean = { it.isNotEmpty() }
 ) {
-    var text by remember(initialName) { mutableStateOf(initialName) }
+    var text by remember(initialText) { mutableStateOf(initialText) }
     val trimmed = text.trim()
 
     DesktopDialog(
@@ -420,7 +431,7 @@ private fun DesktopPresetNameDialog(
             DialogButton(
                 text = confirmLabel,
                 primary = true,
-                enabled = trimmed.isNotEmpty(),
+                enabled = isValid(trimmed),
                 onClick = { onConfirm(trimmed) }
             )
         }
@@ -430,7 +441,7 @@ private fun DesktopPresetNameDialog(
             onValueChange = { text = it },
             placeholder = placeholder,
             onEnter = {
-                if (trimmed.isNotEmpty()) {
+                if (isValid(trimmed)) {
                     onConfirm(trimmed)
                 }
             }
