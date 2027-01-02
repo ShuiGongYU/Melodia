@@ -124,6 +124,8 @@ interface PlaylistStrings {
     val toastCollectionUpdated: String
     val toastCreatedAndAdded: String
     val toastNoPlayableSelected: String
+    val toastLocalFileMissing: String
+    val toastLocalTrackCannotLike: String
     val toastPlaylistRouterNotReady: String
     val toastExternalDownloadUnsupported: String
     val toastAllAlreadyLiked: String

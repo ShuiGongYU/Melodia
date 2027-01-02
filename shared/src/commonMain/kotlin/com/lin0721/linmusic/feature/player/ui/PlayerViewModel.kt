@@ -36,6 +36,7 @@ import com.lin0721.linmusic.core.model.getQualityDisplayName
 import com.lin0721.linmusic.core.network.NetworkStateProvider
 import com.lin0721.linmusic.core.model.ArtistAlbum
 import com.lin0721.linmusic.core.model.ArtistDetailInfo
+import com.lin0721.linmusic.core.localmusic.domain.withQueueMetadataIfUnmatchedCloud
 import com.lin0721.linmusic.core.model.Track
 import com.lin0721.linmusic.core.model.ArtistInfo
 import com.lin0721.linmusic.core.player.domain.LyricLine
@@ -936,7 +937,7 @@ class PlayerViewModel(
                             launch { loadLyrics(songId) }
                             // 负数占位 id 请求网易接口必然失败，歌词由 LyricsResolver 另行处理
                             if (songId > 0L) {
-                                launch { loadSongDetail(songId) }
+                                launch { loadSongDetail(songId, currentItem) }
                                 launch { loadSongWiki(songId) }
                                 launch { loadChorus(songId) }
                                 launch {
@@ -1077,9 +1078,10 @@ class PlayerViewModel(
         return playerRepository.getSongDetail(songId).firstOrNull()?.getOrNull()
     }
 
-    private suspend fun loadSongDetail(songId: Long) {
+    private suspend fun loadSongDetail(songId: Long, item: QueueItem?) {
         playerRepository.getSongDetail(songId).collect { result ->
-            result.onSuccess { track ->
+            result.onSuccess { remoteTrack ->
+                val track = remoteTrack.withQueueMetadataIfUnmatchedCloud(item)
                 _songDetailState.update { state ->
                     state.copy(
                         songDetail = track,

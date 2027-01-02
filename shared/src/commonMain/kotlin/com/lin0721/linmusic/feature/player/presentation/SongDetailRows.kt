@@ -25,12 +25,12 @@ data class DetailRow(
     val action: DetailAction? = null
 )
 
-// 歌曲详情卡的行：缺失项不出现；专辑与发行时间在百科缺失时回退到歌曲本身的信息
+// 歌曲详情卡的行：缺失项不出现；专辑以歌曲本身为准，发行时间在百科缺失时回退到歌曲本身
 fun songDetailRows(wiki: SongWikiData, track: Track?): List<DetailRow> = buildList {
     val p = AppI18n.current.player.core
     if (wiki.style.isNotEmpty()) add(DetailRow(p.detailGenre, wiki.style))
 
-    val albumName = wiki.album.ifEmpty { track?.al?.name.orEmpty() }
+    val albumName = track?.al?.name.orEmpty().ifEmpty { wiki.album }
     if (albumName.isNotEmpty()) {
         val albumId = track?.al?.id ?: 0L
         add(DetailRow(p.detailAlbum, albumName, action = if (albumId > 0L) DetailAction.OpenAlbum(albumId, albumName) else null))

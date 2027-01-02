@@ -25,6 +25,10 @@ import com.lin0721.linmusic.core.librarystore.PlaylistContent
 import com.lin0721.linmusic.core.librarystore.PlaylistContentKey
 import com.lin0721.linmusic.core.librarystore.PlaylistContentStore
 import com.lin0721.linmusic.core.librarystore.Snapshot
+import com.lin0721.linmusic.core.localmusic.domain.LocalPlaylistTrackResolver
+import com.lin0721.linmusic.core.localmusic.domain.LocalTrackLookup
+import com.lin0721.linmusic.core.localmusic.domain.isUnmatchedCloudTrack
+import com.lin0721.linmusic.core.localmusic.domain.withLocalMetadataIfUnmatchedCloud
 import com.lin0721.linmusic.core.model.CommentItem
 import com.lin0721.linmusic.core.model.CommentUser
 import com.lin0721.linmusic.core.model.PlaylistDetail
@@ -86,8 +90,8 @@ import com.lin0721.linmusic.core.playlistexternal.ResolvedPlaylistCover
 import com.lin0721.linmusic.core.playlistexternal.likedExternalKey
 import com.lin0721.linmusic.core.playlistexternal.mergeExternalTracks
 import com.lin0721.linmusic.core.playlistexternal.mergeUnifiedPlaylistTracks
+import com.lin0721.linmusic.core.playlistexternal.mixedTrackIds
 import com.lin0721.linmusic.core.playlistexternal.toQueueItem
-import com.lin0721.linmusic.core.playlistexternal.toTrackIds
 import com.lin0721.linmusic.core.playlistmutation.PlaylistMutationBus
 import com.lin0721.linmusic.core.playlistmutation.PlaylistMutationEvent
 import com.lin0721.linmusic.core.plugin.PluginContent
@@ -127,10 +131,12 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 
 // 歌单曲目分页补全每批数量，对齐服务端 song/detail 单次上限
 private const val TRACK_PAGE_SIZE = 1000
 private const val MAX_PLATFORM_TRACK_PAGES = 200
+private const val LOCAL_LOOKUP_TIMEOUT_MS = 3_000L
 
 private const val HEX_CHARS = "0123456789abcdef"
 
@@ -211,7 +217,8 @@ class PlaylistViewModel(
     private val playlistContentStore: PlaylistContentStore? = null,
     private val libraryListStore: LibraryListStore? = null,
     private val artistAvatarResolver: ArtistAvatarResolver? = null,
-    private val albumWorkRepository: AlbumWorkRepository? = null
+    private val albumWorkRepository: AlbumWorkRepository? = null,
+    private val localPlaylistTrackResolver: LocalPlaylistTrackResolver? = null
 ) : ViewModel() {
 
     private val contentStore: PlaylistContentStore by lazy {
@@ -306,19 +313,30 @@ class PlaylistViewModel(
     private var externalPlaylistId: PlaylistId? = null
     private var currentNeteaseIsLiked: Boolean = false
 
+    // null 表示曲库尚未读完，此时不判定文件缺失，避免进页面时闪灰
+    private val localTrackLookup: StateFlow<LocalTrackLookup?> =
+        localPlaylistTrackResolver?.observeLookup()
+            ?.stateIn(viewModelScope, SharingStarted.Eagerly, null)
+            ?: MutableStateFlow(null)
+
     val uiState: StateFlow<PlaylistUiState> = combine(
         _uiState,
         externalEntries,
         unifiedExternalEntries,
         externalStore.allCoverMeta,
-        combine(_syntheticErrorResolver, AppI18n.stringsFlow) { resolver, strings -> resolver to strings }
-    ) { state, entries, unifiedEntries, coverMeta, (errorResolver, strings) ->
+        combine(
+            combine(_syntheticErrorResolver, AppI18n.stringsFlow) { resolver, strings -> resolver to strings },
+            localTrackLookup
+        ) { errorAndStrings, lookup -> errorAndStrings to lookup }
+    ) { state, entries, unifiedEntries, coverMeta, (errorAndStrings, lookup) ->
+        val (errorResolver, strings) = errorAndStrings
+        val resolvedUnified = resolveLocalEntries(unifiedEntries, lookup)
         val resolved = when {
             state is PlaylistUiState.Error && errorResolver != null ->
                 PlaylistUiState.Error(errorResolver(strings))
             state !is PlaylistUiState.Success -> state
-            state.platform.usesPlatformRepository -> withKugouUnifiedExternalTracks(state, unifiedEntries, coverMeta)
-            else -> withExternalTracks(state, mergeExternalEntries(entries, unifiedEntries), coverMeta)
+            state.platform.usesPlatformRepository -> withKugouUnifiedExternalTracks(state, resolvedUnified, coverMeta)
+            else -> withExternalTracks(state, entries, resolvedUnified, coverMeta, lookup)
         }
         localizeSyntheticPlaylist(resolved, strings)
     }.stateIn(viewModelScope, SharingStarted.Eagerly, PlaylistUiState.Loading)
@@ -336,19 +354,73 @@ class PlaylistViewModel(
         resolveVisibleAlbumWorks(raw, state.playlist.tracks.map { it.id })
     }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
+    private fun resolveLocalEntries(
+        entries: List<PlaylistUnifiedEntry>,
+        lookup: LocalTrackLookup?
+    ): List<PlaylistUnifiedEntry> =
+        if (lookup == null) entries else entries.map { it.copy(track = lookup.resolveUnified(it.track)) }
+
+    // 操作触发时按最新曲库现算，避免派生状态尚未刷新时漏判
+    private fun missingLocalIdsNow(): Set<Long> =
+        resolveLocalEntries(unifiedExternalEntries.value, localTrackLookup.value)
+            .map { it.track }
+            .filter { it.platform == MusicPlatform.LOCAL && !it.playable }
+            .mapTo(HashSet()) { it.toDisplayTrack().id }
+
+    // 曲库未读完时拿不到本机文件位置；限时等待，避免离开页面后一直挂起
+    private suspend fun awaitLocalLookupFor(tracks: List<Track>) {
+        if (localPlaylistTrackResolver == null || localTrackLookup.value != null) return
+        val needsLookup = unifiedExternalEntries.value.any { it.track.platform == MusicPlatform.LOCAL } ||
+            tracks.any { it.isUnmatchedCloudTrack() }
+        if (needsLookup) withTimeoutOrNull(LOCAL_LOOKUP_TIMEOUT_MS) { localTrackLookup.first { it != null } }
+    }
+
     private fun buildUnifiedTrackMap(
         base: List<UnifiedTrack> = _baseUnifiedTracks.value,
-        entries: List<PlaylistUnifiedEntry> = unifiedExternalEntries.value
+        entries: List<PlaylistUnifiedEntry> = unifiedExternalEntries.value,
+        lookup: LocalTrackLookup? = localTrackLookup.value
     ): Map<Long, UnifiedTrack> {
         val map = LinkedHashMap<Long, UnifiedTrack>()
         base.forEach { t -> map[t.toDisplayTrack().id] = t }
-        entries.forEach { e -> map[e.track.toDisplayTrack().id] = e.track }
+        resolveLocalEntries(entries, lookup).forEach { e -> map[e.track.toDisplayTrack().id] = e.track }
         return map
     }
 
-    // 当前歌单的完整跨平台 UnifiedTrack 索引，保留 trackId 与 kugouMeta
-    val unifiedTracks: StateFlow<Map<Long, UnifiedTrack>> = combine(_baseUnifiedTracks, unifiedExternalEntries) { base, entries ->
-        buildUnifiedTrackMap(base, entries)
+    // 当前歌单的完整跨平台 UnifiedTrack 索引，保留 trackId 与 kugouMeta；LOCAL 条目按最新本机曲库解析
+    val unifiedTracks: StateFlow<Map<Long, UnifiedTrack>> = combine(
+        _baseUnifiedTracks,
+        unifiedExternalEntries,
+        localTrackLookup
+    ) { base, entries, lookup ->
+        buildUnifiedTrackMap(base, entries, lookup)
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyMap())
+
+    // 本机曲库未命中的 LOCAL 混排条目 ID，歌单行据此置灰并跳过起播/入队
+    val missingLocalIds: StateFlow<Set<Long>> = unifiedTracks.map { tracks ->
+        tracks.values
+            .filter { it.platform == MusicPlatform.LOCAL && !it.playable }
+            .mapTo(HashSet()) { it.toDisplayTrack().id }
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, emptySet())
+
+    // 本机曲库里有对应文件的网易云歌曲，只用于显示“本地”徽标，操作仍按在线歌曲处理
+    val localFileIds: StateFlow<Set<Long>> = combine(uiState, localTrackLookup) { state, lookup ->
+        if (lookup == null) return@combine emptySet()
+        (state as? PlaylistUiState.Success)?.playlist?.tracks.orEmpty()
+            .map { it.id }
+            .filterTo(HashSet(), lookup::hasLocalFileForNeteaseSong)
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, emptySet())
+
+    // 未匹配云盘歌曲对应的本机文件位置，用于读取内嵌封面和离线可播判断
+    val unmatchedCloudLocalUris: StateFlow<Map<Long, String>> = combine(uiState, localTrackLookup) { state, lookup ->
+        if (lookup == null) return@combine emptyMap()
+        val tracks = (state as? PlaylistUiState.Success)?.playlist?.tracks.orEmpty()
+        buildMap {
+            tracks.forEach { track ->
+                if (track.isUnmatchedCloudTrack()) {
+                    lookup.localTrackForNeteaseSong(track.id)?.let { put(track.id, it.location) }
+                }
+            }
+        }
     }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyMap())
 
     // 当前歌单里的外部平台歌曲，按展示用的 Track.id 索引，界面据此显示平台角标、隐藏网易云专属操作
@@ -363,13 +435,26 @@ class PlaylistViewModel(
         map
     }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyMap())
 
-    // 离线时本机没有音频的曲目，列表据此置灰；在线时恒为空
+    // 离线时本机没有音频的曲目及缺失文件的 LOCAL 混排条目，列表据此置灰
     val unplayableIds: StateFlow<Set<Long>> = combine(
-        offlinePlayability.online,
-        uiState.map { state -> (state as? PlaylistUiState.Success)?.playlist?.tracks?.map { it.id } }.distinctUntilChanged()
-    ) { _, ids -> ids }
-        .map { ids -> if (ids == null) emptySet() else offlinePlayability.unplayableIds(ids) }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptySet())
+        combine(
+            offlinePlayability.online,
+            uiState.map { state -> (state as? PlaylistUiState.Success)?.playlist?.tracks?.map { it.id } }.distinctUntilChanged(),
+            unmatchedCloudLocalUris
+        ) { _, ids, localUris -> ids to localUris.keys }
+            .map { (ids, localFileIds) -> if (ids == null) emptySet() else offlineUnplayableIds(ids, localFileIds) },
+        missingLocalIds
+    ) { offline, missingLocal ->
+        if (missingLocal.isEmpty()) offline else offline + missingLocal
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptySet())
+
+    // LOCAL 条目与有本机文件的未匹配云盘歌曲播放本机文件，不受网络影响
+    private suspend fun offlineUnplayableIds(ids: List<Long>, localFileIds: Set<Long>): Set<Long> {
+        val localEntryIds = unifiedExternalEntries.value
+            .filter { it.track.platform == MusicPlatform.LOCAL }
+            .mapTo(HashSet()) { it.track.toDisplayTrack().id }
+        return offlinePlayability.unplayableIds(ids.filterNot { it in localFileIds || it in localEntryIds })
+    }
 
     private val _toastEvent = MutableSharedFlow<String>()
     val toastEvent: SharedFlow<String> = _toastEvent.asSharedFlow()
@@ -1356,19 +1441,6 @@ class PlaylistViewModel(
         }
     }
 
-    private fun mergeExternalEntries(
-        legacyEntries: List<PlaylistExternalEntry>,
-        unifiedEntries: List<PlaylistUnifiedEntry>
-    ): List<PlaylistExternalEntry> {
-        if (unifiedEntries.isEmpty()) return legacyEntries
-        val seenKeys = legacyEntries.mapTo(HashSet()) { it.track.queueSongId }
-        val extra = unifiedEntries.mapNotNull { entry ->
-            val ext = entry.track.toLegacyExternalTrackOrNull() ?: return@mapNotNull null
-            if (seenKeys.add(ext.queueSongId)) PlaylistExternalEntry(ext, entry.addedAt) else null
-        }
-        return if (extra.isEmpty()) legacyEntries else legacyEntries + extra
-    }
-
     private fun resolveKugouRemoteCover(
         unifiedPlaylist: UnifiedPlaylist,
         baseRemote: List<UnifiedTrack>
@@ -1484,21 +1556,42 @@ class PlaylistViewModel(
         return artistIds to albumIds
     }
 
+    private fun applyLocalMetadataOverrides(tracks: List<Track>, lookup: LocalTrackLookup?): List<Track> {
+        if (lookup == null || tracks.isEmpty()) return tracks
+        return tracks.map { track ->
+            val local = if (track.isUnmatchedCloudTrack()) lookup.localTrackForNeteaseSong(track.id) else null
+            track.withLocalMetadataIfUnmatchedCloud(local, local?.let(lookup::coverUriFor))
+        }
+    }
+
     private fun withExternalTracks(
         state: PlaylistUiState,
-        entries: List<PlaylistExternalEntry>,
-        coverMeta: Map<PlaylistId, PlaylistCoverMeta>
+        legacyEntries: List<PlaylistExternalEntry>,
+        unifiedEntries: List<PlaylistUnifiedEntry>,
+        coverMeta: Map<PlaylistId, PlaylistCoverMeta>,
+        lookup: LocalTrackLookup?
     ): PlaylistUiState {
-        if (state !is PlaylistUiState.Success ||
-            isAlbumMode ||
-            state.playlist.id <= 0L ||
-            state.playlist.id != requestedPlaylistId ||
-            entries.isEmpty()
-        ) {
-            return state
-        }
+        if (state !is PlaylistUiState.Success) return state
         val playlist = state.playlist
-        val mergedTracks = mergeExternalTracks(playlist.tracks, playlist.trackIds, entries, fullyLoaded = !state.hasMoreTracks)
+        val displayBaseTracks = applyLocalMetadataOverrides(playlist.tracks, lookup)
+        val hasExternal = !isAlbumMode &&
+            playlist.id > 0L &&
+            playlist.id == requestedPlaylistId &&
+            (legacyEntries.isNotEmpty() || unifiedEntries.isNotEmpty())
+        if (!hasExternal) {
+            return if (displayBaseTracks == playlist.tracks) {
+                state
+            } else {
+                state.copy(playlist = playlist.copy(tracks = displayBaseTracks))
+            }
+        }
+        val mergedTracks = mergeExternalTracks(
+            neteaseTracks = displayBaseTracks,
+            trackIds = playlist.trackIds,
+            entries = legacyEntries,
+            unifiedEntries = unifiedEntries,
+            fullyLoaded = !state.hasMoreTracks
+        )
         val pid = PlaylistId.netease(playlist.id)
         val resolvedCover = PlaylistCoverResolver.resolveNeteaseDetailCover(
             detail = playlist,
@@ -1506,46 +1599,67 @@ class PlaylistViewModel(
             isLikedPlaylist = currentNeteaseIsLiked,
             cachedMeta = coverMeta[pid]
         ).resolved
+        val extraIds = mixedTrackIds(legacyEntries, unifiedEntries)
         return state.copy(
             playlist = playlist.copy(
                 coverImgUrl = resolvedCover.coverUrl,
                 tracks = mergedTracks,
-                trackIds = playlist.trackIds + entries.toTrackIds(),
-                trackCount = playlist.trackCount + entries.size
+                trackIds = playlist.trackIds + extraIds,
+                trackCount = playlist.trackCount + extraIds.size
             ),
             overlayLikedHeart = resolvedCover.overlayLikedHeart,
-            trackIdByLegacyId = state.trackIdByLegacyId + buildTrackIdMap(unifiedExternalEntries.value.map { it.track })
+            trackIdByLegacyId = state.trackIdByLegacyId + buildTrackIdMap(unifiedEntries.map { it.track })
         )
     }
 
-    // 网易云曲目已补全时，按同样规则混入外部歌曲，供起播、下一首播放等需要完整列表的操作使用
+    // 网易云曲目已补全时，按同样规则混入外部歌曲（含 LOCAL），供起播、下一首播放等需要完整列表的操作使用
     private fun withExternal(neteaseTracks: List<Track>): List<Track> {
         val state = _uiState.value as? PlaylistUiState.Success
+        val lookup = localTrackLookup.value
+        val resolvedUnified = resolveLocalEntries(unifiedExternalEntries.value, lookup)
         if (state?.platform?.usesPlatformRepository == true) {
-            val entries = unifiedExternalEntries.value
-            return if (entries.isEmpty() || _baseKugouTracks.value.isEmpty()) {
+            return if (resolvedUnified.isEmpty() || _baseKugouTracks.value.isEmpty()) {
                 neteaseTracks
             } else {
                 mergeUnifiedPlaylistTracks(
                     baseTracks = _baseKugouTracks.value,
-                    entries = entries,
+                    entries = resolvedUnified,
                     fullyLoaded = true
                 ).map { it.toDisplayTrack() }
             }
         }
         val trackIds = state?.playlist?.trackIds.orEmpty()
-        val combined = mergeExternalEntries(externalEntries.value, unifiedExternalEntries.value)
-        return mergeExternalTracks(neteaseTracks, trackIds, combined, fullyLoaded = true)
+        return mergeExternalTracks(
+            neteaseTracks = applyLocalMetadataOverrides(neteaseTracks, lookup),
+            trackIds = trackIds,
+            entries = externalEntries.value,
+            unifiedEntries = resolvedUnified,
+            fullyLoaded = true
+        )
     }
 
     private fun Track.toQueueItem(separator: String = ", "): QueueItem {
         unifiedTracks.value[id]?.let { unified ->
             if (unified.platform != MusicPlatform.NETEASE) {
-                return QueueItem.fromUnified(unified)
+                return QueueItem.fromUnified(localTrackLookup.value?.resolveUnified(unified) ?: unified)
             }
         }
-        return (externalTracks.value[id] ?: pluginContent.externalTrack(id))?.toQueueItem()
-            ?: QueueItem(id, name, ar.joinToString(separator) { it.name }, al.picUrl)
+        externalTracks.value[id]?.let { return it.toQueueItem() }
+        pluginContent.externalTrack(id)?.let { return it.toQueueItem() }
+        val lookup = localTrackLookup.value
+        val local = if (isUnmatchedCloudTrack()) lookup?.localTrackForNeteaseSong(id) else null
+        val localCover = local?.let { lookup?.coverUriFor(it) }
+        val resolved = withLocalMetadataIfUnmatchedCloud(local, localCover)
+        return QueueItem(
+            songId = resolved.id,
+            title = resolved.name,
+            artist = resolved.ar.joinToString(separator) { it.name },
+            // 桌面端由 coverUriOf 直接提供本机缩略图；安卓不传时留空交由播放器按 localUri 读内嵌封面
+            coverUrl = localCover ?: if (local != null) "" else resolved.al.picUrl,
+            localUri = local?.location,
+            trackId = local?.let { TrackId.netease(id) },
+            albumName = resolved.al.name
+        )
     }
 
     private fun checkAlbumSubscribed(albumId: Long) {
@@ -1817,7 +1931,9 @@ class PlaylistViewModel(
         }
         // 外部歌曲的插入点可能还在未加载部分，只能补全全部
         if (trackId < 0L) {
-            if (externalTracks.value.containsKey(trackId)) ensureAllTracksLoaded(onReady)
+            if (externalTracks.value.containsKey(trackId) || unifiedTracks.value.containsKey(trackId)) {
+                ensureAllTracksLoaded(onReady)
+            }
             return
         }
         val current = _uiState.value as? PlaylistUiState.Success ?: return
@@ -1846,8 +1962,10 @@ class PlaylistViewModel(
                 val latest = _uiState.value as? PlaylistUiState.Success
                 onReady(
                     mergeExternalTracks(
-                        result, latest?.playlist?.trackIds.orEmpty(),
-                        mergeExternalEntries(externalEntries.value, unifiedExternalEntries.value),
+                        neteaseTracks = result,
+                        trackIds = latest?.playlist?.trackIds.orEmpty(),
+                        entries = externalEntries.value,
+                        unifiedEntries = resolveLocalEntries(unifiedExternalEntries.value, localTrackLookup.value),
                         fullyLoaded = latest?.hasMoreTracks == false
                     )
                 )
@@ -2011,13 +2129,21 @@ class PlaylistViewModel(
     fun playAll(shuffle: Boolean) {
         playLoadedThenFill(shuffle) { ordered ->
             // 离线时从第一首可播放的歌曲起播
-            val unplayable = offlinePlayability.unplayableIds(ordered.map { it.id })
+            val lookup = localTrackLookup.value
+            val localFileIds = ordered
+                .filter { it.isUnmatchedCloudTrack() && lookup?.hasLocalFileForNeteaseSong(it.id) == true }
+                .mapTo(HashSet()) { it.id }
+            val unplayable = offlineUnplayableIds(ordered.map { it.id }, localFileIds)
             ordered.firstOrNull { it.id !in unplayable }
         }
     }
 
     // 点击某首歌起播：队列最终包含歌单全部曲目，而不只是已滚动加载的部分
     fun playTrackInPlaylist(track: Track) {
+        if (track.id in missingLocalIdsNow()) {
+            viewModelScope.launch { _toastEvent.emit(AppI18n.current.playlist.toastLocalFileMissing) }
+            return
+        }
         // 离线时置灰曲目点击无响应
         if (track.id in unplayableIds.value) return
         playLoadedThenFill(shuffle = false) { track }
@@ -2030,22 +2156,36 @@ class PlaylistViewModel(
         val playlist = state.playlist
         val pendingIds = state.pendingTrackIds
         val platformCursor = state.platformNextPageCursor
-        // 显示列表混入了两类外部条目，起播队列须一致，否则点中的歌不在队列里会回退播第一首
-        val entries = mergeExternalEntries(externalEntries.value, unifiedExternalEntries.value)
-        val loaded = if (state.platform.usesPlatformRepository) {
-            (uiState.value as? PlaylistUiState.Success)?.playlist?.tracks ?: playlist.tracks
-        } else {
-            mergeExternalTracks(playlist.tracks, playlist.trackIds, entries, fullyLoaded = pendingIds.isEmpty())
-        }
-        val ordered = if (shuffle) loaded.shuffled() else loaded
         val source = currentPlaySource()
         val platformPid = if (state.platform.usesPlatformRepository) PlaylistId.parseOrNull(state.entityId) else null
         val platformBaseTracks = _baseKugouTracks.value
-        val platformExternalEntries = unifiedExternalEntries.value
         val platformAddedAt = kugouPlaylistTrackAddedAt
         queueFillJob?.cancel()
         queueFillJob = queueFillScope.launch {
-            val start = pickStart(ordered) ?: return@launch
+            awaitLocalLookupFor(playlist.tracks)
+            val lookup = localTrackLookup.value
+            val resolvedUnified = resolveLocalEntries(unifiedExternalEntries.value, lookup)
+            // 显示列表混入了外部与本地条目，起播队列须一致，否则点中的歌不在队列里会回退播第一首
+            val loaded = if (state.platform.usesPlatformRepository) {
+                (uiState.value as? PlaylistUiState.Success)?.playlist?.tracks ?: playlist.tracks
+            } else {
+                mergeExternalTracks(
+                    neteaseTracks = applyLocalMetadataOverrides(playlist.tracks, lookup),
+                    trackIds = playlist.trackIds,
+                    entries = externalEntries.value,
+                    unifiedEntries = resolvedUnified,
+                    fullyLoaded = pendingIds.isEmpty()
+                )
+            }
+            val missingLocal = missingLocalIdsNow()
+            val playableLoaded = loaded.filterNot { it.id in missingLocal }
+            val ordered = if (shuffle) playableLoaded.shuffled() else playableLoaded
+            val picked = pickStart(ordered)
+            if (picked?.id in missingLocal || (ordered.isEmpty() && missingLocal.isNotEmpty())) {
+                _toastEvent.emit(AppI18n.current.playlist.toastLocalFileMissing)
+                return@launch
+            }
+            val start = picked ?: return@launch
             playSongInList(start, ordered)
             if (source == null) return@launch
             if (state.platform.usesPlatformRepository) {
@@ -2071,10 +2211,12 @@ class PlaylistViewModel(
                 val mergedAll = mergeUnifiedPlaylistTracks(
                     baseTracks = accumulated.values.toList(),
                     trackAddedAt = platformAddedAt,
-                    entries = platformExternalEntries,
+                    entries = resolveLocalEntries(unifiedExternalEntries.value, localTrackLookup.value),
                     fullyLoaded = true
                 )
-                val rest = mergedAll.filter { it.toDisplayTrack().id !in queuedIds }
+                val rest = mergedAll.filter {
+                    it.toDisplayTrack().id !in queuedIds && (it.platform != MusicPlatform.LOCAL || it.playable)
+                }
                 if (rest.isEmpty()) return@launch
                 val finalRest = if (shuffle) rest.shuffled() else rest
                 playerManager.extendQueue(source, finalRest.map(QueueItem::fromUnified))
@@ -2095,8 +2237,16 @@ class PlaylistViewModel(
                 fetched.addAll(tracks)
             }
             val queuedIds = ordered.mapTo(HashSet()) { it.id }
-            val rest = mergeExternalTracks(playlist.tracks + fetched, playlist.trackIds, entries, fullyLoaded = true)
-                .filter { it.id !in queuedIds }
+            val latestMissingLocal = missingLocalIdsNow()
+            val latestLookup = localTrackLookup.value
+            val latestUnified = resolveLocalEntries(unifiedExternalEntries.value, latestLookup)
+            val rest = mergeExternalTracks(
+                neteaseTracks = applyLocalMetadataOverrides(playlist.tracks + fetched, latestLookup),
+                trackIds = playlist.trackIds,
+                entries = externalEntries.value,
+                unifiedEntries = latestUnified,
+                fullyLoaded = true
+            ).filter { it.id !in queuedIds && it.id !in latestMissingLocal }
             if (rest.isEmpty()) return@launch
             playerManager.extendQueue(source, (if (shuffle) rest.shuffled() else rest).map { it.toQueueItem() })
         }
@@ -2170,15 +2320,29 @@ class PlaylistViewModel(
     }
 
     fun addTrackToPlayNext(track: Track) {
-        val queueItem = track.toQueueItem("/")
-        playerManager.addToPlayNext(listOf(queueItem))
-        viewModelScope.launch { _toastEvent.emit(AppI18n.current.playlist.toastAddedToPlayNext) }
+        viewModelScope.launch {
+            awaitLocalLookupFor(listOf(track))
+            if (track.id in missingLocalIdsNow()) {
+                _toastEvent.emit(AppI18n.current.playlist.toastLocalFileMissing)
+                return@launch
+            }
+            playerManager.addToPlayNext(listOf(track.toQueueItem("/")))
+            _toastEvent.emit(AppI18n.current.playlist.toastAddedToPlayNext)
+        }
     }
 
     fun addTracksToPlayNext(tracks: List<Track>) {
-        val queueItems = tracks.map { it.toQueueItem("/") }
-        playerManager.addToPlayNext(queueItems)
-        viewModelScope.launch { _toastEvent.emit(AppI18n.current.playlist.toastAddedToQueue(queueItems.size)) }
+        viewModelScope.launch {
+            awaitLocalLookupFor(tracks)
+            val missingLocal = missingLocalIdsNow()
+            val queueItems = tracks.filterNot { it.id in missingLocal }.map { it.toQueueItem("/") }
+            if (queueItems.isEmpty()) {
+                _toastEvent.emit(AppI18n.current.playlist.toastNoPlayableSelected)
+                return@launch
+            }
+            playerManager.addToPlayNext(queueItems)
+            _toastEvent.emit(AppI18n.current.playlist.toastAddedToQueue(queueItems.size))
+        }
     }
 
     private fun tracksOfWork(work: AlbumWork): List<Track> {
@@ -2499,6 +2663,15 @@ class PlaylistViewModel(
         _selection.value = TrackSelection()
     }
 
+    // 展示用曲目可能带本机缩略图地址，写入歌单或下载前换回服务器封面
+    private fun withServerCovers(tracks: List<Track>): List<Track> {
+        val serverTracks = (_uiState.value as? PlaylistUiState.Success)?.playlist?.tracks.orEmpty().associateBy { it.id }
+        return tracks.map { track ->
+            val picUrl = serverTracks[track.id]?.al?.picUrl ?: return@map track
+            if (picUrl == track.al.picUrl) track else track.copy(al = track.al.copy(picUrl = picUrl))
+        }
+    }
+
     private fun selectedTracks(): List<Track> {
         val state = uiState.value as? PlaylistUiState.Success ?: return emptyList()
         return _selection.value.pick(state.playlist.tracks)
@@ -2525,22 +2698,27 @@ class PlaylistViewModel(
     }
 
     fun batchPlayNext() = runBatch { tracks ->
-        trackBatchActions.playNext(tracks, unplayableIds.value, externalTracks.value, unifiedTracks.value) { _toastEvent.emit(it) }
+        awaitLocalLookupFor(tracks)
+        trackBatchActions.playNext(
+            tracks = tracks,
+            unplayableIds = unplayableIds.value + missingLocalIdsNow(),
+            buildQueueItem = { it.toQueueItem("/") }
+        ) { _toastEvent.emit(it) }
     }
 
     fun batchAddToPlaylist(targetPlaylistId: Long) = runBatch(needLogin = true) { tracks ->
-        trackBatchActions.addToPlaylist(targetPlaylistId, tracks, externalTracks.value, unifiedTracks.value) { _toastEvent.emit(it) }
+        trackBatchActions.addToPlaylist(targetPlaylistId, withServerCovers(tracks), externalTracks.value, unifiedTracks.value) { _toastEvent.emit(it) }
     }
 
     fun batchAddToUnifiedPlaylist(targetPlaylistId: PlaylistId) = runBatch(needLogin = true) { tracks ->
-        trackBatchActions.addToUnifiedPlaylist(targetPlaylistId, tracks, externalTracks.value, unifiedTracks.value) { _toastEvent.emit(it) }
+        trackBatchActions.addToUnifiedPlaylist(targetPlaylistId, withServerCovers(tracks), externalTracks.value, unifiedTracks.value) { _toastEvent.emit(it) }
     }
 
     fun batchCreatePlaylistAndAdd(name: String, isPrivate: Boolean = false, targetPlatform: MusicPlatform = MusicPlatform.NETEASE) = runBatch(needLogin = true) { tracks ->
         trackBatchActions.createPlaylistAndAdd(
             name = name,
             privacy = playlistPrivacyOf(isPrivate),
-            tracks = tracks,
+            tracks = withServerCovers(tracks),
             externals = externalTracks.value,
             unifiedTracks = unifiedTracks.value,
             targetPlatform = targetPlatform
@@ -2555,7 +2733,7 @@ class PlaylistViewModel(
         val state = _uiState.value as? PlaylistUiState.Success ?: return@runBatch false
         val playlist = state.playlist
         trackBatchActions.download(
-            tracks = tracks,
+            tracks = withServerCovers(tracks),
             level = level,
             batchTag = state.resolveBatchTag(),
             batchLabel = playlist.name,
@@ -2584,7 +2762,7 @@ class PlaylistViewModel(
             viewModelScope.launch {
                 val ok = trackBatchActions.addToPlaylist(
                     targetPlaylistId = targetPlaylistId,
-                    tracks = tracks,
+                    tracks = withServerCovers(tracks),
                     externals = externals,
                     unifiedTracks = unified,
                     isImport = true,
@@ -2605,7 +2783,7 @@ class PlaylistViewModel(
             viewModelScope.launch {
                 val ok = trackBatchActions.addToUnifiedPlaylist(
                     targetPlaylistId = targetPlaylistId,
-                    tracks = tracks,
+                    tracks = withServerCovers(tracks),
                     externals = externals,
                     unifiedTracks = unified,
                     showSuccessToast = false
@@ -2623,12 +2801,16 @@ class PlaylistViewModel(
             if (tracks.isEmpty()) return@ensureAllTracksLoaded
             val externals = externalTracks.value
             val unified = unifiedTracks.value
-            if (targetPlatform.usesPlatformRepository || tracks.any { unified[it.id]?.platform?.usesPlatformRepository == true }) {
+            val hasMixedPlatform = tracks.any { track ->
+                val platform = unified[track.id]?.platform
+                platform == MusicPlatform.LOCAL || platform?.usesPlatformRepository == true
+            }
+            if (targetPlatform.usesPlatformRepository || hasMixedPlatform) {
                 viewModelScope.launch {
                     val ok = trackBatchActions.createPlaylistAndAdd(
                         name = name,
                         privacy = playlistPrivacyOf(isPrivate),
-                        tracks = tracks,
+                        tracks = withServerCovers(tracks),
                         externals = externals,
                         unifiedTracks = unified,
                         targetPlatform = targetPlatform,
@@ -3511,7 +3693,7 @@ class PlaylistViewModel(
         withAllTracks { all ->
             val unifiedMap = buildUnifiedTrackMap()
             viewModelScope.launch {
-                val downloadTracks = all.mapNotNull { track ->
+                val downloadTracks = withServerCovers(all).mapNotNull { track ->
                     val unified = unifiedMap[track.id]
                     when {
                         unified != null && platformEnablement.routesToRepository(unified.platform) -> unified.toDownloadTrackInfo()
@@ -3537,10 +3719,11 @@ class PlaylistViewModel(
     // 下载单首歌曲
     fun downloadTrack(track: Track, level: String) {
         val unified = buildUnifiedTrackMap()[track.id]
+        val serverTrack = withServerCovers(listOf(track)).first()
         viewModelScope.launch {
             val downloadTrack = when {
                 unified != null && platformEnablement.routesToRepository(unified.platform) -> unified.toDownloadTrackInfo()
-                track.id > 0L -> track.toDownloadTrackInfo()
+                track.id > 0L -> serverTrack.toDownloadTrackInfo()
                 else -> {
                     _toastEvent.emit(AppI18n.current.playlist.toastExternalDownloadUnsupported)
                     return@launch

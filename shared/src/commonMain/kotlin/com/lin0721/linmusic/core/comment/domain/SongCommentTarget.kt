@@ -25,6 +25,7 @@ object SongCommentRequests {
         unified: UnifiedTrack? = null,
         external: ExternalTrack? = null
     ): SongCommentRequest? {
+        if (unified?.platform == MusicPlatform.LOCAL) return null
         val target = when {
             unified != null -> SongCommentTarget.Unified(unified)
             external != null -> SongCommentTarget.External(external)

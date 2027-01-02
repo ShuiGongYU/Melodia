@@ -710,7 +710,6 @@ interface DesktopStrings {
     val changeLabel: String
     val artistsSeparateWith: String
     val fileCopiedToast: String
-    val collectNeedsMatchToast: String
     val removeFromPlaylist: String
     val lyricLineSpacing: String
     val spacingBetweenLyricsTranslationAndRomanization: String

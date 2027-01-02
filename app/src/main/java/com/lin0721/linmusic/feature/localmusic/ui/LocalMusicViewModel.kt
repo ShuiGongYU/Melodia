@@ -14,9 +14,11 @@ import com.lin0721.linmusic.core.player.PlaybackController
 import com.lin0721.linmusic.core.player.PlaybackPreferences
 import com.lin0721.linmusic.core.player.QueueItem
 import com.lin0721.linmusic.core.localmusic.data.synthesizeLocalPlaylistTracks
+import com.lin0721.linmusic.core.localmusic.domain.toPlaylistUnifiedTrack
 import com.lin0721.linmusic.core.localmusic.ui.LocalLibraryTab
 import com.lin0721.linmusic.core.localmusic.ui.ResumePlaybackInfo
 import com.lin0721.linmusic.core.localmusic.ui.resolveResumePlayback
+import com.lin0721.linmusic.feature.localmusic.domain.albumTitle
 import com.lin0721.linmusic.feature.localmusic.domain.toShared
 import com.lin0721.linmusic.core.songlike.LoadLikedSongIdsUseCase
 import com.lin0721.linmusic.core.songlike.SongLikeRepository
@@ -131,6 +133,18 @@ class LocalMusicViewModel(
     val isLocalMode: StateFlow<Boolean> = userPreferences.currentPlatform
         .map { it == MusicPlatform.LOCAL }
         .stateIn(viewModelScope, SharingStarted.Eagerly, false)
+
+    val hasActiveOnlineAccount: StateFlow<Boolean> = combine(
+        userPreferences.currentPlatform,
+        userPreferences.userProfile,
+        userPreferences.activeAccountsByPlatform
+    ) { platform, profile, accounts ->
+        when (platform) {
+            MusicPlatform.LOCAL -> false
+            MusicPlatform.NETEASE -> profile != null
+            else -> accounts[platform] != null
+        }
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, false)
 
     val likedSongIds: StateFlow<Set<Long>> = songLikeRepository.likedSongIds
 
@@ -380,7 +394,8 @@ class LocalMusicViewModel(
         title = track.title,
         artist = track.artist,
         coverUrl = "",
-        localUri = track.uri.toString()
+        localUri = track.uri.toString(),
+        albumName = track.albumTitle.orEmpty()
     )
 
     fun openTrackMenu(track: LocalTrack, queue: List<LocalTrack>, coverUrl: String? = null, playlistId: Long? = null) {
@@ -483,6 +498,41 @@ class LocalMusicViewModel(
     fun createPlaylistAndAddSong(name: String, songId: Long) {
         viewModelScope.launch {
             songCollectDelegate.createAndAdd(name, songId, songLikeRepository.likedSongIds.value) { _toastEvent.emit(it) }
+        }
+    }
+
+    fun prepareCollectLocalTrack(track: LocalTrack) {
+        val unified = track.toShared().toPlaylistUnifiedTrack()
+        viewModelScope.launch {
+            songCollectDelegate.prepareUnified(unified, songLikeRepository.likedSongIds.value) { _toastEvent.emit(it) }
+        }
+    }
+
+    fun saveLocalTrackCollection(track: LocalTrack, items: List<PlaylistCollectItem>, silent: Boolean = false) {
+        val unified = track.toShared().toPlaylistUnifiedTrack()
+        viewModelScope.launch {
+            songCollectDelegate.saveUnified(
+                track = unified,
+                items = items,
+                likedSongIds = songLikeRepository.likedSongIds.value,
+                onToast = { _toastEvent.emit(it) },
+                onLikedChanged = { newLiked ->
+                    songLikeRepository.syncLikedSongIds(newLiked)
+                },
+                silent = silent
+            )
+        }
+    }
+
+    fun createPlaylistAndAddLocalTrack(name: String, track: LocalTrack) {
+        val unified = track.toShared().toPlaylistUnifiedTrack()
+        viewModelScope.launch {
+            songCollectDelegate.createAndAddUnified(
+                name = name,
+                track = unified,
+                likedSongIds = songLikeRepository.likedSongIds.value,
+                onToast = { _toastEvent.emit(it) }
+            )
         }
     }
 

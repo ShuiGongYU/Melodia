@@ -837,4 +837,32 @@ class SongCollectDelegateTest {
         delegate.prepareUnified(addedTrack, emptySet()) {}
         assertTrue(delegate.state.value.collectItems.first { it.entityId == kgPid }.isContains)
     }
+
+    @Test
+    fun `本地歌曲的收藏目标不含我喜欢，且只写入本机条目`() = runBlocking {
+        val env = createEnv(
+            playlists = listOf(
+                UserPlaylist(id = 5L, name = "我喜欢的音乐", userId = 1L, specialType = UserPlaylist.SPECIAL_TYPE_LIKED),
+                UserPlaylist(id = 6L, name = "自建", userId = 1L)
+            )
+        )
+        env.userPreferences.saveUserProfile(UserProfile(uid = 1L, nickname = "我", avatarUrl = ""))
+        val local = UnifiedTrack(id = TrackId.local("abc"), name = "本地歌", localUri = "/music/a.flac")
+
+        env.delegate.prepareUnified(local, emptySet()) {}
+        val items = env.delegate.state.value.collectItems
+        assertEquals(listOf(6L), items.map { it.playlistId })
+
+        env.delegate.saveUnified(local, items.map { it.copy(isContains = true) }, emptySet(), {}, {})
+        env.delegate.quickLikeUnified(local) {}
+
+        val saved = env.externalStore.entriesOf(PlaylistId.netease(6L)).first().single().track
+        assertEquals(local.id, saved.id)
+        assertEquals(null, saved.localUri)
+        assertTrue(env.playlistRepo.manipulateCalls.isEmpty())
+        assertTrue(env.likeRepo.likeTrackCalls.isEmpty())
+
+        env.delegate.quickLikeUnified(local, legacySongId = 100L) {}
+        assertEquals(TrackId.netease(100L), env.likeRepo.likeTrackCalls.single().trackId)
+    }
 }

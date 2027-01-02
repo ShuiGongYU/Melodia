@@ -352,7 +352,7 @@ internal class LanLinkSession(
         if (!peerAccountKnown) return false
         val currentLocal = localUid
         if (currentLocal != null && peerUid == currentLocal) return true
-        if (negotiatedProtocolVersion >= LanLinkConstants.PROTOCOL_VERSION) {
+        if (negotiatedProtocolVersion >= LanLinkConstants.PROTOCOL_VERSION_V2) {
             return localAccounts.any { (platformKey, canonical) ->
                 peerAccounts[platformKey] == canonical
             }

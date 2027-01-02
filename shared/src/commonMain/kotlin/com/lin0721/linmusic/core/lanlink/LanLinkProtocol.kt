@@ -18,7 +18,8 @@ import kotlinx.serialization.json.JsonClassDiscriminator
 object LanLinkConstants {
     const val UDP_DISCOVERY_PORT = 45821
     const val PROTOCOL_VERSION_V1 = 1
-    const val PROTOCOL_VERSION = 2
+    const val PROTOCOL_VERSION_V2 = 2
+    const val PROTOCOL_VERSION = 3
     const val MAX_FRAME_BYTES = 4 * 1024 * 1024
     const val PAIRING_CODE_TTL_MS = 2 * 60 * 1000L
     const val PAIRING_MAX_ATTEMPTS = 5
@@ -442,6 +443,13 @@ fun QueueItem.toV1Compat(): QueueItem {
 
 fun LanLinkMessage.projectForProtocol(protocolVersion: Int): LanLinkMessage? {
     if (protocolVersion >= LanLinkConstants.PROTOCOL_VERSION) return this
+    // v2 尚不支持 LOCAL 歌单混排条目，仅剥离 LOCAL 条目与墓碑以免影响酷狗/QQ 同步
+    if (protocolVersion >= LanLinkConstants.PROTOCOL_VERSION_V2) {
+        return when (this) {
+            is LanLinkMessage.SyncSnapshot -> copy(snapshot = snapshot.withoutLocalEntries())
+            else -> this
+        }
+    }
     return when (this) {
         is LanLinkMessage.AccountExchange -> LanLinkMessage.AccountExchange(uid = uid)
         is LanLinkMessage.AiGuideManifest, is LanLinkMessage.AiGuideEntries -> null

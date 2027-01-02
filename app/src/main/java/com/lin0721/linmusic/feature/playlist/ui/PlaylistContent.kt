@@ -34,6 +34,7 @@ import com.lin0721.linmusic.LocalBottomOverlayInset
 import com.lin0721.linmusic.core.model.Track
 import com.lin0721.linmusic.core.platform.repository.RankFilter
 import com.lin0721.linmusic.core.platform.repository.UnifiedRankPeriod
+import com.lin0721.linmusic.core.player.rememberQueueItemCoverUrl
 import com.lin0721.linmusic.core.plugin.isPluginCollectionId
 import com.lin0721.linmusic.core.source.MusicPlatform
 import com.lin0721.linmusic.core.ui.back.MelodiaBackHandler
@@ -85,6 +86,10 @@ fun PlaylistContent(
     likedSongIds: Set<Long>,
     unplayableIds: Set<Long> = emptySet(),
     externalPlatforms: Map<Long, MusicPlatform> = emptyMap(),
+    localTrackIds: Set<Long> = emptySet(),
+    localFileIds: Set<Long> = emptySet(),
+    missingLocalIds: Set<Long> = emptySet(),
+    localUris: Map<Long, String> = emptyMap(),
     showTrackIndex: Boolean = false,
     collectState: PlaylistCollectState,
     isLoggedIn: Boolean,
@@ -435,6 +440,7 @@ fun PlaylistContent(
                 unplayableIds      = unplayableIds,
                 selectionUi        = selectionUi,
                 externalPlatforms  = externalPlatforms,
+                localFileIds       = localFileIds,
                 showIndex          = showTrackIndex || isShortAlbum,
                 showCover          = !isShortAlbum,
                 animateItems       = pendingLocateTrackId == null,
@@ -458,6 +464,10 @@ fun PlaylistContent(
                 unplayableIds      = unplayableIds,
                 selectionUi        = selectionUi,
                 externalPlatforms  = externalPlatforms,
+                localTrackIds      = localTrackIds,
+                localFileIds       = localFileIds,
+                missingLocalIds    = missingLocalIds,
+                localUris          = localUris,
                 showIndex          = showTrackIndex || isShortAlbum,
                 showCover          = !isShortAlbum,
                 rank               = rank,
@@ -851,13 +861,25 @@ fun PlaylistContent(
         val track = activeSongMoreOptions!!
         val openSongComments = LocalOpenSongComments.current
         val commentRequest = remember(track, resolveCommentRequest) { resolveCommentRequest?.invoke(track) }
-        // 外部混排或酷狗曲目不走网易云下载/好友分享
+        val isLocal = track.id in localTrackIds
+        // 外部混排或酷狗曲目不走网易云下载/好友分享；LOCAL 条目隐藏所有在线操作
         val isExternal = track.id in externalPlatforms
         val isKugouOrExternal = isExternal || isKugou || track.id < 0L
         val hasLinkedArtist = track.ar.any { it.id > 0L || it.id in artistEntityIds }
         val hasLinkedAlbum = track.al.id > 0L || track.al.id in albumEntityIds
+        val localUri = localUris[track.id]
+        val optionTrack = if (isLocal || localUri != null) {
+            val resolvedCover = rememberQueueItemCoverUrl(
+                coverUrl = "",
+                songId = track.id,
+                localUri = localUri
+            ).ifBlank { if (isLocal) "" else track.al.picUrl }
+            track.copy(al = track.al.copy(picUrl = resolvedCover))
+        } else {
+            track
+        }
         PlaylistSongOptionsSheet(
-            track = track,
+            track = optionTrack,
             isLiked = track.id in likedSongIds,
             isLoggedIn = isLoggedIn,
             onDismiss = { activeSongMoreOptions = null },
@@ -870,18 +892,19 @@ fun PlaylistContent(
             onArtistClick = onArtistClick,
             onAlbumClick = onAlbumClick,
             onRequireLogin = onRequireLogin,
+            showLikeOption = !isLocal,
             canRemoveFromPlaylist = canRemoveFromPlaylist,
             onRemoveFromPlaylist = onRemoveFromPlaylist,
-            onDownloadClick = onDownloadSongClick.takeIf { !isExternal && (isKugou || track.id > 0L) },
-            showArtistOption = if (isKugou) hasLinkedArtist else !isExternal,
-            showAlbumOption = if (isKugou) hasLinkedAlbum else !isExternal,
-            onReduceRecommend = if (playlist.id == -1L && selectedHistoryDate == "今天" && isLoggedIn) {
+            onDownloadClick = onDownloadSongClick.takeIf { !isLocal && !isExternal && (isKugou || track.id > 0L) },
+            showArtistOption = !isLocal && if (isKugou) hasLinkedArtist else !isExternal,
+            showAlbumOption = !isLocal && if (isKugou) hasLinkedAlbum else !isExternal,
+            onReduceRecommend = if (!isLocal && playlist.id == -1L && selectedHistoryDate == "今天" && isLoggedIn) {
                 { onReduceRecommend(it.id) }
             } else {
                 null
             },
             onCommentsClick = commentRequest?.let { req -> { openSongComments(req) } },
-            onShareClick = { clickedTrack ->
+            onShareClick = if (isLocal) null else { clickedTrack ->
                 shareTarget = clickedTrack to !isKugouOrExternal
             },
             artistEntityIds = artistEntityIds,

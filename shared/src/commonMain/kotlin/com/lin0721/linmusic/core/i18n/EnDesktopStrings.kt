@@ -852,7 +852,6 @@ internal object EnDesktopStrings : DesktopStrings {
     override val changeLabel = "Change"
     override val artistsSeparateWith = "Artists (separate with /)"
     override val fileCopiedToast = "File copied, paste it to send"
-    override val collectNeedsMatchToast = "Match this song on NetEase first, then add it to an online playlist"
     override val removeFromPlaylist = "Remove from playlist"
     override val lyricLineSpacing = "Lyric line spacing"
     override val spacingBetweenLyricsTranslationAndRomanization = "Spacing between lyrics, translation and romanization"

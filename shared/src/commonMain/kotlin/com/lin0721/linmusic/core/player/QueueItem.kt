@@ -7,6 +7,7 @@ import com.lin0721.linmusic.core.platform.TrackId
 import com.lin0721.linmusic.core.platform.UnifiedAlbum
 import com.lin0721.linmusic.core.platform.UnifiedArtist
 import com.lin0721.linmusic.core.platform.UnifiedTrack
+import com.lin0721.linmusic.core.platform.toDeterministicLegacyId
 import com.lin0721.linmusic.core.platform.toLegacyExternalTrackOrNull
 import com.lin0721.linmusic.core.platform.toUnified
 import com.lin0721.linmusic.core.source.ExternalTrack
@@ -64,6 +65,10 @@ data class QueueItem(
     val effectivePlatform: MusicPlatform
         get() = effectiveTrackId.platform
 
+    // 本地曲库歌曲的文件位置；播放本机文件的云盘歌曲带在线标识，返回 null 以便喜欢仍走在线
+    val localLibraryUri: String?
+        get() = localUri?.takeIf { it.isNotBlank() && effectivePlatform == MusicPlatform.LOCAL }
+
     fun toUnifiedTrack(): UnifiedTrack {
         if (trackId == null && kugouMeta == null && kugouArtists.isEmpty() && albumName.isBlank() && external != null) {
             return external.toUnified()
@@ -104,7 +109,7 @@ data class QueueItem(
         fun fromUnified(track: UnifiedTrack): QueueItem {
             val legacySongId = when (track.platform) {
                 MusicPlatform.NETEASE -> track.id.neteaseIdOrNull() ?: 0L
-                MusicPlatform.LOCAL -> 0L
+                MusicPlatform.LOCAL -> track.id.toDeterministicLegacyId()
                 else -> -1L - track.id.canonical.hashCode().toLong().absoluteValue
             }
             val resolvedArtists = track.artistNames.ifBlank {

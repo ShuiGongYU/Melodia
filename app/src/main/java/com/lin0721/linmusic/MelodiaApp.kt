@@ -362,7 +362,7 @@ fun MelodiaApp() {
     // mini 栏＋按钮触发的"收藏到歌单"弹层，非 null 时显示
     var miniCollectSongId by remember { mutableStateOf<Long?>(null) }
     val podcastState by viewModel.podcastState.collectAsStateWithLifecycle()
-    val localLike = rememberLocalLikeTarget(currentQueueItem?.localUri?.takeIf { !podcastState.isPodcast })
+    val localLike = rememberLocalLikeTarget(currentQueueItem?.localLibraryUri?.takeIf { !podcastState.isPodcast })
     val miniPlayerLikeMode = when {
         !podcastState.isPodcast -> MiniPlayerLikeMode.Collect
         podcastState.canSubscribe -> MiniPlayerLikeMode.Subscribe

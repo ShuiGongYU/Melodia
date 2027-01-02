@@ -146,6 +146,18 @@ fun PlaylistScreen(
     val unplayableIds by viewModel.unplayableIds.collectAsStateWithLifecycle()
     val externalTracks by viewModel.externalTracks.collectAsStateWithLifecycle()
     val unifiedTracks by viewModel.unifiedTracks.collectAsStateWithLifecycle()
+    val missingLocalIds by viewModel.missingLocalIds.collectAsStateWithLifecycle()
+    val localFileIds by viewModel.localFileIds.collectAsStateWithLifecycle()
+    val unmatchedCloudLocalUris by viewModel.unmatchedCloudLocalUris.collectAsStateWithLifecycle()
+    val localTrackIds = remember(unifiedTracks) {
+        unifiedTracks.filterValues { it.platform == MusicPlatform.LOCAL }.keys
+    }
+    val localUris = remember(unifiedTracks, unmatchedCloudLocalUris) {
+        buildMap {
+            putAll(unmatchedCloudLocalUris)
+            unifiedTracks.forEach { (id, track) -> track.localUri?.let { put(id, it) } }
+        }
+    }
     val externalPlatforms = remember(externalTracks, unifiedTracks, uiState) {
         val currentPlatform = (uiState as? PlaylistUiState.Success)?.platform ?: MusicPlatform.NETEASE
         val map = LinkedHashMap<Long, com.lin0721.linmusic.core.source.MusicPlatform>()
@@ -693,6 +705,10 @@ fun PlaylistScreen(
                         likedSongIds   = likedSongIds,
                         unplayableIds  = unplayableIds,
                         externalPlatforms = externalPlatforms,
+                        localTrackIds = localTrackIds,
+                        localFileIds = localFileIds,
+                        missingLocalIds = missingLocalIds,
+                        localUris = localUris,
                         showTrackIndex = showTrackIndex,
                         collectState   = collectState,
                         isLoggedIn     = hasCloudAccount,
@@ -785,6 +801,8 @@ fun PlaylistScreen(
                             onToggle = viewModel::toggleSelected
                         ),
                         selectionActions = buildList {
+                            val allSelectedLocal = selection.selectedIds.isNotEmpty() &&
+                                selection.selectedIds.all { it in localTrackIds }
                             add(SelectionAction(p.playNext, MelodiaIcons.Queue) { viewModel.batchPlayNext() })
                             add(SelectionAction(p.addToPlaylistTitle, MelodiaIcons.PlaylistAdd) {
                                 if (!hasCloudAccount) {
@@ -794,10 +812,12 @@ fun PlaylistScreen(
                                     showBatchTargetSheet = true
                                 }
                             })
-                            add(SelectionAction(p.likeAction, MelodiaIcons.Favorite) {
-                                if (!hasCloudAccount) showLoginSheet = true else viewModel.batchLike()
-                            })
-                            add(SelectionAction(common.download, MelodiaIcons.Download) { showBatchDownloadSheet = true })
+                            if (!allSelectedLocal) {
+                                add(SelectionAction(p.likeAction, MelodiaIcons.Favorite) {
+                                    if (!hasCloudAccount) showLoginSheet = true else viewModel.batchLike()
+                                })
+                                add(SelectionAction(common.download, MelodiaIcons.Download) { showBatchDownloadSheet = true })
+                            }
                             if (isOwnedPlaylist) {
                                 add(SelectionAction(common.delete, MelodiaIcons.Delete) { showBatchRemoveConfirm = true })
                             }

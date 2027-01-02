@@ -426,7 +426,7 @@ private fun FullPlayerScreenContent(
         (currentQueueItem == null || currentQueueItem?.effectivePlatform == MusicPlatform.NETEASE)
     val platformAccounts by viewModel.platformAccounts.collectAsStateWithLifecycle()
     var collectSongId by remember { mutableStateOf<Long?>(null) }
-    val localLike = rememberLocalLikeTarget(currentQueueItem?.takeIf { it.radioId == 0L }?.localUri)
+    val localLike = rememberLocalLikeTarget(currentQueueItem?.takeIf { it.radioId == 0L }?.localLibraryUri)
     val effectiveSongDetailState = if (localLike != null) {
         songDetailState.copy(isLiked = localLike.isLiked)
     } else {

@@ -12,9 +12,11 @@ import com.lin0721.linmusic.core.comment.domain.SongCommentRequest
 import com.lin0721.linmusic.core.comment.domain.SongCommentTarget
 import com.lin0721.linmusic.core.i18n.AppI18n
 import com.lin0721.linmusic.core.i18n.S
+import com.lin0721.linmusic.core.localmusic.domain.toPlaylistUnifiedTrack
 import com.lin0721.linmusic.core.model.Album
 import com.lin0721.linmusic.core.model.Artist
 import com.lin0721.linmusic.core.model.Track
+import com.lin0721.linmusic.core.player.QueueItem
 import com.lin0721.linmusic.core.ui.icons.Check
 import com.lin0721.linmusic.core.ui.icons.CloudSync
 import com.lin0721.linmusic.core.ui.icons.Comment
@@ -32,6 +34,7 @@ import com.lin0721.linmusic.core.ui.icons.Queue
 import com.lin0721.linmusic.core.ui.icons.Share
 import com.lin0721.linmusic.core.ui.icons.Upload
 import com.lin0721.linmusic.desktop.data.local.LocalTrack
+import com.lin0721.linmusic.desktop.data.local.toSharedTrack
 import com.lin0721.linmusic.desktop.data.local.trackAt
 import com.lin0721.linmusic.desktop.platform.revealInFileManager
 import com.lin0721.linmusic.desktop.ui.components.MenuDivider
@@ -84,7 +87,7 @@ internal fun MenuScope.LocalTrackMenuItems(
     onEditTags: () -> Unit,
     onUpload: (() -> Unit)? = null,
     onMatch: (() -> Unit)? = null,
-    onlineCollect: TrackActions? = null,
+    onlineCollect: LocalOnlineCollectActions? = null,
     onRemove: (() -> Unit)? = null
 ) {
     val navigator = LocalDesktopNavigator.current
@@ -136,17 +139,19 @@ internal fun MenuScope.LocalTrackMenuItems(
     }
     if (onlineCollect != null) {
         val songId = track.songId
-        // 占位与其他平台的 id 为负，只有网易云歌曲能收藏
         if (songId != null && songId > 0L) {
             val onlineTrack = remember(track) { track.toDisplayTrack(null).copy(id = songId) }
-            SubMenuItem(S.playlist.collectToPlaylist, icon = MelodiaIcons.PlaylistAdd, onOpen = { onlineCollect.onPrepareCollect(onlineTrack) }) {
-                CollectSubmenuContent(onlineTrack, onlineCollect, dismiss)
+            SubMenuItem(S.playlist.collectToPlaylist, icon = MelodiaIcons.PlaylistAdd, onOpen = { onlineCollect.matched.onPrepareCollect(onlineTrack) }) {
+                CollectSubmenuContent(onlineTrack, onlineCollect.matched, dismiss)
             }
         } else {
-            MenuItem(S.playlist.collectToPlaylist, icon = MelodiaIcons.PlaylistAdd, onClick = {
-                dismiss()
-                navigator.showMessage(AppI18n.current.desktop.collectNeedsMatchToast)
-            })
+            val unified = remember(track) { track.toSharedTrack().toPlaylistUnifiedTrack() }
+            // 用该曲目自身的稳定负数 id 作为匹配键，避免串用上一首歌的 collectState
+            val collectTrack = remember(unified) { track.toDisplayTrack(null).copy(id = QueueItem.fromUnified(unified).songId) }
+            val wrapped = remember(onlineCollect, unified) { onlineCollect.forUnmatched(unified) }
+            SubMenuItem(S.playlist.collectToPlaylist, icon = MelodiaIcons.PlaylistAdd, onOpen = { wrapped.onPrepareCollect(collectTrack) }) {
+                CollectSubmenuContent(collectTrack, wrapped, dismiss)
+            }
         }
     }
     val commentSongId = track.songId?.takeIf { it > 0L }

@@ -2,6 +2,17 @@ package com.lin0721.linmusic.feature.playlist.ui
 
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
+import com.lin0721.linmusic.core.localmusic.data.LocalLibraryRepository
+import com.lin0721.linmusic.core.localmusic.db.LocalTrackDao
+import com.lin0721.linmusic.core.localmusic.db.LocalTrackEntity
+import com.lin0721.linmusic.core.localmusic.db.toDomain
+import com.lin0721.linmusic.core.localmusic.domain.LocalPlaylistTrackResolver
+import com.lin0721.linmusic.core.localmusic.domain.LocalTrackSource
+import com.lin0721.linmusic.core.localmusic.domain.toPlaylistUnifiedTrack
+import com.lin0721.linmusic.core.platform.toDisplayTrack
+import java.lang.reflect.Proxy
+import java.util.concurrent.CopyOnWriteArrayList
+import kotlinx.coroutines.flow.first
 import androidx.lifecycle.ViewModelStore
 import androidx.lifecycle.viewModelScope
 import com.lin0721.linmusic.core.auth.FakeAuthRepository
@@ -25,6 +36,7 @@ import com.lin0721.linmusic.core.model.Album
 import com.lin0721.linmusic.core.model.Artist
 import com.lin0721.linmusic.core.model.PlaylistCreator
 import com.lin0721.linmusic.core.model.PlaylistDetail
+import com.lin0721.linmusic.core.model.SongPrivilege
 import com.lin0721.linmusic.core.model.PlaylistTrackId
 import com.lin0721.linmusic.core.model.Track
 import com.lin0721.linmusic.core.network.OnlineStateProvider
@@ -119,7 +131,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import java.io.File
-import java.lang.reflect.Proxy
 import java.nio.file.Files
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -264,10 +275,11 @@ class PlaylistViewModelStoreTest {
             playlistContentStore = contentStore
         )
         val player = FakePlaybackController()
+        val downloader = FakeSongDownloader()
         val batchActions = TrackBatchActionsDelegate(
             playlistRepository = playlistRepo,
             playerManager = player,
-            songDownloadManager = FakeSongDownloader(),
+            songDownloadManager = downloader,
             songLikeRepository = likeRepo,
             createPlaylistAndAddSongUseCase = createAndAdd,
             userPlaylistRepository = FakeUserPlaylistRepository(),
@@ -289,7 +301,11 @@ class PlaylistViewModelStoreTest {
         )
         var collectedAlbums: List<Long> = emptyList()
 
-        fun createVm(albumWorkRepository: AlbumWorkRepository? = null): PlaylistViewModel {
+        fun createVm(
+            albumWorkRepository: AlbumWorkRepository? = null,
+            localResolver: LocalPlaylistTrackResolver? = null,
+            isOnline: Boolean = true
+        ): PlaylistViewModel {
             val vm = PlaylistViewModel(
                 songCollectDelegate = collectDelegate,
                 syncProfileAfterLoginUseCase = SyncProfileAfterLoginUseCase(prefs, FakeAuthRepository()),
@@ -313,7 +329,7 @@ class PlaylistViewModelStoreTest {
                 songDownloadManager = FakeSongDownloader(),
                 offlinePlayability = OfflinePlayability(
                     onlineState = object : OnlineStateProvider {
-                        override val online: StateFlow<Boolean> = MutableStateFlow(true)
+                        override val online: StateFlow<Boolean> = MutableStateFlow(isOnline)
                     },
                     index = CachedAudioIndex { emptySet() }
                 ),
@@ -328,7 +344,8 @@ class PlaylistViewModelStoreTest {
                 ),
                 platformPlaylistRouter = platformRouter,
                 playlistContentStore = contentStore,
-                albumWorkRepository = albumWorkRepository
+                albumWorkRepository = albumWorkRepository,
+                localPlaylistTrackResolver = localResolver
             )
             vmStores.add(ViewModelStore().also { it.put("vm", vm) })
             return vm
@@ -802,6 +819,224 @@ class PlaylistViewModelStoreTest {
             com.lin0721.linmusic.feature.cloud.data.CloudInfoResponse(code = 200)
         override suspend fun publishCloud(body: com.lin0721.linmusic.feature.cloud.data.CloudPublishRequest) =
             com.lin0721.linmusic.feature.cloud.data.CloudActionResponse(code = 200)
+    }
+
+    @Test
+    fun `混入的本地歌曲离线可播，缺失文件置灰跳过，导入新歌单不发给网易云`() = runBlocking {
+        val h = newHarness()
+        val manipulated = CopyOnWriteArrayList<List<Long>>()
+        h.playlistRepo.manipulateHandler = { _, _, ids ->
+            manipulated += ids
+            Result.success(Unit)
+        }
+        h.playlistRepo.playlistDetailHandler = { id ->
+            Result.success(
+                PlaylistDetail(
+                    id = id,
+                    name = "P",
+                    tracks = listOf(track(1L), track(2L)),
+                    trackIds = listOf(PlaylistTrackId(1L), PlaylistTrackId(2L)),
+                    trackCount = 2
+                )
+            )
+        }
+        val present = localEntity("/music/present.flac", "在")
+        val missing = localEntity("/music/missing.flac", "不在").toDomain().toPlaylistUnifiedTrack()
+        val presentEntry = present.toDomain().toPlaylistUnifiedTrack()
+        h.externalStore.add(PlaylistId.netease(10L), listOf(presentEntry, missing))
+
+        val vm = h.createVm(
+            localResolver = localResolver(present, localEntity("/music/matched.flac", "已匹配", matchedSongId = 2L)),
+            isOnline = false
+        )
+        vm.loadPlaylist(10L)
+        val presentId = presentEntry.toDisplayTrack().id
+        val missingId = missing.toDisplayTrack().id
+        waitUntil { vm.missingLocalIds.value.takeIf { it == setOf(missingId) } }
+        val state = waitUntil {
+            (vm.uiState.value as? PlaylistUiState.Success)?.takeIf { it.playlist.tracks.size == 4 }
+        }
+        assertEquals(setOf(1L, 2L, presentId, missingId), state.playlist.tracks.mapTo(HashSet()) { it.id })
+        waitUntil { vm.localFileIds.value.takeIf { it == setOf(2L) } }
+
+        val greyed = launch { vm.unplayableIds.collect {} }
+        waitUntil { vm.unplayableIds.value.takeIf { it == setOf(1L, 2L, missingId) } }
+        greyed.cancel()
+
+        vm.playAll(shuffle = false)
+        val call = waitUntil { h.player.queueCalls.lastOrNull() }
+        assertEquals("/music/present.flac", call.items[call.startIndex].localUri)
+        assertTrue(call.items.none { it.songId == missingId })
+
+        vm.createPlaylistAndImportAll("新歌单")
+        waitUntil { manipulated.takeIf { it.isNotEmpty() } }
+        assertTrue(manipulated.flatten().all { it > 0L })
+        waitUntil {
+            runBlocking { h.externalStore.allUnified.first() }
+                .filterKeys { it != PlaylistId.netease(10L) }
+                .values.firstOrNull { it.size == 2 }
+        }
+        Unit
+    }
+
+    @Test
+    fun `未匹配云盘歌曲用本地资料展示与入队，搜索可按本地歌手命中，缓存不被写回`() = runBlocking {
+        val h = newHarness()
+        val serverTrack = Track(
+            id = 100L,
+            name = "错误歌名",
+            ar = listOf(Artist(id = 0L, name = "Apple Music")),
+            al = Album(id = 0L, name = "旧专辑", picUrl = "https://example.com/default.jpg"),
+            dt = 180_000L,
+            privilege = SongPrivilege(id = 100L, maxBrLevel = "lossless", st = 0)
+        )
+        h.playlistRepo.playlistDetailHandler = { id ->
+            Result.success(
+                PlaylistDetail(
+                    id = id,
+                    name = "CloudP",
+                    tracks = listOf(serverTrack),
+                    trackIds = listOf(PlaylistTrackId(100L)),
+                    trackCount = 1
+                )
+            )
+        }
+        val local = LocalTrackEntity(
+            location = "/music/cloud_fix.flac",
+            mediaStoreId = null,
+            songId = null,
+            title = "正确歌名",
+            artist = "本地歌手",
+            album = "正确专辑",
+            durationMs = 180_000L,
+            sizeBytes = 1024L,
+            path = "/music/cloud_fix.flac",
+            dateAddedMs = 0L,
+            dateModifiedMs = 0L,
+            source = LocalTrackSource.EXTERNAL.name,
+            matchedSongId = 100L
+        )
+        val vm = h.createVm(
+            localResolver = localResolver(local, coverUriOf = { "file:///cache/cloud_fix.jpg" })
+        )
+        vm.loadPlaylist(20L)
+
+        val state = waitUntil {
+            (vm.uiState.value as? PlaylistUiState.Success)
+                ?.takeIf { it.playlist.tracks.singleOrNull()?.name == "正确歌名" }
+        }
+        val displayed = state.playlist.tracks.single()
+        assertEquals("本地歌手", displayed.ar.single().name)
+        assertEquals("正确专辑", displayed.al.name)
+        assertEquals("file:///cache/cloud_fix.jpg", displayed.al.picUrl)
+        assertEquals(180_000L, displayed.dt)
+        assertEquals("lossless", displayed.privilege?.maxBrLevel)
+        assertTrue(displayed.ar.any { it.name.contains("本地歌手", ignoreCase = true) })
+        waitUntil { vm.unmatchedCloudLocalUris.value.takeIf { it == mapOf(100L to "/music/cloud_fix.flac") } }
+
+        vm.playAll(shuffle = false)
+        val call = waitUntil { h.player.queueCalls.lastOrNull() }
+        val queued = call.items.single()
+        assertEquals("正确歌名", queued.title)
+        assertEquals("本地歌手", queued.artist)
+        assertEquals("正确专辑", queued.albumName)
+        assertEquals("file:///cache/cloud_fix.jpg", queued.coverUrl)
+        assertEquals("/music/cloud_fix.flac", queued.localUri)
+        assertEquals(TrackId.netease(100L), queued.effectiveTrackId)
+        assertEquals(null, queued.localLibraryUri)
+
+        // 多选“下一首播放”与单曲一致，下载用服务器封面
+        vm.enterSelection(100L)
+        vm.batchPlayNext()
+        assertEquals(queued, waitUntil { h.player.playNextCalls.lastOrNull() }.single())
+        vm.enterSelection(100L)
+        vm.batchDownload("lossless")
+        val download = waitUntil { h.downloader.batchCalls.lastOrNull() }.tracks.single()
+        assertEquals("https://example.com/default.jpg", download.coverUrl)
+        assertEquals("正确歌名", download.songName)
+
+        // 缓存仍保留服务器原始资料，未被本地覆盖污染
+        val cached = h.contentStore.observe(PlaylistContentKey.Playlist(PlaylistId.netease(20L))).value.data
+        assertEquals("错误歌名", cached?.detail?.tracks?.single()?.name)
+        assertEquals("Apple Music", cached?.detail?.tracks?.single()?.ar?.single()?.name)
+        Unit
+    }
+
+    @Test
+    fun `曲库晚于歌单读完时，等待后再起播，离线置灰随之更新`() = runBlocking {
+        val h = newHarness()
+        h.playlistRepo.playlistDetailHandler = { id ->
+            Result.success(
+                PlaylistDetail(
+                    id = id,
+                    name = "P",
+                    tracks = listOf(track(100L).copy(ar = listOf(Artist(name = "云盘")), al = Album(name = "云盘"))),
+                    trackIds = listOf(PlaylistTrackId(100L)),
+                    trackCount = 1
+                )
+            )
+        }
+        val present = localEntity("/music/present.flac", "在")
+        val entry = present.toDomain().toPlaylistUnifiedTrack()
+        h.externalStore.add(PlaylistId.netease(10L), listOf(entry))
+        val library = MutableSharedFlow<List<LocalTrackEntity>>(replay = 1)
+        val vm = h.createVm(localResolver = localResolver(library), isOnline = false)
+        vm.loadPlaylist(10L)
+        waitUntil { (vm.uiState.value as? PlaylistUiState.Success)?.takeIf { it.playlist.tracks.size == 2 } }
+        val greyed = launch { vm.unplayableIds.collect {} }
+        waitUntil { vm.unplayableIds.value.takeIf { it == setOf(100L) } }
+
+        vm.playAll(shuffle = false)
+        assertTrue(h.player.queueCalls.isEmpty())
+        library.emit(listOf(present, localEntity("/music/cloud.flac", "云", matchedSongId = 100L)))
+
+        val call = waitUntil { h.player.queueCalls.lastOrNull() }
+        assertEquals(setOf("/music/present.flac", "/music/cloud.flac"), call.items.mapTo(HashSet()) { it.localUri })
+        waitUntil { vm.unplayableIds.value.takeIf { it.isEmpty() } }
+        greyed.cancel()
+    }
+
+    @Test
+    fun `歌单只剩缺失的本地歌曲时播放全部给出提示`() = runBlocking {
+        val h = newHarness()
+        h.playlistRepo.playlistDetailHandler = { id -> Result.success(PlaylistDetail(id = id, name = "P")) }
+        h.externalStore.add(
+            PlaylistId.netease(10L),
+            listOf(localEntity("/music/missing.flac", "不在").toDomain().toPlaylistUnifiedTrack())
+        )
+        val vm = h.createVm(localResolver = localResolver())
+        vm.loadPlaylist(10L)
+        waitUntil { vm.missingLocalIds.value.takeIf { it.size == 1 } }
+        val toasts = CopyOnWriteArrayList<String>()
+        val job = launch(UnconfinedTestDispatcher()) { vm.toastEvent.collect { toasts += it } }
+
+        vm.playAll(shuffle = false)
+        assertEquals("文件不在本机", waitUntil { toasts.firstOrNull() })
+        assertTrue(h.player.queueCalls.isEmpty())
+        job.cancel()
+    }
+
+    private fun localEntity(path: String, title: String, matchedSongId: Long? = null) = LocalTrackEntity(
+        location = path, mediaStoreId = null, songId = null, title = title, artist = "歌手", album = null,
+        durationMs = 180_000L, sizeBytes = 1L, path = path, dateAddedMs = 0L, dateModifiedMs = 0L,
+        source = LocalTrackSource.IMPORTED.name, matchedSongId = matchedSongId
+    )
+
+    private fun localResolver(
+        vararg entities: LocalTrackEntity,
+        coverUriOf: (com.lin0721.linmusic.core.localmusic.domain.LocalTrack) -> String? = { null }
+    ): LocalPlaylistTrackResolver = localResolver(flowOf(entities.toList()), coverUriOf)
+
+    private fun localResolver(
+        entities: Flow<List<LocalTrackEntity>>,
+        coverUriOf: (com.lin0721.linmusic.core.localmusic.domain.LocalTrack) -> String? = { null }
+    ): LocalPlaylistTrackResolver {
+        val dao = Proxy.newProxyInstance(
+            LocalTrackDao::class.java.classLoader, arrayOf(LocalTrackDao::class.java)
+        ) { _, method, _ ->
+            if (method.name == "observeAll") entities else error("测试未预期调用 ${method.name}")
+        } as LocalTrackDao
+        return LocalPlaylistTrackResolver(LocalLibraryRepository(trackDao = dao), coverUriOf = coverUriOf)
     }
 }
 

@@ -99,7 +99,7 @@ fun SongDetailCard(
                         SongDetailRow(label = coreStrings.detailGenre, value = songWiki.style)
                     }
 
-                    val albumName = songWiki.album.ifEmpty { songDetail?.al?.name.orEmpty() }
+                    val albumName = songDetail?.al?.name.orEmpty().ifEmpty { songWiki.album }
                     if (albumName.isNotEmpty()) {
                         val albumId = songDetail?.al?.id ?: 0L
                         SongDetailRow(

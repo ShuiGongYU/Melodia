@@ -17,8 +17,8 @@ data class LikedSnapshot(
     // 当前播放项属于本地曲库时返回其 location，喜欢走本地「我喜欢的音乐」
     fun localLocationOf(item: QueueItem?): String? =
         item?.takeIf { it.radioId == 0L }
-            ?.localUri
-            ?.takeIf { it.isNotBlank() && it in localLibrary }
+            ?.localLibraryUri
+            ?.takeIf { it in localLibrary }
 
     fun isLiked(songId: Long, item: QueueItem?): Boolean {
         localLocationOf(item)?.let { return it in localLiked }

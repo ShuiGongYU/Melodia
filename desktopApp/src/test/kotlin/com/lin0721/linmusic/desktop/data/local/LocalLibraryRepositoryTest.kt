@@ -3,6 +3,9 @@ package com.lin0721.linmusic.desktop.data.local
 import com.lin0721.linmusic.core.download.DownloadRecord
 import com.lin0721.linmusic.core.localmusic.data.DesktopJsonImporter
 import com.lin0721.linmusic.core.localmusic.data.LocalLibraryRepository as SharedLocalLibraryRepository
+import com.lin0721.linmusic.core.localmusic.domain.LocalTrackLookup
+import com.lin0721.linmusic.core.localmusic.domain.toPlaylistUnifiedTrack
+import com.lin0721.linmusic.core.player.QueueItem
 import com.lin0721.linmusic.core.localmusic.data.LocalMatchService
 import com.lin0721.linmusic.core.localmusic.data.LocalPlaylistRepository
 import com.lin0721.linmusic.core.localmusic.db.LocalMusicDatabase
@@ -410,5 +413,29 @@ class LocalLibraryRepositoryTest {
         assertEquals(1, prefs.records.first().size)
         assertEquals(1, repo.data.value.tracks.size)
         assertEquals(1, repo.playlists.value.single { it.id == id }.tracks.size)
+    }
+
+    @Test
+    fun desktopLocalTrackConvertsWithMatchingHashAndQueueLocalUriLookup() = runBlocking {
+        val song = File(dir, "music/demo.wav").also(::silentWav)
+        val repo = repository(FakeSearch(emptyList()))
+        repo.createPlaylist("歌单", song.parentFile)
+        val indexed = awaitTrack(repo) { true }
+
+        val entry = indexed.toSharedTrack().toPlaylistUnifiedTrack()
+        val sharedTracks = repo.sharedLibrary.observeAllTracks().first()
+        val lookup = LocalTrackLookup(sharedTracks) { "file:///cache/demo.jpg" }
+        val resolved = lookup.resolveUnified(entry)
+
+        assertEquals(normalizePath(song.path), resolved.localUri)
+        assertEquals("file:///cache/demo.jpg", resolved.coverUrl)
+
+        val queueItem = QueueItem.fromUnified(resolved)
+        val localUriOf: (Long) -> String? = { songId ->
+            listOf(queueItem).firstOrNull { it.songId == songId }?.localUri?.takeIf { it.isNotBlank() }
+                ?: repo.pathForSongId(songId)
+        }
+        assertTrue(queueItem.songId < 0L)
+        assertEquals(normalizePath(song.path), localUriOf(queueItem.songId))
     }
 }
