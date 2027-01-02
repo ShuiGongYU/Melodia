@@ -475,6 +475,7 @@ interface SettingsNetworkStorageStrings {
     val toastLogFilesCleared: String
     val toastUpdateApkCleared: String
     val toastOtherTempCleared: String
+    val toastCacheClearFailed: String
 
     fun pairedConnectedStatus(syncStatus: String): String
     fun pairDialogTitle(deviceName: String): String

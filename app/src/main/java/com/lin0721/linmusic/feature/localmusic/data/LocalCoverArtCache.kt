@@ -16,7 +16,7 @@ private const val TAG = "LocalCoverArtCache"
 // 提取本地音频内嵌封面并进行磁盘缓存
 class LocalCoverArtCache(private val context: Context) {
 
-    private val cacheDir = File(context.cacheDir, "local_covers").apply { mkdirs() }
+    private val cacheDir = File(context.cacheDir, "local_covers")
     // 改封面后换文件名，Coil 按 uri 缓存，同名文件会一直显示旧图
     private val versions = ConcurrentHashMap<String, Int>()
 
@@ -28,11 +28,14 @@ class LocalCoverArtCache(private val context: Context) {
             return@withContext fileProviderUri(cacheFile)
         }
         val bytes = extractEmbeddedPicture(sourceUri) ?: return@withContext null
-        runCatching { cacheFile.writeBytes(bytes) }
-            .onFailure {
-                AppLogger.w(TAG, "封面缓存写入失败 uri=$sourceUri", it)
-                return@withContext null
-            }
+        // 目录可能在运行中被清理缓存删掉
+        runCatching {
+            cacheDir.mkdirs()
+            cacheFile.writeBytes(bytes)
+        }.onFailure {
+            AppLogger.w(TAG, "封面缓存写入失败 uri=$sourceUri", it)
+            return@withContext null
+        }
         fileProviderUri(cacheFile)
     }
 

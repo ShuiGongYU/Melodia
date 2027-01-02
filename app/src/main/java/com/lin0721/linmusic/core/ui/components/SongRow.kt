@@ -8,17 +8,13 @@ import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkHorizontally
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -93,9 +89,6 @@ import com.lin0721.linmusic.core.ui.theme.themedShadow
 import com.lin0721.linmusic.core.ui.theme.uiSpring
 import com.lin0721.linmusic.core.ui.theme.uiTween
 import com.lin0721.linmusic.core.ui.theme.usesMelodiaTabletSizing
-import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.isActive
-import kotlinx.coroutines.launch
 import org.koin.compose.koinInject
 import com.lin0721.linmusic.core.ui.icons.MelodiaIcons
 import com.lin0721.linmusic.core.ui.icons.Downloaded
@@ -498,54 +491,6 @@ private fun SongRowCover(
                     isLoaded = state is AsyncImagePainter.State.Success
                 },
                 modifier = Modifier.fillMaxSize()
-            )
-        }
-    }
-}
-
-// 播放中标识：歌名前的三根音柱。animate 为 false（暂停）时，各自定格在暂停那一刻的高度上，而不是跳到另一套固定姿态；
-// 用 Animatable 手动循环而非 InfiniteTransition，是因为暂停时需要保留 value 原地冻结，恢复播放时也从当前高度接着动
-@Composable
-fun PlayingEqualizerBars(color: Color, animate: Boolean) {
-    val bar1 = remember { Animatable(4f) }
-    val bar2 = remember { Animatable(13f) }
-    val bar3 = remember { Animatable(8f) }
-
-    LaunchedEffect(animate) {
-        if (!animate) return@LaunchedEffect
-        coroutineScope {
-            launch {
-                while (isActive) {
-                    bar1.animateTo(14f, tween(600, easing = FastOutSlowInEasing))
-                    bar1.animateTo(4f, tween(600, easing = FastOutSlowInEasing))
-                }
-            }
-            launch {
-                while (isActive) {
-                    bar2.animateTo(6f, tween(750, easing = FastOutSlowInEasing))
-                    bar2.animateTo(13f, tween(750, easing = FastOutSlowInEasing))
-                }
-            }
-            launch {
-                while (isActive) {
-                    bar3.animateTo(15f, tween(500, easing = FastOutSlowInEasing))
-                    bar3.animateTo(8f, tween(500, easing = FastOutSlowInEasing))
-                }
-            }
-        }
-    }
-
-    Row(
-        verticalAlignment = Alignment.Bottom,
-        horizontalArrangement = Arrangement.spacedBy(2.dp),
-        modifier = Modifier.height(16.dp)
-    ) {
-        listOf(bar1.value, bar2.value, bar3.value).forEach { barHeight ->
-            Box(
-                modifier = Modifier
-                    .width(3.dp)
-                    .height(barHeight.dp)
-                    .background(color, RoundedCornerShape(1.dp))
             )
         }
     }

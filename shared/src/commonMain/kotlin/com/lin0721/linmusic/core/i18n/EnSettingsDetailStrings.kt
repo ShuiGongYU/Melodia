@@ -534,6 +534,7 @@ internal val EnSettingsDetailStrings: SettingsDetailStrings = object : SettingsD
         override val toastLogFilesCleared = "Log files cleared"
         override val toastUpdateApkCleared = "Update packages cleared"
         override val toastOtherTempCleared = "Temporary files cleared"
+        override val toastCacheClearFailed = "Some cache could not be cleared. Please try again"
 
         override fun pairedConnectedStatus(syncStatus: String) = "Connected · $syncStatus"
         override fun pairDialogTitle(deviceName: String) = "Pair $deviceName"

@@ -110,17 +110,17 @@ object AppLogger {
         return synchronized(fileLock) { existingLogFiles(dir) }
     }
 
-    // 供储存空间页展示日志占用大小
-    fun getLogsSize(): Long = getLogFiles().sumOf { it.length() }
+    // 供储存空间页展示日志占用大小，含导出快照
+    fun getLogsSize(): Long {
+        val dir = logDir ?: return 0L
+        return synchronized(fileLock) { (existingLogFiles(dir) + exportedSnapshots(dir)).sumOf { it.length() } }
+    }
 
     // 清空本地已落盘的日志文件，供设置页手动清理使用
     fun clearLogs(): Boolean {
         val dir = logDir ?: return false
         return synchronized(fileLock) {
-            val snapshots = dir.listFiles { file ->
-                file.name.startsWith("melodia_logs_") && file.name.endsWith(".txt")
-            }?.toList().orEmpty()
-            (existingLogFiles(dir) + snapshots).fold(true) { allDeleted, file -> file.delete() && allDeleted }
+            (existingLogFiles(dir) + exportedSnapshots(dir)).fold(true) { allDeleted, file -> file.delete() && allDeleted }
         }
     }
 
@@ -145,9 +145,7 @@ object AppLogger {
         return synchronized(fileLock) {
             // 仅清理较早的导出快照，避免连续分享时误删上一个仍被接收方读取的文件
             val expireBefore = System.currentTimeMillis() - 10 * 60_000L
-            dir.listFiles { file ->
-                file.name.startsWith("melodia_logs_") && file.name.endsWith(".txt") && file.lastModified() < expireBefore
-            }?.forEach { it.delete() }
+            exportedSnapshots(dir).filter { it.lastModified() < expireBefore }.forEach { it.delete() }
 
             val stamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.getDefault()).format(Date())
             val snapshot = File(dir, "melodia_logs_$stamp.txt")
@@ -164,6 +162,9 @@ object AppLogger {
             snapshot
         }
     }
+
+    private fun exportedSnapshots(dir: File): List<File> =
+        dir.listFiles { file -> file.name.startsWith("melodia_logs_") && file.name.endsWith(".txt") }?.toList().orEmpty()
 
     private fun existingLogFiles(dir: File) =
         listOf(File(dir, "app_log_0.txt"), File(dir, "app_log_1.txt")).filter { it.exists() }

@@ -534,6 +534,7 @@ internal val ZhCnSettingsDetailStrings: SettingsDetailStrings = object : Setting
         override val toastLogFilesCleared = "日志文件已清理"
         override val toastUpdateApkCleared = "更新安装包已清理"
         override val toastOtherTempCleared = "其他临时文件已清理"
+        override val toastCacheClearFailed = "部分缓存清理失败，请重试"
 
         override fun pairedConnectedStatus(syncStatus: String) = "当前已连接 · $syncStatus"
         override fun pairDialogTitle(deviceName: String) = "配对 $deviceName"

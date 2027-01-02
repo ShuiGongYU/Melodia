@@ -2,12 +2,6 @@ package com.lin0721.linmusic.desktop.ui.message
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -27,7 +21,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -93,6 +86,7 @@ import com.lin0721.linmusic.desktop.ui.components.DesktopTooltip
 import com.lin0721.linmusic.desktop.ui.components.DialogButton
 import com.lin0721.linmusic.desktop.ui.components.HoverScrollbarBox
 import com.lin0721.linmusic.desktop.ui.components.LoadMoreError
+import com.lin0721.linmusic.desktop.ui.components.PlayingBars
 import com.lin0721.linmusic.desktop.ui.components.SuccessActionCapsule
 import com.lin0721.linmusic.desktop.ui.components.TooltipSide
 import com.lin0721.linmusic.desktop.ui.components.buildSuccessBannerMessage
@@ -973,7 +967,7 @@ private fun ShareCardBubble(
                     contentAlignment = Alignment.Center
                 ) {
                     if (isThisSongPlaying) {
-                        PlayingEqualizerBars(color = Color.White)
+                        PlayingBars(color = Color.White, animate = true)
                     } else {
                         Icon(
                             MelodiaIcons.Play,
@@ -1078,45 +1072,8 @@ private fun RenderedShareCardBubble(
                     .padding(horizontal = 7.dp, vertical = 5.dp),
                 contentAlignment = Alignment.Center
             ) {
-                PlayingEqualizerBars(color = DesktopColors.OnAccent)
+                PlayingBars(color = DesktopColors.OnAccent, animate = true)
             }
-        }
-    }
-}
-
-@Composable
-private fun PlayingEqualizerBars(color: Color) {
-    val transition = rememberInfiniteTransition(label = "eqBars")
-    val bar1 by transition.animateFloat(
-        initialValue = 0.35f,
-        targetValue = 1.0f,
-        animationSpec = infiniteRepeatable(tween(420, easing = LinearEasing), RepeatMode.Reverse),
-        label = "eq1"
-    )
-    val bar2 by transition.animateFloat(
-        initialValue = 0.95f,
-        targetValue = 0.30f,
-        animationSpec = infiniteRepeatable(tween(520, easing = LinearEasing), RepeatMode.Reverse),
-        label = "eq2"
-    )
-    val bar3 by transition.animateFloat(
-        initialValue = 0.45f,
-        targetValue = 0.90f,
-        animationSpec = infiniteRepeatable(tween(380, easing = LinearEasing), RepeatMode.Reverse),
-        label = "eq3"
-    )
-    Row(
-        Modifier.height(16.dp),
-        horizontalArrangement = Arrangement.spacedBy(2.5.dp),
-        verticalAlignment = Alignment.Bottom
-    ) {
-        listOf(bar1, bar2, bar3).forEach { fraction ->
-            Box(
-                Modifier.width(3.dp)
-                    .fillMaxHeight(fraction)
-                    .clip(RoundedCornerShape(1.5.dp))
-                    .background(color)
-            )
         }
     }
 }

@@ -48,6 +48,7 @@ import com.kyant.taglib.Picture
 import com.kyant.taglib.TagLib
 import java.io.File
 import java.io.IOException
+import java.util.concurrent.ConcurrentHashMap
 import android.content.Context
 
 private const val TAG = "SongDownloadWorker"
@@ -107,6 +108,12 @@ class SongDownloadWorker(
             context.cacheDir.listFiles { file -> file.name.startsWith("dl_${songId}_") && file.name.endsWith(".part") }
                 ?.toList()
                 .orEmpty()
+
+        private val activeTempFiles: MutableSet<File> = ConcurrentHashMap.newKeySet()
+
+        // 断点文件或正在写标签、拷贝的文件，清理缓存时需保留
+        fun isDownloadFile(file: File): Boolean =
+            (file.name.startsWith("dl_") && file.name.endsWith(".part")) || file in activeTempFiles
 
         fun buildInputData(
             songId: Long,
@@ -266,10 +273,11 @@ class SongDownloadWorker(
 
             // 下载完成后改名，标签写入与拷贝在独立文件上进行，断点文件只存原始数据
             val tempFile = File(applicationContext.cacheDir, "dl_${songId}_${System.currentTimeMillis()}.$extension")
+            activeTempFiles += tempFile
+            localTemp = tempFile
             if (!partialFile.renameTo(tempFile)) {
                 partialFile.copyTo(tempFile, overwrite = true)
             }
-            localTemp = tempFile
 
             // 写入音频元数据、封面与内嵌歌词
             runCatching { writeTags(tempFile, extension) }
@@ -369,7 +377,10 @@ class SongDownloadWorker(
                 fail(if (e is IOException) strings.workerErrorNetwork else strings.workerErrorUnknown, e.message ?: strings.workerErrorUnknown)
             }
         } finally {
-            localTemp?.delete()
+            localTemp?.let {
+                it.delete()
+                activeTempFiles -= it
+            }
             if (!keepPartial) partial?.delete()
         }
     }
