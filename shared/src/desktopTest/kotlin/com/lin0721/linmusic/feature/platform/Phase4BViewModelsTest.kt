@@ -104,6 +104,7 @@ import com.lin0721.linmusic.feature.library.data.LibraryRepository
 import com.lin0721.linmusic.feature.library.data.UserRecordTrack
 import com.lin0721.linmusic.feature.library.data.UserSubcountResponse
 import com.lin0721.linmusic.core.platform.PlatformSpecialIds
+import com.lin0721.linmusic.core.source.SourcePreferences
 import com.lin0721.linmusic.feature.library.ui.LibraryUiState
 import com.lin0721.linmusic.feature.library.ui.LibraryViewModel
 import com.lin0721.linmusic.feature.playlist.data.PlaylistRepository
@@ -574,6 +575,7 @@ class Phase4BViewModelsTest {
 
     @Test
     fun `SearchViewModel 支持酷狗热搜联想搜索结果路由及播放队列元数据，并受总开关门控`() = runTest(scheduler) {
+        val sourcePrefs = SourcePreferences(InMemoryPreferencesStore()).apply { saveSearchAggregationEnabled(true) }
         val prefs = UserPreferences(InMemoryPreferencesStore())
         val settings = SettingsPreferences(InMemoryPreferencesStore())
         val externalStore = PlaylistExternalTrackStore(InMemoryPreferencesStore())
@@ -610,6 +612,7 @@ class Phase4BViewModelsTest {
                 songLikeRepository = likeRepo,
                 syncProfileAfterLoginUseCase = SyncProfileAfterLoginUseCase(prefs, FakeAuthRepository()),
                 settingsPreferences = settings,
+                sourcePreferences = sourcePrefs,
                 platformSearchRouter = searchRouter
             )
         }

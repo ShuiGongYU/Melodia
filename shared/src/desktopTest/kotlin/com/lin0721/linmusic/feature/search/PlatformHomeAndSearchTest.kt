@@ -138,6 +138,7 @@ class PlatformHomeAndSearchTest {
             checker = { platform -> if (platform == MusicPlatform.QQ) qqEnabled.value else true },
             observer = { platform -> if (platform == MusicPlatform.QQ) qqEnabled else flowOf(true) }
         )
+        SourcePreferences(store).saveSearchAggregationEnabled(true)
         val vm = createSearchViewModel(store, userPrefs, enablement)
         advanceUntilIdle()
 
@@ -158,6 +159,7 @@ class PlatformHomeAndSearchTest {
     fun `QQ 与酷狗搜索类型与结果状态互不影响`() = runTest(dispatcher) {
         val store = InMemoryPrefsDataStore()
         val userPrefs = UserPreferences(store)
+        SourcePreferences(store).saveSearchAggregationEnabled(true)
         val vm = createSearchViewModel(store, userPrefs, PlatformEnablement.AlwaysEnabled)
         advanceUntilIdle()
 

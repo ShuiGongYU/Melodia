@@ -120,7 +120,7 @@ class SearchViewModel(
     val enabledPlatforms: StateFlow<Set<MusicPlatform>> = platformEnablement.observeEnabledPlatforms()
         .stateIn(viewModelScope, SharingStarted.Eagerly, BrowsablePlatforms.toSet())
 
-    // 原生浏览平台受启用开关门控，其余外部源（含 QQ）受聚合搜索开关门控；当前平台排第一位
+    // 聚合搜索关闭时仅保留当前平台，开启后当前平台排第一位
     val searchPlatforms: StateFlow<List<MusicPlatform>> = combine(
         sourcePreferences?.searchAggregationEnabled ?: flowOf(false),
         searchProviders.firstOrNull { it.platform == MusicPlatform.LX }?.available ?: flowOf(false),
@@ -128,15 +128,14 @@ class SearchViewModel(
         userPreferences.currentPlatform
     ) { aggregationEnabled, pluginAvailable, enabled, currentPlatform ->
         val enabledNative = ExternalBrowsablePlatforms.filter { it in enabled && platformSearchRouter != null }
-        val external = if (aggregationEnabled) {
-            val available = searchProviders.mapTo(hashSetOf()) { it.platform }
-            ALL_EXTERNAL_PLATFORMS.filter {
-                it != MusicPlatform.LX &&
-                    (!it.usesPlatformRepository || it.hasPublicFallback || it in enabled) &&
-                    (it in available || (it.usesPlatformRepository && it in enabledNative))
-            }
-        } else {
-            enabledNative
+        if (!aggregationEnabled) {
+            return@combine listOf(currentPlatform.takeIf { it in enabledNative } ?: MusicPlatform.NETEASE)
+        }
+        val available = searchProviders.mapTo(hashSetOf()) { it.platform }
+        val external = ALL_EXTERNAL_PLATFORMS.filter {
+            it != MusicPlatform.LX &&
+                (!it.usesPlatformRepository || it.hasPublicFallback || it in enabled) &&
+                (it in available || (it.usesPlatformRepository && it in enabledNative))
         }
         val base = listOf(MusicPlatform.NETEASE) + external + listOfNotNull(MusicPlatform.LX.takeIf { pluginAvailable })
         if (currentPlatform in base) {
@@ -277,7 +276,7 @@ class SearchViewModel(
                         followCurrentPlatform = true
                     }
                     val desired = if (followCurrentPlatform) current else _selectedPlatform.value
-                    val next = if (desired in platforms) desired else MusicPlatform.NETEASE
+                    val next = if (desired in platforms) desired else platforms.first()
                     if (next != _selectedPlatform.value) {
                         _selectedPlatform.value = next
                         discoveryStore.onPlatformSelected(next)
