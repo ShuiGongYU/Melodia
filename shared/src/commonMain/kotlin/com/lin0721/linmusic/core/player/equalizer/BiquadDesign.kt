@@ -29,20 +29,34 @@ object BiquadDesign {
         gainDb: Double,
         freqHz: Double = EqualizerBands.FREQUENCIES_HZ.getOrElse(bandIndex) { 1000 }.toDouble(),
         q: Double = EqualizerBands.defaultQForBand(bandIndex).toDouble()
+    ): BiquadCoeffs = designBand(
+        type = EqualizerBands.bandType(bandIndex),
+        sampleRate = sampleRate,
+        gainDb = gainDb,
+        freqHz = freqHz,
+        q = q
+    )
+
+    // PEQ 按显式频段类型设计双二阶系数
+    fun designBand(
+        type: EqualizerBandType,
+        sampleRate: Int,
+        gainDb: Double,
+        freqHz: Double = 1000.0,
+        q: Double = EqualizerBands.DEFAULT_PEAKING_Q.toDouble()
     ): BiquadCoeffs {
-        if (bandIndex !in 0 until EqualizerBands.BAND_COUNT) return BiquadCoeffs.IDENTITY
         val safeFreq = if (freqHz.isFinite() && freqHz > 0.0) {
             freqHz.coerceIn(EqualizerBands.MIN_FREQ_HZ.toDouble(), EqualizerBands.MAX_FREQ_HZ.toDouble())
         } else {
-            EqualizerBands.FREQUENCIES_HZ[bandIndex].toDouble()
+            1000.0
         }
         val safeQ = if (q.isFinite() && q > 0.0) {
             q.coerceIn(EqualizerBands.MIN_Q.toDouble(), EqualizerBands.MAX_Q.toDouble())
         } else {
-            EqualizerBands.defaultQForBand(bandIndex).toDouble()
+            EqualizerBands.defaultQForType(type).toDouble()
         }
         val clampedFreq = EqualizerBands.clampedFrequencyHz(safeFreq, sampleRate)
-        return when (EqualizerBands.bandType(bandIndex)) {
+        return when (type) {
             EqualizerBandType.LOW_SHELF -> lowShelf(clampedFreq, sampleRate, safeQ, gainDb)
             EqualizerBandType.PEAKING -> peaking(clampedFreq, sampleRate, safeQ, gainDb)
             EqualizerBandType.HIGH_SHELF -> highShelf(clampedFreq, sampleRate, safeQ, gainDb)

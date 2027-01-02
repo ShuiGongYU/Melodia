@@ -4,7 +4,60 @@ import com.lin0721.linmusic.core.i18n.AppI18n
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.ListSerializer
+import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.json.Json
+
+// PEQ 单个频段：类型、中心频率、增益、Q 值
+@Serializable
+data class EqualizerBand(
+    @SerialName("type") val type: EqualizerBandType = EqualizerBandType.PEAKING,
+    @SerialName("freqHz") val freqHz: Int = 1000,
+    @SerialName("gainDb") val gainDb: Float = 0f,
+    @SerialName("q") val q: Float = EqualizerBands.DEFAULT_PEAKING_Q
+)
+
+// 由旧版 gains/frequencies/qs 三元组迁移出 bands；位置类型按旧五段兜底规则推断
+internal fun bandsFromLegacy(
+    gains: List<Float>,
+    frequencies: List<Int>,
+    qs: List<Float>,
+    types: List<EqualizerBandType> = emptyList()
+): List<EqualizerBand> {
+    val count = maxOf(gains.size, frequencies.size, qs.size).coerceAtMost(EqualizerBands.MAX_BAND_COUNT)
+    if (count == 0) return emptyList()
+    return List(count) { index ->
+        EqualizerBand(
+            type = types.getOrElse(index) { EqualizerBands.bandType(index, count) },
+            freqHz = frequencies.getOrElse(index) { EqualizerBands.FREQUENCIES_HZ.getOrElse(index) { 1000 } },
+            gainDb = gains.getOrElse(index) { 0f },
+            q = qs.getOrElse(index) { EqualizerBands.defaultQForBand(index, count) }
+        )
+    }
+}
+
+internal fun normalizeBandList(
+    bands: List<EqualizerBand>,
+    legacyGains: List<Float> = emptyList(),
+    legacyFrequencies: List<Int> = emptyList(),
+    legacyQs: List<Float> = emptyList()
+): List<EqualizerBand> {
+    val source = if (bands.isNotEmpty()) bands else bandsFromLegacy(legacyGains, legacyFrequencies, legacyQs)
+    if (source.isEmpty()) return emptyList()
+    // 先截断到上限，保证后续增益 / 频率 / Q 归一化结果长度一致，避免按下标访问越界
+    val capped = source.take(EqualizerBands.MAX_BAND_COUNT)
+    val types = capped.map { it.type }
+    val gains = EqualizerBands.normalizeGains(capped.map { it.gainDb })
+    val freqs = EqualizerBands.normalizeFrequencies(capped.map { it.freqHz })
+    val qs = EqualizerBands.normalizeQs(capped.map { it.q }, types)
+    return capped.mapIndexed { index, band ->
+        band.copy(
+            type = types[index],
+            freqHz = freqs[index],
+            gainDb = gains[index],
+            q = qs[index]
+        )
+    }
+}
 
 @Serializable
 data class EqualizerPreset(
@@ -13,15 +66,21 @@ data class EqualizerPreset(
     @SerialName("gains") val gains: List<Float>,
     @SerialName("frequencies") val frequencies: List<Int> = EqualizerBands.FREQUENCIES_HZ,
     @SerialName("qs") val qs: List<Float> = EqualizerBands.DEFAULT_QS,
+    // PEQ 频段列表；旧版本读不到该字段，仍使用上面的三元组
+    @SerialName("bands") val bands: List<EqualizerBand> = emptyList(),
     @SerialName("builtin") val builtin: Boolean = false
 ) {
-    fun normalized(): EqualizerPreset = copy(
-        id = id.trim(),
-        name = name.trim(),
-        gains = EqualizerBands.normalizeGains(gains),
-        frequencies = EqualizerBands.normalizeFrequencies(frequencies),
-        qs = EqualizerBands.normalizeQs(qs)
-    )
+    fun normalized(): EqualizerPreset {
+        val normalizedBands = normalizeBandList(bands, gains, frequencies, qs)
+        return copy(
+            id = id.trim(),
+            name = name.trim(),
+            gains = normalizedBands.map { it.gainDb },
+            frequencies = normalizedBands.map { it.freqHz },
+            qs = normalizedBands.map { it.q },
+            bands = normalizedBands
+        )
+    }
 }
 
 @Serializable
@@ -29,14 +88,19 @@ data class EqualizerProfile(
     @SerialName("presetId") val presetId: String = EqualizerPresets.FLAT_ID,
     @SerialName("gains") val gains: List<Float> = EqualizerBands.FLAT_GAINS,
     @SerialName("frequencies") val frequencies: List<Int> = EqualizerBands.FREQUENCIES_HZ,
-    @SerialName("qs") val qs: List<Float> = EqualizerBands.DEFAULT_QS
+    @SerialName("qs") val qs: List<Float> = EqualizerBands.DEFAULT_QS,
+    @SerialName("bands") val bands: List<EqualizerBand> = emptyList()
 ) {
-    fun normalized(): EqualizerProfile = copy(
-        presetId = presetId.ifBlank { EqualizerPresets.CUSTOM_ID },
-        gains = EqualizerBands.normalizeGains(gains),
-        frequencies = EqualizerBands.normalizeFrequencies(frequencies),
-        qs = EqualizerBands.normalizeQs(qs)
-    )
+    fun normalized(): EqualizerProfile {
+        val normalizedBands = normalizeBandList(bands, gains, frequencies, qs)
+        return copy(
+            presetId = presetId.ifBlank { EqualizerPresets.CUSTOM_ID },
+            gains = normalizedBands.map { it.gainDb },
+            frequencies = normalizedBands.map { it.freqHz },
+            qs = normalizedBands.map { it.q },
+            bands = normalizedBands
+        )
+    }
 
     val isFlat: Boolean
         get() = EqualizerBands.isFlat(gains)
@@ -46,12 +110,20 @@ data class EqualizerConfig(
     val enabled: Boolean = false,
     val customPresets: List<EqualizerPreset> = emptyList(),
     val profiles: Map<String, EqualizerProfile> = emptyMap(),
-    val defaultProfile: EqualizerProfile = EqualizerProfile()
+    val defaultProfile: EqualizerProfile = EqualizerProfile(),
+    // 自定义预设被显式收纳（隐藏）的 id 集合；内置预设默认收纳，pinnedPresetIds 为被显式移出收纳（显示）的 id
+    val hiddenPresetIds: Set<String> = emptySet(),
+    val pinnedPresetIds: Set<String> = emptySet()
 ) {
     fun profileForDevice(deviceKey: String?): EqualizerProfile {
         if (deviceKey.isNullOrBlank()) return defaultProfile
         return profiles[deviceKey] ?: defaultProfile
     }
+
+    // 内置默认收纳、显式 pinned 后显示；自定义默认平铺、被显式收纳后隐藏
+    fun isPresetHidden(preset: EqualizerPreset): Boolean =
+        if (preset.builtin) preset.id !in pinnedPresetIds
+        else preset.id in hiddenPresetIds
 }
 
 @Serializable
@@ -119,7 +191,8 @@ object EqualizerMutations {
         name: String,
         gains: List<Float>,
         frequencies: List<Int> = EqualizerBands.FREQUENCIES_HZ,
-        qs: List<Float> = EqualizerBands.DEFAULT_QS
+        qs: List<Float> = EqualizerBands.DEFAULT_QS,
+        bands: List<EqualizerBand> = emptyList()
     ): List<EqualizerPreset> {
         val cleanName = name.trim()
         val cleanId = id.trim()
@@ -131,9 +204,17 @@ object EqualizerMutations {
             gains = EqualizerBands.normalizeGains(gains),
             frequencies = EqualizerBands.normalizeFrequencies(frequencies),
             qs = EqualizerBands.normalizeQs(qs),
+            bands = normalizeBandList(bands, gains, frequencies, qs),
             builtin = false
         )
-        return presets.filterNot { it.id == cleanId } + created
+        // 同名覆盖时保留其在列表中的原位置，避免跳转到末尾
+        val existingIndex = presets.indexOfFirst { it.id == cleanId }
+        if (existingIndex < 0) return presets + created
+        return buildList {
+            addAll(presets.take(existingIndex))
+            add(created)
+            addAll(presets.drop(existingIndex + 1).filterNot { it.id == cleanId })
+        }
     }
 
     fun renameCustomPreset(
@@ -153,31 +234,122 @@ object EqualizerMutations {
         id: String
     ): List<EqualizerPreset> = presets.filterNot { it.id == id && !it.builtin }
 
+    // 更新某个预设的收纳状态；返回 (hiddenPresetIds, pinnedPresetIds)。
+    // 内置默认收纳：hidden=true 表示留在收纳（移出 pinned），hidden=false 表示移出收纳（加入 pinned）。
+    // 自定义默认平铺：hidden=true 表示收纳（加入 hidden），hidden=false 表示平铺（移出 hidden）。
+    fun setPresetVisibility(
+        hiddenIds: Set<String>,
+        pinnedIds: Set<String>,
+        presetId: String,
+        builtin: Boolean,
+        hidden: Boolean
+    ): Pair<Set<String>, Set<String>> {
+        if (builtin) {
+            return if (hidden) {
+                hiddenIds to (pinnedIds - presetId)
+            } else {
+                hiddenIds to (pinnedIds + presetId)
+            }
+        }
+        return if (hidden) {
+            (hiddenIds + presetId) to pinnedIds
+        } else {
+            (hiddenIds - presetId) to pinnedIds
+        }
+    }
+
     fun detachDeletedPresetFromProfile(profile: EqualizerProfile, deletedPresetId: String): EqualizerProfile =
         if (profile.presetId == deletedPresetId) profile.copy(presetId = EqualizerPresets.CUSTOM_ID) else profile
 
-    fun updateBandGain(profile: EqualizerProfile, bandIndex: Int, gainDb: Float): EqualizerProfile {
-        if (bandIndex !in 0 until EqualizerBands.BAND_COUNT) return profile
+    private fun profileWithBand(profile: EqualizerProfile, index: Int, transform: (EqualizerBand) -> EqualizerBand): EqualizerProfile {
         val normalized = profile.normalized()
-        val updated = normalized.gains.toMutableList()
-        updated[bandIndex] = EqualizerBands.sanitizeGain(gainDb)
-        return normalized.copy(presetId = EqualizerPresets.CUSTOM_ID, gains = updated)
+        if (index !in normalized.bands.indices) return normalized
+        val updatedBands = normalized.bands.mapIndexed { i, band -> if (i == index) transform(band) else band }
+        return normalized.copy(
+            bands = updatedBands,
+            gains = updatedBands.map { it.gainDb },
+            frequencies = updatedBands.map { it.freqHz },
+            qs = updatedBands.map { it.q }
+        )
+    }
+
+    fun updateBandGain(profile: EqualizerProfile, bandIndex: Int, gainDb: Float): EqualizerProfile {
+        if (bandIndex !in profile.normalized().bands.indices) return profile
+        val updated = profileWithBand(profile, bandIndex) { band ->
+            band.copy(gainDb = EqualizerBands.sanitizeGain(gainDb))
+        }
+        return updated.copy(presetId = EqualizerPresets.CUSTOM_ID)
     }
 
     fun updateBandFrequency(profile: EqualizerProfile, bandIndex: Int, freqHz: Int): EqualizerProfile {
-        if (bandIndex !in 0 until EqualizerBands.BAND_COUNT) return profile
         val normalized = profile.normalized()
-        val updated = normalized.frequencies.toMutableList()
-        updated[bandIndex] = EqualizerBands.clampBandFrequency(bandIndex, freqHz, normalized.frequencies)
-        return normalized.copy(presetId = EqualizerPresets.CUSTOM_ID, frequencies = updated)
+        if (bandIndex !in normalized.bands.indices) return profile
+        // 保持段顺序固定，不按频率重排；频率只受 20Hz–20kHz 边界约束
+        val updatedBands = normalized.bands.mapIndexed { index, band ->
+            if (index == bandIndex) {
+                band.copy(freqHz = freqHz.coerceIn(EqualizerBands.MIN_FREQ_HZ, EqualizerBands.MAX_FREQ_HZ))
+            } else {
+                band
+            }
+        }
+        return normalized.copy(
+            presetId = EqualizerPresets.CUSTOM_ID,
+            bands = updatedBands,
+            gains = updatedBands.map { it.gainDb },
+            frequencies = updatedBands.map { it.freqHz },
+            qs = updatedBands.map { it.q }
+        )
     }
 
     fun updateBandQ(profile: EqualizerProfile, bandIndex: Int, q: Float): EqualizerProfile {
-        if (bandIndex !in 0 until EqualizerBands.BAND_COUNT) return profile
+        if (bandIndex !in profile.normalized().bands.indices) return profile
+        val updated = profileWithBand(profile, bandIndex) { band ->
+            band.copy(q = EqualizerBands.sanitizeQForType(q, band.type))
+        }
+        return updated.copy(presetId = EqualizerPresets.CUSTOM_ID)
+    }
+
+    fun updateBandType(profile: EqualizerProfile, bandIndex: Int, type: EqualizerBandType): EqualizerProfile {
+        if (bandIndex !in profile.normalized().bands.indices) return profile
+        val updated = profileWithBand(profile, bandIndex) { band ->
+            band.copy(type = type, q = EqualizerBands.sanitizeQForType(band.q, type))
+        }
+        return updated.copy(presetId = EqualizerPresets.CUSTOM_ID)
+    }
+
+    // 在现有频段之间插入一个新的峰值段；达到上限时原样返回
+    fun addBand(profile: EqualizerProfile): EqualizerProfile {
         val normalized = profile.normalized()
-        val updated = normalized.qs.toMutableList()
-        updated[bandIndex] = EqualizerBands.sanitizeQ(q, bandIndex)
-        return normalized.copy(presetId = EqualizerPresets.CUSTOM_ID, qs = updated)
+        if (normalized.bands.size >= EqualizerBands.MAX_BAND_COUNT) return normalized
+        // 新段默认落在最小频率（20Hz），方便从低频向上逐步调整；段顺序固定、不按频率排序
+        val inserted = EqualizerBand(
+            type = EqualizerBandType.PEAKING,
+            freqHz = EqualizerBands.MIN_FREQ_HZ,
+            gainDb = 0f,
+            q = EqualizerBands.DEFAULT_PEAKING_Q
+        )
+        // 新段追加到末尾，段顺序固定、不按频率排序
+        val updatedBands = normalized.bands + inserted
+        return normalized.copy(
+            presetId = EqualizerPresets.CUSTOM_ID,
+            bands = updatedBands,
+            gains = updatedBands.map { it.gainDb },
+            frequencies = updatedBands.map { it.freqHz },
+            qs = updatedBands.map { it.q }
+        )
+    }
+
+    fun removeBand(profile: EqualizerProfile, bandIndex: Int): EqualizerProfile {
+        val normalized = profile.normalized()
+        if (bandIndex !in normalized.bands.indices || normalized.bands.size <= 1) return normalized
+        val updatedBands = normalized.bands.filterIndexed { i, _ -> i != bandIndex }
+        return normalized.copy(
+            presetId = EqualizerPresets.CUSTOM_ID,
+            bands = updatedBands,
+            gains = updatedBands.map { it.gainDb },
+            frequencies = updatedBands.map { it.freqHz },
+            qs = updatedBands.map { it.q }
+        )
     }
 }
 
@@ -187,6 +359,18 @@ object EqualizerJson {
         coerceInputValues = true
     }
     private val presetListSerializer = ListSerializer(EqualizerPreset.serializer())
+    private val stringListSerializer = ListSerializer(String.serializer())
+
+    fun encodeStringList(values: Collection<String>): String =
+        json.encodeToString(stringListSerializer, values.distinct())
+
+    fun decodeStringListOrNull(raw: String?): List<String> = raw?.let { text ->
+        try {
+            json.decodeFromString(stringListSerializer, text).filter { it.isNotBlank() }
+        } catch (_: Exception) {
+            emptyList()
+        }
+    } ?: emptyList()
 
     fun encodeCustomPresets(presets: List<EqualizerPreset>): String {
         val normalized = presets.filter { !it.builtin && it.id.isNotBlank() && it.name.isNotBlank() }

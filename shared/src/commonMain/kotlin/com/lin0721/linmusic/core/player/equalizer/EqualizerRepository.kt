@@ -48,11 +48,13 @@ class EqualizerRepository(
         mutex.withLock {
             val cfg = settingsPreferences.eqConfig.first()
             val preset = EqualizerPresets.findPreset(presetId, cfg.customPresets) ?: return
+            val normalizedPreset = preset.normalized()
             val targetProfile = EqualizerProfile(
-                presetId = preset.id,
-                gains = EqualizerBands.normalizeGains(preset.gains),
-                frequencies = EqualizerBands.normalizeFrequencies(preset.frequencies),
-                qs = EqualizerBands.normalizeQs(preset.qs)
+                presetId = normalizedPreset.id,
+                gains = normalizedPreset.gains,
+                frequencies = normalizedPreset.frequencies,
+                qs = normalizedPreset.qs,
+                bands = normalizedPreset.bands
             )
             saveTargetProfileLocked(cfg, deviceKey, targetProfile)
         }
@@ -63,7 +65,7 @@ class EqualizerRepository(
         gainDb: Float,
         deviceKey: String? = activeDeviceKey.value
     ) {
-        if (bandIndex !in 0 until EqualizerBands.BAND_COUNT) return
+        if (bandIndex !in profileNormalized().bands.indices) return
         mutex.withLock {
             val cfg = settingsPreferences.eqConfig.first()
             val current = cfg.profileForDevice(deviceKey)
@@ -77,7 +79,7 @@ class EqualizerRepository(
         freqHz: Int,
         deviceKey: String? = activeDeviceKey.value
     ) {
-        if (bandIndex !in 0 until EqualizerBands.BAND_COUNT) return
+        if (bandIndex !in profileNormalized().bands.indices) return
         mutex.withLock {
             val cfg = settingsPreferences.eqConfig.first()
             val current = cfg.profileForDevice(deviceKey)
@@ -91,7 +93,7 @@ class EqualizerRepository(
         q: Float,
         deviceKey: String? = activeDeviceKey.value
     ) {
-        if (bandIndex !in 0 until EqualizerBands.BAND_COUNT) return
+        if (bandIndex !in profileNormalized().bands.indices) return
         mutex.withLock {
             val cfg = settingsPreferences.eqConfig.first()
             val current = cfg.profileForDevice(deviceKey)
@@ -99,6 +101,45 @@ class EqualizerRepository(
             saveTargetProfileLocked(cfg, deviceKey, updated)
         }
     }
+
+    suspend fun setBandType(
+        bandIndex: Int,
+        type: EqualizerBandType,
+        deviceKey: String? = activeDeviceKey.value
+    ) {
+        if (bandIndex !in profileNormalized().bands.indices) return
+        mutex.withLock {
+            val cfg = settingsPreferences.eqConfig.first()
+            val current = cfg.profileForDevice(deviceKey)
+            val updated = EqualizerMutations.updateBandType(current, bandIndex, type)
+            saveTargetProfileLocked(cfg, deviceKey, updated)
+        }
+    }
+
+    suspend fun addBand(deviceKey: String? = activeDeviceKey.value) {
+        mutex.withLock {
+            val cfg = settingsPreferences.eqConfig.first()
+            val current = cfg.profileForDevice(deviceKey)
+            val updated = EqualizerMutations.addBand(current)
+            saveTargetProfileLocked(cfg, deviceKey, updated)
+        }
+    }
+
+    suspend fun removeBand(
+        bandIndex: Int,
+        deviceKey: String? = activeDeviceKey.value
+    ) {
+        if (bandIndex !in profileNormalized().bands.indices) return
+        mutex.withLock {
+            val cfg = settingsPreferences.eqConfig.first()
+            val current = cfg.profileForDevice(deviceKey)
+            val updated = EqualizerMutations.removeBand(current, bandIndex)
+            saveTargetProfileLocked(cfg, deviceKey, updated)
+        }
+    }
+
+    private suspend fun profileNormalized(): EqualizerProfile =
+        settingsPreferences.eqConfig.first().profileForDevice(activeDeviceKey.value).normalized()
 
     suspend fun setProfileGains(
         gains: List<Float>,
@@ -108,9 +149,14 @@ class EqualizerRepository(
         mutex.withLock {
             val cfg = settingsPreferences.eqConfig.first()
             val current = cfg.profileForDevice(deviceKey).normalized()
+            val normalizedGains = EqualizerBands.normalizeGains(gains)
+            val bands = current.bands.mapIndexed { index, band ->
+                band.copy(gainDb = normalizedGains.getOrElse(index) { band.gainDb })
+            }
             val targetProfile = current.copy(
                 presetId = presetId.ifBlank { EqualizerPresets.CUSTOM_ID },
-                gains = EqualizerBands.normalizeGains(gains)
+                gains = bands.map { it.gainDb },
+                bands = bands
             )
             saveTargetProfileLocked(cfg, deviceKey, targetProfile)
         }
@@ -122,31 +168,39 @@ class EqualizerRepository(
         gains: List<Float>,
         frequencies: List<Int> = EqualizerBands.FREQUENCIES_HZ,
         qs: List<Float> = EqualizerBands.DEFAULT_QS,
-        deviceKey: String? = activeDeviceKey.value
+        bands: List<EqualizerBand> = emptyList(),
+        deviceKey: String? = activeDeviceKey.value,
+        existingId: String? = null
     ): EqualizerPreset? {
         val cleanName = name.trim()
         if (cleanName.isEmpty()) return null
         return mutex.withLock {
             val cfg = settingsPreferences.eqConfig.first()
             val existingIds = cfg.customPresets.mapTo(HashSet()) { it.id }
-            var id: String
-            do {
-                id = "custom_${Random.nextInt(100_000, 999_999)}"
-            } while (id in existingIds)
+            val reuseId = existingId?.takeIf { it in existingIds }
+            var id: String = reuseId ?: run {
+                var generated: String
+                do {
+                    generated = "custom_${Random.nextInt(100_000, 999_999)}"
+                } while (generated in existingIds)
+                generated
+            }
             val updated = EqualizerMutations.addCustomPreset(
                 presets = cfg.customPresets,
                 id = id,
                 name = cleanName,
                 gains = gains,
                 frequencies = frequencies,
-                qs = qs
+                qs = qs,
+                bands = bands
             )
             val created = updated.firstOrNull { it.id == id } ?: return@withLock null
             val targetProfile = EqualizerProfile(
                 presetId = created.id,
                 gains = created.gains,
                 frequencies = created.frequencies,
-                qs = created.qs
+                qs = created.qs,
+                bands = created.bands
             )
             val cleanKey = deviceKey?.takeIf { it.isNotBlank() }
             if (cleanKey == null) {
@@ -190,6 +244,21 @@ class EqualizerRepository(
             if (deviceKey !in cfg.profiles) return
             val updatedProfiles = cfg.profiles - deviceKey
             settingsPreferences.saveEqProfiles(cfg.defaultProfile, updatedProfiles)
+        }
+    }
+
+    suspend fun setPresetVisibility(presetId: String, builtin: Boolean, hidden: Boolean) {
+        if (presetId.isBlank()) return
+        mutex.withLock {
+            val cfg = settingsPreferences.eqConfig.first()
+            val (hiddenIds, pinnedIds) = EqualizerMutations.setPresetVisibility(
+                hiddenIds = cfg.hiddenPresetIds,
+                pinnedIds = cfg.pinnedPresetIds,
+                presetId = presetId,
+                builtin = builtin,
+                hidden = hidden
+            )
+            settingsPreferences.saveEqPresetVisibility(hiddenIds, pinnedIds)
         }
     }
 
