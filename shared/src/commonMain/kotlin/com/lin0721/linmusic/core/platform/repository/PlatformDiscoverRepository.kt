@@ -286,8 +286,12 @@ internal const val CATEGORY_PAGE_SIZE = 30
 private const val KUGOU_SELECTED_CATEGORY_ID = 1084
 
 // 将推荐语中的 <br>、换行和连续空白压成单个空格
-internal fun cleanPlaylistBlurb(raw: String): String =
+fun cleanPlaylistBlurb(raw: String): String =
     raw.replace(BrTagRegex, " ").replace(Regex("""\s+"""), " ").trim()
+
+// 简介全文：<br> 转成换行，保留原有分段
+fun cleanPlaylistDescription(raw: String): String =
+    raw.replace(BrTagRegex, "\n").replace("\r\n", "\n").trim()
 
 // 为每个分类挑第一张没被本批其他分类用过的封面，都用过则取第一张
 internal fun pickDistinctCovers(candidatesById: Map<Int, List<String>>): Map<Int, String> {

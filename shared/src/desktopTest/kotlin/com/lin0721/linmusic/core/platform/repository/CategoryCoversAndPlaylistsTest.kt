@@ -56,6 +56,11 @@ class CategoryCoversAndPlaylistsTest {
     }
 
     @Test
+    fun `cleanPlaylistDescription 转换 br 并保留分段`() {
+        assertEquals("第一段\n第二段\n\n第三段", cleanPlaylistDescription(" 第一段<br>第二段\r\n\r\n第三段<BR /> "))
+    }
+
+    @Test
     fun `cleanPlaylistBlurb 压缩换行、br 与连续空白`() {
         assertEquals("一句 推荐语", cleanPlaylistBlurb(" 一句 \n\t  推荐语  "))
         assertEquals("放松 放空", cleanPlaylistBlurb("放松<br><BR />放空<br/>"))

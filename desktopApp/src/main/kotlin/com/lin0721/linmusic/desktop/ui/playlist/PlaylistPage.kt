@@ -3,6 +3,8 @@ package com.lin0721.linmusic.desktop.ui.playlist
 import com.lin0721.linmusic.core.download.yearFromEpochMillis
 import com.lin0721.linmusic.core.i18n.AppI18n
 import com.lin0721.linmusic.core.i18n.S
+import com.lin0721.linmusic.core.platform.repository.cleanPlaylistBlurb
+import com.lin0721.linmusic.core.platform.repository.cleanPlaylistDescription
 import com.lin0721.linmusic.core.plugin.isPluginCollectionId
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
@@ -269,6 +271,7 @@ fun PlaylistPage(
 }
 
 private class PlaylistDialogState {
+    var showDescription by mutableStateOf(false)
     var showEdit by mutableStateOf(false)
     var showAddSongs by mutableStateOf(false)
     var showDelete by mutableStateOf(false)
@@ -290,6 +293,9 @@ private fun PlaylistDialogsHost(
     dialogState: PlaylistDialogState
 ) {
     val navigator = LocalDesktopNavigator.current
+    if (dialogState.showDescription) {
+        PlaylistDescriptionDialog(cleanPlaylistDescription(playlist.description.orEmpty())) { dialogState.showDescription = false }
+    }
     if (dialogState.showEdit) {
         val isSavingInfo by viewModel.isSavingInfo.collectAsState()
         EditPlaylistDialog(
@@ -733,7 +739,12 @@ private fun PlaylistContent(
                         if (rank != null) {
                             PlaylistRankHero(playlist.name, playlist.description, rank.updateNote)
                         } else {
-                            PlaylistHero(playlist, isAlbum, isKugou, state.isKugouDiscover, count, totalMs, state.overlayLikedHeart, platform = state.platform, artistEntityIds = state.artistEntityIds)
+                            PlaylistHero(
+                                playlist, isAlbum, isKugou, state.isKugouDiscover, count, totalMs, state.overlayLikedHeart,
+                                platform = state.platform,
+                                artistEntityIds = state.artistEntityIds,
+                                onOpenDescription = { dialogState.showDescription = true }
+                            )
                         }
                     }
                     PlaylistActionBar(
@@ -1068,7 +1079,8 @@ private fun PlaylistHero(
     totalMs: Long?,
     overlayLikedHeart: Boolean = false,
     platform: MusicPlatform = if (isKugou) MusicPlatform.KUGOU else MusicPlatform.NETEASE,
-    artistEntityIds: Map<Long, String> = emptyMap()
+    artistEntityIds: Map<Long, String> = emptyMap(),
+    onOpenDescription: () -> Unit
 ) {
     val typeLabel = when {
         isKugouDiscover -> platformScopedLabel(platform, S.home.discoverTitle)
@@ -1095,6 +1107,11 @@ private fun PlaylistHero(
     val avatarUrl = if (isAlbum) null else playlist.creator?.avatarUrl
     val creatorId = playlist.creator?.userId?.takeIf { !isAlbum && !isKugou && it > 0 }
     val year = if (isAlbum) yearFromEpochMillis(playlist.albumPublishTime) else 0
+    // 每日推荐与听歌排行的说明是固定文案，不算简介
+    val isSystemList = isKugouDiscover || playlist.id == DAILY_RECOMMEND_ID || playlist.id == LISTEN_RANK_ID
+    val description = remember(playlist.description, isSystemList) {
+        if (isSystemList) "" else cleanPlaylistDescription(playlist.description.orEmpty())
+    }
     val summary = buildString {
         if (year > 0) append("$year · ")
         append(S.explore.newWorks.trackCountPrefix(count))
@@ -1153,6 +1170,9 @@ private fun PlaylistHero(
                     }
                 }
             }
+            if (description.isNotEmpty()) {
+                HeroDescription(description, onOpenDescription)
+            }
             Text(
                 summary,
                 color = DesktopColors.TextGray,
@@ -1163,6 +1183,25 @@ private fun PlaylistHero(
             )
         }
     }
+}
+
+// 最多两行，显示不全或原文有分段时可点开看全文
+@Composable
+private fun HeroDescription(description: String, onOpen: () -> Unit) {
+    var hasOverflow by remember(description) { mutableStateOf(false) }
+    val canOpen = hasOverflow || '\n' in description
+    Text(
+        remember(description) { cleanPlaylistBlurb(description) },
+        color = DesktopColors.TextGray,
+        fontSize = 13.sp,
+        lineHeight = 20.sp,
+        maxLines = 2,
+        overflow = TextOverflow.Ellipsis,
+        onTextLayout = { hasOverflow = it.hasVisualOverflow },
+        modifier = Modifier.padding(vertical = 4.dp).clip(RoundedCornerShape(4.dp)).then(
+            if (canOpen) Modifier.pointerHoverIcon(PointerIcon.Hand).clickable(onClick = onOpen) else Modifier
+        )
+    )
 }
 
 // 表头项已滚出视野，或滚动距离达到阈值
