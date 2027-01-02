@@ -447,11 +447,19 @@ internal val ZhCnPlayerStrings: PlayerStrings = object : PlayerStrings {
         override val eqImportParseAction = "解析预览"
         override val eqImportParseFailed = "未识别到有效频段，请检查文本格式"
         override val eqImportNameLabel = "名称"
+        override val eqCaptionFrequency = "频率"
+        override val eqCaptionQ = "Q"
+        override val eqCaptionGain = "增益"
+        override val eqTypeLabel = "类型"
+        override val eqPlaceholderHz = "Hz"
+        override val eqPlaceholderQ = "Q"
+        override val eqPlaceholderDb = "dB"
 
         override fun eqEntrySubtitleOn(presetName: String) = "已开启 · $presetName"
         override fun eqDeletePresetConfirm(name: String) = "确定删除自定义预设「$name」吗？"
         override fun eqAutoPreamp(dbText: String) = "自动前级 $dbText dB"
         override fun eqBandCount(count: Int) = "$count 段"
+        override fun eqBandLabel(index: Int) = "频段 $index"
 
         override fun channelCount(count: Int) = when (count) {
             1 -> channelMono

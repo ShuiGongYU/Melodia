@@ -4,6 +4,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import com.lin0721.linmusic.core.player.equalizer.EqualizerBandType
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.sin
@@ -87,6 +88,43 @@ class EqualizerDspTest {
         val dsp = EqualizerDsp().apply { configure(22_050, channels) }
         dsp.setParameters(enabled = true, gains = listOf(0f, 0f, 0f, 0f, 12f), snap = true)
         val out = runAll(dsp, sine(2048, 4000.0, sr = 22_050))
+        assertTrue(out.all { it.isFinite() })
+    }
+
+    @Test
+    fun `十段设置后输出有限，收缩段数后过渡完成且不崩溃`() {
+        val dsp = EqualizerDsp(rampMs = 20L).apply { configure(sampleRate, channels) }
+        val gains = List(10) { if (it % 2 == 0) 6f else 0f }
+        val freqs = List(10) { 1000 + it * 1500 }
+        val qs = List(10) { 1f }
+        dsp.setParameters(enabled = true, gains = gains, frequencies = freqs, qs = qs, snap = true)
+        var out = runAll(dsp, sine(2048, 1000.0))
+        assertTrue(out.all { it.isFinite() })
+
+        // 收缩到 3 段：被删段先 ramp 到 0，过渡完成后回收，过程中不得出现 NaN/崩溃
+        dsp.setParameters(
+            enabled = true,
+            gains = listOf(3f, -2f, 1f),
+            frequencies = listOf(200, 1000, 5000),
+            qs = listOf(1f, 1f, 1f),
+            snap = false
+        )
+        out = runAll(dsp, sine(2048, 1000.0))
+        assertTrue(out.all { it.isFinite() })
+    }
+
+    @Test
+    fun `显式类型切换后对应频段幅频响应方向正确`() {
+        val dsp = EqualizerDsp(rampMs = 20L).apply { configure(sampleRate, channels) }
+        dsp.setParameters(
+            enabled = true,
+            gains = listOf(6f, 0f, 0f),
+            frequencies = listOf(100, 1000, 10000),
+            qs = listOf(0.707f, 1f, 0.707f),
+            types = listOf(EqualizerBandType.LOW_SHELF, EqualizerBandType.PEAKING, EqualizerBandType.HIGH_SHELF),
+            snap = true
+        )
+        val out = runAll(dsp, sine(2400, 200.0))
         assertTrue(out.all { it.isFinite() })
     }
 

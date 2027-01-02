@@ -4,7 +4,6 @@ import kotlin.math.abs
 import kotlin.math.log10
 import kotlin.math.pow
 import kotlin.math.roundToInt
-import kotlin.math.sqrt
 
 // 均衡器频响曲线绘制与交互的纯数学换算
 object EqualizerCurveMath {
@@ -40,33 +39,6 @@ object EqualizerCurveMath {
 
     fun snapGain(gainDb: Float): Float = EqualizerBands.sanitizeGain(gainDb)
 
-    fun findNearestBandIndex(
-        x: Float,
-        left: Float,
-        right: Float,
-        frequencies: List<Int> = EqualizerBands.FREQUENCIES_HZ
-    ): Int {
-        val safeFreqs = EqualizerBands.normalizeFrequencies(frequencies)
-        var bestIndex = 0
-        var bestDistance = Float.MAX_VALUE
-        safeFreqs.forEachIndexed { index, freq ->
-            val bandX = frequencyToX(freq.toDouble(), left, right)
-            val dist = abs(bandX - x)
-            if (dist < bestDistance) {
-                bestDistance = dist
-                bestIndex = index
-            }
-        }
-        return bestIndex
-    }
-
-    fun crossedZero(previousGain: Float, newGain: Float): Boolean {
-        val prev = snapGain(previousGain)
-        val next = snapGain(newGain)
-        if (prev == next) return false
-        return (prev != 0f && next == 0f) || (prev < 0f && next > 0f) || (prev > 0f && next < 0f)
-    }
-
     // 按真实双二阶叠加响应采样整体频响（dB），PEQ 曲线使用
     fun sampleResponseCurve(
         bands: List<EqualizerBand>,
@@ -78,77 +50,6 @@ object EqualizerCurveMath {
             val freq = MIN_FREQ_HZ * (MAX_FREQ_HZ / MIN_FREQ_HZ).pow(k.toDouble() / safeSteps)
             freq to EqualizerPreamp.responseDb(coeffs, freq, RESPONSE_SAMPLE_RATE).toFloat()
         }
-    }
-
-    // 单调三次样条穿过各频点，两端水平延伸；单调性保证曲线不越过相邻节点
-    fun sampleSplineCurve(
-        gains: List<Float>,
-        frequencies: List<Float> = EqualizerBands.FREQUENCIES_HZ.map { it.toFloat() },
-        steps: Int = CURVE_STEPS
-    ): List<Pair<Double, Float>> {
-        val safeGains = EqualizerBands.normalizeGains(gains)
-        val safeFreqs = sanitizeSplineFrequencies(frequencies)
-        val nodeX = buildList {
-            add(LOG_MIN)
-            safeFreqs.forEach { add(log10(it)) }
-            add(LOG_MIN + LOG_SPAN)
-        }
-        val nodeY = buildList {
-            add(safeGains.first().toDouble())
-            safeGains.forEach { add(it.toDouble()) }
-            add(safeGains.last().toDouble())
-        }
-        val tangents = monotoneTangents(nodeX, nodeY)
-        val safeSteps = steps.coerceAtLeast(2)
-        val sampleX = (List(safeSteps + 1) { LOG_MIN + LOG_SPAN * it / safeSteps } + nodeX).distinct().sorted()
-
-        var segment = 0
-        return sampleX.map { lx ->
-            while (segment < nodeX.size - 2 && lx > nodeX[segment + 1]) segment++
-            val x0 = nodeX[segment]
-            val h = nodeX[segment + 1] - x0
-            val t = if (h > 0.0) ((lx - x0) / h).coerceIn(0.0, 1.0) else 0.0
-            val t2 = t * t
-            val t3 = t2 * t
-            val y = (2 * t3 - 3 * t2 + 1) * nodeY[segment] +
-                (t3 - 2 * t2 + t) * h * tangents[segment] +
-                (-2 * t3 + 3 * t2) * nodeY[segment + 1] +
-                (t3 - t2) * h * tangents[segment + 1]
-            10.0.pow(lx) to y.toFloat()
-        }
-    }
-
-    // Fritsch–Carlson 单调切线
-    private fun monotoneTangents(xs: List<Double>, ys: List<Double>): DoubleArray {
-        val n = xs.size
-        val slopes = DoubleArray(n - 1) { i ->
-            val h = xs[i + 1] - xs[i]
-            if (h > 0.0) (ys[i + 1] - ys[i]) / h else 0.0
-        }
-        val tangents = DoubleArray(n) { i ->
-            when (i) {
-                0 -> slopes.first()
-                n - 1 -> slopes.last()
-                else -> if (slopes[i - 1] * slopes[i] <= 0.0) 0.0 else (slopes[i - 1] + slopes[i]) / 2.0
-            }
-        }
-        for (i in slopes.indices) {
-            val d = slopes[i]
-            if (d == 0.0) {
-                tangents[i] = 0.0
-                tangents[i + 1] = 0.0
-                continue
-            }
-            val a = tangents[i] / d
-            val b = tangents[i + 1] / d
-            val sum = a * a + b * b
-            if (sum > 9.0) {
-                val tau = 3.0 / sqrt(sum)
-                tangents[i] = tau * a * d
-                tangents[i + 1] = tau * b * d
-            }
-        }
-        return tangents
     }
 
     // 键盘输入的增益文本，兼容全角符号、逗号小数点与 dB 后缀；无法解析返回 null
@@ -246,19 +147,4 @@ object EqualizerCurveMath {
         .replace('，', '.')
         .replace(',', '.')
         .replace('。', '.')
-
-    private fun sanitizeSplineFrequencies(frequencies: List<Float>): DoubleArray {
-        val count = frequencies.size.coerceAtLeast(1)
-        val result = DoubleArray(count) { index ->
-            val raw = frequencies.getOrElse(index) { EqualizerBands.FREQUENCIES_HZ.getOrElse(index) { 1000 }.toFloat() }.toDouble()
-            val safe = if (raw.isFinite() && raw > 0.0) raw else EqualizerBands.FREQUENCIES_HZ.getOrElse(index) { 1000 }.toDouble()
-            safe.coerceIn(MIN_FREQ_HZ, MAX_FREQ_HZ)
-        }
-        for (i in 1 until count) {
-            if (result[i] <= result[i - 1]) {
-                result[i] = (result[i - 1] * 1.001).coerceAtMost(MAX_FREQ_HZ)
-            }
-        }
-        return result
-    }
 }

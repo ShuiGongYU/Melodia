@@ -78,12 +78,19 @@ internal fun EqualizerDialog(
     var deletingPreset by remember { mutableStateOf<EqualizerPreset?>(null) }
 
     val builtinPresets = remember(audio) { EqualizerPresets.builtins() }
-    val chipEntries = remember(state.presetId, builtinPresets, state.customPresets, audio) {
+    val chipEntries = remember(state.presetId, builtinPresets, state.customPresets, state.hiddenPresetIds, state.pinnedPresetIds, audio) {
+        val selectedBuiltin = builtinPresets.firstOrNull { it.id == state.presetId }
+        val visibleBuiltins = builtinPresets
+            .filter { it.id in state.pinnedPresetIds }
+            .let { list ->
+                if (selectedBuiltin != null && list.none { it.id == selectedBuiltin.id }) list + selectedBuiltin else list
+            }
+        val visibleCustoms = state.customPresets.filter { it.id !in state.hiddenPresetIds }
         buildList {
-            builtinPresets.forEach { preset ->
+            visibleCustoms.forEach { preset ->
                 add(DesktopPresetChipEntry(id = preset.id, label = preset.name, preset = preset))
             }
-            state.customPresets.forEach { preset ->
+            visibleBuiltins.forEach { preset ->
                 add(DesktopPresetChipEntry(id = preset.id, label = preset.name, preset = preset))
             }
             // 放在末尾，出现或消失时不挤动前面的预设

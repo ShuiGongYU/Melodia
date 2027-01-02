@@ -44,6 +44,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -107,6 +109,7 @@ fun EqualizerCurveEditor(
 ) {
     val density = LocalDensity.current
     val textMeasurer = rememberTextMeasurer()
+    val audio = S.player.audio
 
     // 配置异步加载前可能先收到空 bands；兜底为默认平直五段，避免空列表导致索引/区间崩溃
     val normalizedBands = remember(bands) {
@@ -352,7 +355,7 @@ fun EqualizerCurveEditor(
         val previewQValue = previewQ ?: selectedBand.q
 
         EqSliderRow(
-            caption = "Frequency",
+            caption = audio.eqCaptionFrequency,
             valueText = EqualizerCurveMath.formatFrequencyHz(previewFreqValue),
             ratio = freqToRatio(previewFreqValue),
             enabled = enabled,
@@ -371,7 +374,7 @@ fun EqualizerCurveEditor(
         )
 
         EqSliderRow(
-            caption = "Q",
+            caption = audio.eqCaptionQ,
             valueText = EqualizerCurveMath.formatQ(previewQValue),
             ratio = linearToRatio(previewQValue, EqualizerBands.MIN_Q, EqualizerBands.MAX_Q),
             enabled = enabled,
@@ -389,7 +392,7 @@ fun EqualizerCurveEditor(
         )
 
         EqSliderRow(
-            caption = "Gain",
+            caption = audio.eqCaptionGain,
             valueText = EqualizerCurveMath.formatGainDb(selectedBand.gainDb),
             ratio = linearToRatio(selectedBand.gainDb, MIN_DB, MAX_DB),
             enabled = enabled,
@@ -414,7 +417,7 @@ fun EqualizerCurveEditor(
             verticalAlignment = Alignment.CenterVertically
         ) {
             BasicText(
-                text = "类型",
+                text = audio.eqTypeLabel,
                 style = TextStyle(color = labelColor, fontSize = 13.sp),
                 modifier = Modifier.width(56.dp)
             )
@@ -454,6 +457,7 @@ fun EqualizerCurveEditor(
                         fontWeight = FontWeight.Bold
                     ),
                     modifier = Modifier
+                        .semantics { contentDescription = audio.eqAddBand }
                         .clickable(enabled = enabled && bandCount < EqualizerBands.MAX_BAND_COUNT) { currentOnAddBand() }
                         .padding(horizontal = 12.dp, vertical = 4.dp)
                 )
@@ -465,6 +469,7 @@ fun EqualizerCurveEditor(
                         fontWeight = FontWeight.Bold
                     ),
                     modifier = Modifier
+                        .semantics { contentDescription = audio.eqRemoveBand }
                         .clickable(enabled = enabled && bandCount > 1) { currentOnRemoveBand(selectedIndex) }
                         .padding(horizontal = 12.dp, vertical = 4.dp)
                 )
@@ -476,7 +481,7 @@ fun EqualizerCurveEditor(
     editingTarget?.let { target ->
         val spec = when (target) {
             EqEditTarget.FREQ -> EqFieldSpec(
-                title = "Frequency",
+                title = audio.eqCaptionFrequency,
                 initialText = EqualizerCurveMath.formatFrequencyHz(selectedBand.freqHz),
                 isValid = { text -> EqualizerCurveMath.parseFrequencyInput(text) != null },
                 onConfirm = { text ->
@@ -487,7 +492,7 @@ fun EqualizerCurveEditor(
                 }
             )
             EqEditTarget.Q -> EqFieldSpec(
-                title = "Q",
+                title = audio.eqCaptionQ,
                 initialText = EqualizerCurveMath.formatQ(selectedBand.q),
                 isValid = { text -> EqualizerCurveMath.parseQInput(text) != null },
                 onConfirm = { text ->
@@ -498,7 +503,7 @@ fun EqualizerCurveEditor(
                 }
             )
             EqEditTarget.GAIN -> EqFieldSpec(
-                title = "Gain",
+                title = audio.eqCaptionGain,
                 initialText = EqualizerCurveMath.formatGainDb(selectedBand.gainDb),
                 isValid = { text -> EqualizerCurveMath.parseGainInput(text) != null },
                 onConfirm = { text ->
@@ -540,6 +545,7 @@ private fun BandChipRow(
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
+        val bandAudio = S.player.audio
         for (index in 0 until bandCount) {
             val selected = index == selectedIndex
             Column(
@@ -551,7 +557,7 @@ private fun BandChipRow(
                     .padding(horizontal = 12.dp, vertical = 6.dp)
             ) {
                 BasicText(
-                    text = "Band$index",
+                    text = bandAudio.eqBandLabel(index),
                     style = TextStyle(
                         color = if (selected) accentColor else labelColor,
                         fontSize = 13.sp,

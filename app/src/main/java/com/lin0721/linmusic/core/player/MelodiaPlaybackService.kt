@@ -85,6 +85,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
@@ -512,19 +513,22 @@ class MelodiaPlaybackService : MediaSessionService() {
             playerManager.preferredOutputDeviceId.collect { refreshActiveDevice() }
         }
         serviceScope.launch {
-            var firstSync = true
-            combine(equalizerRepository.config, equalizerRepository.activeDeviceKey) { cfg, key ->
-                cfg.enabled to cfg.profileForDevice(key).normalized()
-            }.distinctUntilChanged().collect { (enabled, profile) ->
-                equalizerState.update(
-                    enabled = enabled,
-                    gains = profile.gains,
-                    frequencies = profile.frequencies,
-                    qs = profile.qs,
-                    types = profile.bands.map { it.type },
-                    snap = firstSync
-                )
-                firstSync = false
+            // 前级频响计算与快照发布放到后台调度器，避免在主线程按配置变化重复扫频响
+            withContext(Dispatchers.Default) {
+                var firstSync = true
+                combine(equalizerRepository.config, equalizerRepository.activeDeviceKey) { cfg, key ->
+                    cfg.enabled to cfg.profileForDevice(key).normalized()
+                }.distinctUntilChanged().collect { (enabled, profile) ->
+                    equalizerState.update(
+                        enabled = enabled,
+                        gains = profile.gains,
+                        frequencies = profile.frequencies,
+                        qs = profile.qs,
+                        types = profile.bands.map { it.type },
+                        snap = firstSync
+                    )
+                    firstSync = false
+                }
             }
         }
 

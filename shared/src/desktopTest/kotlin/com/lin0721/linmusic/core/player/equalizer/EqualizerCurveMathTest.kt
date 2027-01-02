@@ -1,8 +1,6 @@
 package com.lin0721.linmusic.core.player.equalizer
 
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
-import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class EqualizerCurveMathTest {
@@ -47,60 +45,6 @@ class EqualizerCurveMathTest {
         assertEquals(12f, EqualizerCurveMath.snapGain(14.8f), 1e-6f)
         assertEquals(-12f, EqualizerCurveMath.snapGain(-18f), 1e-6f)
         assertEquals(0f, EqualizerCurveMath.snapGain(Float.NaN), 1e-6f)
-    }
-
-    @Test
-    fun `findNearestBandIndex 命中水平距离最近的频点（含自定义频率）`() {
-        val left = 20f
-        val right = 320f
-        EqualizerBands.FREQUENCIES_HZ.forEachIndexed { index, freq ->
-            val x = EqualizerCurveMath.frequencyToX(freq.toDouble(), left, right)
-            assertEquals(index, EqualizerCurveMath.findNearestBandIndex(x, left, right))
-            assertEquals(index, EqualizerCurveMath.findNearestBandIndex(x + 2f, left, right))
-        }
-        assertEquals(0, EqualizerCurveMath.findNearestBandIndex(0f, left, right))
-        assertEquals(4, EqualizerCurveMath.findNearestBandIndex(500f, left, right))
-
-        val customFreqs = listOf(80, 500, 2000, 6000, 16000)
-        val x2k = EqualizerCurveMath.frequencyToX(2000.0, left, right)
-        assertEquals(2, EqualizerCurveMath.findNearestBandIndex(x2k, left, right, customFreqs))
-    }
-
-    @Test
-    fun `crossedZero 准确识别经过或到达 0 dB`() {
-        assertTrue(EqualizerCurveMath.crossedZero(1f, 0f))
-        assertTrue(EqualizerCurveMath.crossedZero(-0.5f, 0f))
-        assertTrue(EqualizerCurveMath.crossedZero(-1f, 1f))
-        assertTrue(EqualizerCurveMath.crossedZero(1f, -0.5f))
-        assertFalse(EqualizerCurveMath.crossedZero(0f, 0f))
-        assertFalse(EqualizerCurveMath.crossedZero(0f, 0.5f))
-        assertFalse(EqualizerCurveMath.crossedZero(1f, 2f))
-    }
-
-    @Test
-    fun `sampleSplineCurve 穿过各频点且不越过相邻节点`() {
-        val flat = EqualizerCurveMath.sampleSplineCurve(List(5) { 0f })
-        assertTrue(flat.all { kotlin.math.abs(it.second) < 1e-5f })
-
-        val gains = listOf(12f, 12f, -12f, 8.5f, 12f)
-        val samples = EqualizerCurveMath.sampleSplineCurve(gains)
-        EqualizerBands.FREQUENCIES_HZ.forEachIndexed { index, freq ->
-            val hit = samples.minBy { kotlin.math.abs(it.first - freq) }
-            assertEquals(freq.toDouble(), hit.first, freq * 1e-6)
-            assertEquals(gains[index], hit.second, 1e-3f)
-        }
-        assertTrue(samples.all { it.second in -12f..12f })
-        assertEquals(12f, samples.first().second, 1e-3f)
-        assertEquals(12f, samples.last().second, 1e-3f)
-
-        val customFreqs = listOf(80f, 350f, 1500f, 5000f, 16000f)
-        val customGains = listOf(4f, -3f, 7f, -2f, 5f)
-        val customSamples = EqualizerCurveMath.sampleSplineCurve(customGains, customFreqs)
-        customFreqs.forEachIndexed { index, freq ->
-            val hit = customSamples.minBy { kotlin.math.abs(it.first - freq) }
-            assertEquals(freq.toDouble(), hit.first, freq * 1e-5)
-            assertEquals(customGains[index], hit.second, 1e-3f)
-        }
     }
 
     @Test

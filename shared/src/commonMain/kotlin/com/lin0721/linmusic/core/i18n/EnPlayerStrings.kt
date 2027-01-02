@@ -472,11 +472,19 @@ internal val EnPlayerStrings: PlayerStrings = object : PlayerStrings {
         override val eqImportParseAction = "Preview"
         override val eqImportParseFailed = "No valid bands found. Please check the format."
         override val eqImportNameLabel = "Name"
+        override val eqCaptionFrequency = "Frequency"
+        override val eqCaptionQ = "Q"
+        override val eqCaptionGain = "Gain"
+        override val eqTypeLabel = "Type"
+        override val eqPlaceholderHz = "Hz"
+        override val eqPlaceholderQ = "Q"
+        override val eqPlaceholderDb = "dB"
 
         override fun eqEntrySubtitleOn(presetName: String) = "On · $presetName"
         override fun eqDeletePresetConfirm(name: String) = "Delete custom preset \"$name\"?"
         override fun eqAutoPreamp(dbText: String) = "Auto preamp $dbText dB"
         override fun eqBandCount(count: Int) = "$count bands"
+        override fun eqBandLabel(index: Int) = "Band $index"
 
         override fun channelCount(count: Int) = when (count) {
             1 -> channelMono

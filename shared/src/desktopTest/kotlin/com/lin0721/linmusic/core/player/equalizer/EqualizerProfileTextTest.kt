@@ -61,6 +61,29 @@ class EqualizerProfileTextTest {
     }
 
     @Test
+    fun `十二段文本解析截断到十段且不抛异常`() {
+        val lines = List(12) { index ->
+            "Band $index: ${1000 + index * 500}.0 Hz, Q 1.40, Gain 1.00 dB, Peaking"
+        }
+        val parsed = EqualizerProfileText.parse(lines.joinToString("\n"))
+        assertEquals(EqualizerBands.MAX_BAND_COUNT, parsed!!.bands.size)
+    }
+
+    @Test
+    fun `兼容 AutoEQ 缩写行（Filter、PK/LSC、Fc）`() {
+        val raw = """
+            Filter 1: ON PK Fc 105 Hz Gain -0.5 dB Q 0.7
+            Filter 2: ON LSC Fc 100 Hz Gain -1.2 dB Q 1.4
+        """.trimIndent()
+        val parsed = EqualizerProfileText.parse(raw)!!
+        assertEquals(2, parsed.bands.size)
+        assertEquals(105, parsed.bands[0].freqHz)
+        assertEquals(EqualizerBandType.PEAKING, parsed.bands[0].type)
+        assertEquals(100, parsed.bands[1].freqHz)
+        assertEquals(EqualizerBandType.LOW_SHELF, parsed.bands[1].type)
+    }
+
+    @Test
     fun `无效文本返回 null`() {
         assertNull(EqualizerProfileText.parse(""))
         assertNull(EqualizerProfileText.parse("这里没有任何频段"))

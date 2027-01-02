@@ -23,7 +23,7 @@ internal fun bandsFromLegacy(
     qs: List<Float>,
     types: List<EqualizerBandType> = emptyList()
 ): List<EqualizerBand> {
-    val count = maxOf(gains.size, frequencies.size, qs.size)
+    val count = maxOf(gains.size, frequencies.size, qs.size).coerceAtMost(EqualizerBands.MAX_BAND_COUNT)
     if (count == 0) return emptyList()
     return List(count) { index ->
         EqualizerBand(
@@ -43,18 +43,20 @@ internal fun normalizeBandList(
 ): List<EqualizerBand> {
     val source = if (bands.isNotEmpty()) bands else bandsFromLegacy(legacyGains, legacyFrequencies, legacyQs)
     if (source.isEmpty()) return emptyList()
-    val types = source.map { it.type }
-    val gains = EqualizerBands.normalizeGains(source.map { it.gainDb })
-    val freqs = EqualizerBands.normalizeFrequencies(source.map { it.freqHz })
-    val qs = EqualizerBands.normalizeQs(source.map { it.q }, types)
-    return source.mapIndexed { index, band ->
+    // 先截断到上限，保证后续增益 / 频率 / Q 归一化结果长度一致，避免按下标访问越界
+    val capped = source.take(EqualizerBands.MAX_BAND_COUNT)
+    val types = capped.map { it.type }
+    val gains = EqualizerBands.normalizeGains(capped.map { it.gainDb })
+    val freqs = EqualizerBands.normalizeFrequencies(capped.map { it.freqHz })
+    val qs = EqualizerBands.normalizeQs(capped.map { it.q }, types)
+    return capped.mapIndexed { index, band ->
         band.copy(
             type = types[index],
             freqHz = freqs[index],
             gainDb = gains[index],
             q = qs[index]
         )
-    }.take(EqualizerBands.MAX_BAND_COUNT)
+    }
 }
 
 @Serializable
@@ -205,7 +207,14 @@ object EqualizerMutations {
             bands = normalizeBandList(bands, gains, frequencies, qs),
             builtin = false
         )
-        return presets.filterNot { it.id == cleanId } + created
+        // 同名覆盖时保留其在列表中的原位置，避免跳转到末尾
+        val existingIndex = presets.indexOfFirst { it.id == cleanId }
+        if (existingIndex < 0) return presets + created
+        return buildList {
+            addAll(presets.take(existingIndex))
+            add(created)
+            addAll(presets.drop(existingIndex + 1).filterNot { it.id == cleanId })
+        }
     }
 
     fun renameCustomPreset(

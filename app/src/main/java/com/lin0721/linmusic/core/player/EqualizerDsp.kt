@@ -49,17 +49,19 @@ class EqualizerSharedState {
         val normalizedGains = EqualizerBands.normalizeGains(gains)
         val normalizedFreqs = EqualizerBands.normalizeFrequencies(frequencies)
         val normalizedQs = EqualizerBands.normalizeQs(qs)
-        val normalizedTypes = if (types.size == normalizedGains.size) {
+        // 三路长度可能不一致，按最小长度对齐，按下标取值一律用 getOrElse 兜底，避免越界
+        val count = minOf(normalizedGains.size, normalizedFreqs.size, normalizedQs.size)
+        val normalizedTypes = if (types.size == count) {
             types
         } else {
-            List(normalizedGains.size) { EqualizerBands.bandType(it, normalizedGains.size) }
+            List(count) { EqualizerBands.bandType(it, count) }
         }
-        val bands = List(normalizedGains.size) { index ->
+        val bands = List(count) { index ->
             EqualizerBand(
                 type = normalizedTypes[index],
-                freqHz = normalizedFreqs[index],
+                freqHz = normalizedFreqs.getOrElse(index) { EqualizerBands.FREQUENCIES_HZ.getOrElse(index) { 1000 } },
                 gainDb = normalizedGains[index],
-                q = normalizedQs[index]
+                q = normalizedQs.getOrElse(index) { EqualizerBands.DEFAULT_PEAKING_Q }
             )
         }
         snapshot = EqualizerSnapshot(
@@ -92,6 +94,7 @@ internal class EqualizerDsp(
     private var appliedVersion = -1L
 
     private var bandCount = EqualizerBands.BAND_COUNT
+    private var targetBandCount = EqualizerBands.BAND_COUNT
     private var targetEnabled = false
     private val currentGains = FloatArray(maxBands)
     private val rampStartGains = FloatArray(maxBands)
@@ -221,6 +224,8 @@ internal class EqualizerDsp(
             rampIndex = 0
             rampFrames = 0
             framesUntilCoeffUpdate = 0
+            // 被删段增益已 ramp 到 0，此刻再回收超出目标段数的频段
+            if (targetBandCount < bandCount) bandCount = targetBandCount
             recalculateCoeffs()
             return
         }
@@ -244,11 +249,13 @@ internal class EqualizerDsp(
         if (appliedVersion == snapShot.version) return
         appliedVersion = snapShot.version
         targetEnabled = snapShot.enabled
-        bandCount = snapShot.gains.size.coerceAtMost(maxBands)
+        targetBandCount = snapShot.gains.size.coerceAtMost(maxBands)
+        // 段数收缩时先保留被删段参与平滑过渡，待 ramp 结束再回收，避免下一帧直接消失产生突变
+        bandCount = bandCount.coerceAtLeast(targetBandCount)
 
         var changed = false
         for (i in 0 until maxBands) {
-            val inRange = i < bandCount
+            val inRange = i < targetBandCount
             val targetGain = if (inRange && snapShot.enabled) snapShot.gains[i] else 0f
             val targetFreq = if (inRange) snapShot.frequencies[i].toFloat() else currentFreqs[i]
             val targetQ = if (inRange) snapShot.qs[i] else currentQs[i]
@@ -269,6 +276,7 @@ internal class EqualizerDsp(
         rampTargetPreampDb = snapShot.preampDb
 
         if (snapShot.snap || sampleRate <= 0) {
+            bandCount = targetBandCount
             for (i in 0 until bandCount) {
                 currentGains[i] = rampTargetGains[i]
                 rampStartGains[i] = rampTargetGains[i]

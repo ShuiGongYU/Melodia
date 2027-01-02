@@ -63,9 +63,12 @@ object EqualizerBands {
         return if (abs(stepped) < 1e-4f) 0f else stepped
     }
 
-    fun normalizeGains(gains: List<Float>): List<Float> =
-        if (gains.isEmpty()) FLAT_GAINS else gains.map { sanitizeGain(it) }
+    fun normalizeGains(gains: List<Float>): List<Float> {
+        if (gains.isEmpty()) return FLAT_GAINS
+        return gains.take(MAX_BAND_COUNT).map { sanitizeGain(it) }
+    }
 
+    // 无类型上下文的旧重载：默认按峰值段兜底；新代码请优先使用 sanitizeQForType 并传入显式类型
     fun sanitizeQ(q: Float, bandIndex: Int = 1): Float = sanitizeQForType(q, bandType(bandIndex))
 
     fun sanitizeQForType(q: Float, type: EqualizerBandType): Float {
@@ -75,10 +78,13 @@ object EqualizerBands {
         return (clamped * 1000f).roundToInt() / 1000f
     }
 
-    fun normalizeQs(qs: List<Float>, types: List<EqualizerBandType> = emptyList()): List<Float> =
-        if (qs.isEmpty()) DEFAULT_QS else qs.mapIndexed { index, q ->
-            sanitizeQForType(q, types.getOrElse(index) { bandType(index, qs.size) })
+    fun normalizeQs(qs: List<Float>, types: List<EqualizerBandType> = emptyList()): List<Float> {
+        if (qs.isEmpty()) return DEFAULT_QS
+        val count = qs.size.coerceAtMost(MAX_BAND_COUNT)
+        return List(count) { index ->
+            sanitizeQForType(qs[index], types.getOrElse(index) { bandType(index, count) })
         }
+    }
 
     fun normalizeFrequencies(frequencies: List<Int>): List<Int> {
         val count = frequencies.size.coerceAtMost(MAX_BAND_COUNT)

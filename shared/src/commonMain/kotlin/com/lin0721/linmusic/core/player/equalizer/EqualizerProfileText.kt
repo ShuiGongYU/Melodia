@@ -37,29 +37,35 @@ object EqualizerProfileText {
         return lines.joinToString("\n")
     }
 
-    // 解析失败（没有任何可识别频段）返回 null
+    // 解析失败（没有任何可识别频段，或内容异常）返回 null，不把异常抛到 UI 层
     fun parse(raw: String): EqImportedProfile? {
         if (raw.isBlank()) return null
-        var name = ""
-        val bands = mutableListOf<EqualizerBand>()
-        raw.lines().forEach { rawLine ->
-            val line = rawLine.trim()
-            if (line.isEmpty()) return@forEach
-            val colon = line.indexOf(':').let { if (it >= 0) it else line.indexOf('：') }
-            val label = if (colon >= 0) line.substring(0, colon).trim() else line
-            val value = if (colon >= 0) line.substring(colon + 1).trim() else ""
-            when {
-                label.equals("Name", true) || label.equals("名称", true) || label.equals("名字", true) -> name = value
-                label.startsWith("Pre Amp", true) || label.startsWith("前级", true) -> Unit
-                label.startsWith("Band", true) -> parseBandLine(line)?.let { bands.add(it) }
+    return try {
+            var name = ""
+            val bands = mutableListOf<EqualizerBand>()
+            raw.lines().forEach { rawLine ->
+                val line = rawLine.trim()
+                if (line.isEmpty()) return@forEach
+                val colon = line.indexOf(':').let { if (it >= 0) it else line.indexOf('：') }
+                val label = if (colon >= 0) line.substring(0, colon).trim() else line
+                val value = if (colon >= 0) line.substring(colon + 1).trim() else ""
+                when {
+                    label.equals("Name", true) || label.equals("名称", true) || label.equals("名字", true) -> name = value
+                    label.startsWith("Pre Amp", true) || label.startsWith("前级", true) -> Unit
+                    // 兼容 Band N: / Filter 1: 等外部 PEQ 行；解析不出频率或增益即跳过
+                    else -> parseBandLine(line)?.let { bands.add(it) }
+                }
             }
+            if (bands.isEmpty()) return null
+            EqImportedProfile(name.trim(), normalizeBandList(bands))
+        } catch (_: Throwable) {
+            null
         }
-        if (bands.isEmpty()) return null
-        val normalized = normalizeBandList(bands)
-        return EqImportedProfile(name.trim(), normalized)
     }
 
     private fun parseBandLine(line: String): EqualizerBand? {
+        // 显式关闭的频段不导入
+        if (line.contains(" OFF", ignoreCase = true) || line.startsWith("OFF", ignoreCase = true)) return null
         val freq = freqRegex.find(line)?.groupValues?.getOrNull(1)
             ?.let { EqualizerCurveMath.parseFrequencyInput(it) } ?: return null
         val q = qRegex.find(line)?.groupValues?.getOrNull(1)
@@ -75,9 +81,11 @@ object EqualizerProfileText {
     }
 
     private fun parseType(line: String): EqualizerBandType = when {
-        line.contains("High Shelf", true) || line.contains("highshelf", true) || line.contains("高架", true) ->
+        line.contains("High Shelf", true) || line.contains("highshelf", true) || line.contains("高架", true) ||
+            line.contains("HSC", true) || line.contains("HS ", true) ->
             EqualizerBandType.HIGH_SHELF
-        line.contains("Low Shelf", true) || line.contains("lowshelf", true) || line.contains("低架", true) ->
+        line.contains("Low Shelf", true) || line.contains("lowshelf", true) || line.contains("低架", true) ||
+            line.contains("LSC", true) || line.contains("LS ", true) ->
             EqualizerBandType.LOW_SHELF
         else -> EqualizerBandType.PEAKING
     }

@@ -28,21 +28,19 @@ internal object MpvGainFilter {
         val nodes = mutableListOf<String>()
         if (isEqActive(eqProfile, eqEnabled) && eqProfile != null) {
             val normalizedProfile = eqProfile.normalized()
-            val preampDb = EqualizerPreamp.preampDb(
-                gains = normalizedProfile.gains,
-                frequencies = normalizedProfile.frequencies,
-                qs = normalizedProfile.qs
-            ).toDouble()
+            val preampDb = EqualizerPreamp.preampDb(normalizedProfile.bands).toDouble()
             if (preampDb.isFinite() && abs(preampDb) >= GAIN_EPSILON) {
                 nodes += "volume=${formatVolumeArg(preampDb)}"
             }
             normalizedProfile.gains.forEachIndexed { index, gain ->
                 if (abs(gain) >= GAIN_EPSILON) {
+                    val type = normalizedProfile.bands.getOrNull(index)?.type
+                        ?: EqualizerBands.bandType(index, normalizedProfile.gains.size)
                     nodes += buildBandFilter(
-                        index = index,
                         freqHz = normalizedProfile.frequencies[index],
                         q = normalizedProfile.qs[index].toDouble(),
-                        gainDb = gain.toDouble()
+                        gainDb = gain.toDouble(),
+                        type = type
                     )
                 }
             }
@@ -60,12 +58,12 @@ internal object MpvGainFilter {
         return String.format(Locale.ROOT, "%.3fdB", safe)
     }
 
-    private fun buildBandFilter(index: Int, freqHz: Int, q: Double, gainDb: Double): String {
+    private fun buildBandFilter(freqHz: Int, q: Double, gainDb: Double, type: EqualizerBandType): String {
         val freq = freqHz.coerceIn(EqualizerBands.MIN_FREQ_HZ, EqualizerBands.MAX_FREQ_HZ)
         val safeGain = if (gainDb.isFinite()) gainDb else 0.0
         val gainText = String.format(Locale.ROOT, "%.3f", safeGain)
         val qText = formatParam(q.coerceIn(EqualizerBands.MIN_Q.toDouble(), EqualizerBands.MAX_Q.toDouble()))
-        return when (EqualizerBands.bandType(index)) {
+        return when (type) {
             EqualizerBandType.LOW_SHELF -> "lowshelf=f=$freq:t=q:w=$qText:g=$gainText"
             EqualizerBandType.PEAKING -> "equalizer=f=$freq:t=q:w=$qText:g=$gainText"
             EqualizerBandType.HIGH_SHELF -> "highshelf=f=$freq:t=q:w=$qText:g=$gainText"

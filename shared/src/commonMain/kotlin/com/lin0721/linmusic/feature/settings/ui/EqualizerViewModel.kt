@@ -41,13 +41,12 @@ data class EqualizerUiState(
     val hiddenPresetIds: Set<String> = emptySet(),
     val pinnedPresetIds: Set<String> = emptySet(),
     // 刚由"自定义"保存出的预设，界面沿用自定义 Chip 的位置原地换名
-    val chipHandoffPresetId: String? = null
+    val chipHandoffPresetId: String? = null,
+    // 前级在状态构造时计算一次，避免 Composable 每次读取都重算整条频响
+    val preampDb: Float = 0f
 ) {
     val isUsbExclusive: Boolean
         get() = activeDeviceKey?.startsWith("usbx:") == true
-
-    val preampDb: Float
-        get() = EqualizerPreamp.preampDb(bands)
 }
 
 class EqualizerViewModel(
@@ -81,6 +80,7 @@ class EqualizerViewModel(
         val safeGains = effectiveGains.ifEmpty { EqualizerBands.FLAT_GAINS }
         val safeFrequencies = profile.frequencies.ifEmpty { EqualizerBands.FREQUENCIES_HZ }
         val safeQs = profile.qs.ifEmpty { EqualizerBands.DEFAULT_QS }
+        val preampDb = EqualizerPreamp.preampDb(safeBands)
         val previous = lastEmittedState
         val handoffId = when {
             previous == null -> null
@@ -104,7 +104,8 @@ class EqualizerViewModel(
             isDragging = previewGains != null,
             hiddenPresetIds = config.hiddenPresetIds,
             pinnedPresetIds = config.pinnedPresetIds,
-            chipHandoffPresetId = handoffId
+            chipHandoffPresetId = handoffId,
+            preampDb = preampDb
         ).also { lastEmittedState = it }
     }.stateIn(
         scope = viewModelScope,
@@ -264,8 +265,9 @@ class EqualizerViewModel(
         return EqualizerProfileText.format(presetName, currentState.bands)
     }
 
-    // 解析粘贴文本，返回预览草稿；识别不到有效频段返回 null
-    fun parseImport(raw: String): EqImportedProfile? = EqualizerProfileText.parse(raw)
+    // 解析粘贴文本，返回预览草稿；识别不到有效频段或解析异常返回 null
+    fun parseImport(raw: String): EqImportedProfile? =
+        try { EqualizerProfileText.parse(raw) } catch (_: Throwable) { null }
 
     // 把预览确认后的草稿存为命名预设并应用；同名自定义预设覆盖其内容
     fun applyImportedProfile(name: String, bands: List<EqualizerBand>, onDone: (Boolean) -> Unit) {

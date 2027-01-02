@@ -76,6 +76,32 @@ class EqualizerPeqTest {
     }
 
     @Test
+    fun `超过上限的频段归一化截断到十段且三路长度一致`() {
+        val profile = EqualizerProfile(
+            gains = List(12) { 1f },
+            frequencies = List(12) { 1000 },
+            qs = List(12) { 1f }
+        ).normalized()
+        assertEquals(EqualizerBands.MAX_BAND_COUNT, profile.bands.size)
+        assertEquals(profile.bands.size, profile.gains.size)
+        assertEquals(profile.bands.size, profile.frequencies.size)
+        assertEquals(profile.bands.size, profile.qs.size)
+    }
+
+    @Test
+    fun `长度不一致的三元组按最小路对齐不越界`() {
+        val profile = EqualizerProfile(
+            gains = List(8) { 1f },
+            frequencies = List(5) { 1000 },
+            qs = List(5) { 1f }
+        ).normalized()
+        assertTrue(profile.bands.size <= EqualizerBands.MAX_BAND_COUNT)
+        assertEquals(profile.bands.size, profile.gains.size)
+        assertEquals(profile.bands.size, profile.frequencies.size)
+        assertEquals(profile.bands.size, profile.qs.size)
+    }
+
+    @Test
     fun `前十段前级补偿随段数计算且全平直为零`() {
         val flat = List(EqualizerBands.MAX_BAND_COUNT) {
             EqualizerBand(EqualizerBandType.PEAKING, 1000 + it * 800, 0f, 0.9f)

@@ -103,7 +103,14 @@ fun EqualizerSettingsView(
     val builtinPresets = remember(audio) { EqualizerPresets.builtins() }
     // 自定义预设平铺在前，内置预设排在其后；被收纳的预设不进入平铺行，统一收进文件夹
     val chipEntries = remember(state.presetId, builtinPresets, state.customPresets, state.hiddenPresetIds, state.pinnedPresetIds, audio) {
-        val visibleBuiltins = builtinPresets.filter { it.id in state.pinnedPresetIds }
+        // 被收纳的内置预设默认不进入平铺行；但当前正在使用的内置预设必须保留一个 chip，
+        // 否则选中态会随收纳一起消失，用户无法辨认当前选的是哪一个。
+        val selectedBuiltin = builtinPresets.firstOrNull { it.id == state.presetId }
+        val visibleBuiltins = builtinPresets
+            .filter { it.id in state.pinnedPresetIds }
+            .let { list ->
+                if (selectedBuiltin != null && list.none { it.id == selectedBuiltin.id }) list + selectedBuiltin else list
+            }
         val visibleCustoms = state.customPresets.filter { it.id !in state.hiddenPresetIds }
         buildList {
             visibleCustoms.forEach { preset ->
@@ -768,7 +775,7 @@ private fun ImportProfileDialog(
             if (preview == null) {
                 MelodiaTextButton(
                     onClick = {
-                        val parsed = onParse(text.trim())
+                        val parsed = runCatching { onParse(text.trim()) }.getOrNull()
                         if (parsed != null) {
                             preview = parsed
                             name = parsed.name
@@ -817,9 +824,11 @@ private fun BandEditor(
     onChange: (EqualizerBand) -> Unit
 ) {
     val audio = S.player.audio
-    var freqText by remember(band.freqHz) { mutableStateOf(EqualizerCurveMath.formatFrequencyHz(band.freqHz)) }
-    var qText by remember(band.q) { mutableStateOf(EqualizerCurveMath.formatQ(band.q)) }
-    var gainText by remember(band.gainDb) { mutableStateOf(EqualizerCurveMath.formatGainDb(band.gainDb)) }
+    // 文本状态不绑定取值做 key：逐字输入时若父组件回写会把输入框重置为格式化值，
+    // 导致无法连续输入；失焦/外部切换类型时再由格式化值覆盖。
+    var freqText by remember { mutableStateOf(EqualizerCurveMath.formatFrequencyHz(band.freqHz)) }
+    var qText by remember { mutableStateOf(EqualizerCurveMath.formatQ(band.q)) }
+    var gainText by remember { mutableStateOf(EqualizerCurveMath.formatGainDb(band.gainDb)) }
 
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -829,7 +838,7 @@ private fun BandEditor(
                     freqText = it
                     EqualizerCurveMath.parseFrequencyInput(it)?.let { f -> onChange(band.copy(freqHz = f)) }
                 },
-                placeholder = "Hz",
+                placeholder = audio.eqPlaceholderHz,
                 singleLine = true,
                 modifier = Modifier.weight(1f)
             )
@@ -839,7 +848,7 @@ private fun BandEditor(
                     qText = it
                     EqualizerCurveMath.parseQInput(it)?.let { q -> onChange(band.copy(q = q)) }
                 },
-                placeholder = "Q",
+                placeholder = audio.eqPlaceholderQ,
                 singleLine = true,
                 modifier = Modifier.weight(1f)
             )
@@ -849,7 +858,7 @@ private fun BandEditor(
                     gainText = it
                     EqualizerCurveMath.parseGainInput(it)?.let { g -> onChange(band.copy(gainDb = g)) }
                 },
-                placeholder = "dB",
+                placeholder = audio.eqPlaceholderDb,
                 singleLine = true,
                 modifier = Modifier.weight(1f)
             )

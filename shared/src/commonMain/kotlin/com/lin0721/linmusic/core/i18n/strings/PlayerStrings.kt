@@ -436,11 +436,19 @@ interface PlayerAudioStrings {
     val eqImportParseAction: String
     val eqImportParseFailed: String
     val eqImportNameLabel: String
+    val eqCaptionFrequency: String
+    val eqCaptionQ: String
+    val eqCaptionGain: String
+    val eqTypeLabel: String
+    val eqPlaceholderHz: String
+    val eqPlaceholderQ: String
+    val eqPlaceholderDb: String
 
     fun eqEntrySubtitleOn(presetName: String): String
     fun eqDeletePresetConfirm(name: String): String
     fun eqAutoPreamp(dbText: String): String
     fun eqBandCount(count: Int): String
+    fun eqBandLabel(index: Int): String
 
     fun channelCount(count: Int): String
     fun sourceCommunityWithName(name: String): String
