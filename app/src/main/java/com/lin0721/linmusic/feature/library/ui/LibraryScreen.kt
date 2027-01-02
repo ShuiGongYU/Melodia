@@ -76,6 +76,7 @@ import kotlinx.coroutines.isActive
 import com.lin0721.linmusic.core.auth.UserProfile
 import com.lin0721.linmusic.core.auth.resolveCurrentPlatformAvatarUrl
 import com.lin0721.linmusic.core.platform.ExternalBrowsablePlatforms
+import com.lin0721.linmusic.core.platform.PlatformMessages
 import com.lin0721.linmusic.core.source.MusicPlatform
 import com.lin0721.linmusic.core.ui.icons.MelodiaIcons
 import com.lin0721.linmusic.core.ui.icons.ArrowBack
@@ -349,11 +350,17 @@ fun LibraryScreen(
                         }
 
                         MelodiaIconButton(onClick = {
-                            if (hasCloudAccount) {
+                            val isNetease = browsePlatform == MusicPlatform.NETEASE
+                            val isLoggedIn = if (isNetease) userProfile != null else platformAccounts[browsePlatform] != null
+                            if (isLoggedIn) {
                                 showCreateDialog = true
-                            } else {
+                            } else if (isNetease) {
                                 com.lin0721.linmusic.core.ui.components.ToastManager.showToast(AppI18n.current.library.loginToCreatePlaylistToast)
                                 showLoginSheet = true
+                            } else {
+                                com.lin0721.linmusic.core.ui.components.ToastManager.showToast(
+                                    PlatformMessages.loginPlatformFirstPlaylistToast(browsePlatform)
+                                )
                             }
                         }) {
                             Icon(MelodiaIcons.Plus, contentDescription = lib.createPlaylistDesc, tint = MaterialTheme.colorScheme.onSurface)
@@ -528,24 +535,10 @@ fun LibraryScreen(
 
         // 创建歌单对话框
         if (showCreateDialog) {
-            val availablePlatforms = buildList {
-                if (userProfile != null) add(MusicPlatform.NETEASE)
-                ExternalBrowsablePlatforms.forEach { platform ->
-                    if (platform in enabledPlatforms && platformAccounts[platform] != null) {
-                        add(platform)
-                    }
-                }
-            }
             LibraryCreatePlaylistSheet(
                 onDismiss = { showCreateDialog = false },
                 onCreate = { name ->
-                    val target = availablePlatforms.firstOrNull() ?: MusicPlatform.NETEASE
-                    viewModel.createPlaylistForPlatform(target, name)
-                    showCreateDialog = false
-                },
-                availablePlatforms = availablePlatforms,
-                onCreateForPlatform = { name, platform ->
-                    viewModel.createPlaylistForPlatform(platform, name)
+                    viewModel.createPlaylistForPlatform(browsePlatform, name)
                     showCreateDialog = false
                 }
             )

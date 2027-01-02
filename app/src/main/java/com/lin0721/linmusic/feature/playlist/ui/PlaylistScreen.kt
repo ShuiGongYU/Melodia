@@ -169,6 +169,8 @@ fun PlaylistScreen(
             }
         }
     }
+    val currentPlatform by viewModel.currentPlatform.collectAsStateWithLifecycle()
+    val importCreatePlatform = currentPlatform.takeIf { it in enabledPlatforms } ?: MusicPlatform.NETEASE
     val availableAddMusicSources by viewModel.availableAddMusicSources.collectAsStateWithLifecycle()
     val addMusicSource by viewModel.addMusicSource.collectAsStateWithLifecycle()
     val commentsState by viewModel.commentsState.collectAsStateWithLifecycle()
@@ -1335,17 +1337,21 @@ fun PlaylistScreen(
                     showImportTargetSheet = false
                 },
                 onCreateAndImport = { name ->
-                    viewModel.createPlaylistAndImportAll(name)
+                    viewModel.createPlaylistAndImportAll(name, targetPlatform = importCreatePlatform)
                     showImportTargetSheet = false
                 },
                 onSelectUnifiedTarget = { targetPid ->
                     viewModel.importAllTracksToUnified(targetPid)
                     showImportTargetSheet = false
                 },
-                availablePlatforms = availableCreatePlatforms,
-                onCreateForPlatformAndImport = { name, platform ->
-                    viewModel.createPlaylistAndImportAll(name, targetPlatform = platform)
-                    showImportTargetSheet = false
+                onCreateBlocked = if (importCreatePlatform in availableCreatePlatforms) {
+                    null
+                } else {
+                    {
+                        // 弹层会盖住提示条，先关闭再提示
+                        showImportTargetSheet = false
+                        ToastManager.showToast(PlatformMessages.loginPlatformFirstPlaylistToast(importCreatePlatform))
+                    }
                 }
             )
         }
