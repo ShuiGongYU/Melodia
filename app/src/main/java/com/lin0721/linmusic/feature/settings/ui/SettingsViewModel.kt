@@ -1,6 +1,8 @@
 package com.lin0721.linmusic.feature.settings.ui
 
 import android.content.Context
+import android.os.Process
+import android.os.SystemClock
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.lin0721.linmusic.BuildConfig
@@ -40,10 +42,17 @@ import com.lin0721.linmusic.core.auth.AccountSwitcher
 import com.lin0721.linmusic.core.auth.LoginSyncResult
 import com.lin0721.linmusic.core.auth.SyncProfileAfterLoginUseCase
 import com.lin0721.linmusic.feature.settings.data.SettingsRepository
+import com.lin0721.linmusic.core.download.SongDownloadWorker
 import com.lin0721.linmusic.core.player.AudioCacheManager
+import com.lin0721.linmusic.core.player.VideoCacheManager
+import com.lin0721.linmusic.feature.settings.data.clearableTempFiles
+import com.lin0721.linmusic.feature.settings.data.deleteAll
+import com.lin0721.linmusic.feature.settings.data.deleteImageCacheLeftovers
+import com.lin0721.linmusic.feature.settings.data.sizeOf
 import com.lin0721.linmusic.core.log.AppLogger
 import com.lin0721.linmusic.core.network.ResourceProvider
 import com.lin0721.linmusic.core.network.toUserMessage
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.flow.*
@@ -515,7 +524,8 @@ class SettingsViewModel(
     fun updateAudioCacheMaxSize(context: Context, size: Long) {
         viewModelScope.launch {
             settingsPreferences.saveAudioCacheMaxSize(size)
-            AudioCacheManager.recreateCache(context, size)
+            withContext(Dispatchers.IO) { AudioCacheManager.updateMaxSize(context, size) }
+            refreshStorageStats(context)
         }
     }
 
@@ -523,10 +533,8 @@ class SettingsViewModel(
         viewModelScope.launch {
             val normalized = SettingsPreferences.normalizeVideoCacheMaxSize(size)
             settingsPreferences.saveVideoCacheMaxSize(normalized)
-            withContext(Dispatchers.IO) {
-                com.lin0721.linmusic.core.player.VideoCacheManager.recreateCache(context, normalized)
-            }
-            loadStorageStats(context)
+            withContext(Dispatchers.IO) { VideoCacheManager.updateMaxSize(context, normalized) }
+            refreshStorageStats(context)
         }
     }
 
@@ -789,111 +797,107 @@ class SettingsViewModel(
 
     // ─── 深度缓存清理 ───
 
-    @OptIn(coil3.annotation.ExperimentalCoilApi::class)
     fun clearApplicationCache(context: Context) {
         viewModelScope.launch {
             _isLoading.value = true
-            withContext(Dispatchers.IO) { runCatching {
-                // 0. 清理 ExoPlayer 音视频缓存
-                AudioCacheManager.clearCache(context)
-                com.lin0721.linmusic.core.player.VideoCacheManager.clearCache(context)
-
-                // 1. 清理 Coil 图片缓存
-                val imageLoader = coil3.SingletonImageLoader.get(context)
-                imageLoader.memoryCache?.clear()
-                imageLoader.diskCache?.clear()
-
-                // 2. 递归清理应用的 cacheDir 临时缓存目录
-                val cacheDir = context.cacheDir
-                if (cacheDir.exists() && cacheDir.isDirectory) {
-                    cacheDir.listFiles()?.forEach { file ->
-                        file.deleteRecursively()
-                    }
-                }
-
-                // 3. 递归清理外部缓存目录 (例如 ExoPlayer 等产生的媒体缓存)
-                val extCacheDir = context.externalCacheDir
-                if (extCacheDir != null && extCacheDir.exists() && extCacheDir.isDirectory) {
-                    extCacheDir.listFiles()?.forEach { file ->
-                        file.deleteRecursively()
-                    }
-                }
-
-                // 4. 清理 App 更新下载的旧安装包
-                context.getExternalFilesDir(null)?.let { dir ->
-                    File(dir, "updates").listFiles()?.forEach { it.deleteRecursively() }
-                }
-
-                // 5. 清理 AI 导听
-                aiGuideRepository.clearCache()
-            }.onFailure { AppLogger.e(TAG, "清理应用缓存失败", it) } }
-            _audioCacheSize.value = 0L
-            _videoCacheSize.value = 0L
-            _imageCacheSize.value = 0L
-            _logCacheSize.value = 0L
-            _updatePackageSize.value = 0L
-            _otherCacheSize.value = 0L
-            _aiGuideCacheSize.value = 0L
-            _toastEvent.emit(AppI18n.current.settingsDetail.networkStorage.toastAllTempAndImageCleared)
-            _isLoading.value = false
+            try {
+                clearAndRefresh(
+                    context,
+                    AppI18n.current.settingsDetail.networkStorage.toastAllTempAndImageCleared,
+                    { AudioCacheManager.clearCache(context) },
+                    { VideoCacheManager.clearCache(context) },
+                    { clearImageCache(context) },
+                    { AppLogger.clearLogs() },
+                    { deleteAll(updatePackages(context)) },
+                    { deleteAll(otherTempFiles(context)) },
+                    { aiGuideRepository.clearCache(); true }
+                )
+            } finally {
+                _isLoading.value = false
+            }
         }
     }
 
-    // 储存空间页首次进入时调用，并发算出各分类占用大小
+    // 储存空间页首次进入时调用
     fun loadStorageStats(context: Context) {
-        viewModelScope.launch(Dispatchers.IO) {
-            _audioCacheSize.value = AudioCacheManager.getCacheDirSize(context)
-            _videoCacheSize.value = com.lin0721.linmusic.core.player.VideoCacheManager.getCacheDirSize(context)
-            _imageCacheSize.value = dirSize(File(context.cacheDir, "image_cache"))
-            _logCacheSize.value = AppLogger.getLogsSize()
-            _updatePackageSize.value = context.getExternalFilesDir(null)?.let { dirSize(File(it, "updates")) } ?: 0L
-            _otherCacheSize.value = otherTempFilesSize(context)
-            _aiGuideCacheSize.value = aiGuideRepository.cacheSizeBytes()
-        }
+        viewModelScope.launch { refreshStorageStats(context) }
     }
 
-    private fun dirSize(dir: File): Long =
-        if (dir.exists()) dir.walkTopDown().filter { it.isFile }.sumOf { it.length() } else 0L
+    private suspend fun refreshStorageStats(context: Context) = withContext(Dispatchers.IO) {
+        _audioCacheSize.value = AudioCacheManager.getCacheDirSize(context)
+        _videoCacheSize.value = VideoCacheManager.getCacheDirSize(context)
+        _imageCacheSize.value = sizeOf(imageCacheDir(context))
+        _logCacheSize.value = AppLogger.getLogsSize()
+        _updatePackageSize.value = updatePackages(context).sumOf(::sizeOf)
+        _otherCacheSize.value = otherTempFiles(context).sumOf(::sizeOf)
+        _aiGuideCacheSize.value = aiGuideRepository.cacheSizeBytes()
+    }
 
-    // cacheDir/externalCacheDir 下排除已单独统计的 audio_cache/video_cache/image_cache/logs 后剩余的临时文件大小
-    private fun otherTempFilesSize(context: Context): Long {
-        val excluded = setOf("audio_cache", "video_cache", "image_cache", "logs")
-        val cacheDirTotal = context.cacheDir.listFiles()
-            ?.filter { it.name !in excluded }
-            ?.sumOf { dirSize(it) } ?: 0L
-        val extCacheDirTotal = context.externalCacheDir?.listFiles()
-            ?.sumOf { dirSize(it) } ?: 0L
-        return cacheDirTotal + extCacheDirTotal
+    // 各步互不影响，结束后按磁盘实际占用刷新
+    private suspend fun clearAndRefresh(context: Context, successToast: String, vararg steps: suspend () -> Boolean) {
+        val cleared = withContext(Dispatchers.IO) {
+            steps.fold(true) { allCleared, step ->
+                val stepCleared = try {
+                    step()
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    AppLogger.e(TAG, "清理缓存失败", e)
+                    false
+                }
+                stepCleared && allCleared
+            }
+        }
+        refreshStorageStats(context)
+        _toastEvent.emit(
+            if (cleared) successToast else AppI18n.current.settingsDetail.networkStorage.toastCacheClearFailed
+        )
+    }
+
+    private fun imageCacheDir(context: Context) = File(context.cacheDir, "image_cache")
+
+    private fun updatePackages(context: Context): List<File> =
+        context.getExternalFilesDir(null)?.let { File(it, "updates").listFiles() }.orEmpty().toList()
+
+    private fun otherTempFiles(context: Context): List<File> =
+        clearableTempFiles(context.cacheDir, context.externalCacheDir, SongDownloadWorker::isDownloadFile)
+
+    @OptIn(coil3.annotation.ExperimentalCoilApi::class)
+    private fun clearImageCache(context: Context): Boolean {
+        val imageLoader = coil3.SingletonImageLoader.get(context)
+        imageLoader.memoryCache?.clear()
+        imageLoader.diskCache?.clear()
+        val processUptimeMs = SystemClock.elapsedRealtime() - Process.getStartElapsedRealtime()
+        return deleteImageCacheLeftovers(imageCacheDir(context), System.currentTimeMillis() - processUptimeMs)
     }
 
     fun clearAudioCacheOnly(context: Context) {
         viewModelScope.launch {
-            runCatching { AudioCacheManager.clearCache(context) }
-                .onFailure { AppLogger.e(TAG, "清理音频缓存失败", it) }
-            _audioCacheSize.value = 0L
-            _toastEvent.emit(AppI18n.current.settingsDetail.networkStorage.toastAudioCacheCleared)
+            clearAndRefresh(
+                context,
+                AppI18n.current.settingsDetail.networkStorage.toastAudioCacheCleared,
+                { AudioCacheManager.clearCache(context) }
+            )
         }
     }
 
     fun clearVideoCacheOnly(context: Context) {
-        viewModelScope.launch(Dispatchers.IO) {
-            runCatching { com.lin0721.linmusic.core.player.VideoCacheManager.clearCache(context) }
-                .onFailure { AppLogger.e(TAG, "清理视频缓存失败", it) }
-            _videoCacheSize.value = 0L
-            _toastEvent.emit(AppI18n.current.settingsDetail.networkStorage.toastVideoCacheCleared)
+        viewModelScope.launch {
+            clearAndRefresh(
+                context,
+                AppI18n.current.settingsDetail.networkStorage.toastVideoCacheCleared,
+                { VideoCacheManager.clearCache(context) }
+            )
         }
     }
 
-    @OptIn(coil3.annotation.ExperimentalCoilApi::class)
     fun clearImageCacheOnly(context: Context) {
-        viewModelScope.launch(Dispatchers.IO) {
-            runCatching {
-                val imageLoader = coil3.SingletonImageLoader.get(context)
-                imageLoader.memoryCache?.clear()
-                imageLoader.diskCache?.clear()
-            }.onFailure { AppLogger.e(TAG, "清理图片缓存失败", it) }
-            _imageCacheSize.value = 0L
-            _toastEvent.emit(AppI18n.current.settingsDetail.networkStorage.toastImageCacheCleared)
+        viewModelScope.launch {
+            clearAndRefresh(
+                context,
+                AppI18n.current.settingsDetail.networkStorage.toastImageCacheCleared,
+                { clearImageCache(context) }
+            )
         }
     }
 
@@ -905,35 +909,33 @@ class SettingsViewModel(
         }
     }
 
-    fun clearLogCacheOnly() {
+    fun clearLogCacheOnly(context: Context) {
         viewModelScope.launch {
-            AppLogger.clearLogs()
-            _logCacheSize.value = 0L
-            _toastEvent.emit(AppI18n.current.settingsDetail.networkStorage.toastLogFilesCleared)
+            clearAndRefresh(
+                context,
+                AppI18n.current.settingsDetail.networkStorage.toastLogFilesCleared,
+                { AppLogger.clearLogs() }
+            )
         }
     }
 
     fun clearUpdatePackages(context: Context) {
-        viewModelScope.launch(Dispatchers.IO) {
-            runCatching {
-                context.getExternalFilesDir(null)?.let { dir ->
-                    File(dir, "updates").listFiles()?.forEach { it.deleteRecursively() }
-                }
-            }.onFailure { AppLogger.e(TAG, "清理更新安装包失败", it) }
-            _updatePackageSize.value = 0L
-            _toastEvent.emit(AppI18n.current.settingsDetail.networkStorage.toastUpdateApkCleared)
+        viewModelScope.launch {
+            clearAndRefresh(
+                context,
+                AppI18n.current.settingsDetail.networkStorage.toastUpdateApkCleared,
+                { deleteAll(updatePackages(context)) }
+            )
         }
     }
 
     fun clearOtherTempFiles(context: Context) {
-        viewModelScope.launch(Dispatchers.IO) {
-            val excluded = setOf("audio_cache", "video_cache", "image_cache", "logs")
-            runCatching {
-                context.cacheDir.listFiles()?.filter { it.name !in excluded }?.forEach { it.deleteRecursively() }
-                context.externalCacheDir?.listFiles()?.forEach { it.deleteRecursively() }
-            }.onFailure { AppLogger.e(TAG, "清理其他临时文件失败", it) }
-            _otherCacheSize.value = 0L
-            _toastEvent.emit(AppI18n.current.settingsDetail.networkStorage.toastOtherTempCleared)
+        viewModelScope.launch {
+            clearAndRefresh(
+                context,
+                AppI18n.current.settingsDetail.networkStorage.toastOtherTempCleared,
+                { deleteAll(otherTempFiles(context)) }
+            )
         }
     }
 

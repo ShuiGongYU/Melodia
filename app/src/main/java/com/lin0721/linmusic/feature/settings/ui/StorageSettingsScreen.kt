@@ -218,7 +218,7 @@ fun StorageSettingsView(viewModel: SettingsViewModel, context: Context) {
                             pendingClear = PendingClear(
                                 title = ns.clearLogFilesTitle,
                                 message = ns.clearLogFilesConfirm
-                            ) { viewModel.clearLogCacheOnly() }
+                            ) { viewModel.clearLogCacheOnly(context) }
                         }
                     )
 

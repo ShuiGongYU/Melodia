@@ -91,6 +91,7 @@ import com.lin0721.linmusic.desktop.player.decrypt.formatEncryptedComponentSize
 import com.lin0721.linmusic.desktop.ui.components.CoverPreviewOverlay
 import com.lin0721.linmusic.desktop.ui.components.DesktopDialog
 import com.lin0721.linmusic.desktop.ui.components.DialogButton
+import com.lin0721.linmusic.desktop.ui.components.LocalPlaybackRunning
 import com.lin0721.linmusic.desktop.ui.components.LocalWindowEffects
 import com.lin0721.linmusic.desktop.ui.components.readTextFromClipboard
 import com.lin0721.linmusic.desktop.ui.components.registerClipboardCopyObserver
@@ -350,6 +351,7 @@ fun WindowScope.MelodiaDesktopApp(
         LocalWindowDragArea provides windowDragArea,
         LocalCurrentAccountPlatform provides currentAccountPlatform,
         LocalDesktopNavigator provides navigator,
+        LocalPlaybackRunning provides controller.isPlaying,
         LocalPlayerLayouts provides pluginLayouts.specs,
         LocalPluginCards provides pluginCards,
         LocalPluginCommands provides deps.pluginCommands,

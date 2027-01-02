@@ -58,6 +58,7 @@ import com.lin0721.linmusic.core.player.QueueItem
 import com.lin0721.linmusic.core.ui.theme.paneBackdrop
 import com.lin0721.linmusic.desktop.ui.components.TabBar
 import com.lin0721.linmusic.desktop.ui.components.Cover
+import com.lin0721.linmusic.desktop.ui.components.CurrentTrackBars
 import com.lin0721.linmusic.desktop.ui.components.HoverScrollbarBox
 import com.lin0721.linmusic.desktop.ui.components.LoadMoreError
 import com.lin0721.linmusic.desktop.ui.components.onDoubleClick
@@ -424,13 +425,16 @@ internal fun ProfileRankRow(
         }
         Cover(coverUrl, 40.dp, modifier = Modifier.padding(start = 16.dp))
         Column(Modifier.weight(1f).padding(start = 12.dp)) {
-            Text(
-                songName,
-                color = if (isCurrent) DesktopColors.AccentText else DesktopColors.TextPrimary,
-                fontSize = 15.sp,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (isCurrent) CurrentTrackBars()
+                Text(
+                    songName,
+                    color = if (isCurrent) DesktopColors.AccentText else DesktopColors.TextPrimary,
+                    fontSize = 15.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
             Text(artistName, color = DesktopColors.TextGray, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         Text(
