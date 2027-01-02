@@ -38,9 +38,9 @@ bool HasRows(MSIHANDLE db, const wchar_t* sql, bool& hasRows) {
 bool Patch(MSIHANDLE db) {
     // HKMU：按用户安装时落到 HKCU，按机器安装时落到 HKLM
     if (!Execute(db, L"UPDATE `Registry` SET `Root` = -1 WHERE `Root` = 1")) return false;
-    // jpackage 的 RemoveFolderEx 会在卸载与升级时整目录删除 INSTALLDIR，连同用户放进去的其他文件
+    // jpackage 的 RemoveFolderEx 会在卸载与升级时整目录删除 INSTALLDIR，连同用户放进去的其他文件；只留 main.wxs 里的两条
     if (MsiDatabaseIsTablePersistentW(db, L"WixRemoveFolderEx") == MSICONDITION_TRUE &&
-        !Execute(db, L"DELETE FROM `WixRemoveFolderEx`")) {
+        !Execute(db, L"DELETE FROM `WixRemoveFolderEx` WHERE `WixRemoveFolderEx` <> 'MelodiaOldApp' AND `WixRemoveFolderEx` <> 'MelodiaOldRuntime'")) {
         return false;
     }
     if (!Execute(db, L"DELETE FROM `Property` WHERE `Property` = 'ALLUSERS' OR `Property` = 'MSIINSTALLPERUSER'")) return false;
