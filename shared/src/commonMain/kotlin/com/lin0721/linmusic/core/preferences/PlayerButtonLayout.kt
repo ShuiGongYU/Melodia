@@ -159,8 +159,9 @@ object PlayerButtonLayout {
         config: PlayerButtonLayoutConfig,
         fixed: Boolean = false
     ): List<String> {
-        if (fixed && baseButtons.isNotEmpty()) return baseButtons
         val normalized = normalize(config)
+        // 未自定义时保留插件自带的工具行，避免改变已发布插件的样子
+        if (baseButtons.isNotEmpty() && (fixed || normalized.actionButtons == DEFAULT_ACTIONS)) return baseButtons
         val userButtons = normalized.actionButtons
             .filter { it.visible && it.item.allowInActionRow }
             .map { it.item.key }
