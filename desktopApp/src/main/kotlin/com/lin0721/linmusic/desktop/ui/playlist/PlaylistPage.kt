@@ -187,6 +187,7 @@ import com.lin0721.linmusic.desktop.ui.track.platformScopedLabel
 private const val TRACK_LOAD_MORE_THRESHOLD = 10
 private const val HERO_DARKEN_FRACTION = 0.35f
 private const val PRIVATE_PLAYLIST = 10
+private val DescriptionLineBreak = Regex("\\s*\\n\\s*")
 
 // PlaylistViewModel 约定的特殊歌单 id：每日推荐
 internal const val DAILY_RECOMMEND_ID = -1L
@@ -269,6 +270,7 @@ fun PlaylistPage(
 }
 
 private class PlaylistDialogState {
+    var showDescription by mutableStateOf(false)
     var showEdit by mutableStateOf(false)
     var showAddSongs by mutableStateOf(false)
     var showDelete by mutableStateOf(false)
@@ -290,6 +292,9 @@ private fun PlaylistDialogsHost(
     dialogState: PlaylistDialogState
 ) {
     val navigator = LocalDesktopNavigator.current
+    if (dialogState.showDescription) {
+        PlaylistDescriptionDialog(playlist.description.orEmpty()) { dialogState.showDescription = false }
+    }
     if (dialogState.showEdit) {
         val isSavingInfo by viewModel.isSavingInfo.collectAsState()
         EditPlaylistDialog(
@@ -733,7 +738,12 @@ private fun PlaylistContent(
                         if (rank != null) {
                             PlaylistRankHero(playlist.name, playlist.description, rank.updateNote)
                         } else {
-                            PlaylistHero(playlist, isAlbum, isKugou, state.isKugouDiscover, count, totalMs, state.overlayLikedHeart, platform = state.platform, artistEntityIds = state.artistEntityIds)
+                            PlaylistHero(
+                                playlist, isAlbum, isKugou, state.isKugouDiscover, count, totalMs, state.overlayLikedHeart,
+                                platform = state.platform,
+                                artistEntityIds = state.artistEntityIds,
+                                onOpenDescription = { dialogState.showDescription = true }
+                            )
                         }
                     }
                     PlaylistActionBar(
@@ -1068,7 +1078,8 @@ private fun PlaylistHero(
     totalMs: Long?,
     overlayLikedHeart: Boolean = false,
     platform: MusicPlatform = if (isKugou) MusicPlatform.KUGOU else MusicPlatform.NETEASE,
-    artistEntityIds: Map<Long, String> = emptyMap()
+    artistEntityIds: Map<Long, String> = emptyMap(),
+    onOpenDescription: () -> Unit
 ) {
     val typeLabel = when {
         isKugouDiscover -> platformScopedLabel(platform, S.home.discoverTitle)
@@ -1095,6 +1106,11 @@ private fun PlaylistHero(
     val avatarUrl = if (isAlbum) null else playlist.creator?.avatarUrl
     val creatorId = playlist.creator?.userId?.takeIf { !isAlbum && !isKugou && it > 0 }
     val year = if (isAlbum) yearFromEpochMillis(playlist.albumPublishTime) else 0
+    // 每日推荐与听歌排行的说明是固定文案，不算简介
+    val isSystemList = isKugouDiscover || playlist.id == DAILY_RECOMMEND_ID || playlist.id == LISTEN_RANK_ID
+    val description = remember(playlist.description, isSystemList) {
+        if (isSystemList) "" else playlist.description.orEmpty().trim().replace(DescriptionLineBreak, " ")
+    }
     val summary = buildString {
         if (year > 0) append("$year · ")
         append(S.explore.newWorks.trackCountPrefix(count))
@@ -1153,6 +1169,9 @@ private fun PlaylistHero(
                     }
                 }
             }
+            if (description.isNotEmpty()) {
+                HeroDescription(description, onOpenDescription)
+            }
             Text(
                 summary,
                 color = DesktopColors.TextGray,
@@ -1163,6 +1182,24 @@ private fun PlaylistHero(
             )
         }
     }
+}
+
+// 最多两行，显示不全时可点开看全文
+@Composable
+private fun HeroDescription(text: String, onOpen: () -> Unit) {
+    var hasOverflow by remember(text) { mutableStateOf(false) }
+    Text(
+        text,
+        color = DesktopColors.TextGray,
+        fontSize = 13.sp,
+        lineHeight = 20.sp,
+        maxLines = 2,
+        overflow = TextOverflow.Ellipsis,
+        onTextLayout = { hasOverflow = it.hasVisualOverflow },
+        modifier = Modifier.padding(vertical = 4.dp).clip(RoundedCornerShape(4.dp)).then(
+            if (hasOverflow) Modifier.pointerHoverIcon(PointerIcon.Hand).clickable(onClick = onOpen) else Modifier
+        )
+    )
 }
 
 // 表头项已滚出视野，或滚动距离达到阈值

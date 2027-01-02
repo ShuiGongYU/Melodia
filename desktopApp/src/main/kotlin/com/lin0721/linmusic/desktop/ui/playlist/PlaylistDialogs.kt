@@ -15,7 +15,10 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -71,6 +74,27 @@ import com.lin0721.linmusic.core.ui.icons.Edit
 private const val MAX_NAME_LENGTH = 40
 private const val MAX_DESC_LENGTH = 1000
 private const val SEARCH_RESULT_MAX_HEIGHT = 360
+private val DescriptionMaxHeight = 360.dp
+
+@Composable
+internal fun PlaylistDescriptionDialog(description: String, onDismiss: () -> Unit) {
+    DesktopDialog(
+        title = S.desktop.playlistIntroLabel,
+        onDismiss = onDismiss,
+        width = 480.dp,
+        actions = { DialogButton(S.common.close, onDismiss, primary = true) }
+    ) {
+        SelectionContainer(Modifier.heightIn(max = DescriptionMaxHeight).verticalScroll(rememberScrollState())) {
+            Text(
+                description.trim(),
+                color = DesktopColors.TextPrimary,
+                fontSize = 14.sp,
+                lineHeight = 22.sp,
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
+    }
+}
 
 @Composable
 internal fun EditPlaylistDialog(
