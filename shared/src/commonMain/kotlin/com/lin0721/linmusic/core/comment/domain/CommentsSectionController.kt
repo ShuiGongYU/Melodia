@@ -18,6 +18,7 @@ import com.lin0721.linmusic.core.platform.repository.PlatformCommentRouter
 import com.lin0721.linmusic.core.source.MusicPlatform
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -448,32 +449,64 @@ class CommentsSectionController(
         else copy(beReplied = listOf(BeRepliedComment(target.user, target.content, target.commentId)))
 
     private fun adjustReplyCount(commentId: Long, delta: Int) {
-        val listState = _commentsState.value as? CommentsState.Success ?: return
         fun CommentItem.adjusted() =
             if (this.commentId == commentId) copy(replyCount = (replyCount + delta).coerceAtLeast(0)) else this
-        val updated = listState.copy(
-            comments = listState.comments.map { it.adjusted() },
-            hotComments = listState.hotComments.map { it.adjusted() }
+        (_floorState.value as? CommentFloorState.Success)?.let { floor ->
+            _floorState.value = floor.copy(ownerComment = floor.ownerComment.adjusted())
+        }
+        fun CommentsState.Success.adjusted() = copy(
+            comments = comments.map { it.adjusted() },
+            hotComments = hotComments.map { it.adjusted() }
         )
-        _commentsState.value = updated
-        sortCache[listState.sortType] = TabCacheEntry(state = updated, pageNo = currentPageNo)
+        (_commentsState.value as? CommentsState.Success)?.let { _commentsState.value = it.adjusted() }
+        sortCache.keys.toList().forEach { type ->
+            sortCache[type]?.let { entry -> sortCache[type] = entry.copy(state = entry.state.adjusted()) }
+        }
+    }
+
+    private fun CommentItem.isSameComment(other: CommentItem): Boolean =
+        if (commentKey.isNotBlank() && other.commentKey.isNotBlank()) commentKey == other.commentKey
+        else commentId == other.commentId
+
+    private fun CommentFloorState.Success.without(comment: CommentItem) =
+        copy(replies = replies.filterNot { it.isSameComment(comment) })
+
+    private fun deleteRequest(comment: CommentItem, floorOwner: CommentItem?): Flow<Result<Unit>> {
+        val target = currentTarget
+        return if (target != null && platformCommentRouter != null) {
+            platformCommentRouter.deleteComment(
+                target = target,
+                commentId = comment.commentKey.ifBlank { comment.commentId.toString() },
+                tid = floorOwner?.commentKey?.takeIf { it.isNotBlank() },
+                kugouSpecialId = currentKugouSpecialId
+            )
+        } else {
+            repository.deleteComment(threadId, comment.commentId)
+        }
     }
 
     // 楼层回复不计入主列表总数，只改楼层与楼主的回复数
-    private fun deleteQqReply(comment: CommentItem, floor: CommentFloorState.Success) {
-        val requestTarget = currentTarget ?: return
-        val router = platformCommentRouter ?: return
-        val index = floor.replies.indexOfFirst { it.commentKey == comment.commentKey }
+    private fun deleteFloorReply(comment: CommentItem, floor: CommentFloorState.Success) {
+        val requestTarget = currentTarget
+        val requestThreadId = threadId
+        val index = floor.replies.indexOfFirst { it.isSameComment(comment) }
         val ownerId = floor.ownerComment.commentId
-        _floorState.value = floor.copy(replies = floor.replies.filterNot { it.commentKey == comment.commentKey })
+        val floorToken = floorRequestToken
+        val request = deleteRequest(comment, floor.ownerComment)
+        _floorState.value = floor.without(comment)
         adjustReplyCount(ownerId, -1)
         scope.launch {
-            router.deleteComment(requestTarget, comment.commentKey).collect { result ->
-                if (requestTarget != currentTarget) return@collect
-                result.onFailure { error ->
-                    val current = _floorState.value as? CommentFloorState.Success
-                    if (current != null && current.ownerComment.commentId == ownerId) {
-                        val replies = current.replies.toMutableList()
+            request.collect { result ->
+                if (requestTarget != currentTarget || requestThreadId != threadId) return@collect
+                val current = (_floorState.value as? CommentFloorState.Success)
+                    ?.takeIf { it.ownerComment.commentId == ownerId }
+                result.onSuccess {
+                    // 删除生效前重新打开过楼层时，旧数据仍带着这条回复
+                    if (current != null) _floorState.value = current.without(comment)
+                }.onFailure { error ->
+                    // 重新打开过的楼层由新数据决定，放回会打乱按末条时间翻页的位置
+                    if (current != null && floorToken == floorRequestToken) {
+                        val replies = current.without(comment).replies.toMutableList()
                         replies.add(index.coerceIn(0, replies.size), comment)
                         _floorState.value = current.copy(replies = replies)
                     }
@@ -486,25 +519,16 @@ class CommentsSectionController(
 
     fun deleteComment(comment: CommentItem) {
         val currentState = _commentsState.value as? CommentsState.Success ?: return
-        if (currentState.platform == MusicPlatform.QQ) {
-            if (!comment.isSelf) return
-            val floor = _floorState.value as? CommentFloorState.Success
-            if (floor != null && floor.replies.any { it.commentKey == comment.commentKey }) {
-                deleteQqReply(comment, floor)
-                return
-            }
+        if (currentState.platform == MusicPlatform.QQ && !comment.isSelf) return
+        val floor = _floorState.value as? CommentFloorState.Success
+        if (floor != null && floor.replies.any { it.isSameComment(comment) }) {
+            deleteFloorReply(comment, floor)
+            return
         }
         val newTotal = (currentState.total - 1).coerceAtLeast(0)
-        fun isSameComment(item: CommentItem): Boolean =
-            if (comment.commentKey.isNotBlank() && item.commentKey.isNotBlank()) {
-                item.commentKey == comment.commentKey
-            } else {
-                item.commentId == comment.commentId
-            }
-
         val updated = currentState.copy(
-            comments = currentState.comments.filterNot(::isSameComment),
-            hotComments = currentState.hotComments.filterNot(::isSameComment),
+            comments = currentState.comments.filterNot { it.isSameComment(comment) },
+            hotComments = currentState.hotComments.filterNot { it.isSameComment(comment) },
             total = newTotal
         )
         _commentsState.value = updated
@@ -514,8 +538,8 @@ class CommentsSectionController(
         sortCache.forEach { (type, entry) ->
             if (type != currentState.sortType) {
                 val updatedState = entry.state.copy(
-                    comments = entry.state.comments.filterNot(::isSameComment),
-                    hotComments = entry.state.hotComments.filterNot(::isSameComment),
+                    comments = entry.state.comments.filterNot { it.isSameComment(comment) },
+                    hotComments = entry.state.hotComments.filterNot { it.isSameComment(comment) },
                     total = (entry.state.total - 1).coerceAtLeast(0)
                 )
                 sortCache[type] = entry.copy(state = updatedState)
@@ -524,21 +548,9 @@ class CommentsSectionController(
 
         val requestTarget = currentTarget
         val requestThreadId = threadId
-        val floorOwnerKey = (_floorState.value as? CommentFloorState.Success)?.ownerComment?.commentKey
-            ?.takeIf { it.isNotBlank() }
+        val request = deleteRequest(comment, floor?.ownerComment)
         scope.launch {
-            val flow = if (requestTarget != null && platformCommentRouter != null) {
-                val cid = comment.commentKey.ifBlank { comment.commentId.toString() }
-                platformCommentRouter.deleteComment(
-                    target = requestTarget,
-                    commentId = cid,
-                    tid = floorOwnerKey,
-                    kugouSpecialId = currentKugouSpecialId
-                )
-            } else {
-                repository.deleteComment(requestThreadId, comment.commentId)
-            }
-            flow.collect { result ->
+            request.collect { result ->
                 if (requestTarget != currentTarget || requestThreadId != threadId) return@collect
                 result.onFailure { error ->
                     _commentsState.value = currentState
@@ -684,7 +696,8 @@ class CommentsSectionController(
         val ids = loaded.mapTo(mutableSetOf()) { it.commentId }
         val added = page.filter { ids.add(it.commentId) }
         return CommentFloorState.Success(
-            ownerComment = ownerComment,
+            // 加载期间楼主的回复数可能已变，以当前列表为准
+            ownerComment = previous?.ownerComment ?: findCommentById(ownerComment.commentId) ?: ownerComment,
             replies = loaded + added,
             hasMore = hasMore,
             replyPages = previous?.replyPages.orEmpty() + added.associate { it.commentId to pageNo }

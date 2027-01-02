@@ -121,7 +121,13 @@ fun CommentsPanel(
         }
     }
     // 面板撤掉时一并收起楼层，下次打开回到评论列表
-    DisposableEffect(Unit) { onDispose { host.closeFloor() } }
+    DisposableEffect(host) {
+        host.hold()
+        onDispose {
+            host.closeFloor()
+            host.release()
+        }
+    }
     val startReply: (CommentItem) -> Unit = { comment ->
         if (currentUserId == null) {
             requireLogin()

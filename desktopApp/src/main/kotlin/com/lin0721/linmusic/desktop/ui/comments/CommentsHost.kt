@@ -42,12 +42,18 @@ interface CommentsHost {
     fun openFloor(comment: CommentItem)
     fun loadMoreFloor()
     fun closeFloor()
+
+    // 面板显示期间保持当前评论对象，撤掉后松开
+    fun hold() = Unit
+    fun release() = Unit
 }
 
-private fun formatSongCommentSubtitle(request: SongCommentRequest?): String? {
-    request ?: return null
-    val title = request.title.trim()
-    val artist = request.artist.trim()
+private fun formatSongCommentSubtitle(request: SongCommentRequest?): String? =
+    request?.let { formatSongCommentSubtitle(it.title, it.artist) }
+
+private fun formatSongCommentSubtitle(rawTitle: String, rawArtist: String): String? {
+    val title = rawTitle.trim()
+    val artist = rawArtist.trim()
     return when {
         title.isNotEmpty() && artist.isNotEmpty() -> "$title - $artist"
         title.isNotEmpty() -> title
@@ -89,7 +95,12 @@ fun PlayerViewModel.asCommentsHost(): CommentsHost = object : CommentsHost {
     override val targetVersion = commentTargetVersion
     override val userProfile = this@asCommentsHost.userProfile
     override val platformAccounts = this@asCommentsHost.platformAccounts
+    override val subtitle: String? get() = commentTrack.value?.let { formatSongCommentSubtitle(it.title, it.artist) }
+    override val subtitleFlow: Flow<String?> =
+        commentTrack.map { track -> track?.let { formatSongCommentSubtitle(it.title, it.artist) } }
 
+    override fun hold() = holdComments()
+    override fun release() = releaseComments()
     override fun retry() = retryComments()
     override fun like(comment: CommentItem) = likeComment(comment)
     override fun changeSort(sortType: CommentSortType) = changeCommentSort(sortType)

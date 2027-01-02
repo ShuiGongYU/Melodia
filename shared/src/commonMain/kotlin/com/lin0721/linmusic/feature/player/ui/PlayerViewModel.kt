@@ -1395,6 +1395,8 @@ class PlayerViewModel(
     fun releaseComments() = commentHolds.update { (it - 1).coerceAtLeast(0) }
 
     private suspend fun awaitCommentsReleased() {
+        // 还没加载过评论时没有可保留的内容
+        if (_commentTrack.value == null) return
         commentHolds.first { it == 0 }
     }
 

@@ -357,8 +357,11 @@ class PlayerDynamicCoverTest {
         val vm = createViewModel(settings, userPrefs, controller, unsupportedProxy<PlayerRepository>(), commentRepo = commentRepo)
         fun song(id: Long) = QueueItem(id, "Song$id", "Artist", "")
 
+        // 还没有评论可保留时，开着评论页也照常加载
+        vm.holdComments()
         controller.play(song(1L))
         advanceUntilIdle()
+        vm.releaseComments()
         assertEquals(listOf("R_SO_4_1"), requested)
         assertEquals("Song1", vm.commentTrack.value?.title)
         val version = vm.commentTargetVersion.value

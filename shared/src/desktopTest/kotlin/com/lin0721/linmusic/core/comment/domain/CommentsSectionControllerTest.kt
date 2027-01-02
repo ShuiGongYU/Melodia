@@ -1,5 +1,6 @@
 package com.lin0721.linmusic.core.comment.domain
 
+import com.lin0721.linmusic.core.comment.data.CommentRepository
 import com.lin0721.linmusic.core.comment.data.CommentSortType
 import com.lin0721.linmusic.core.comment.data.CommentsV2Data
 import com.lin0721.linmusic.core.comment.data.FloorCommentsData
@@ -24,7 +25,9 @@ import com.lin0721.linmusic.core.platform.repository.UnifiedFloorCommentsPage
 import com.lin0721.linmusic.core.source.MusicPlatform
 import com.lin0721.linmusic.core.qq.anonymousQqCommentService
 import com.lin0721.linmusic.core.qq.qqCommentListResponse
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
@@ -315,6 +318,142 @@ class CommentsSectionControllerTest {
         val main = (controller.commentsState.value as CommentsState.Success).comments.first()
         assertTrue(main.liked)
         assertEquals(6, main.likedCount)
+    }
+
+    private fun deletableFloorRepository(deleteResult: Result<Unit>) = FakeCommentRepository().apply {
+        commentsV2Result = Result.success(
+            CommentsV2Data(comments = listOf(CommentItem(commentId = 1, replyCount = 2)), totalCount = 1)
+        )
+        floorResult = Result.success(
+            FloorCommentsData(
+                comments = listOf(
+                    CommentItem(commentId = 2, parentCommentId = 1),
+                    CommentItem(commentId = 3, parentCommentId = 1)
+                ),
+                hasMore = false,
+                totalCount = 2
+            )
+        )
+        deleteCommentResult = deleteResult
+    }
+
+    private fun assertFloorAfterDelete(deleteResult: Result<Unit>, replyIds: List<Long>, replyCount: Int) = runTest {
+        val controller = newController(deletableFloorRepository(deleteResult), this)
+        controller.load("R_SO_4_1")
+        advanceUntilIdle()
+        controller.openFloor((controller.commentsState.value as CommentsState.Success).comments.first())
+        advanceUntilIdle()
+
+        controller.deleteComment((controller.floorState.value as CommentFloorState.Success).replies.first())
+        advanceUntilIdle()
+
+        val floor = controller.floorState.value as CommentFloorState.Success
+        assertEquals(replyIds, floor.replies.map { it.commentId })
+        assertEquals(replyCount, floor.ownerComment.replyCount)
+        val main = controller.commentsState.value as CommentsState.Success
+        assertEquals(replyCount, main.comments.single().replyCount)
+        assertEquals(1, main.total)
+    }
+
+    @Test
+    fun `网易云删除楼层回复后从楼层移除并更新回复数`() =
+        assertFloorAfterDelete(Result.success(Unit), replyIds = listOf(3L), replyCount = 1)
+
+    @Test
+    fun `网易云删除楼层回复失败时放回原位`() =
+        assertFloorAfterDelete(Result.failure(AppError.NetworkError()), replyIds = listOf(2L, 3L), replyCount = 2)
+
+    private class PendingDelete(val controller: CommentsSectionController, val result: CompletableDeferred<Result<Unit>>) {
+        val floor get() = controller.floorState.value as CommentFloorState.Success
+        val owner get() = (controller.commentsState.value as CommentsState.Success).comments.first()
+    }
+
+    // 删除第 [index] 条回复并停在请求未返回时
+    private fun TestScope.pendingDelete(index: Int, base: FakeCommentRepository): PendingDelete {
+        val gate = CompletableDeferred<Result<Unit>>()
+        val repository = object : CommentRepository by base {
+            override fun deleteComment(threadId: String, commentId: Long) = flow { emit(gate.await()) }
+        }
+        val pending = PendingDelete(CommentsSectionController(this, repository, {}, fakeResourceProvider), gate)
+        pending.controller.load("R_SO_4_1")
+        advanceUntilIdle()
+        pending.controller.openFloor(pending.owner)
+        advanceUntilIdle()
+        pending.controller.deleteComment(pending.floor.replies[index])
+        advanceUntilIdle()
+        return pending
+    }
+
+    private fun TestScope.finish(pending: PendingDelete, result: Result<Unit>) {
+        pending.result.complete(result)
+        advanceUntilIdle()
+    }
+
+    @Test
+    fun `重新打开楼层后删除失败时以新数据为准`() = runTest {
+        val repository = deletableFloorRepository(Result.success(Unit))
+        val pending = pendingDelete(1, repository)
+        repository.floorResult = Result.success(FloorCommentsData(listOf(CommentItem(commentId = 2)), hasMore = true, totalCount = 2))
+        pending.controller.openFloor(pending.owner)
+        advanceUntilIdle()
+
+        finish(pending, Result.failure(AppError.NetworkError()))
+        assertEquals(listOf(2L), pending.floor.replies.map { it.commentId })
+        assertEquals(2, pending.floor.ownerComment.replyCount)
+    }
+
+    @Test
+    fun `重新打开的楼层仍带着已删回复时在删除成功后移除`() = runTest {
+        val pending = pendingDelete(0, deletableFloorRepository(Result.success(Unit)))
+        pending.controller.openFloor(pending.owner)
+        advanceUntilIdle()
+        assertEquals(listOf(2L, 3L), pending.floor.replies.map { it.commentId })
+
+        finish(pending, Result.success(Unit))
+        assertEquals(listOf(3L), pending.floor.replies.map { it.commentId })
+        assertEquals(1, pending.floor.ownerComment.replyCount)
+    }
+
+    @Test
+    fun `楼层加载期间删除失败时顶部回复数与列表一致`() = runTest {
+        val pending = pendingDelete(0, deletableFloorRepository(Result.success(Unit)))
+        pending.result.complete(Result.failure(AppError.NetworkError()))
+        pending.controller.openFloor(pending.owner)
+        advanceUntilIdle()
+
+        assertEquals(2, pending.owner.replyCount)
+        assertEquals(2, pending.floor.ownerComment.replyCount)
+    }
+
+    @Test
+    fun `删除楼层回复的计数在各排序间保持一致`() = runTest {
+        val repository = deletableFloorRepository(Result.success(Unit))
+        val gate = CompletableDeferred<Result<Unit>>()
+        val controller = CommentsSectionController(
+            this,
+            object : CommentRepository by repository {
+                override fun deleteComment(threadId: String, commentId: Long) = flow { emit(gate.await()) }
+            },
+            {},
+            fakeResourceProvider
+        )
+        fun replyCount() = (controller.commentsState.value as CommentsState.Success).comments.single().replyCount
+        controller.load("R_SO_4_1")
+        advanceUntilIdle()
+        controller.changeSort(CommentSortType.HOT)
+        advanceUntilIdle()
+        controller.openFloor((controller.commentsState.value as CommentsState.Success).comments.first())
+        advanceUntilIdle()
+
+        controller.deleteComment((controller.floorState.value as CommentFloorState.Success).replies.first())
+        controller.changeSort(CommentSortType.RECOMMEND)
+        assertEquals(1, replyCount())
+
+        gate.complete(Result.failure(AppError.NetworkError()))
+        advanceUntilIdle()
+        assertEquals(2, replyCount())
+        controller.changeSort(CommentSortType.HOT)
+        assertEquals(2, replyCount())
     }
 
     @Test
