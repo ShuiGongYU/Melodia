@@ -28,6 +28,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.PointerEventType
@@ -39,14 +41,19 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.lin0721.linmusic.core.i18n.S
 import com.lin0721.linmusic.core.comment.presentation.formatLikedCount
 import com.lin0721.linmusic.core.comment.presentation.quotedReplyText
+import com.lin0721.linmusic.core.model.BeRepliedComment
 import com.lin0721.linmusic.core.model.CommentItem
 import com.lin0721.linmusic.core.source.MusicPlatform
 import com.lin0721.linmusic.core.ui.icons.PersonRemove
@@ -63,7 +70,8 @@ import com.lin0721.linmusic.core.ui.icons.MoreHoriz
 import com.lin0721.linmusic.core.ui.icons.Reply
 import com.lin0721.linmusic.core.ui.icons.ThumbUp
 
-private val AvatarSize = 36.dp
+internal val CommentRowPadding = 8.dp
+internal val CommentAvatarGap = 12.dp
 private val MoreButtonSize = 28.dp
 private val SubtleText: Color @Composable @ReadOnlyComposable get() = DesktopColors.TextTertiary
 
@@ -76,6 +84,10 @@ fun CommentRow(
     modifier: Modifier = Modifier,
     interactive: Boolean = true,
     contentMaxLines: Int = Int.MAX_VALUE,
+    avatarSize: Dp = 36.dp,
+    isFloorOwner: Boolean = false,
+    replyTo: String? = null,
+    quote: BeRepliedComment? = comment.beReplied?.firstOrNull(),
     canLike: Boolean = true,
     onLike: () -> Unit = {},
     onReply: (() -> Unit)? = null,
@@ -117,23 +129,37 @@ fun CommentRow(
                 }
             )
             .background(if (revealed) DesktopColors.Hover else Color.Transparent)
-            .padding(8.dp),
-        horizontalArrangement = Arrangement.spacedBy(12.dp)
+            .padding(CommentRowPadding),
+        horizontalArrangement = Arrangement.spacedBy(CommentAvatarGap)
     ) {
-        Cover(comment.user.avatarUrl, AvatarSize, modifier = userClick, shape = CircleShape)
+        Cover(comment.user.avatarUrl, avatarSize, modifier = userClick, shape = CircleShape)
         Column(Modifier.weight(1f)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f).padding(end = 8.dp)) {
+                Row(
+                    Modifier.weight(1f).padding(end = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
                     Text(
                         comment.user.nickname,
-                        color = DesktopColors.TextPrimary.copy(alpha = 0.9f),
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.Bold,
+                        color = DesktopColors.TextGray,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Medium,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
-                        modifier = userClick
+                        modifier = Modifier.weight(1f, fill = false).then(userClick)
                     )
-                    Text(comment.timeStr.orEmpty(), color = SubtleText, fontSize = 11.sp)
+                    if (isFloorOwner) {
+                        Text(
+                            S.social.comment.floorOwnerTag,
+                            color = DesktopColors.TextPrimary,
+                            fontSize = 10.sp,
+                            lineHeight = 14.sp,
+                            maxLines = 1,
+                            modifier = Modifier.clip(RoundedCornerShape(4.dp)).background(DesktopColors.AccentContainer)
+                                .padding(horizontal = 5.dp, vertical = 1.dp)
+                        )
+                    }
                 }
                 if (interactive) {
                     Box {
@@ -172,34 +198,59 @@ fun CommentRow(
                 LikeButton(comment, interactive && canLike, showIcon = canLike, onLike = onLike)
             }
 
+            val replyPrefixColor = DesktopColors.TextGray
             Text(
-                comment.content,
+                buildAnnotatedString {
+                    if (replyTo != null) {
+                        withStyle(SpanStyle(color = replyPrefixColor)) { append(S.social.comment.replyTargetLabel(replyTo)) }
+                        append(' ')
+                    }
+                    append(comment.content)
+                },
                 color = DesktopColors.TextPrimary.copy(alpha = 0.95f),
                 fontSize = 13.sp,
                 lineHeight = 19.sp,
                 maxLines = contentMaxLines,
                 overflow = if (contentMaxLines < Int.MAX_VALUE) TextOverflow.Ellipsis else TextOverflow.Clip,
-                modifier = Modifier.padding(top = 4.dp)
+                modifier = Modifier.padding(top = 2.dp)
             )
-            comment.beReplied?.firstOrNull()?.let { quoted ->
+            if (quote != null) {
+                val quoteBarColor = DesktopColors.Overlay.copy(alpha = 0.18f)
                 Text(
-                    quotedReplyText(quoted),
-                    color = DesktopColors.TextGray.copy(alpha = 0.85f),
+                    quotedReplyText(quote),
+                    color = SubtleText,
                     fontSize = 12.sp,
-                    maxLines = 2,
+                    maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(top = 6.dp).fillMaxWidth().clip(RoundedCornerShape(6.dp))
-                        .background(DesktopColors.Overlay.copy(alpha = 0.06f)).padding(horizontal = 8.dp, vertical = 6.dp)
+                    modifier = Modifier.padding(top = 6.dp)
+                        .drawBehind { drawRect(quoteBarColor, size = Size(2.dp.toPx(), size.height)) }
+                        .padding(start = 8.dp)
                 )
             }
-            if (interactive && onExpandFloor != null && comment.replyCount > 0) {
-                Text(
-                    S.social.comment.expandReplies(comment.replyCount),
-                    color = DesktopColors.AccentText,
-                    fontSize = 12.sp,
-                    modifier = Modifier.padding(top = 6.dp).clip(RoundedCornerShape(4.dp))
-                        .pointerHoverIcon(PointerIcon.Hand).clickable(onClick = onExpandFloor)
-                )
+            Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(comment.timeStr.orEmpty(), color = SubtleText, fontSize = 11.sp, modifier = Modifier.padding(vertical = 3.dp))
+                if (interactive && onReply != null) {
+                    Text(
+                        S.social.comment.actionReply,
+                        color = DesktopColors.TextGray,
+                        fontSize = 11.sp,
+                        modifier = Modifier.padding(start = 6.dp).clip(CircleShape)
+                            .pointerHoverIcon(PointerIcon.Hand).clickable(onClick = onReply)
+                            .padding(horizontal = 8.dp, vertical = 3.dp)
+                    )
+                }
+                if (interactive && onExpandFloor != null && comment.replyCount > 0) {
+                    Text(
+                        S.social.comment.expandReplies(comment.replyCount),
+                        color = DesktopColors.TextPrimary.copy(alpha = 0.85f),
+                        fontSize = 11.sp,
+                        lineHeight = 14.sp,
+                        modifier = Modifier.padding(start = 6.dp).clip(CircleShape)
+                            .background(DesktopColors.Overlay.copy(alpha = 0.1f))
+                            .pointerHoverIcon(PointerIcon.Hand).clickable(onClick = onExpandFloor)
+                            .padding(horizontal = 10.dp, vertical = 3.dp)
+                    )
+                }
             }
         }
     }

@@ -322,6 +322,8 @@ private val ZhCnCommentStrings: CommentStrings = object : CommentStrings {
     override val deletingAction = "删除中..."
     override val deleteConfirmAction = "是的"
     override val floorTitle = "评论详情"
+    override val floorOwnerTag = "楼主"
+    override val replyToOwnerPlaceholder = "回复楼主..."
     override val loadMoreAction = "加载更多"
     override val sectionTitle = "评论"
     override val emptyComments = "暂无评论"
@@ -360,7 +362,7 @@ private val ZhCnCommentStrings: CommentStrings = object : CommentStrings {
     override fun loadFailedMessage(message: String) = "加载失败: $message"
     override fun previewLoadFailedMessage(message: String) = "加载评论失败: $message"
     override fun viewAllComments(total: Int) = "查看全部 $total 条评论"
-    override fun expandReplies(count: Int) = "展开 $count 条回复 ›"
+    override fun expandReplies(count: Int) = "$count 条回复 ›"
     override fun quotedReply(nickname: String, content: String) = "回复 $nickname：$content"
 
     override fun formatLikedCount(count: Int): String = when {

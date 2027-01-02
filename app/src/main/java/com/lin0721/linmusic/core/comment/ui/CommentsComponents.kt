@@ -21,10 +21,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import com.lin0721.linmusic.core.comment.CommentBlockStore
 import com.lin0721.linmusic.core.comment.data.CommentSortType
 import com.lin0721.linmusic.core.comment.visible
 import com.lin0721.linmusic.core.i18n.S
+import com.lin0721.linmusic.core.model.BeRepliedComment
 import com.lin0721.linmusic.core.model.CommentUser
 import com.lin0721.linmusic.core.preferences.SettingsPreferences
 import com.lin0721.linmusic.core.ui.components.shimmerBackground
@@ -34,11 +37,15 @@ import com.lin0721.linmusic.core.ui.theme.PillRadius
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
@@ -60,6 +67,9 @@ import com.lin0721.linmusic.core.ui.icons.Reply
 import com.lin0721.linmusic.core.ui.icons.ThumbUp
 import kotlinx.coroutines.launch
 import org.koin.compose.koinInject
+
+// 头像与正文的间距，楼层连线按它对齐
+internal val CommentAvatarGap = 10.dp
 
 @Composable
 fun CommentsPreviewCard(
@@ -259,6 +269,10 @@ fun CommentRowItem(
     comment: CommentItem,
     modifier: Modifier = Modifier,
     contentMaxLines: Int = Int.MAX_VALUE,
+    avatarSize: Dp = 36.dp,
+    isFloorOwner: Boolean = false,
+    replyTo: String? = null,
+    quote: BeRepliedComment? = comment.beReplied?.firstOrNull(),
     isLikeClickable: Boolean = true,
     // 只读评论不能回复，楼层入口另看 supportsFloor
     allowReply: Boolean = true,
@@ -285,14 +299,14 @@ fun CommentRowItem(
 
     Row(
         modifier = modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(12.dp)
+        horizontalArrangement = Arrangement.spacedBy(CommentAvatarGap)
     ) {
         AsyncImage(
             model = "${comment.user.avatarUrl}?param=80y80",
             contentDescription = comment.user.nickname,
             contentScale = ContentScale.Crop,
             modifier = Modifier
-                .size(40.dp)
+                .size(avatarSize)
                 .clip(CircleShape)
                 .then(userClickModifier)
         )
@@ -300,28 +314,39 @@ fun CommentRowItem(
         Column(modifier = Modifier.weight(1f)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.Top
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Column(
+                Row(
                     modifier = Modifier
                         .weight(1f)
-                        .padding(end = MelodiaSpacing.sm)
-                        .then(userClickModifier)
+                        .padding(end = MelodiaSpacing.sm),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
                         text = comment.user.nickname,
-                        color = MelodiaColors.TextPrimary.copy(alpha = 0.9f),
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.Bold,
+                        color = MelodiaColors.TextSecondary,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Medium,
                         maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier
+                            .weight(1f, fill = false)
+                            .then(userClickModifier)
                     )
-                    Text(
-                        text = comment.timeStr ?: "",
-                        color = MelodiaColors.TextTertiary,
-                        fontSize = 11.sp
-                    )
+                    if (isFloorOwner) {
+                        Text(
+                            text = c.floorOwnerTag,
+                            color = MelodiaColors.TextPrimary,
+                            fontSize = 10.sp,
+                            lineHeight = 14.sp,
+                            maxLines = 1,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(4.dp))
+                                .background(MelodiaColors.AccentContainer)
+                                .padding(horizontal = 5.dp, vertical = 1.dp)
+                        )
+                    }
                 }
 
                 val likeModifier = if (isLikeClickable) {
@@ -354,8 +379,6 @@ fun CommentRowItem(
                 }
             }
 
-            Spacer(modifier = Modifier.height(6.dp))
-
             Box {
                 Column(
                     modifier = Modifier
@@ -371,32 +394,35 @@ fun CommentRowItem(
                             }
                         )
                 ) {
+                    val replyPrefixColor = MelodiaColors.TextSecondary
                     Text(
-                        text = comment.content,
+                        text = buildAnnotatedString {
+                            if (replyTo != null) {
+                                withStyle(SpanStyle(color = replyPrefixColor)) { append(c.replyTargetLabel(replyTo)) }
+                                append(' ')
+                            }
+                            append(comment.content)
+                        },
                         color = MelodiaColors.TextPrimary.copy(alpha = 0.95f),
                         fontSize = 14.sp,
-                        lineHeight = 20.sp,
+                        lineHeight = 21.sp,
                         maxLines = contentMaxLines,
                         overflow = if (contentMaxLines < Int.MAX_VALUE) TextOverflow.Ellipsis else TextOverflow.Clip
                     )
 
-                    comment.beReplied?.firstOrNull()?.let { quoted ->
-                        Spacer(modifier = Modifier.height(6.dp))
-                        Box(
+                    if (quote != null) {
+                        val quoteBarColor = MelodiaColors.Overlay.copy(alpha = 0.18f)
+                        Text(
+                            text = c.quotedReply(quote.user?.nickname.orEmpty(), quote.content.orEmpty()),
+                            color = MelodiaColors.TextTertiary,
+                            fontSize = 12.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                             modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(6.dp))
-                                .background(MelodiaColors.Overlay.copy(alpha = 0.06f))
-                                .padding(horizontal = MelodiaSpacing.sm, vertical = 6.dp)
-                        ) {
-                            Text(
-                                text = c.quotedReply(quoted.user?.nickname.orEmpty(), quoted.content.orEmpty()),
-                                color = MelodiaColors.TextSecondary.copy(alpha = 0.85f),
-                                fontSize = 12.sp,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
+                                .padding(top = 6.dp)
+                                .drawBehind { drawRect(quoteBarColor, size = Size(2.dp.toPx(), size.height)) }
+                                .padding(start = MelodiaSpacing.sm)
+                        )
                     }
                 }
 
@@ -467,14 +493,42 @@ fun CommentRowItem(
                 }
             }
 
-            if (isInteractive && supportsFloor && comment.replyCount > 0) {
-                Spacer(modifier = Modifier.height(6.dp))
+            Row(
+                modifier = Modifier.padding(top = 2.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
                 Text(
-                    text = c.expandReplies(comment.replyCount),
-                    color = MelodiaColors.AccentText,
-                    fontSize = 12.sp,
-                    modifier = Modifier.pressable(MelodiaPress.Pill, onClick = onExpandFloorClick)
+                    text = comment.timeStr.orEmpty(),
+                    color = MelodiaColors.TextTertiary,
+                    fontSize = 11.sp,
+                    modifier = Modifier.padding(vertical = 6.dp)
                 )
+                if (isInteractive && allowReply) {
+                    Text(
+                        text = c.actionReply,
+                        color = MelodiaColors.TextSecondary,
+                        fontSize = 11.sp,
+                        modifier = Modifier
+                            .padding(start = 6.dp)
+                            .clip(RoundedCornerShape(PillRadius))
+                            .clickable(onClick = onReplyClick)
+                            .padding(horizontal = MelodiaSpacing.sm, vertical = 6.dp)
+                    )
+                }
+                if (isInteractive && supportsFloor && comment.replyCount > 0) {
+                    Text(
+                        text = c.expandReplies(comment.replyCount),
+                        color = MelodiaColors.PillContent,
+                        fontSize = 11.sp,
+                        lineHeight = 14.sp,
+                        modifier = Modifier
+                            .padding(start = 6.dp)
+                            .pressable(MelodiaPress.Pill, onClick = onExpandFloorClick)
+                            .clip(RoundedCornerShape(PillRadius))
+                            .background(MelodiaColors.Overlay.copy(alpha = 0.1f))
+                            .padding(horizontal = 10.dp, vertical = MelodiaSpacing.xs)
+                    )
+                }
             }
         }
     }
@@ -536,68 +590,44 @@ private fun CommentActionMenuItem(
 
 // 单条评论扫光骨架条目
 @Composable
-fun CommentItemSkeleton(modifier: Modifier = Modifier) {
+fun CommentItemSkeleton(modifier: Modifier = Modifier, avatarSize: Dp = 36.dp) {
     Row(
         modifier = modifier
             .fillMaxWidth()
             .padding(vertical = MelodiaSpacing.xs),
-        horizontalArrangement = Arrangement.spacedBy(MelodiaSpacing.sm)
+        horizontalArrangement = Arrangement.spacedBy(CommentAvatarGap)
     ) {
         Box(
             modifier = Modifier
-                .size(36.dp)
+                .size(avatarSize)
                 .shimmerBackground(CircleShape)
         )
         Column(
             modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(6.dp)
+            verticalArrangement = Arrangement.spacedBy(MelodiaSpacing.sm)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Box(
-                    modifier = Modifier
-                        .width(96.dp)
-                        .height(14.dp)
-                        .shimmerBackground(RoundedCornerShape(4.dp))
-                )
-                Box(
-                    modifier = Modifier
-                        .width(32.dp)
-                        .height(14.dp)
-                        .shimmerBackground(RoundedCornerShape(4.dp))
-                )
+                SkeletonLine(Modifier.width(96.dp))
+                SkeletonLine(Modifier.width(32.dp))
             }
-            Box(
-                modifier = Modifier
-                    .width(64.dp)
-                    .height(10.dp)
-                    .shimmerBackground(RoundedCornerShape(4.dp))
-            )
-            Spacer(modifier = Modifier.height(2.dp))
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth(0.92f)
-                    .height(14.dp)
-                    .shimmerBackground(RoundedCornerShape(4.dp))
-            )
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth(0.6f)
-                    .height(14.dp)
-                    .shimmerBackground(RoundedCornerShape(4.dp))
-            )
-            Spacer(modifier = Modifier.height(2.dp))
-            Box(
-                modifier = Modifier
-                    .width(36.dp)
-                    .height(12.dp)
-                    .shimmerBackground(RoundedCornerShape(4.dp))
-            )
+            SkeletonLine(Modifier.fillMaxWidth(0.92f))
+            SkeletonLine(Modifier.fillMaxWidth(0.6f))
+            SkeletonLine(Modifier.width(72.dp), height = 10.dp)
         }
     }
+}
+
+@Composable
+private fun SkeletonLine(modifier: Modifier, height: Dp = 14.dp) {
+    Box(
+        modifier = modifier
+            .height(height)
+            .shimmerBackground(RoundedCornerShape(4.dp))
+    )
 }
 
 // 评论流扫光骨架屏
@@ -621,27 +651,18 @@ fun CommentFloorSkeleton(modifier: Modifier = Modifier) {
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = MelodiaSpacing.md, vertical = MelodiaSpacing.sm)
+            .padding(vertical = MelodiaSpacing.sm)
     ) {
-        CommentItemSkeleton()
-        HorizontalDivider(
-            modifier = Modifier.padding(vertical = MelodiaSpacing.sm),
-            color = MelodiaColors.Divider
-        )
-        Box(
-            modifier = Modifier
-                .width(80.dp)
-                .height(12.dp)
-                .shimmerBackground(RoundedCornerShape(4.dp))
-        )
-        Spacer(modifier = Modifier.height(MelodiaSpacing.sm))
-        repeat(4) {
-            CommentItemSkeleton()
-            HorizontalDivider(
-                modifier = Modifier.padding(vertical = MelodiaSpacing.sm),
-                color = MelodiaColors.Overlay.copy(alpha = 0.06f)
-            )
+        CommentItemSkeleton(Modifier.padding(horizontal = MelodiaSpacing.md), avatarSize = FloorOwnerAvatarSize)
+        FloorSectionGap()
+        Column(
+            modifier = Modifier.padding(horizontal = MelodiaSpacing.md),
+            verticalArrangement = Arrangement.spacedBy(MelodiaSpacing.md)
+        ) {
+            SkeletonLine(Modifier.width(80.dp))
+            repeat(4) {
+                CommentItemSkeleton(avatarSize = FloorReplyAvatarSize)
+            }
         }
     }
 }
-

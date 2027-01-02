@@ -46,7 +46,9 @@ sealed interface CommentFloorState {
         val replies: List<CommentItem>,
         val hasMore: Boolean,
         val isLoadingMore: Boolean = false,
-        val loadMoreError: String? = null
+        val loadMoreError: String? = null,
+        // 各条回复由第几页加载，本地刚发出的不在其中
+        val replyPages: Map<Long, Int> = emptyMap()
     ) : CommentFloorState
     data class Error(val message: String, val ownerComment: CommentItem) : CommentFloorState
 }
@@ -424,12 +426,12 @@ class CommentsSectionController(
                     onToast(AppI18n.current.social.comment.toastSendSuccess)
 
                     val currentFloor = _floorState.value as? CommentFloorState.Success
-                    val commentToInsert = newComment ?: optimisticReply
+                    val commentToInsert = (newComment ?: optimisticReply).quoting(targetComment)
                     if (currentFloor != null) {
                         _floorState.value = currentFloor.copy(replies = listOf(commentToInsert) + currentFloor.replies)
                     }
 
-                    // 楼主评论的"展开 N 条回复"计数同步 +1，不管当前有没有打开楼层页都要更新
+                    // 楼主评论的"N 条回复"计数同步 +1，不管当前有没有打开楼层页都要更新
                     val topLevelCommentId = currentFloor?.ownerComment?.commentId ?: parentCommentId
                     adjustReplyCount(topLevelCommentId, 1)
                 }.onFailure { error ->
@@ -439,6 +441,11 @@ class CommentsSectionController(
             }
         }
     }
+
+    // 接口不带回复对象，补上后才能和它排在一起
+    private fun CommentItem.quoting(target: CommentItem?): CommentItem =
+        if (target == null || !beReplied.isNullOrEmpty()) this
+        else copy(beReplied = listOf(BeRepliedComment(target.user, target.content, target.commentId)))
 
     private fun adjustReplyCount(commentId: Long, delta: Int) {
         val listState = _commentsState.value as? CommentsState.Success ?: return
@@ -617,23 +624,15 @@ class CommentsSectionController(
                         currentFloorPageNo = pageNo
                         val previous = _floorState.value as? CommentFloorState.Success
                         val mapped = data.comments.map { it.toCommentItem() }
-                        var merged = if (append && previous != null) previous.replies + mapped else mapped
                         var hasMore = data.hasMore
                         if (floorTarget.platform == MusicPlatform.QQ) {
-                            // 本地插入的新回复翻页时会再次出现
-                            merged = merged.distinctBy { it.commentKey }
                             currentFloorCursor = data.nextCursor
                             if (!append) currentFloorTotal = data.totalCount
                             currentFloorLoaded = (if (append) currentFloorLoaded else 0) + mapped.size
                             // 末页 HasMore 可能仍为 1
                             if (currentFloorTotal > 0 && currentFloorLoaded >= currentFloorTotal) hasMore = false
                         }
-                        _floorState.value = CommentFloorState.Success(
-                            ownerComment = ownerComment,
-                            replies = merged,
-                            hasMore = hasMore,
-                            isLoadingMore = false
-                        )
+                        _floorState.value = floorPage(ownerComment, previous.takeIf { append }, mapped, pageNo, hasMore)
                     }.onFailure { error ->
                         if (append) {
                             val previous = _floorState.value as? CommentFloorState.Success
@@ -654,13 +653,7 @@ class CommentsSectionController(
                     result.onSuccess { data ->
                         currentFloorPageNo = pageNo
                         val previous = _floorState.value as? CommentFloorState.Success
-                        val merged = if (append && previous != null) previous.replies + data.comments else data.comments
-                        _floorState.value = CommentFloorState.Success(
-                            ownerComment = ownerComment,
-                            replies = merged,
-                            hasMore = data.hasMore,
-                            isLoadingMore = false
-                        )
+                        _floorState.value = floorPage(ownerComment, previous.takeIf { append }, data.comments, pageNo, data.hasMore)
                     }.onFailure { error ->
                         if (append) {
                             val previous = _floorState.value as? CommentFloorState.Success
@@ -677,6 +670,25 @@ class CommentsSectionController(
                 }
             }
         }
+    }
+
+    private fun floorPage(
+        ownerComment: CommentItem,
+        previous: CommentFloorState.Success?,
+        page: List<CommentItem>,
+        pageNo: Int,
+        hasMore: Boolean
+    ): CommentFloorState.Success {
+        val loaded = previous?.replies.orEmpty()
+        // 本地插入的新回复翻页时会再次出现
+        val ids = loaded.mapTo(mutableSetOf()) { it.commentId }
+        val added = page.filter { ids.add(it.commentId) }
+        return CommentFloorState.Success(
+            ownerComment = ownerComment,
+            replies = loaded + added,
+            hasMore = hasMore,
+            replyPages = previous?.replyPages.orEmpty() + added.associate { it.commentId to pageNo }
+        )
     }
 
     private fun findCommentById(commentId: Long): CommentItem? {

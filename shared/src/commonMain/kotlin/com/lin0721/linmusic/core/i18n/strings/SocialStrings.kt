@@ -305,6 +305,8 @@ interface CommentStrings {
     val deletingAction: String
     val deleteConfirmAction: String
     val floorTitle: String
+    val floorOwnerTag: String
+    val replyToOwnerPlaceholder: String
     val loadMoreAction: String
     val sectionTitle: String
     val emptyComments: String

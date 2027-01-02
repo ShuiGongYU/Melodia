@@ -330,6 +330,8 @@ private val EnCommentStrings: CommentStrings = object : CommentStrings {
     override val deletingAction = "Deleting…"
     override val deleteConfirmAction = "Delete"
     override val floorTitle = "Replies"
+    override val floorOwnerTag = "OP"
+    override val replyToOwnerPlaceholder = "Reply to OP…"
     override val loadMoreAction = "Load More"
     override val sectionTitle = "Comments"
     override val emptyComments = "No comments yet"
@@ -368,7 +370,7 @@ private val EnCommentStrings: CommentStrings = object : CommentStrings {
     override fun loadFailedMessage(message: String) = "Failed to load: $message"
     override fun previewLoadFailedMessage(message: String) = "Failed to load comments: $message"
     override fun viewAllComments(total: Int) = if (total == 1) "View 1 comment" else "View all $total comments"
-    override fun expandReplies(count: Int) = if (count == 1) "View 1 reply ›" else "View $count replies ›"
+    override fun expandReplies(count: Int) = if (count == 1) "1 reply ›" else "$count replies ›"
     override fun quotedReply(nickname: String, content: String) =
         if (nickname.isBlank()) content else "Reply @$nickname: $content"
 

@@ -99,8 +99,7 @@ fun CommentFullScreen(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = MelodiaSpacing.md, vertical = MelodiaSpacing.sm),
-            horizontalArrangement = Arrangement.SpaceBetween,
+                .padding(horizontal = MelodiaSpacing.sm, vertical = MelodiaSpacing.xs),
             verticalAlignment = Alignment.CenterVertically
         ) {
             MelodiaIconButton(onClick = onBack) {
@@ -113,13 +112,12 @@ fun CommentFullScreen(
             Column(
                 modifier = Modifier
                     .weight(1f)
-                    .padding(horizontal = MelodiaSpacing.sm),
-                horizontalAlignment = Alignment.CenterHorizontally
+                    .padding(horizontal = MelodiaSpacing.xs)
             ) {
                 Text(
                     text = titleText,
                     color = MelodiaColors.TextPrimary,
-                    fontSize = 17.sp,
+                    fontSize = 16.sp,
                     fontWeight = FontWeight.Bold,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
@@ -138,7 +136,6 @@ fun CommentFullScreen(
                     )
                 }
             }
-            Box(modifier = Modifier.size(40.dp))
         }
 
         // 排序胶囊栏：不支持排序的平台隐藏
@@ -220,7 +217,7 @@ fun CommentFullScreen(
                             modifier = Modifier
                                 .fillMaxSize()
                                 .padding(horizontal = MelodiaSpacing.md),
-                            verticalArrangement = Arrangement.spacedBy(20.dp),
+                            verticalArrangement = Arrangement.spacedBy(12.dp),
                             contentPadding = PaddingValues(vertical = MelodiaSpacing.sm)
                         ) {
                             items(allComments, key = { it.commentId }) { comment ->

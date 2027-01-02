@@ -1,5 +1,6 @@
 package com.lin0721.linmusic.core.comment.ui
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -7,6 +8,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -15,7 +17,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -32,6 +33,8 @@ import androidx.compose.ui.unit.sp
 import com.lin0721.linmusic.core.comment.commentAutoLoad
 import com.lin0721.linmusic.core.comment.domain.CommentComposerState
 import com.lin0721.linmusic.core.comment.domain.CommentFloorState
+import com.lin0721.linmusic.core.comment.presentation.arrangeFloorReplies
+import com.lin0721.linmusic.core.comment.presentation.isFloorOwner
 import com.lin0721.linmusic.core.comment.visible
 import com.lin0721.linmusic.core.i18n.S
 import com.lin0721.linmusic.core.model.CommentItem
@@ -50,6 +53,19 @@ import com.lin0721.linmusic.core.ui.theme.paneBackdrop
 import com.lin0721.linmusic.core.ui.icons.MelodiaIcons
 import com.lin0721.linmusic.core.ui.icons.ArrowBack
 import org.koin.compose.koinInject
+
+internal val FloorOwnerAvatarSize = 40.dp
+internal val FloorReplyAvatarSize = 32.dp
+private val FloorNestedAvatarSize = 24.dp
+private val FloorNestedIndent = FloorReplyAvatarSize + CommentAvatarGap
+private val FloorRowTopPadding = 10.dp
+private val FloorThread = FloorThreadMetrics(
+    avatarStart = 0.dp,
+    avatarTop = FloorRowTopPadding,
+    avatarSize = FloorReplyAvatarSize,
+    nestedAvatarStart = FloorNestedIndent,
+    nestedAvatarSize = FloorNestedAvatarSize
+)
 
 // 楼层详情页：某条评论的完整子回复列表，全屏 overlay，内嵌底部回复输入栏
 @Composable
@@ -156,65 +172,68 @@ fun CommentFloorScreen(
                     onLoadMore = onLoadMore
                 )
 
+                val rows = remember(floorState) { arrangeFloorReplies(floorState) }
+                val startReply: (CommentItem) -> Unit = { comment ->
+                    if (currentUserId == null) {
+                        onRequireLogin()
+                    } else {
+                        focusManager.clearFocus()
+                        replyTarget = comment
+                        focusRequester.requestFocus()
+                    }
+                }
+
                 LazyColumn(
                     state = listState,
-                    modifier = Modifier
-                        .weight(1f)
-                        .padding(horizontal = MelodiaSpacing.md),
+                    modifier = Modifier.weight(1f),
                     contentPadding = PaddingValues(vertical = MelodiaSpacing.sm)
                 ) {
                     item {
                         CommentRowItem(
                             comment = floorState.ownerComment,
+                            modifier = Modifier.padding(horizontal = MelodiaSpacing.md),
+                            avatarSize = FloorOwnerAvatarSize,
                             isLikeClickable = isLikeClickable,
                             allowReply = allowReply,
+                            supportsFloor = false,
                             onLikeClick = { onLikeClick(floorState.ownerComment) },
                             onUserClick = onUserClick,
-                            onReplyClick = {
-                                if (currentUserId == null) {
-                                    onRequireLogin()
-                                } else {
-                                    focusManager.clearFocus()
-                                    replyTarget = floorState.ownerComment
-                                    focusRequester.requestFocus()
-                                }
-                            },
+                            onReplyClick = { startReply(floorState.ownerComment) },
                             onBlockClick = blockAction(floorState.ownerComment),
                             onDeleteClick = deleteAction(floorState.ownerComment)
                         )
-                        HorizontalDivider(
-                            modifier = Modifier.padding(vertical = MelodiaSpacing.sm),
-                            color = MelodiaColors.Divider
-                        )
+                        FloorSectionGap()
                         Text(
-                            text = c.allRepliesHeader(floorState.replies.size),
-                            color = MelodiaColors.TextSecondary,
-                            fontSize = 12.sp,
-                            modifier = Modifier.padding(bottom = MelodiaSpacing.sm)
+                            text = c.allRepliesHeader(maxOf(floorState.ownerComment.replyCount, floorState.replies.size)),
+                            color = MelodiaColors.TextPrimary,
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Medium,
+                            modifier = Modifier.padding(horizontal = MelodiaSpacing.md, vertical = MelodiaSpacing.xs)
                         )
                     }
-                    items(floorState.replies, key = { it.commentId }) { reply ->
+                    items(rows, key = { it.comment.commentId }) { row ->
+                        val reply = row.comment
                         CommentRowItem(
                             comment = reply,
+                            modifier = Modifier
+                                .padding(horizontal = MelodiaSpacing.md)
+                                .floorThread(row, FloorThread, MelodiaColors.Overlay.copy(alpha = 0.16f))
+                                .padding(
+                                    start = if (row.nested) FloorNestedIndent else 0.dp,
+                                    top = FloorRowTopPadding
+                                ),
+                            avatarSize = if (row.nested) FloorNestedAvatarSize else FloorReplyAvatarSize,
+                            isFloorOwner = floorState.isFloorOwner(reply.user),
+                            replyTo = row.replyTo,
+                            quote = row.quote,
                             isLikeClickable = isLikeClickable,
                             allowReply = allowReply,
+                            supportsFloor = false,
                             onLikeClick = { onLikeClick(reply) },
                             onUserClick = onUserClick,
-                            onReplyClick = {
-                                if (currentUserId == null) {
-                                    onRequireLogin()
-                                } else {
-                                    focusManager.clearFocus()
-                                    replyTarget = reply
-                                    focusRequester.requestFocus()
-                                }
-                            },
+                            onReplyClick = { startReply(reply) },
                             onBlockClick = blockAction(reply),
                             onDeleteClick = deleteAction(reply)
-                        )
-                        HorizontalDivider(
-                            modifier = Modifier.padding(vertical = MelodiaSpacing.sm),
-                            color = MelodiaColors.Overlay.copy(alpha = 0.06f)
                         )
                     }
                     val errorMessage = floorState.loadMoreError
@@ -247,7 +266,7 @@ fun CommentFloorScreen(
                     replyTarget = replyTarget,
                     composerState = composerState,
                     focusRequester = focusRequester,
-                    placeholder = c.replyToPlaceholder(floorState.ownerComment.user.nickname),
+                    placeholder = c.replyToOwnerPlaceholder,
                     onClearReplyTarget = { replyTarget = null },
                     onSubmit = { content ->
                         if (currentUserId == null) {
@@ -262,4 +281,16 @@ fun CommentFloorScreen(
             }
         }
     }
+}
+
+// 楼主与回复之间的通栏间隔
+@Composable
+internal fun FloorSectionGap() {
+    Box(
+        modifier = Modifier
+            .padding(vertical = MelodiaSpacing.sm)
+            .fillMaxWidth()
+            .height(6.dp)
+            .background(MelodiaColors.Overlay.copy(alpha = 0.05f))
+    )
 }

@@ -341,6 +341,33 @@ class CommentsSectionControllerTest {
     }
 
     @Test
+    fun `楼层内发出的回复带上对象且翻页再次返回时不重复`() = runTest {
+        val target = CommentItem(commentId = 2, user = CommentUser(userId = 7L, nickname = "对方"), content = "原文")
+        val sent = CommentItem(commentId = 3, content = "我的回复")
+        val repository = FakeCommentRepository().apply {
+            commentsV2Result = Result.success(CommentsV2Data(comments = listOf(CommentItem(commentId = 1))))
+            floorResult = Result.success(FloorCommentsData(comments = listOf(target), hasMore = true, totalCount = 2))
+            replyCommentResult = Result.success(sent)
+        }
+        val controller = newController(repository, this)
+        controller.load("R_SO_4_1")
+        advanceUntilIdle()
+        controller.openFloor(CommentItem(commentId = 1))
+        advanceUntilIdle()
+        controller.submitReply(target.commentId, "我的回复", testAuthor)
+        advanceUntilIdle()
+
+        repository.floorResult = Result.success(FloorCommentsData(comments = listOf(sent, CommentItem(commentId = 4)), totalCount = 2))
+        controller.loadMoreFloor()
+        advanceUntilIdle()
+
+        val floor = controller.floorState.value as CommentFloorState.Success
+        assertEquals(listOf(3L, 2L, 4L), floor.replies.map { it.commentId })
+        assertEquals(2L, floor.replies.first().beReplied?.single()?.beRepliedCommentId)
+        assertEquals(mapOf(2L to 1, 4L to 2), floor.replyPages)
+    }
+
+    @Test
     fun `closeFloor把floorState重置为Idle`() = runTest {
         val repository = FakeCommentRepository()
         val controller = newController(repository, this)
