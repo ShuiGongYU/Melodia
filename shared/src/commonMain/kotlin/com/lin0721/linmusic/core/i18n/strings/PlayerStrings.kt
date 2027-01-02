@@ -411,10 +411,47 @@ interface PlayerAudioStrings {
     val eqCancelAction: String
     val eqCloseAction: String
     val eqConfirmAction: String
+    val eqBandTypeLowShelf: String
+    val eqBandTypePeaking: String
+    val eqBandTypeHighShelf: String
+    val eqAddBand: String
+    val eqRemoveBand: String
+    val eqExportAction: String
+    val eqImportAction: String
+    val eqImportTitle: String
+    val eqImportHint: String
+    val eqImportSuccess: String
+    val eqImportFailed: String
+    val eqExportCopied: String
+    val eqProfileDefaultName: String
+    val eqPresetFolderTitle: String
+    val eqPresetFolderAction: String
+    val eqPresetHide: String
+    val eqPresetUnhide: String
+    val eqPresetBuiltinGroup: String
+    val eqPresetCustomGroup: String
+    val eqImportPreviewTitle: String
+    val eqImportPreviewApply: String
+    val eqImportPreviewIgnore: String
+    val eqImportParseAction: String
+    val eqEditAction: String
+    val eqImportParseFailed: String
+    val eqImportNameLabel: String
+    val eqCaptionFrequency: String
+    val eqCaptionQ: String
+    val eqCaptionGain: String
+    val eqTypeLabel: String
+    val eqPlaceholderHz: String
+    val eqPlaceholderQ: String
+    val eqPlaceholderDb: String
 
     fun eqEntrySubtitleOn(presetName: String): String
     fun eqDeletePresetConfirm(name: String): String
+    fun eqImportOverwriteConfirm(name: String): String
+    fun eqImportTruncatedNote(rawCount: Int, maxCount: Int): String
     fun eqAutoPreamp(dbText: String): String
+    fun eqBandCount(count: Int): String
+    fun eqBandLabel(index: Int): String
 
     fun channelCount(count: Int): String
     fun sourceCommunityWithName(name: String): String
