@@ -245,10 +245,9 @@ private fun confirmRenderFallback(
     return accepted
 }
 
-// Linux 下 Swing 逻辑字体常缺中文字形，换成能完整显示文案的字体
-private fun applyDialogFont(sample: String) {
-    val base = UIManager.getFont("OptionPane.messageFont") ?: UIManager.getFont("Label.font") ?: return
-    if (base.canDisplayUpTo(sample) == -1) return
+// Linux 下 Swing 逻辑字体常缺中日文字形，查找能完整显示样本文案的字体
+internal fun findDisplayableDialogFont(sample: String, base: Font): FontUIResource? {
+    if (base.canDisplayUpTo(sample) == -1) return null
     val family = GraphicsEnvironment.getLocalGraphicsEnvironment().availableFontFamilyNames
         .sortedBy { name ->
             when {
@@ -258,7 +257,12 @@ private fun applyDialogFont(sample: String) {
             }
         }
         .firstOrNull { Font(it, base.style, base.size).canDisplayUpTo(sample) == -1 }
-        ?: return
-    val font = FontUIResource(family, base.style, base.size)
+        ?: return null
+    return FontUIResource(family, base.style, base.size)
+}
+
+private fun applyDialogFont(sample: String) {
+    val base = UIManager.getFont("OptionPane.messageFont") ?: UIManager.getFont("Label.font") ?: return
+    val font = findDisplayableDialogFont(sample, base) ?: return
     listOf("OptionPane.messageFont", "OptionPane.buttonFont", "Label.font", "Button.font").forEach { UIManager.put(it, font) }
 }
