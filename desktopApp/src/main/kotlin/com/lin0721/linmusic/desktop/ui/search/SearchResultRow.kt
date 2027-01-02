@@ -37,6 +37,7 @@ import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.lin0721.linmusic.desktop.ui.components.Cover
+import com.lin0721.linmusic.desktop.ui.components.CurrentTrackBars
 import com.lin0721.linmusic.desktop.ui.components.DesktopMenu
 import com.lin0721.linmusic.desktop.ui.components.HoverReveal
 import com.lin0721.linmusic.desktop.ui.components.MenuScope
@@ -60,6 +61,7 @@ internal fun SearchResultRow(
     circleCover: Boolean = false,
     coverSize: Dp = 48.dp,
     highlighted: Boolean = false,
+    isCurrent: Boolean = false,
     leading: (@Composable (hovered: Boolean) -> Unit)? = null,
     trailingAction: (@Composable (hovered: Boolean) -> Unit)? = null,
     trailingText: String? = null,
@@ -102,13 +104,16 @@ internal fun SearchResultRow(
             }
             Cover(coverUrl, coverSize, shape = if (circleCover) CircleShape else RoundedCornerShape(4.dp))
             Column(Modifier.weight(1f).padding(start = 12.dp)) {
-                Text(
-                    title,
-                    color = if (highlighted) DesktopColors.AccentText else DesktopColors.TextPrimary,
-                    fontSize = 15.sp,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (isCurrent) CurrentTrackBars()
+                    Text(
+                        title,
+                        color = if (highlighted) DesktopColors.AccentText else DesktopColors.TextPrimary,
+                        fontSize = 15.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
                 if (subtitle.isNotBlank()) {
                     Text(subtitle, color = DesktopColors.TextGray, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }

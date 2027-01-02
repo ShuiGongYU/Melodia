@@ -89,6 +89,7 @@ import com.lin0721.linmusic.core.player.QueueItem
 import com.lin0721.linmusic.desktop.data.DesktopResourceProvider
 import com.lin0721.linmusic.desktop.data.recognition.DesktopRecognition
 import com.lin0721.linmusic.desktop.ui.components.Cover
+import com.lin0721.linmusic.desktop.ui.components.CurrentTrackBars
 import com.lin0721.linmusic.desktop.ui.components.DesktopDialog
 import com.lin0721.linmusic.desktop.ui.components.DesktopTooltip
 import com.lin0721.linmusic.desktop.ui.components.DialogButton
@@ -820,13 +821,16 @@ private fun SongLine(
         ) {
             Cover(track.al.picUrl, 40.dp, shape = RoundedCornerShape(6.dp))
             Column(Modifier.weight(1f).padding(horizontal = 10.dp)) {
-                Text(
-                    track.name,
-                    color = if (isCurrent) DesktopColors.AccentText else DesktopColors.TextPrimary,
-                    fontSize = 13.sp,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (isCurrent) CurrentTrackBars()
+                    Text(
+                        track.name,
+                        color = if (isCurrent) DesktopColors.AccentText else DesktopColors.TextPrimary,
+                        fontSize = 13.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
                 Spacer(Modifier.height(2.dp))
                 Text(subtitle, color = DesktopColors.TextGray, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }

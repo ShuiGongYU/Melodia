@@ -156,11 +156,12 @@ object PlayerButtonLayout {
     // 按键名层替换工具行：以用户勾选顺序为准，保留原有的歌词页专属按钮
     fun resolveActionButtons(
         baseButtons: List<String>,
-        config: PlayerButtonLayoutConfig
+        config: PlayerButtonLayoutConfig,
+        fixed: Boolean = false
     ): List<String> {
         val normalized = normalize(config)
         // 未自定义时保留插件自带的工具行，避免改变已发布插件的样子
-        if (baseButtons.isNotEmpty() && normalized.actionButtons == DEFAULT_ACTIONS) return baseButtons
+        if (baseButtons.isNotEmpty() && (fixed || normalized.actionButtons == DEFAULT_ACTIONS)) return baseButtons
         val userButtons = normalized.actionButtons
             .filter { it.visible && it.item.allowInActionRow }
             .map { it.item.key }

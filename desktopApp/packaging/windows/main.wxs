@@ -100,6 +100,9 @@
           <RegistryValue Type="string" KeyPath="yes" Name="UninstallExe" Value="[INSTALLDIR]uninstall.exe" />
         </RegistryKey>
         <File Id="UninstallExeFile" Source="@MELODIA_UNINSTALL_EXE@" />
+        <!-- msipatch 按 Id 保留这两条，改名要同步 -->
+        <util:RemoveFolderEx Id="MelodiaOldApp" On="install" Property="MELODIA_OLD_APP" />
+        <util:RemoveFolderEx Id="MelodiaOldRuntime" On="install" Property="MELODIA_OLD_RUNTIME" />
       </Component>
       <Component Win64="yes" Id="CustomUninstallRegistryComponent" Guid="{c8f6e11d-4c37-4d29-9a16-e41b554cd373}">
         <RegistryKey Root="HKCU" Key="Software\Microsoft\Windows\CurrentVersion\Uninstall\Melodia">
@@ -154,6 +157,16 @@
     <!-- 不单独发布，只由 setup.exe 静默安装，目录与范围在 setup.exe 中选择 -->
     <UIRef Id="JpUI"/>
 
+    <!-- 装在自定义目录时，旧版卸载会去默认目录删文件，留下的旧 JAR 又因启动时改过时间被当作用户文件跳过，须强制覆盖 -->
+    <SetProperty Id="REINSTALLMODE" Value="amus" After="JpFindRelatedProducts"
+                 Sequence="execute">NOT Installed</SetProperty>
+    <!-- 改名或移除的旧文件不会被覆盖，装新文件前清空；首次安装的目录里可能有用户自己的同名文件夹，只在升级时清。
+         INSTALLDIR 为空时路径会落到磁盘根目录，不能省掉这个条件 -->
+    <SetProperty Id="MELODIA_OLD_APP" Value="[INSTALLDIR]\app" After="JpFindRelatedProducts"
+                 Sequence="execute">JP_UPGRADABLE_FOUND AND INSTALLDIR AND NOT Installed</SetProperty>
+    <SetProperty Id="MELODIA_OLD_RUNTIME" Value="[INSTALLDIR]\runtime" After="JpFindRelatedProducts"
+                 Sequence="execute">JP_UPGRADABLE_FOUND AND INSTALLDIR AND NOT Installed</SetProperty>
+
     <InstallExecuteSequence>
       <Custom Action="JpSetARPINSTALLLOCATION" After="CostFinalize">Not Installed</Custom>
       <Custom Action="JpSetARPCOMMENTS" After="CostFinalize">Not Installed</Custom>
@@ -175,7 +188,8 @@
       <?ifndef JpAllowDowngrades ?>
       <Custom Action="JpDisallowDowngrade" After="JpFindRelatedProducts">JP_DOWNGRADABLE_FOUND</Custom>
       <?endif?>
-      <RemoveExistingProducts Before="CostInitialize"/>
+      <!-- 与新版安装处于同一事务，失败时能恢复旧版 -->
+      <RemoveExistingProducts After="InstallInitialize"/>
       <Custom Action="JpFindRelatedProducts" After="FindRelatedProducts"/>
     </InstallExecuteSequence>
 

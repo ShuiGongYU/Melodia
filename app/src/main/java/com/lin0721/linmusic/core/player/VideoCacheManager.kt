@@ -4,7 +4,6 @@ import android.content.Context
 import androidx.annotation.OptIn
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.database.StandaloneDatabaseProvider
-import androidx.media3.datasource.cache.LeastRecentlyUsedCacheEvictor
 import androidx.media3.datasource.cache.SimpleCache
 import com.lin0721.linmusic.core.log.AppLogger
 import com.lin0721.linmusic.core.preferences.SettingsPreferences
@@ -17,6 +16,7 @@ private const val VIDEO_CACHE_DIR_NAME = "video_cache"
 @UnstableApi
 object VideoCacheManager {
     private var cache: SimpleCache? = null
+    private var evictor: ResizableLruEvictor? = null
 
     @Synchronized
     fun getCache(
@@ -27,33 +27,22 @@ object VideoCacheManager {
             val appContext = context.applicationContext
             val cacheDir = File(appContext.cacheDir, VIDEO_CACHE_DIR_NAME)
             val databaseProvider = StandaloneDatabaseProvider(appContext)
-            val evictor = LeastRecentlyUsedCacheEvictor(SettingsPreferences.normalizeVideoCacheMaxSize(maxSize))
-            cache = SimpleCache(cacheDir, evictor, databaseProvider)
+            val newEvictor = ResizableLruEvictor(SettingsPreferences.normalizeVideoCacheMaxSize(maxSize))
+            cache = SimpleCache(cacheDir, newEvictor, databaseProvider)
+            evictor = newEvictor
         }
         return cache!!
     }
 
+    // 上限下调后立即淘汰超出部分
     @Synchronized
-    fun recreateCache(context: Context, newMaxSize: Long) {
+    fun updateMaxSize(context: Context, newMaxSize: Long) {
         val normalized = SettingsPreferences.normalizeVideoCacheMaxSize(newMaxSize)
         try {
-            cache?.release()
-            cache = null
-            val newCache = getCache(context, normalized)
-            trimToSize(newCache, normalized)
+            val current = getCache(context, normalized)
+            evictor?.resize(current, normalized)
         } catch (e: Exception) {
-            AppLogger.e(TAG, "视频缓存上限切换重建失败", e)
-        }
-    }
-
-    // 上限下调后主动淘汰超出部分，不必等下次播放时才被 LRU 逐步驱逐
-    private fun trimToSize(cache: SimpleCache, maxSize: Long) {
-        if (cache.cacheSpace <= maxSize) return
-        val spans = cache.keys.flatMap { key -> cache.getCachedSpans(key) }
-            .sortedBy { it.lastTouchTimestamp }
-        for (span in spans) {
-            if (cache.cacheSpace <= maxSize) break
-            runCatching { cache.removeSpan(span) }
+            AppLogger.e(TAG, "调整视频缓存上限失败", e)
         }
     }
 
@@ -71,17 +60,23 @@ object VideoCacheManager {
     }
 
     @Synchronized
-    fun clearCache(context: Context) {
-        try {
-            cache?.release()
+    fun clearCache(context: Context): Boolean = try {
+        val current = cache
+        if (current != null && current.isHealthy()) {
+            current.removeAllResources()
+        } else {
+            // 初始化失败的实例无法再用，连同目录一起重置
+            current?.release()
             cache = null
-            val cacheDir = File(context.applicationContext.cacheDir, VIDEO_CACHE_DIR_NAME)
-            if (cacheDir.exists()) {
-                cacheDir.deleteRecursively()
-            }
-        } catch (e: Exception) {
-            AppLogger.e(TAG, "清除视频缓存失败", e)
+            evictor = null
+            val appContext = context.applicationContext
+            val cacheDir = File(appContext.cacheDir, VIDEO_CACHE_DIR_NAME)
+            SimpleCache.delete(cacheDir, StandaloneDatabaseProvider(appContext))
+            !cacheDir.exists()
         }
+    } catch (e: Exception) {
+        AppLogger.e(TAG, "清除视频缓存失败", e)
+        false
     }
 
     // 供储存空间页展示占用大小，直接读磁盘目录

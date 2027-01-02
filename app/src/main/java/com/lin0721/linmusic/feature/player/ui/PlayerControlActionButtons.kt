@@ -51,6 +51,9 @@ import com.lin0721.linmusic.core.ui.icons.Tune
 @Composable
 fun PlayerActionRow(
     buttons: List<String>,
+    fixed: Boolean,
+    arrangement: Arrangement.Horizontal,
+    iconScale: Float,
     onOutputDeviceClick: () -> Unit,
     onQueueClick: () -> Unit,
     onShareClick: () -> Unit,
@@ -70,19 +73,21 @@ fun PlayerActionRow(
     playbackSpeed: Float = PodcastSpeedPolicy.DEFAULT_SPEED,
     onSpeedClick: (() -> Unit)? = null
 ) {
-    val resolvedButtons = remember(buttons, playerButtonLayout) {
-        PlayerButtonLayout.resolveActionButtons(buttons, playerButtonLayout)
+    val resolvedButtons = remember(buttons, playerButtonLayout, fixed) {
+        PlayerButtonLayout.resolveActionButtons(buttons, playerButtonLayout, fixed)
     }
+    val buttonModifier = Modifier.size(40.dp * iconScale)
+    val iconModifier = Modifier.size(24.dp * iconScale)
     val coreStrings = S.player.core
     val lyricsStrings = S.player.lyrics
     Row(
         modifier = modifier,
-        horizontalArrangement = Arrangement.spacedBy(MelodiaSpacing.xs),
+        horizontalArrangement = arrangement,
         verticalAlignment = Alignment.CenterVertically
     ) {
         resolvedButtons.forEach { button ->
             when (button) {
-                "device" -> MelodiaIconButton(onClick = onOutputDeviceClick) {
+                "device" -> MelodiaIconButton(modifier = buttonModifier, onClick = onOutputDeviceClick) {
                     Icon(
                         when {
                             remoteDeviceName != null -> MelodiaIcons.Computer
@@ -91,43 +96,43 @@ fun PlayerActionRow(
                         },
                         contentDescription = coreStrings.connectDeviceDesc,
                         tint = MelodiaColors.TextSecondary,
-                        modifier = Modifier.size(24.dp)
+                        modifier = iconModifier
                     )
                 }
-                "queue" -> MelodiaIconButton(onClick = onQueueClick) {
-                    Icon(MelodiaIcons.Queue, contentDescription = coreStrings.queueDesc, tint = MelodiaColors.TextSecondary, modifier = Modifier.size(24.dp))
+                "queue" -> MelodiaIconButton(modifier = buttonModifier, onClick = onQueueClick) {
+                    Icon(MelodiaIcons.Queue, contentDescription = coreStrings.queueDesc, tint = MelodiaColors.TextSecondary, modifier = iconModifier)
                 }
-                "share" -> MelodiaIconButton(onClick = onShareClick) {
-                    Icon(MelodiaIcons.Share, contentDescription = coreStrings.shareDesc, tint = MelodiaColors.TextSecondary, modifier = Modifier.size(24.dp))
+                "share" -> MelodiaIconButton(modifier = buttonModifier, onClick = onShareClick) {
+                    Icon(MelodiaIcons.Share, contentDescription = coreStrings.shareDesc, tint = MelodiaColors.TextSecondary, modifier = iconModifier)
                 }
                 "quality" -> if (isPodcast && onSpeedClick != null) {
                     PodcastSpeedButton(speed = playbackSpeed, onClick = onSpeedClick)
                 } else {
                     QualityBadgeText(label = qualityLabel, onClick = onQualityClick)
                 }
-                "more" -> MelodiaIconButton(onClick = onMoreClick) {
-                    Icon(MelodiaIcons.MoreVert, contentDescription = coreStrings.moreDesc, tint = MelodiaColors.TextSecondary, modifier = Modifier.size(24.dp))
+                "more" -> MelodiaIconButton(modifier = buttonModifier, onClick = onMoreClick) {
+                    Icon(MelodiaIcons.MoreVert, contentDescription = coreStrings.moreDesc, tint = MelodiaColors.TextSecondary, modifier = iconModifier)
                 }
-                "sleepTimer" -> MelodiaIconButton(onClick = onSleepTimerClick) {
+                "sleepTimer" -> MelodiaIconButton(modifier = buttonModifier, onClick = onSleepTimerClick) {
                     Icon(
                         MelodiaIcons.Moon,
                         contentDescription = coreStrings.sleepTimerDesc,
                         tint = if (sleepTimerActive) MaterialTheme.colorScheme.primary else MelodiaColors.TextSecondary,
-                        modifier = Modifier.size(24.dp)
+                        modifier = iconModifier
                     )
                 }
-                "comments" -> MelodiaIconButton(onClick = onCommentsClick) {
-                    Icon(MelodiaIcons.Comment, contentDescription = coreStrings.commentsDesc, tint = MelodiaColors.TextSecondary, modifier = Modifier.size(24.dp))
+                "comments" -> MelodiaIconButton(modifier = buttonModifier, onClick = onCommentsClick) {
+                    Icon(MelodiaIcons.Comment, contentDescription = coreStrings.commentsDesc, tint = MelodiaColors.TextSecondary, modifier = iconModifier)
                 }
-                "lyrics" -> MelodiaIconButton(onClick = onLyricsClick) {
-                    Icon(MelodiaIcons.Subtitles, contentDescription = coreStrings.fullscreenLyricsDesc, tint = MelodiaColors.TextSecondary, modifier = Modifier.size(24.dp))
+                "lyrics" -> MelodiaIconButton(modifier = buttonModifier, onClick = onLyricsClick) {
+                    Icon(MelodiaIcons.Subtitles, contentDescription = coreStrings.fullscreenLyricsDesc, tint = MelodiaColors.TextSecondary, modifier = iconModifier)
                 }
-                "lyricsSettings" -> MelodiaIconButton(onClick = onLyricsSettingsClick) {
-                    Icon(MelodiaIcons.Tune, contentDescription = lyricsStrings.lyricSettingsDesc, tint = MelodiaColors.TextSecondary, modifier = Modifier.size(24.dp))
+                "lyricsSettings" -> MelodiaIconButton(modifier = buttonModifier, onClick = onLyricsSettingsClick) {
+                    Icon(MelodiaIcons.Tune, contentDescription = lyricsStrings.lyricSettingsDesc, tint = MelodiaColors.TextSecondary, modifier = iconModifier)
                 }
             }
         }
-        if (isPodcast && onSpeedClick != null && "quality" !in resolvedButtons) {
+        if (!fixed && isPodcast && onSpeedClick != null && "quality" !in resolvedButtons) {
             PodcastSpeedButton(speed = playbackSpeed, onClick = onSpeedClick)
         }
     }

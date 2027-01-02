@@ -523,6 +523,7 @@ private fun ExternalResultEntry(
         title = track.name,
         subtitle = if (track.albumName.isNotBlank()) "${track.artists} · ${track.albumName}" else track.artists,
         highlighted = isCurrent || resolving,
+        isCurrent = isCurrent,
         leading = { hovered ->
             when {
                 resolving -> CircularProgressIndicator(

@@ -1,5 +1,7 @@
 package com.lin0721.linmusic.core.plugin
 
+import com.lin0721.linmusic.core.preferences.PlayerButton
+import com.lin0721.linmusic.core.preferences.PlayerButtonLayout
 import com.lin0721.linmusic.core.ui.skin.PaletteToken
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
@@ -22,6 +24,56 @@ class PlayerLayoutTest {
     private fun json(text: String) = Json.parseToJsonElement(text) as JsonObject
 
     private fun parse(area: PlayerLayoutArea, text: String) = PlayerLayoutParser.parse(area, json(text))
+
+    @Test
+    fun `explicit action buttons are fixed on all versions while layout requires API 1_14`() {
+        fun actions(minor: Int, fields: String): PlayerLayoutNode {
+            val tree = json("""{"type":"column","children":[{"type":"controls"},{"type":"actions",$fields}]}""")
+            val result = PlayerLayoutParser.parse(PlayerLayoutArea.ANDROID_FULL_PLAYER, tree, minor)
+            return (result as PlayerLayoutParseResult.Success).root.children.last()
+        }
+        val fields = """"buttons":["sleepTimer","comments","share"],"fixed":true,"arrange":"spaceBetween","spacing":12,"size":"large" """
+        val row = actions(14, fields)
+        assertTrue(row.fixedActions)
+        assertEquals(listOf("sleepTimer", "comments", "share"), row.buttons)
+        assertEquals(LayoutArrange.SPACE_BETWEEN, row.arrange)
+        assertEquals(12f, row.spacing, 0f)
+        assertEquals(LayoutSize.LARGE, row.size)
+        val legacy = actions(13, fields)
+        assertTrue(legacy.fixedActions)
+        assertNull(legacy.arrange)
+        assertEquals(4f, legacy.spacing, 0f)
+        assertEquals(LayoutSize.MEDIUM, legacy.size)
+        assertEquals(false, actions(14, """"fixed":true""").fixedActions)
+        for (minor in listOf(0, 9, 12, 13, 14)) {
+            assertTrue(actions(minor, """"buttons":["share"]""").fixedActions)
+            assertEquals(false, actions(minor, """"buttons":["share"],"fixed":false""").fixedActions)
+            assertEquals(false, actions(minor, """"spacing":4""").fixedActions)
+            assertEquals(false, actions(minor, """"fixed":false""").fixedActions)
+        }
+        assertEquals(0f, actions(14, """"spacing":0""").spacing, 0f)
+    }
+
+    @Test
+    fun `legacy single action slots stay distinct with customized toolbar`() {
+        val tree = json("""{"type":"column","children":[
+            {"type":"controls"},
+            {"type":"actions","buttons":["sleepTimer"]},
+            {"type":"actions","buttons":["comments"]},
+            {"type":"actions","buttons":["share"]},
+            {"type":"actions"},
+            {"type":"actions","buttons":["share"],"fixed":false}
+        ]}""")
+        val config = PlayerButtonLayout.DEFAULT.copy(actionButtons =
+            PlayerButtonLayout.DEFAULT.actionButtons.map { it.copy(visible = it.item == PlayerButton.QUEUE) })
+        for (area in listOf(PlayerLayoutArea.ANDROID_FULL_PLAYER, PlayerLayoutArea.ANDROID_FULL_PLAYER_WIDE)) {
+            val parsed = PlayerLayoutParser.parse(area, tree, 12) as PlayerLayoutParseResult.Success
+            val rows = parsed.root.children.drop(1).map {
+                PlayerButtonLayout.resolveActionButtons(it.buttons, config, it.fixedActions)
+            }
+            assertEquals(listOf("sleepTimer", "comments", "share", "queue", "queue"), rows.map { it.single() })
+        }
+    }
 
     @Test
     fun `portrait and landscape page and canvas selections are independent`() {

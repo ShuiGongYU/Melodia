@@ -215,7 +215,7 @@ fun AboutSettingsView(viewModel: SettingsViewModel) {
                     subtitle = accountAbout.saveLogLocalSubtitle,
                     onClick = {
                         coroutineScope.launch {
-                            val hasLogs = withContext(Dispatchers.IO) { AppLogger.getLogsSize() > 0L }
+                            val hasLogs = withContext(Dispatchers.IO) { AppLogger.getLogFiles().any { it.length() > 0L } }
                             if (!hasLogs) {
                                 ToastManager.showToast(AppI18n.current.settingsDetail.accountAbout.noDiagnosticLogsToast)
                             } else {
