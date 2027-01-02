@@ -407,7 +407,8 @@ class DesktopSongDownloader(
 
     // 供测试清理时先终止下载任务并等待持久化协程结束
     internal suspend fun shutdown() {
-        jobs.values.toList().forEach { it.cancelAndJoin() }
+        // 任务结束时会自行移除，toList() 在只剩一个时可能取空抛异常
+        jobs.values.forEach { it.cancelAndJoin() }
         val scopeJob = scope.coroutineContext[Job] ?: return
         scopeJob.children.toList().forEach { it.join() }
         scopeJob.cancel()
