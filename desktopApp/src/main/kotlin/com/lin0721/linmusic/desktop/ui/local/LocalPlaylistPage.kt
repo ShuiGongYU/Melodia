@@ -64,8 +64,6 @@ import com.lin0721.linmusic.desktop.ui.components.HoverScrollbarBox
 import com.lin0721.linmusic.desktop.ui.components.LocalUiMotion
 import com.lin0721.linmusic.desktop.ui.components.MenuDivider
 import com.lin0721.linmusic.desktop.ui.components.MenuItem
-import com.lin0721.linmusic.desktop.ui.components.SimpleMenuItem
-import com.lin0721.linmusic.desktop.ui.components.SubMenuItem
 import com.lin0721.linmusic.desktop.ui.components.uiSpring
 import com.lin0721.linmusic.desktop.ui.components.uiTween
 import com.lin0721.linmusic.desktop.ui.palette.FallbackCoverPalette
@@ -73,7 +71,6 @@ import com.lin0721.linmusic.desktop.ui.palette.extractCoverPaletteFromUrl
 import com.lin0721.linmusic.desktop.ui.palette.headerCoverBackground
 import com.lin0721.linmusic.desktop.ui.playlist.ActionIcon
 import com.lin0721.linmusic.desktop.ui.playlist.PlayCircleButton
-import com.lin0721.linmusic.desktop.ui.playlist.PlaylistPill
 import com.lin0721.linmusic.desktop.ui.playlist.PlaylistSearchBox
 import com.lin0721.linmusic.desktop.ui.playlist.PlaylistSortMenu
 import com.lin0721.linmusic.desktop.ui.playlist.PlaylistStickyBar
@@ -92,7 +89,6 @@ import com.lin0721.linmusic.feature.playlist.presentation.formatTotalDuration
 import kotlinx.coroutines.launch
 import java.io.File
 import com.lin0721.linmusic.core.ui.icons.MelodiaIcons
-import com.lin0721.linmusic.core.ui.icons.MusicNote
 import com.lin0721.linmusic.core.ui.icons.Queue
 import com.lin0721.linmusic.core.ui.icons.Shuffle
 import com.lin0721.linmusic.core.ui.icons.Delete
@@ -101,8 +97,6 @@ import com.lin0721.linmusic.core.ui.icons.MoreHoriz
 import com.lin0721.linmusic.core.ui.icons.PushPin
 import com.lin0721.linmusic.core.ui.icons.Refresh
 import com.lin0721.linmusic.core.ui.icons.Upload
-import com.lin0721.linmusic.core.ui.icons.FolderOff
-import com.lin0721.linmusic.core.ui.icons.NewFolder
 
 private const val HERO_DARKEN_FRACTION = 0.35f
 private const val STICKY_BAR_ANIMATION_MS = 200
@@ -133,7 +127,11 @@ fun LocalPlaylistPage(
         return
     }
     val library by repository.data.collectAsState()
-    val folders = remember(library, playlistId) { library.playlists.firstOrNull { it.id == playlistId }?.folders.orEmpty() }
+    val librarySources by repository.librarySources.collectAsState()
+    val isAllTracks = playlistId == LOCAL_ALL_TRACKS_ID
+    val folders = remember(library, librarySources, playlistId, isAllTracks) {
+        if (isAllTracks) librarySources.folders else library.playlists.firstOrNull { it.id == playlistId }?.folders.orEmpty()
+    }
     val tracks by remember(playlistId) { repository.tracksOf(playlistId) }
         .collectAsState(initial = remember(playlistId) { repository.currentTracks(playlistId) })
     val scanState by repository.scanState.collectAsState()
@@ -156,6 +154,7 @@ fun LocalPlaylistPage(
     val rows = remember(tracks) { tracks.map { LocalTrackRowModel(it.toDisplayTrack(repository.coverUri(it)), it) } }
     val shown = remember(rows, query, order) { filterAndSortLocalRows(rows, query, order) }
     val isEditableUserPlaylist = playlistId > 0L && !summary.isSystem
+    val canEditSources = isEditableUserPlaylist || isAllTracks
     val isThisContext = playContext == actions.playContext(playlistId)
     val isShuffleActive = playMode == PlayMode.SHUFFLE
 
@@ -177,9 +176,22 @@ fun LocalPlaylistPage(
             }
         }
     }
-    val addFolder: () -> Unit = { scope.launch { pickMusicFolder()?.let { repository.addFolder(playlistId, it) } } }
+    val addFolder: () -> Unit = {
+        scope.launch {
+            pickMusicFolder()?.let { folder ->
+                if (isAllTracks) repository.addLibraryFolder(folder) else repository.addFolder(playlistId, folder)
+            }
+        }
+    }
     val addFiles: () -> Unit = {
-        scope.launch { pickAudioFiles().takeIf { it.isNotEmpty() }?.let { repository.addFiles(playlistId, it) } }
+        scope.launch {
+            pickAudioFiles().takeIf { it.isNotEmpty() }?.let { files ->
+                if (isAllTracks) repository.addLibraryFiles(files) else repository.addFiles(playlistId, files)
+            }
+        }
+    }
+    val removeFolder: (String) -> Unit = { folder ->
+        if (isAllTracks) repository.removeLibraryFolder(folder) else repository.removeFolder(playlistId, folder)
     }
 
     var heroBase by remember(playlistId) { mutableStateOf(FallbackCoverPalette.base) }
@@ -237,7 +249,7 @@ fun LocalPlaylistPage(
                             onUploadAll = { uploadFiles(cloud, navigator, shown.map { File(it.track.path) }) },
                             onAddFolder = addFolder,
                             onAddFiles = addFiles,
-                            onRemoveFolder = { repository.removeFolder(playlistId, it) },
+                            onRemoveFolder = removeFolder,
                             onRescan = repository::rescan,
                             onTogglePin = { repository.setPinned(playlistId, !summary.isPinned) },
                             onRename = { renaming = true },
@@ -249,14 +261,12 @@ fun LocalPlaylistPage(
                             order = if (key == PlaylistSortKey.CUSTOM) PlaylistSortOrder() else PlaylistSortOrder(key, true)
                         }
                     }
-                    if (isEditableUserPlaylist) {
-                        Row(
-                            Modifier.padding(start = HeaderPadding, end = HeaderPadding, bottom = 12.dp),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            PlaylistPill(MelodiaIcons.NewFolder, S.desktop.addFolderMenuAction, addFolder)
-                            PlaylistPill(MelodiaIcons.MusicNote, S.social.listenTogether.addSongsAction, addFiles)
-                        }
+                    if (canEditSources) {
+                        LocalSourcePills(
+                            onAddFolder = addFolder,
+                            onAddFiles = addFiles,
+                            modifier = Modifier.padding(start = HeaderPadding, end = HeaderPadding, bottom = 12.dp)
+                        )
                     }
                     (scanState as? LocalScanState.Scanning)?.let { scanning ->
                         Row(
@@ -444,6 +454,7 @@ private fun LocalPlaylistMoreMenu(
 ) {
     var expanded by remember { mutableStateOf(false) }
     val isEditableUserPlaylist = !summary.isBuiltin && !summary.isSystem
+    val canEditSources = isEditableUserPlaylist || summary.id == LOCAL_ALL_TRACKS_ID
     Box {
         ActionIcon(MelodiaIcons.MoreHoriz, S.playlist.moreDesc) { expanded = true }
         DesktopMenu(expanded = expanded, onDismiss = { expanded = false }) {
@@ -455,25 +466,16 @@ private fun LocalPlaylistMoreMenu(
                 expanded = false
                 onUploadAll()
             })
+            if (canEditSources) {
+                LocalSourceMenuItems(
+                    folders = folders,
+                    onAddFolder = onAddFolder,
+                    onAddFiles = onAddFiles,
+                    onRemoveFolder = onRemoveFolder,
+                    onDismiss = { expanded = false }
+                )
+            }
             if (isEditableUserPlaylist) {
-                MenuItem(S.desktop.addFolderMenuAction, icon = MelodiaIcons.NewFolder, onClick = {
-                    expanded = false
-                    onAddFolder()
-                })
-                MenuItem(S.desktop.addAudioFilesMenuAction, icon = MelodiaIcons.MusicNote, onClick = {
-                    expanded = false
-                    onAddFiles()
-                })
-                if (folders.isNotEmpty()) {
-                    SubMenuItem(S.desktop.removeFolder, icon = MelodiaIcons.FolderOff) {
-                        folders.forEach { folder ->
-                            SimpleMenuItem(File(folder).name.ifBlank { folder }, onClick = {
-                                expanded = false
-                                onRemoveFolder(folder)
-                            })
-                        }
-                    }
-                }
                 MenuItem(S.localMusic.renameAction, icon = MelodiaIcons.Edit, onClick = {
                     expanded = false
                     onRename()

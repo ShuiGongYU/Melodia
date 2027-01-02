@@ -1,5 +1,7 @@
 package com.lin0721.linmusic.desktop.ui.local
 
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
@@ -25,9 +27,12 @@ import com.lin0721.linmusic.core.ui.icons.Delete
 import com.lin0721.linmusic.core.ui.icons.Edit
 import com.lin0721.linmusic.core.ui.icons.Favorite
 import com.lin0721.linmusic.core.ui.icons.FavoriteFilled
+import com.lin0721.linmusic.core.ui.icons.FolderOff
 import com.lin0721.linmusic.core.ui.icons.FolderOpen
 import com.lin0721.linmusic.core.ui.icons.Info
 import com.lin0721.linmusic.core.ui.icons.MelodiaIcons
+import com.lin0721.linmusic.core.ui.icons.MusicNote
+import com.lin0721.linmusic.core.ui.icons.NewFolder
 import com.lin0721.linmusic.core.ui.icons.Play
 import com.lin0721.linmusic.core.ui.icons.PlaylistAdd
 import com.lin0721.linmusic.core.ui.icons.Queue
@@ -44,6 +49,7 @@ import com.lin0721.linmusic.desktop.ui.components.SimpleMenuItem
 import com.lin0721.linmusic.desktop.ui.components.SubMenuItem
 import com.lin0721.linmusic.desktop.ui.components.copyTextToClipboard
 import com.lin0721.linmusic.desktop.ui.components.songInfoText
+import com.lin0721.linmusic.desktop.ui.playlist.PlaylistPill
 import com.lin0721.linmusic.desktop.ui.shell.LocalDesktopNavigator
 import com.lin0721.linmusic.desktop.ui.theme.DesktopColors
 import com.lin0721.linmusic.desktop.ui.track.CollectSubmenuContent
@@ -73,6 +79,46 @@ internal fun filterAndSortLocalRows(
     val byId = rows.associateBy { it.display.id }
     return sortTracks(filterTracks(rows.map { it.display }, query), order, emptyMap())
         .mapNotNull { byId[it.id] }
+}
+
+@Composable
+internal fun LocalSourcePills(
+    onAddFolder: () -> Unit,
+    onAddFiles: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Row(modifier = modifier, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        PlaylistPill(MelodiaIcons.NewFolder, S.desktop.addFolderMenuAction, onAddFolder)
+        PlaylistPill(MelodiaIcons.MusicNote, S.social.listenTogether.addSongsAction, onAddFiles)
+    }
+}
+
+@Composable
+internal fun MenuScope.LocalSourceMenuItems(
+    folders: List<String>,
+    onAddFolder: () -> Unit,
+    onAddFiles: () -> Unit,
+    onRemoveFolder: ((String) -> Unit)?,
+    onDismiss: () -> Unit
+) {
+    MenuItem(S.desktop.addFolderMenuAction, icon = MelodiaIcons.NewFolder, onClick = {
+        onDismiss()
+        onAddFolder()
+    })
+    MenuItem(S.desktop.addAudioFilesMenuAction, icon = MelodiaIcons.MusicNote, onClick = {
+        onDismiss()
+        onAddFiles()
+    })
+    if (onRemoveFolder != null && folders.isNotEmpty()) {
+        SubMenuItem(S.desktop.removeFolder, icon = MelodiaIcons.FolderOff) {
+            folders.forEach { folder ->
+                SimpleMenuItem(File(folder).name.ifBlank { folder }, onClick = {
+                    onDismiss()
+                    onRemoveFolder(folder)
+                })
+            }
+        }
+    }
 }
 
 @Composable

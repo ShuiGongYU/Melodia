@@ -87,6 +87,7 @@ import com.lin0721.linmusic.core.localmusic.data.LocalPlaylistRepository
 import com.lin0721.linmusic.core.localmusic.domain.LocalPlaylistTrackResolver
 import com.lin0721.linmusic.core.localmusic.db.LocalMusicDatabase
 import com.lin0721.linmusic.core.localmusic.db.LocalMusicDatabaseFactory
+import com.lin0721.linmusic.desktop.data.local.LocalLibraryPreferences
 import com.lin0721.linmusic.desktop.data.local.LocalLibraryRepository
 import com.lin0721.linmusic.desktop.data.local.LocalScanner
 import com.lin0721.linmusic.desktop.data.local.toDesktopTrack
@@ -417,8 +418,11 @@ val desktopPlatformModule = module {
             coverUriOf = { sharedTrack -> localRepo.coverUri(sharedTrack.toDesktopTrack()) }
         )
     }
+    single { LocalLibraryPreferences(store(LocalLibraryPreferences.STORE_NAME)) }
     // 首帧后按需预热：避免启动 DI 装配期间同步打开 Room 数据库与扫描磁盘
     single {
+        val libraryPrefs = get<LocalLibraryPreferences>()
+        val settingsPreferences = get<SettingsPreferences>()
         LocalLibraryRepository(
             sharedLibrary = get(),
             sharedPlaylists = get(),
@@ -430,7 +434,15 @@ val desktopPlatformModule = module {
             downloadPreferences = get(),
             onlineState = get(),
             scope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
-            legacyJsonFile = DesktopPaths.localLibraryFile
+            legacyJsonFile = DesktopPaths.localLibraryFile,
+            loadFilter = libraryPrefs::loadFilter,
+            saveFilter = libraryPrefs::saveFilter,
+            loadSources = libraryPrefs::loadSources,
+            updateSources = libraryPrefs::updateSources,
+            downloadDirProvider = {
+                settingsPreferences.downloadFolderUri.first()?.takeIf { it.isNotBlank() }?.let(::File)
+                    ?: DesktopPaths.defaultDownloadDir
+            }
         ).also { repository ->
             getOrNull<SongQualityCache>()?.warmIds(
                 repository.data.map { data -> data.tracks.mapNotNullTo(HashSet()) { it.songId } },
