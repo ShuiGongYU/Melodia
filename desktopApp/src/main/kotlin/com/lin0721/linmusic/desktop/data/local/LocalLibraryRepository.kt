@@ -325,7 +325,9 @@ class LocalLibraryRepository(
     fun removeFolder(playlistId: Long, folder: String) {
         scope.launch {
             ready.await()
-            sharedPlaylists.removeFolderSource(playlistId, normalizePath(folder))
+            // 与添加时的写法一致，否则 Windows 上匹配不到
+            sharedPlaylists.removeFolderSource(playlistId, File(folder).invariantSeparatorsPath.trimEnd('/'))
+            rescan()
         }
     }
 
@@ -371,6 +373,7 @@ class LocalLibraryRepository(
         scope.launch {
             ready.await()
             sharedPlaylists.deletePlaylist(playlistId)
+            rescan()
         }
     }
 
@@ -534,23 +537,19 @@ class LocalLibraryRepository(
         val referencedBefore = playlistTrackLocations()
         val librarySourcesBefore = _librarySources.value
         val currentPlaylists = sharedPlaylists.observePlaylists().first()
-        val playlistFolders = currentPlaylists.flatMap { it.folderSources }
-        val libraryFolders = librarySourcesBefore.folders
-        val libraryFiles = librarySourcesBefore.files
-        val manualLocations = currentPlaylists.flatMap { p -> p.tracks.mapNotNull { it.path } }
+        val boundFolders = normalizeUniquePaths(currentPlaylists.flatMap { it.folderSources } + librarySourcesBefore.folders)
+        // 歌单条目直接取自数据库，被过滤隐藏的歌曲也要保留
+        val boundFiles = referencedBefore + librarySourcesBefore.files
         val downloadList = recordsSource.first()
         val downloadMap = downloadList.associateBy { normalizePath(it.mediaStoreUri).lowercase() }
         val downloadDir = downloadDirProvider()?.path?.let(::normalizePath)
         val excluded = sharedLibrary.scanFilter.value.excludedFolders
 
         val existingByPath = existing.associateBy { it.location.lowercase() }
-        val folderPaths = normalizeUniquePaths(playlistFolders + libraryFolders + listOfNotNull(downloadDir))
+        val folderPaths = normalizeUniquePaths(boundFolders + listOfNotNull(downloadDir))
 
-        val (candidateFiles, unavailableFolders, unavailableLibraryFiles) = withContext(ioDispatcher) {
-            // 下载目录没有移除入口，上级还在就当作已被删除
-            val missingDownloadDir = downloadDir?.takeIf { File(it).parentFile?.isDirectory != true }
-            val missingFolders = (libraryFolders + listOfNotNull(missingDownloadDir)).filterNot { File(it).isDirectory }
-            val missingLibraryFiles = HashSet<String>()
+        val unavailableBefore = withContext(ioDispatcher) { findUnavailableSources(boundFolders, downloadDir, boundFiles) }
+        val candidateFiles = withContext(ioDispatcher) {
             val collected = LinkedHashMap<String, File>()
             for (folder in folderPaths) {
                 val root = File(folder)
@@ -563,24 +562,16 @@ class LocalLibraryRepository(
                         collected.putIfAbsent(norm.lowercase(), file)
                     }
             }
-            for (loc in manualLocations) {
-                val file = File(loc)
-                if (file.isFile) collected.putIfAbsent(normalizePath(loc).lowercase(), file)
-            }
-            for (loc in libraryFiles) {
+            for (loc in boundFiles) {
                 val norm = normalizePath(loc)
                 val file = File(norm)
-                if (file.isFile) {
-                    collected.putIfAbsent(norm.lowercase(), file)
-                } else if (file.parentFile?.isDirectory != true) {
-                    missingLibraryFiles += norm.lowercase()
-                }
+                if (file.isFile) collected.putIfAbsent(norm.lowercase(), file)
             }
             for (dl in downloadList) {
                 val file = File(normalizePath(dl.mediaStoreUri))
                 if (file.isFile) collected.putIfAbsent(normalizePath(file.path).lowercase(), file)
             }
-            Triple(collected.values.toList(), missingFolders, missingLibraryFiles)
+            collected.values.toList()
         }
 
         val items = candidateFiles.map { file ->
@@ -602,6 +593,8 @@ class LocalLibraryRepository(
                 _scanState.value = LocalScanState.Scanning(done, total)
             }
         }
+        // 扫描途中硬盘可能被拔出或插上，前后任一时刻不可用都保留
+        val unavailableAfter = withContext(ioDispatcher) { findUnavailableSources(boundFolders, downloadDir, boundFiles) }
         pruneMutex.withLock {
             val newlyReferenced = playlistTrackLocations() - referencedBefore
             val libraryFilesBeforeLower = librarySourcesBefore.files.mapTo(HashSet()) { it.lowercase() }
@@ -611,8 +604,8 @@ class LocalLibraryRepository(
                 val lower = loc.lowercase()
                 val keep = loc in newlyReferenced ||
                     lower in newlyAddedLibraryFiles ||
-                    lower in unavailableLibraryFiles ||
-                    unavailableFolders.any { isUnder(loc, it) }
+                    loc in unavailableBefore ||
+                    loc in unavailableAfter
                 if (keep) null else loc
             }
             sharedLibrary.syncEntries(
@@ -630,6 +623,24 @@ class LocalLibraryRepository(
         }
         _scanState.value = LocalScanState.Idle
         if (onlineState.isOnline() && result.tracks.isNotEmpty()) startAutoMatch()
+    }
+
+    private fun findUnavailableSources(
+        boundFolders: List<String>,
+        downloadDir: String?,
+        boundFiles: Set<String>
+    ): UnavailableSources {
+        // 下载目录没有移除入口，上级还在就当作已被删除
+        val missingDownloadDir = downloadDir?.takeIf { File(it).parentFile?.isDirectory != true }
+        // 固定挂载点卸载后会留下空目录，空文件夹也按离线处理
+        val (present, missing) = (boundFolders + listOfNotNull(missingDownloadDir))
+            .partition { !File(it).list().isNullOrEmpty() }
+        // 所属来源仍在线，说明子目录是真的被删了
+        val online = present + listOfNotNull(downloadDir.takeIf { missingDownloadDir == null })
+        val files = boundFiles.map(::normalizePath).filter { path ->
+            File(path).parentFile?.isDirectory != true && online.none { isUnder(path, it) }
+        }
+        return UnavailableSources(missing, files.mapTo(HashSet()) { it.lowercase() })
     }
 
     private suspend fun playlistTrackLocations(): Set<String> =
@@ -724,6 +735,11 @@ class LocalLibraryRepository(
             }
         }
     }
+}
+
+private class UnavailableSources(private val folders: List<String>, private val files: Set<String>) {
+    operator fun contains(location: String): Boolean =
+        location.lowercase() in files || folders.any { isUnder(location, it) }
 }
 
 internal fun normalizeUniquePaths(paths: List<String>): List<String> =
