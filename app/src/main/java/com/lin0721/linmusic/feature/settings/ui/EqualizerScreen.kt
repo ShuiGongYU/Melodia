@@ -40,7 +40,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -48,7 +50,12 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.lin0721.linmusic.LocalBottomOverlayInset
 import com.lin0721.linmusic.core.i18n.S
+import com.lin0721.linmusic.core.i18n.strings.PlayerAudioStrings
 import com.lin0721.linmusic.core.player.SystemAudioEffectHelper
+import com.lin0721.linmusic.core.player.equalizer.EqImportedProfile
+import com.lin0721.linmusic.core.player.equalizer.EqualizerBand
+import com.lin0721.linmusic.core.player.equalizer.EqualizerBandType
+import com.lin0721.linmusic.core.player.equalizer.EqualizerBands
 import com.lin0721.linmusic.core.player.equalizer.EqualizerCurveMath
 import com.lin0721.linmusic.core.player.equalizer.EqualizerPreset
 import com.lin0721.linmusic.core.player.equalizer.EqualizerPresets
@@ -83,20 +90,33 @@ fun EqualizerSettingsView(
 
     var showDeviceProfilesDialog by remember { mutableStateOf(false) }
     var showSaveDialog by remember { mutableStateOf(false) }
+    var showImportDialog by remember { mutableStateOf(false) }
+    var showFolderDialog by remember { mutableStateOf(false) }
     var renamingPreset by remember { mutableStateOf<EqualizerPreset?>(null) }
     var deletingPreset by remember { mutableStateOf<EqualizerPreset?>(null) }
+    val clipboard = LocalClipboardManager.current
 
     val systemAudioEffectAvailable = remember(context) {
         SystemAudioEffectHelper.isSystemAudioEffectAvailable(context)
     }
 
     val builtinPresets = remember(audio) { EqualizerPresets.builtins() }
-    val chipEntries = remember(state.presetId, builtinPresets, state.customPresets, audio) {
+    // 自定义预设平铺在前，内置预设排在其后；被收纳的预设不进入平铺行，统一收进文件夹
+    val chipEntries = remember(state.presetId, builtinPresets, state.customPresets, state.hiddenPresetIds, state.pinnedPresetIds, audio) {
+        // 被收纳的内置预设默认不进入平铺行；但当前正在使用的内置预设必须保留一个 chip，
+        // 否则选中态会随收纳一起消失，用户无法辨认当前选的是哪一个。
+        val selectedBuiltin = builtinPresets.firstOrNull { it.id == state.presetId }
+        val visibleBuiltins = builtinPresets
+            .filter { it.id in state.pinnedPresetIds }
+            .let { list ->
+                if (selectedBuiltin != null && list.none { it.id == selectedBuiltin.id }) list + selectedBuiltin else list
+            }
+        val visibleCustoms = state.customPresets.filter { it.id !in state.hiddenPresetIds }
         buildList {
-            builtinPresets.forEach { preset ->
+            visibleCustoms.forEach { preset ->
                 add(PresetChipEntry(id = preset.id, label = preset.name, preset = preset))
             }
-            state.customPresets.forEach { preset ->
+            visibleBuiltins.forEach { preset ->
                 add(PresetChipEntry(id = preset.id, label = preset.name, preset = preset))
             }
             // 放在末尾，出现或消失时不挤动前面的预设
@@ -205,9 +225,7 @@ fun EqualizerSettingsView(
                 modifier = Modifier.fillMaxWidth()
             ) {
                 EqualizerCurveEditor(
-                    gains = state.gains,
-                    frequencies = state.frequencies,
-                    qs = state.qs,
+                    bands = state.bands,
                     enabled = state.enabled,
                     curveColor = colorScheme.primary,
                     gridColor = colorScheme.outlineVariant,
@@ -220,6 +238,9 @@ fun EqualizerSettingsView(
                     onGainInput = viewModel::setBandGain,
                     onFrequencyInput = viewModel::setBandFrequency,
                     onQInput = viewModel::setBandQ,
+                    onTypeInput = viewModel::setBandType,
+                    onAddBand = viewModel::addBand,
+                    onRemoveBand = viewModel::removeBand,
                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 14.dp)
                 )
             }
@@ -244,12 +265,40 @@ fun EqualizerSettingsView(
                         modifier = Modifier.animateItem()
                     )
                 }
+                item(key = "preset_folder_action") {
+                    AssistChip(
+                        onClick = { showFolderDialog = true },
+                        enabled = state.enabled,
+                        label = { Text(audio.eqPresetFolderAction, fontSize = 13.sp) },
+                        leadingIcon = { Icon(MelodiaIcons.Library, contentDescription = null, modifier = Modifier.size(16.dp)) },
+                        modifier = Modifier.animateItem()
+                    )
+                }
                 item(key = "save_preset_action") {
                     AssistChip(
                         onClick = { showSaveDialog = true },
                         enabled = state.enabled,
                         label = { Text(audio.eqSaveAsPreset, fontSize = 13.sp) },
                         leadingIcon = { Icon(MelodiaIcons.Plus, contentDescription = null, modifier = Modifier.size(16.dp)) },
+                        modifier = Modifier.animateItem()
+                    )
+                }
+                item(key = "export_action") {
+                    AssistChip(
+                        onClick = {
+                            clipboard.setText(AnnotatedString(viewModel.exportProfileText()))
+                            ToastManager.showToast(audio.eqExportCopied)
+                        },
+                        enabled = state.enabled,
+                        label = { Text(audio.eqExportAction, fontSize = 13.sp) },
+                        modifier = Modifier.animateItem()
+                    )
+                }
+                item(key = "import_action") {
+                    AssistChip(
+                        onClick = { showImportDialog = true },
+                        enabled = state.enabled,
+                        label = { Text(audio.eqImportAction, fontSize = 13.sp) },
                         modifier = Modifier.animateItem()
                     )
                 }
@@ -329,6 +378,21 @@ fun EqualizerSettingsView(
         )
     }
 
+    if (showFolderDialog) {
+        PresetFolderDialog(
+            builtinPresets = builtinPresets,
+            customPresets = state.customPresets,
+            hiddenIds = state.hiddenPresetIds,
+            pinnedIds = state.pinnedPresetIds,
+            onToggleHidden = { preset, hidden -> viewModel.setPresetHidden(preset, hidden) },
+            onApply = { preset ->
+                viewModel.applyPreset(preset.id)
+                showFolderDialog = false
+            },
+            onDismiss = { showFolderDialog = false }
+        )
+    }
+
     if (showSaveDialog) {
         PresetNameDialog(
             title = audio.eqSavePresetTitle,
@@ -341,6 +405,21 @@ fun EqualizerSettingsView(
                 showSaveDialog = false
             },
             onDismiss = { showSaveDialog = false }
+        )
+    }
+
+    if (showImportDialog) {
+        ImportProfileDialog(
+            clipboardText = clipboard.getText()?.text.orEmpty(),
+            existingNames = state.customPresets.map { it.name.trim() },
+            onParse = { raw -> viewModel.parseImport(raw) },
+            onApply = { name, bands ->
+                viewModel.applyImportedProfile(name, bands) { ok ->
+                    ToastManager.showToast(if (ok) audio.eqImportSuccess else audio.eqImportFailed)
+                    if (ok) showImportDialog = false
+                }
+            },
+            onDismiss = { showImportDialog = false }
         )
     }
 
@@ -504,4 +583,350 @@ private fun PresetNameDialog(
         containerColor = colorScheme.surface,
         shape = MaterialTheme.shapes.medium
     )
+}
+
+@Composable
+private fun PresetFolderDialog(
+    builtinPresets: List<EqualizerPreset>,
+    customPresets: List<EqualizerPreset>,
+    hiddenIds: Set<String>,
+    pinnedIds: Set<String>,
+    onToggleHidden: (EqualizerPreset, Boolean) -> Unit,
+    onApply: (EqualizerPreset) -> Unit,
+    onDismiss: () -> Unit
+) {
+    val audio = S.player.audio
+    val colorScheme = MaterialTheme.colorScheme
+
+    fun isHidden(preset: EqualizerPreset): Boolean =
+        if (preset.builtin) preset.id !in pinnedIds else preset.id in hiddenIds
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(audio.eqPresetFolderTitle, color = colorScheme.onSurface, fontWeight = FontWeight.Bold) },
+        text = {
+            Column(
+                modifier = Modifier
+                    .heightIn(max = 360.dp)
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                if (customPresets.isNotEmpty()) {
+                    Text(audio.eqPresetCustomGroup, color = colorScheme.onSurfaceVariant, fontSize = 12.sp)
+                    customPresets.forEach { preset ->
+                        FolderPresetRow(
+                            preset = preset,
+                            hidden = isHidden(preset),
+                            hideLabel = audio.eqPresetHide,
+                            unhideLabel = audio.eqPresetUnhide,
+                            applyLabel = audio.eqConfirmAction,
+                            onToggleHidden = { onToggleHidden(preset, it) },
+                            onApply = { onApply(preset) }
+                        )
+                    }
+                }
+                if (builtinPresets.isNotEmpty()) {
+                    Text(audio.eqPresetBuiltinGroup, color = colorScheme.onSurfaceVariant, fontSize = 12.sp)
+                    builtinPresets.forEach { preset ->
+                        FolderPresetRow(
+                            preset = preset,
+                            hidden = isHidden(preset),
+                            hideLabel = audio.eqPresetHide,
+                            unhideLabel = audio.eqPresetUnhide,
+                            applyLabel = audio.eqConfirmAction,
+                            onToggleHidden = { onToggleHidden(preset, it) },
+                            onApply = { onApply(preset) }
+                        )
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            MelodiaTextButton(onClick = onDismiss) {
+                Text(audio.eqCloseAction, color = colorScheme.onSurface)
+            }
+        },
+        containerColor = colorScheme.surface,
+        shape = MaterialTheme.shapes.medium
+    )
+}
+
+@Composable
+private fun FolderPresetRow(
+    preset: EqualizerPreset,
+    hidden: Boolean,
+    hideLabel: String,
+    unhideLabel: String,
+    applyLabel: String,
+    onToggleHidden: (Boolean) -> Unit,
+    onApply: () -> Unit
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            text = preset.name,
+            color = MaterialTheme.colorScheme.onSurface,
+            fontSize = 14.sp,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f).padding(end = 8.dp)
+        )
+        MelodiaTextButton(onClick = { onToggleHidden(!hidden) }) {
+            Text(if (hidden) unhideLabel else hideLabel, fontSize = 12.sp)
+        }
+        MelodiaTextButton(onClick = onApply) {
+            Text(applyLabel, fontSize = 12.sp)
+        }
+    }
+}
+
+@Composable
+private fun ImportProfileDialog(
+    clipboardText: String,
+    existingNames: List<String>,
+    onParse: (String) -> EqImportedProfile?,
+    onApply: (String, List<EqualizerBand>) -> Unit,
+    onDismiss: () -> Unit
+) {
+    var text by remember { mutableStateOf(clipboardText) }
+    var preview by remember { mutableStateOf<EqImportedProfile?>(null) }
+    var name by remember { mutableStateOf("") }
+    var bands by remember { mutableStateOf<List<EqualizerBand>>(emptyList()) }
+    var parseError by remember { mutableStateOf(false) }
+    var expandedBand by remember { mutableStateOf<Int?>(null) }
+    var overwritePending by remember { mutableStateOf(false) }
+    val audio = S.player.audio
+    val colorScheme = MaterialTheme.colorScheme
+    val trimmedName = name.trim()
+    val isDuplicate = trimmedName.isNotEmpty() && trimmedName in existingNames
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Text(
+                if (preview == null) audio.eqImportTitle else audio.eqImportPreviewTitle,
+                color = colorScheme.onSurface,
+                fontWeight = FontWeight.Bold
+            )
+        },
+        text = {
+            if (preview == null) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    PlaceholderTextField(
+                        value = text,
+                        onValueChange = { text = it; parseError = false },
+                        placeholder = audio.eqImportHint,
+                        singleLine = false,
+                        minLines = 8,
+                        modifier = Modifier.heightIn(max = 320.dp)
+                    )
+                    if (parseError) {
+                        Text(audio.eqImportParseFailed, color = colorScheme.error, fontSize = 12.sp)
+                    }
+                }
+            } else {
+                Column(
+                    modifier = Modifier
+                        .heightIn(max = 360.dp)
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    PlaceholderTextField(
+                        value = name,
+                        onValueChange = { name = it },
+                        placeholder = audio.eqImportNameLabel,
+                        singleLine = true
+                    )
+                    if (preview != null && preview!!.rawCount > EqualizerBands.MAX_BAND_COUNT) {
+                        Text(
+                            text = audio.eqImportTruncatedNote(preview!!.rawCount, EqualizerBands.MAX_BAND_COUNT),
+                            color = colorScheme.tertiary,
+                            fontSize = 12.sp
+                        )
+                    }
+                    bands.forEachIndexed { index, band ->
+                        val expanded = expandedBand == index
+                        Column(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = bandSummary(band, bandTypeLabel(band.type, audio)),
+                                    color = colorScheme.onSurface,
+                                    fontSize = 13.sp,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f).padding(end = 8.dp)
+                                )
+                                MelodiaTextButton(onClick = { expandedBand = if (expanded) null else index }) {
+                                    Text(if (expanded) audio.eqCloseAction else audio.eqEditAction, fontSize = 12.sp)
+                                }
+                            }
+                            if (expanded) {
+                                BandEditor(
+                                    band = band,
+                                    onChange = { updated ->
+                                        bands = bands.mapIndexed { j, b -> if (j == index) updated else b }
+                                    }
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            if (preview == null) {
+                MelodiaTextButton(
+                    onClick = {
+                        val parsed = runCatching { onParse(text.trim()) }.getOrNull()
+                        if (parsed != null) {
+                            preview = parsed
+                            name = parsed.name
+                            bands = parsed.bands
+                            parseError = false
+                            expandedBand = null
+                        } else {
+                            parseError = true
+                        }
+                    },
+                    enabled = text.isNotBlank(),
+                    colors = ButtonDefaults.textButtonColors(contentColor = colorScheme.primary)
+                ) {
+                    Text(audio.eqImportParseAction, fontWeight = FontWeight.Bold)
+                }
+            } else {
+                MelodiaTextButton(
+                    onClick = {
+                        if (isDuplicate) overwritePending = true else onApply(name, bands)
+                    },
+                    enabled = bands.isNotEmpty(),
+                    colors = ButtonDefaults.textButtonColors(contentColor = colorScheme.primary)
+                ) {
+                    Text(audio.eqImportPreviewApply, fontWeight = FontWeight.Bold)
+                }
+            }
+        },
+        dismissButton = {
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                if (preview != null) {
+                    MelodiaTextButton(onClick = { preview = null }) {
+                        Text(audio.eqCancelAction, color = colorScheme.onSurface)
+                    }
+                }
+                MelodiaTextButton(onClick = onDismiss) {
+                    Text(
+                        if (preview == null) audio.eqCloseAction else audio.eqImportPreviewIgnore,
+                        color = colorScheme.onSurface
+                    )
+                }
+            }
+        },
+        containerColor = colorScheme.surface,
+        shape = MaterialTheme.shapes.medium
+    )
+
+    if (overwritePending) {
+        AlertDialog(
+            onDismissRequest = { overwritePending = false },
+            title = { Text(audio.eqImportTitle, color = colorScheme.onSurface, fontWeight = FontWeight.Bold) },
+            text = { Text(audio.eqImportOverwriteConfirm(trimmedName), color = colorScheme.onSurfaceVariant, fontSize = 14.sp) },
+            confirmButton = {
+                MelodiaTextButton(
+                    onClick = {
+                        overwritePending = false
+                        onApply(name, bands)
+                    },
+                    colors = ButtonDefaults.textButtonColors(contentColor = colorScheme.primary)
+                ) {
+                    Text(audio.eqConfirmAction, fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                MelodiaTextButton(onClick = { overwritePending = false }) {
+                    Text(audio.eqCancelAction, color = colorScheme.onSurface)
+                }
+            },
+            containerColor = colorScheme.surface,
+            shape = MaterialTheme.shapes.medium
+        )
+    }
+}
+
+@Composable
+private fun BandEditor(
+    band: EqualizerBand,
+    onChange: (EqualizerBand) -> Unit
+) {
+    val audio = S.player.audio
+    // 文本状态不绑定取值做 key：逐字输入时若父组件回写会把输入框重置为格式化值，
+    // 导致无法连续输入；失焦/外部切换类型时再由格式化值覆盖。
+    var freqText by remember { mutableStateOf(EqualizerCurveMath.formatFrequencyHz(band.freqHz)) }
+    var qText by remember { mutableStateOf(EqualizerCurveMath.formatQ(band.q)) }
+    var gainText by remember { mutableStateOf(EqualizerCurveMath.formatGainDb(band.gainDb)) }
+
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            PlaceholderTextField(
+                value = freqText,
+                onValueChange = {
+                    freqText = it
+                    EqualizerCurveMath.parseFrequencyInput(it)?.let { f -> onChange(band.copy(freqHz = f)) }
+                },
+                placeholder = audio.eqPlaceholderHz,
+                singleLine = true,
+                modifier = Modifier.weight(1f)
+            )
+            PlaceholderTextField(
+                value = qText,
+                onValueChange = {
+                    qText = it
+                    EqualizerCurveMath.parseQInput(it)?.let { q -> onChange(band.copy(q = q)) }
+                },
+                placeholder = audio.eqPlaceholderQ,
+                singleLine = true,
+                modifier = Modifier.weight(1f)
+            )
+            PlaceholderTextField(
+                value = gainText,
+                onValueChange = {
+                    gainText = it
+                    EqualizerCurveMath.parseGainInput(it)?.let { g -> onChange(band.copy(gainDb = g)) }
+                },
+                placeholder = audio.eqPlaceholderDb,
+                singleLine = true,
+                modifier = Modifier.weight(1f)
+            )
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            EqualizerBandType.entries.forEach { type ->
+                FilterChip(
+                    selected = band.type == type,
+                    onClick = { onChange(band.copy(type = type)) },
+                    label = { Text(bandTypeLabel(type, audio), fontSize = 12.sp) }
+                )
+            }
+        }
+    }
+}
+
+private fun bandSummary(band: EqualizerBand, typeLabel: String): String {
+    val freq = EqualizerCurveMath.formatFrequencyHz(band.freqHz)
+    val q = EqualizerCurveMath.formatQ(band.q)
+    val gain = EqualizerCurveMath.formatGainDb(band.gainDb)
+    return "$typeLabel · $freq Hz · Q $q · $gain dB"
+}
+
+private fun bandTypeLabel(type: EqualizerBandType, audio: PlayerAudioStrings): String = when (type) {
+    EqualizerBandType.LOW_SHELF -> audio.eqBandTypeLowShelf
+    EqualizerBandType.PEAKING -> audio.eqBandTypePeaking
+    EqualizerBandType.HIGH_SHELF -> audio.eqBandTypeHighShelf
 }

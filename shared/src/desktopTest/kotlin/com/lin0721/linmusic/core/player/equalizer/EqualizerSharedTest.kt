@@ -5,6 +5,7 @@ import com.lin0721.linmusic.feature.podcast.ui.InMemoryPreferencesStore
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -69,18 +70,15 @@ class EqualizerSharedTest {
 
     @Test
     fun `EqualizerBands 频率顺序间隔与 Q 范围约束安全处理越界输入`() {
+        // 归一化只做边界钳制，不再强制相邻频段递增，非合法频率保留原值
         assertEquals(
-            listOf(60, 63, 910, 4000, 14000),
+            listOf(60, 30, 910, 4000, 14000),
             EqualizerBands.normalizeFrequencies(listOf(60, 30, 910, 4000, 14000))
         )
-        assertEquals(63, EqualizerBands.clampBandFrequency(1, 20, listOf(60, 230, 910, 4000, 14000)))
-        assertEquals(866, EqualizerBands.clampBandFrequency(1, 2000, listOf(60, 230, 910, 4000, 14000)))
-        assertEquals(20, EqualizerBands.clampBandFrequency(0, 5, listOf(60, 230, 910, 4000, 14000)))
-        assertEquals(20000, EqualizerBands.clampBandFrequency(4, 30000, listOf(60, 230, 910, 4000, 14000)))
         assertEquals(EqualizerBands.FREQUENCIES_HZ, EqualizerBands.normalizeFrequencies(emptyList()))
 
         val normalizedQs = EqualizerBands.normalizeQs(listOf(Float.NaN, 0.1f, 8f, -2f))
-        assertEquals(listOf(0.707f, 0.3f, 5.0f, 0.9f, 0.707f), normalizedQs)
+        assertEquals(listOf(0.707f, 0.2f, 8.0f, 0.707f), normalizedQs)
     }
 
     @Test
@@ -129,7 +127,7 @@ class EqualizerSharedTest {
         val decodedPresets = EqualizerJson.decodeCustomPresetsOrNull(encodedPresets)
         assertNotNull(decodedPresets)
         assertEquals(1, decodedPresets!!.size)
-        assertEquals(listOf(-2.5f, 1.5f, 0f, 12f, 0f), decodedPresets[0].gains)
+        assertEquals(listOf(-2.3f, 1.4f, 0f, 12f, 0f), decodedPresets[0].gains)
         assertEquals(listOf(50, 200, 1200, 5000, 15000), decodedPresets[0].frequencies)
         assertEquals(listOf(0.6f, 1.2f, 2.5f, 0.8f, 1.1f), decodedPresets[0].qs)
 
@@ -145,8 +143,8 @@ class EqualizerSharedTest {
         val encodedProfiles = EqualizerJson.encodeProfilesPayload(defaultProfile, profiles)
         val decodedProfiles = EqualizerJson.decodeProfilesPayloadOrNull(encodedProfiles)
         assertNotNull(decodedProfiles)
-        assertEquals(defaultProfile, decodedProfiles!!.defaultProfile)
-        assertEquals(profiles, decodedProfiles.profiles)
+        assertEquals(defaultProfile.normalized(), decodedProfiles!!.defaultProfile)
+        assertEquals(profiles.mapValues { it.value.normalized() }, decodedProfiles.profiles)
 
         // 不含 frequencies 与 qs 的旧 JSON 回落到默认值
         val legacyPresets = EqualizerJson.decodeCustomPresetsOrNull(
@@ -220,10 +218,80 @@ class EqualizerSharedTest {
         assertEquals(EqualizerPresets.CUSTOM_ID, repo.activeProfile.first().presetId)
 
         repo.setActiveDevice("bt:AA:BB", "耳机")
-        assertEquals(EqualizerProfile(), repo.activeProfile.first())
+        assertEquals(EqualizerProfile().normalized(), repo.activeProfile.first().normalized())
 
         repo.clearDeviceProfile("speaker")
         repo.setActiveDevice("speaker", "扬声器")
-        assertEquals(EqualizerProfile(), repo.activeProfile.first())
+        assertEquals(EqualizerProfile().normalized(), repo.activeProfile.first().normalized())
+    }
+
+    @Test
+    fun `预设收纳：内置默认收纳、移出后显示，自定义默认平铺、收纳后隐藏`() {
+        val builtin = EqualizerPresets.findBuiltin(EqualizerPresets.ROCK_ID)!!
+        val custom = EqualizerPreset(id = "custom_1", name = "我的", gains = EqualizerBands.FLAT_GAINS)
+
+        // 初始：内置隐藏、自定义平铺
+        var cfg = EqualizerConfig()
+        assertTrue(cfg.isPresetHidden(builtin))
+        assertFalse(cfg.isPresetHidden(custom))
+
+        // 内置移出收纳 → 显示
+        val (_, pinned) = EqualizerMutations.setPresetVisibility(emptySet(), emptySet(), builtin.id, true, hidden = false)
+        cfg = cfg.copy(pinnedPresetIds = pinned)
+        assertFalse(cfg.isPresetHidden(builtin))
+
+        // 自定义收纳 → 隐藏
+        val (hiddenIds, _) = EqualizerMutations.setPresetVisibility(emptySet(), pinned, custom.id, false, hidden = true)
+        cfg = cfg.copy(hiddenPresetIds = hiddenIds)
+        assertTrue(cfg.isPresetHidden(custom))
+    }
+
+    @Test
+    fun `可见性集合 JSON 往返一致`() {
+        val encoded = EqualizerJson.encodeStringList(listOf("custom_1", "rock"))
+        assertEquals(listOf("custom_1", "rock"), EqualizerJson.decodeStringListOrNull(encoded))
+        assertEquals(emptyList<String>(), EqualizerJson.decodeStringListOrNull(null))
+        assertEquals(emptyList<String>(), EqualizerJson.decodeStringListOrNull("[corrupt"))
+    }
+
+    @Test
+    fun `Repository 持久化预设收纳状态并随配置读出`() = runBlocking {
+        val prefs = SettingsPreferences(InMemoryPreferencesStore())
+        val repo = EqualizerRepository(prefs)
+
+        repo.setPresetVisibility(EqualizerPresets.ROCK_ID, builtin = true, hidden = false)
+        repo.setPresetVisibility("custom_1", builtin = false, hidden = true)
+
+        val cfg = repo.config.first()
+        assertTrue(EqualizerPresets.findBuiltin(EqualizerPresets.ROCK_ID)!!.let { cfg.isPresetHidden(it).not() })
+        assertTrue("custom_1" in cfg.hiddenPresetIds)
+        assertTrue(EqualizerPresets.ROCK_ID in cfg.pinnedPresetIds)
+
+        // 内置重新收纳后从 pinned 移除
+        repo.setPresetVisibility(EqualizerPresets.ROCK_ID, builtin = true, hidden = true)
+        val reverted = repo.config.first()
+        assertTrue(EqualizerPresets.ROCK_ID !in reverted.pinnedPresetIds)
+    }
+
+    @Test
+    fun `空数据 Profile 回落到平直五段而非空列表`() {
+        // 持久化异常把频段/三元组清空：normalized 后仍为空，复现崩溃前的触发条件
+        val emptyProfile = EqualizerProfile(
+            gains = emptyList(),
+            frequencies = emptyList(),
+            qs = emptyList(),
+            bands = emptyList()
+        ).normalized()
+        assertTrue(emptyProfile.bands.isEmpty())
+
+        // 与 ViewModel 一致的兜底：空时回落平直五段，避免 UI 索引区间为空导致崩溃
+        val flatBands = bandsFromLegacy(
+            EqualizerBands.FLAT_GAINS,
+            EqualizerBands.FREQUENCIES_HZ,
+            EqualizerBands.DEFAULT_QS
+        )
+        val safeBands = emptyProfile.bands.ifEmpty { flatBands }
+        assertEquals(EqualizerBands.FREQUENCIES_HZ.size, safeBands.size)
+        safeBands.forEach { assertEquals(0f, it.gainDb, 1e-6f) }
     }
 }

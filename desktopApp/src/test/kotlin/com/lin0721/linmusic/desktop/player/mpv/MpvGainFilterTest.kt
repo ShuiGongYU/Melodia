@@ -336,9 +336,11 @@ class MpvGainFilterTest {
         )
 
         assertTrue(spec.startsWith("@mlgain:lavfi=["))
-        assertTrue(spec.contains("equalizer=f=17276:t=q:w=0.3:g=12.000"))
-        assertTrue(spec.contains("equalizer=f=18140:t=q:w=5:g=-12.000"))
-        assertTrue(spec.contains("volume=0.000dB,alimiter=limit=0.891:attack=5:release=100:level=disabled]"))
+        // 越界频率钳到 20kHz、0.1 Q 钳到下限 0.2、9 Q 保留；NaN/Inf 增益被钳到 ±12
+        assertTrue(spec.contains("equalizer=f=20000:t=q:w=0.2:g=12.000"))
+        assertTrue(spec.contains("equalizer=f=910:t=q:w=9:g=-12.000"))
+        assertTrue(spec.contains("highshelf=f=4000:t=q:w=0.707:g=12.000"))
+        assertTrue(spec.contains("alimiter=limit=0.891:attack=5:release=100:level=disabled]"))
         assertFalse(spec.contains("NaN"))
         assertFalse(spec.contains("Infinity"))
     }

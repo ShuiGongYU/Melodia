@@ -79,11 +79,15 @@ internal fun EqualizerDialog(
 
     val builtinPresets = remember(audio) { EqualizerPresets.builtins() }
     val chipEntries = remember(state.presetId, builtinPresets, state.customPresets, audio) {
+        // 桌面端没有预设收纳入口：内置与自定义预设全部平铺展示，收纳/隐藏状态只在 Android 侧生效。
+        // 桌面端不依据 hiddenPresetIds 隐藏自定义预设，避免被收纳的档位在桌面永久不可达。
+        val visibleBuiltins = builtinPresets
+        val visibleCustoms = state.customPresets
         buildList {
-            builtinPresets.forEach { preset ->
+            visibleCustoms.forEach { preset ->
                 add(DesktopPresetChipEntry(id = preset.id, label = preset.name, preset = preset))
             }
-            state.customPresets.forEach { preset ->
+            visibleBuiltins.forEach { preset ->
                 add(DesktopPresetChipEntry(id = preset.id, label = preset.name, preset = preset))
             }
             // 放在末尾，出现或消失时不挤动前面的预设
@@ -175,9 +179,7 @@ internal fun EqualizerDialog(
                 .padding(horizontal = 10.dp, vertical = 12.dp)
         ) {
             EqualizerCurveEditor(
-                gains = state.gains,
-                frequencies = state.frequencies,
-                qs = state.qs,
+                bands = state.bands,
                 enabled = state.enabled,
                 curveColor = DesktopColors.Accent,
                 gridColor = DesktopColors.Divider,
@@ -189,7 +191,10 @@ internal fun EqualizerDialog(
                 onDragEnd = viewModel::onDragEnd,
                 onGainInput = viewModel::setBandGain,
                 onFrequencyInput = viewModel::setBandFrequency,
-                onQInput = viewModel::setBandQ
+                onQInput = viewModel::setBandQ,
+                onTypeInput = viewModel::setBandType,
+                onAddBand = viewModel::addBand,
+                onRemoveBand = viewModel::removeBand
             )
         }
 
