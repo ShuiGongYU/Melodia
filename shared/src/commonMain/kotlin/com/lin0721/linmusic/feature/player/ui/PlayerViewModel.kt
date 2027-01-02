@@ -572,6 +572,13 @@ class PlayerViewModel(
     val floorState: StateFlow<com.lin0721.linmusic.core.comment.domain.CommentFloorState> = commentsController.floorState
     val commentTargetVersion: StateFlow<Int> = commentsController.targetVersion
 
+    // 当前评论所属的歌曲，看评论期间切歌后与正在播放的不同
+    private val _commentTrack = MutableStateFlow<QueueItem?>(null)
+    val commentTrack: StateFlow<QueueItem?> = _commentTrack.asStateFlow()
+
+    // 评论列表与楼层可能同时打开，按数量计
+    private val commentHolds = MutableStateFlow(0)
+
     val userProfile = userPreferences.userProfile.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5000),
@@ -932,12 +939,18 @@ class PlayerViewModel(
                                 launch { loadSongDetail(songId) }
                                 launch { loadSongWiki(songId) }
                                 launch { loadChorus(songId) }
-                                launch { commentsController.load("R_SO_4_$songId") }
+                                launch {
+                                    awaitCommentsReleased()
+                                    _commentTrack.value = currentItem
+                                    commentsController.load("R_SO_4_$songId")
+                                }
                             } else if (platformEnabled && platformCommentRouter != null) {
                                 launch {
+                                    awaitCommentsReleased()
                                     val qqSongId = external
                                         ?.takeIf { currentItem!!.effectivePlatform == MusicPlatform.QQ }
                                         ?.let { qqSongIdResolver.resolve(it) }
+                                    _commentTrack.value = currentItem
                                     commentsController.loadTarget(
                                         CommentTarget.TrackTarget(
                                             trackId = currentItem!!.effectiveTrackId,
@@ -949,7 +962,12 @@ class PlayerViewModel(
                                     )
                                 }
                             } else if (external != null) {
-                                launch { commentsController.load(qqSongThreadId(qqSongIdResolver.resolve(external) ?: 0L)) }
+                                launch {
+                                    awaitCommentsReleased()
+                                    val threadId = qqSongThreadId(qqSongIdResolver.resolve(external) ?: 0L)
+                                    _commentTrack.value = currentItem
+                                    commentsController.load(threadId)
+                                }
                             }
                             if (platformEnabled) {
                                 when (routedPlatform) {
@@ -1369,6 +1387,15 @@ class PlayerViewModel(
             }
         }
         _songDetailState.update { it.copy(isArtistAlbumsLoading = false) }
+    }
+
+    // 看评论期间切歌不换评论，全部松开后再加载正在播放的歌曲
+    fun holdComments() = commentHolds.update { it + 1 }
+
+    fun releaseComments() = commentHolds.update { (it - 1).coerceAtLeast(0) }
+
+    private suspend fun awaitCommentsReleased() {
+        commentHolds.first { it == 0 }
     }
 
     fun retryComments() {

@@ -10,6 +10,8 @@ import androidx.lifecycle.viewmodel.CreationExtras
 import com.lin0721.linmusic.core.auth.UserPreferences
 import com.lin0721.linmusic.core.auth.UserProfile
 import com.lin0721.linmusic.core.comment.data.CommentRepository
+import com.lin0721.linmusic.core.comment.data.CommentSortType
+import com.lin0721.linmusic.core.comment.data.CommentsV2Data
 import com.lin0721.linmusic.core.download.SongDownloader
 import com.lin0721.linmusic.core.model.Track
 import com.lin0721.linmusic.core.model.Artist
@@ -332,6 +334,64 @@ class PlayerDynamicCoverTest {
         assertEquals(listOf(1L), vm.songDetailState.value.similarArtists.map { it.id })
         assertFalse(vm.songDetailState.value.isArtistAlbumsLoading)
         assertFalse(vm.songDetailState.value.isSimilarArtistsLoading)
+    }
+
+    @Test
+    fun `看评论期间切歌不换评论且全部关闭后只加载正在播放的歌曲`() = runTest(scheduler) {
+        val settings = SettingsPreferences(testStore("settings_comments.preferences_pb"))
+        val userPrefs = UserPreferences(testStore("user_comments.preferences_pb"))
+        val controller = FakeController()
+        val requested = mutableListOf<String>()
+        val commentRepo = object : CommentRepository by unsupportedProxy<CommentRepository>() {
+            override fun getCommentsV2(
+                threadId: String,
+                pageNo: Int,
+                pageSize: Int,
+                cursor: String,
+                sortType: CommentSortType
+            ): Flow<Result<CommentsV2Data>> {
+                requested += threadId
+                return flowOf(Result.success(CommentsV2Data()))
+            }
+        }
+        val vm = createViewModel(settings, userPrefs, controller, unsupportedProxy<PlayerRepository>(), commentRepo = commentRepo)
+        fun song(id: Long) = QueueItem(id, "Song$id", "Artist", "")
+
+        controller.play(song(1L))
+        advanceUntilIdle()
+        assertEquals(listOf("R_SO_4_1"), requested)
+        assertEquals("Song1", vm.commentTrack.value?.title)
+        val version = vm.commentTargetVersion.value
+
+        // 列表与楼层同时打开
+        vm.holdComments()
+        vm.holdComments()
+        controller.play(song(2L))
+        advanceUntilIdle()
+        controller.play(song(3L))
+        advanceUntilIdle()
+        vm.releaseComments()
+        advanceUntilIdle()
+        assertEquals(3L, vm.songDetailState.value.songId)
+        assertEquals(listOf("R_SO_4_1"), requested)
+        assertEquals("Song1", vm.commentTrack.value?.title)
+        assertEquals(version, vm.commentTargetVersion.value)
+
+        vm.releaseComments()
+        advanceUntilIdle()
+        assertEquals(listOf("R_SO_4_1", "R_SO_4_3"), requested)
+        assertEquals("Song3", vm.commentTrack.value?.title)
+        assertEquals(version + 1, vm.commentTargetVersion.value)
+
+        // 切走又切回原曲，关闭后沿用已有评论
+        vm.holdComments()
+        controller.play(song(4L))
+        advanceUntilIdle()
+        controller.play(song(3L))
+        advanceUntilIdle()
+        vm.releaseComments()
+        advanceUntilIdle()
+        assertEquals(listOf("R_SO_4_1", "R_SO_4_3"), requested)
     }
 
     @Test
@@ -941,7 +1001,8 @@ class PlayerDynamicCoverTest {
         controller: PlaybackController,
         playerRepo: PlayerRepository,
         lyricsResolverOverride: LyricsResolver? = null,
-        artistRepo: ArtistRepository = unsupportedProxy<ArtistRepository>()
+        artistRepo: ArtistRepository = unsupportedProxy<ArtistRepository>(),
+        commentRepo: CommentRepository = unsupportedProxy<CommentRepository>()
     ): PlayerViewModel {
         val likeRepo = FakeSongLikeRepository()
         val resourceProvider = testResourceProvider
@@ -984,7 +1045,7 @@ class PlayerDynamicCoverTest {
                 playerRepository = playerRepo,
                 playbackRepository = playbackRepo,
                 artistRepository = artistRepo,
-                commentRepository = unsupportedProxy<CommentRepository>(),
+                commentRepository = commentRepo,
                 songLikeRepository = likeRepo,
                 songCollectDelegate = collectDelegate,
                 playerManager = controller,

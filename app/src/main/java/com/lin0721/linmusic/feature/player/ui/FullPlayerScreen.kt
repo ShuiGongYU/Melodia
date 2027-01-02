@@ -44,8 +44,6 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.gestures.scrollBy
-import com.lin0721.linmusic.LocalOpenSongComments
-import com.lin0721.linmusic.core.comment.domain.SongCommentRequests
 import com.lin0721.linmusic.core.comment.domain.CommentComposerState
 import com.lin0721.linmusic.core.comment.domain.CommentFloorState
 import com.lin0721.linmusic.core.comment.ui.CommentFloorScreen
@@ -753,16 +751,12 @@ private fun FullPlayerScreenContent(
     // 未匹配云端的本地歌曲只有负数占位 id，没有可复制的链接；播客同样不生成歌曲链接
     // 切歌瞬间 currentQueueItem 可能先于 currentTrack 更新，按 mediaId 匹配避免链接错配
     val currentTrackSongId = currentTrack.mediaId.toLongOrNull()
-    val playerSelection = SongCommentRequests.selectPlayerTrack(currentTrack.mediaId, currentQueueItem, queue, podcast.isPodcast)
-    val matchedQueueItem = playerSelection.matchedQueueItem
-    val isCurrentPodcast = playerSelection.isCurrentPodcast
-    val openSongComments = LocalOpenSongComments.current
-    // 阅读目标来自点击时看到的曲目；播放器中的评论预览仍跟随播放队列。
-    val openVisibleSongComments: () -> Unit = {
-        playerSelection.openComments(
-            openSong = openSongComments,
-            openLegacy = { overlays.showCommentsSheet = true }
-        )
+    val matchedQueueItem = currentQueueItem?.takeIf { it.songId.toString() == currentTrack.mediaId }
+        ?: currentTrackSongId?.let { id -> queue.firstOrNull { it.songId == id } }
+    val isCurrentPodcast = if (matchedQueueItem != null) {
+        matchedQueueItem.radioId > 0L || (currentQueueItem?.songId == matchedQueueItem.songId && podcast.isPodcast)
+    } else {
+        podcast.isPodcast
     }
     val aiGuideTrack = matchedQueueItem?.toAiGuideTrack()?.takeIf { !isCurrentPodcast }
     val aiGuideAvailable = aiGuideConfig.isConfigured && aiGuideTrack != null
@@ -1088,7 +1082,7 @@ private fun FullPlayerScreenContent(
             lyricsCoverColors = lyricsCoverColors,
             sleepTimerActive = sleepTimerRemaining > 0L,
             onSleepTimerClick = { overlays.showTimerSheet = true },
-            onCommentsClick = openVisibleSongComments,
+            onCommentsClick = { overlays.showCommentsSheet = true },
             personalFmMode = personalFmMode,
             onPersonalFmModeClick = if (canSwitchFmMode) ({ overlays.showPersonalFmModeSheet = true }) else null,
             onTrashFm = viewModel::trashCurrentFmSong,
@@ -1411,7 +1405,7 @@ private fun FullPlayerScreenContent(
                         onToggleIntelligence = viewModel.playerManager::toggleIntelligence,
                         sleepTimerActive = sleepTimerRemaining > 0L,
                         onSleepTimerClick = { overlays.showTimerSheet = true },
-                        onCommentsClick = openVisibleSongComments,
+                        onCommentsClick = { overlays.showCommentsSheet = true },
                         onLyricsClick = { openFullScreenLyrics(false) },
                         onDislikeNotSupported = onDislikeNotSupported,
                         dynamicCoverProgressProvider = { dynamicCoverProgress.value },
@@ -1466,7 +1460,7 @@ private fun FullPlayerScreenContent(
                             isLyricsFullScreen = false
                             onOpenAiGuideSettings()
                         },
-                        onCommentsClick = openVisibleSongComments,
+                        onCommentsClick = { overlays.showCommentsSheet = true },
                         onRetryComments = viewModel::retryComments,
                         onFollowArtistClick = { artistId -> viewModel.toggleArtistFollow(artistId) },
                         onArtistClick = cardArtistClick,
@@ -1706,6 +1700,7 @@ private fun FullPlayerScreenContent(
         )
 
         FullPlayerCommentOverlays(
+            isPlayerOpen = isPlayerOpen,
             showCommentsSheet = overlays.showCommentsSheet,
             showCommentFloor = overlays.showCommentFloor,
             commentsState = commentsState,
@@ -2838,6 +2833,7 @@ private fun FullPlayerSheetsHost(
 
 @Composable
 private fun FullPlayerCommentOverlays(
+    isPlayerOpen: Boolean,
     showCommentsSheet: Boolean,
     showCommentFloor: Boolean,
     commentsState: CommentsState,
@@ -2854,6 +2850,7 @@ private fun FullPlayerCommentOverlays(
     onOpenFloor: (CommentItem) -> Unit,
     onCloseFloor: () -> Unit
 ) {
+    val commentTrack by viewModel.commentTrack.collectAsStateWithLifecycle()
     val commentSuccess = commentsState as? CommentsState.Success
     val commentPlatform = commentSuccess?.platform ?: MusicPlatform.NETEASE
     val currentCommentUserId = commentViewerId(commentPlatform, neteaseUserId, platformAccounts)
@@ -2870,6 +2867,7 @@ private fun FullPlayerCommentOverlays(
                 .fillMaxSize()
                 .backDismissPreview(commentsBackDismissState, TransformOrigin(0.5f, 1f))
         ) {
+            HoldCommentsWhile(isPlayerOpen, viewModel)
             CommentFullScreen(
                 commentsState = commentsState,
                 currentUserId = currentCommentUserId,
@@ -2893,7 +2891,9 @@ private fun FullPlayerCommentOverlays(
                 },
                 onRequireLogin = requireCommentLogin,
                 onLoadMore = viewModel::loadMoreComments,
-                onRetry = { viewModel.retryComments() }
+                onRetry = { viewModel.retryComments() },
+                songTitle = commentTrack?.title,
+                songArtist = commentTrack?.artist
             )
         }
     }
@@ -2908,6 +2908,7 @@ private fun FullPlayerCommentOverlays(
                 .fillMaxSize()
                 .backDismissPreview(commentFloorBackDismissState, TransformOrigin(0.5f, 1f))
         ) {
+            HoldCommentsWhile(isPlayerOpen, viewModel)
             CommentFloorScreen(
                 floorState = floorState,
                 commentsState = commentSuccess,
@@ -2926,6 +2927,15 @@ private fun FullPlayerCommentOverlays(
                 isLikeClickable = commentSuccess?.canLike ?: true
             )
         }
+    }
+}
+
+// 放在评论页内容里，退场动画播完才松开，避免关闭时闪成下一首的评论
+@Composable
+private fun HoldCommentsWhile(isPlayerOpen: Boolean, viewModel: PlayerViewModel) {
+    DisposableEffect(isPlayerOpen, viewModel) {
+        if (isPlayerOpen) viewModel.holdComments()
+        onDispose { if (isPlayerOpen) viewModel.releaseComments() }
     }
 }
 
