@@ -827,6 +827,7 @@ internal val ZhCnSettingsDetailStrings: SettingsDetailStrings = object : Setting
             AiGuideProvider.ZHIPU -> "智谱"
             AiGuideProvider.SILICONFLOW -> "硅基流动"
             AiGuideProvider.OPENAI -> "OpenAI"
+            AiGuideProvider.AIAPI_NETWORK -> "AI API (aiapi.network)"
             AiGuideProvider.CUSTOM -> "自定义"
         }
 

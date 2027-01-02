@@ -15,7 +15,7 @@ fun aiGuideWebSearchSupport(provider: AiGuideProvider, model: String): AiGuideWe
         AiGuideWebSearchSupport.UNSUPPORTED_MODEL
     }
     AiGuideProvider.QWEN, AiGuideProvider.ZHIPU, AiGuideProvider.KIMI -> AiGuideWebSearchSupport.SUPPORTED
-    AiGuideProvider.SILICONFLOW, AiGuideProvider.OPENAI, AiGuideProvider.CUSTOM ->
+    AiGuideProvider.SILICONFLOW, AiGuideProvider.OPENAI, AiGuideProvider.AIAPI_NETWORK, AiGuideProvider.CUSTOM ->
         AiGuideWebSearchSupport.UNSUPPORTED_PROVIDER
 }
 

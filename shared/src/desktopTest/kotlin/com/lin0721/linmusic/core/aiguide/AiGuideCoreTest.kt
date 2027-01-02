@@ -279,6 +279,10 @@ class AiGuideCoreTest {
             AiGuideProvider.OPENAI,
             AiGuideProvider.fromBaseUrl("https://api.openai.com/v1/")
         )
+        assertEquals(
+            AiGuideProvider.AIAPI_NETWORK,
+            AiGuideProvider.fromBaseUrl("https://api.aiapi.network/v1/chat/completions")
+        )
         assertEquals(AiGuideProvider.CUSTOM, AiGuideProvider.fromBaseUrl("https://my-proxy.example.com/v1"))
         assertEquals(AiGuideProvider.CUSTOM, AiGuideProvider.fromBaseUrl("   "))
     }

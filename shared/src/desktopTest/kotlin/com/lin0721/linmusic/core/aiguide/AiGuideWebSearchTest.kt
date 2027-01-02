@@ -92,6 +92,7 @@ class AiGuideWebSearchTest {
                 AiGuideProvider.DEEPSEEK,
                 AiGuideProvider.OPENAI,
                 AiGuideProvider.SILICONFLOW,
+                AiGuideProvider.AIAPI_NETWORK,
                 AiGuideProvider.CUSTOM,
                 AiGuideProvider.KIMI
             )

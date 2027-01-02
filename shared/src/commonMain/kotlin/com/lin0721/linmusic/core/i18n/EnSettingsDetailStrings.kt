@@ -853,6 +853,7 @@ internal val EnSettingsDetailStrings: SettingsDetailStrings = object : SettingsD
             AiGuideProvider.ZHIPU -> "Zhipu"
             AiGuideProvider.SILICONFLOW -> "SiliconFlow"
             AiGuideProvider.OPENAI -> "OpenAI"
+            AiGuideProvider.AIAPI_NETWORK -> "AI API (aiapi.network)"
             AiGuideProvider.CUSTOM -> "Custom"
         }
 

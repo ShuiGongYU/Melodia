@@ -7,6 +7,7 @@ enum class AiGuideProvider(val id: String, val baseUrl: String) {
     ZHIPU("zhipu", "https://open.bigmodel.cn/api/paas/v4"),
     SILICONFLOW("siliconflow", "https://api.siliconflow.cn/v1"),
     OPENAI("openai", "https://api.openai.com/v1"),
+    AIAPI_NETWORK("aiapi-network", "https://api.aiapi.network/v1"),
     CUSTOM("custom", "");
 
     // Ollama 等本地服务没有 Key
