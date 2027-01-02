@@ -1,9 +1,6 @@
 package com.lin0721.linmusic.core.player.equalizer
 
 import kotlin.math.abs
-import kotlin.math.ceil
-import kotlin.math.floor
-import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
 
@@ -13,20 +10,20 @@ enum class EqualizerBandType {
     HIGH_SHELF
 }
 
-// 五段均衡器频段、频率、Q 与增益约束常量
+// 均衡器频段、频率、Q 与增益约束常量
 object EqualizerBands {
+    // 旧版固定五段；PEQ 最多支持的频段数
     const val BAND_COUNT = 5
+    const val MAX_BAND_COUNT = 10
     const val MIN_GAIN_DB = -12f
     const val MAX_GAIN_DB = 12f
-    const val GAIN_STEP_DB = 0.5f
 
     const val MIN_FREQ_HZ = 20
     const val MAX_FREQ_HZ = 20_000
-    const val FREQ_NEIGHBOR_RATIO = 1.05
 
-    const val MIN_Q = 0.3f
-    const val MAX_Q = 5.0f
-    const val DEFAULT_PEAKING_Q = 0.9f
+    const val MIN_Q = 0.2f
+    const val MAX_Q = 20.0f
+    const val DEFAULT_PEAKING_Q = 0.71f
     const val DEFAULT_SHELF_Q = 0.707f
     const val NYQUIST_RATIO = 0.45
 
@@ -40,78 +37,58 @@ object EqualizerBands {
     )
     val FLAT_GAINS: List<Float> = List(BAND_COUNT) { 0f }
 
-    // 预留给上下邻居最小比例间隔后的各频段绝对边界
-    private val MIN_BAND_FREQS: IntArray = IntArray(BAND_COUNT).apply {
-        this[0] = MIN_FREQ_HZ
-        for (i in 1 until BAND_COUNT) {
-            this[i] = minNextFreq(this[i - 1])
-        }
-    }
-
-    private val MAX_BAND_FREQS: IntArray = IntArray(BAND_COUNT).apply {
-        this[BAND_COUNT - 1] = MAX_FREQ_HZ
-        for (i in BAND_COUNT - 2 downTo 0) {
-            this[i] = maxPrevFreq(this[i + 1])
-        }
-    }
-
-    fun bandType(index: Int): EqualizerBandType = when (index) {
-        0 -> EqualizerBandType.LOW_SHELF
-        BAND_COUNT - 1 -> EqualizerBandType.HIGH_SHELF
+    // 位置兜底类型：首段低架、末段高架、其余峰值；PEQ 每段类型以 bands 自带为准
+    fun bandType(index: Int, count: Int): EqualizerBandType = when {
+        index == 0 -> EqualizerBandType.LOW_SHELF
+        count > 0 && index == count - 1 -> EqualizerBandType.HIGH_SHELF
         else -> EqualizerBandType.PEAKING
     }
 
-    fun defaultQForBand(index: Int): Float = when (bandType(index)) {
+    fun bandType(index: Int): EqualizerBandType = bandType(index, BAND_COUNT)
+
+    fun defaultQForType(type: EqualizerBandType): Float = when (type) {
         EqualizerBandType.LOW_SHELF, EqualizerBandType.HIGH_SHELF -> DEFAULT_SHELF_Q
         EqualizerBandType.PEAKING -> DEFAULT_PEAKING_Q
     }
 
+    fun defaultQForBand(index: Int, count: Int): Float = defaultQForType(bandType(index, count))
+
+    fun defaultQForBand(index: Int): Float = defaultQForBand(index, BAND_COUNT)
+
     fun sanitizeGain(gainDb: Float): Float {
         if (!gainDb.isFinite()) return 0f
         val clamped = gainDb.coerceIn(MIN_GAIN_DB, MAX_GAIN_DB)
-        val stepped = (clamped / GAIN_STEP_DB).roundToInt() * GAIN_STEP_DB
+        // 保留两位小数，不再按固定步进吸附，允许 0.81 这类精细增益
+        val stepped = (clamped * 100f).roundToInt() / 100f
         return if (abs(stepped) < 1e-4f) 0f else stepped
     }
 
     fun normalizeGains(gains: List<Float>): List<Float> =
-        List(BAND_COUNT) { index -> sanitizeGain(gains.getOrElse(index) { 0f }) }
+        if (gains.isEmpty()) FLAT_GAINS else gains.map { sanitizeGain(it) }
 
-    fun sanitizeQ(q: Float, bandIndex: Int = 1): Float {
-        if (!q.isFinite() || q <= 0f) return defaultQForBand(bandIndex)
+    fun sanitizeQ(q: Float, bandIndex: Int = 1): Float = sanitizeQForType(q, bandType(bandIndex))
+
+    fun sanitizeQForType(q: Float, type: EqualizerBandType): Float {
+        if (!q.isFinite() || q <= 0f) return defaultQForType(type)
         val clamped = q.coerceIn(MIN_Q, MAX_Q)
         // 保留三位小数以精确维持 0.707 默认架形 Q
         return (clamped * 1000f).roundToInt() / 1000f
     }
 
-    fun normalizeQs(qs: List<Float>): List<Float> =
-        List(BAND_COUNT) { index -> sanitizeQ(qs.getOrElse(index) { defaultQForBand(index) }, index) }
+    fun normalizeQs(qs: List<Float>, types: List<EqualizerBandType> = emptyList()): List<Float> =
+        if (qs.isEmpty()) DEFAULT_QS else qs.mapIndexed { index, q ->
+            sanitizeQForType(q, types.getOrElse(index) { bandType(index, qs.size) })
+        }
 
     fun normalizeFrequencies(frequencies: List<Int>): List<Int> {
-        val result = IntArray(BAND_COUNT) { index ->
-            val raw = frequencies.getOrElse(index) { FREQUENCIES_HZ[index] }
-            val safe = if (raw > 0) raw else FREQUENCIES_HZ[index]
-            safe.coerceIn(MIN_BAND_FREQS[index], MAX_BAND_FREQS[index])
+        val count = frequencies.size.coerceAtMost(MAX_BAND_COUNT)
+        if (count == 0) return FREQUENCIES_HZ
+        // 只做 20Hz–20kHz 边界钳制，不强制相邻频段递增，也不按频率重排；段顺序固定。
+        return List(count) { index ->
+            val raw = frequencies.getOrElse(index) { FREQUENCIES_HZ.getOrElse(index) { 1000 } }
+            val safe = if (raw > 0) raw else FREQUENCIES_HZ.getOrElse(index) { 1000 }
+            safe.coerceIn(MIN_FREQ_HZ, MAX_FREQ_HZ)
         }
-        for (i in 1 until BAND_COUNT) {
-            result[i] = max(result[i], minNextFreq(result[i - 1])).coerceAtMost(MAX_BAND_FREQS[i])
-        }
-        return result.toList()
-    }
-
-    fun clampBandFrequency(
-        bandIndex: Int,
-        rawFreqHz: Int,
-        currentFrequencies: List<Int> = FREQUENCIES_HZ
-    ): Int {
-        if (bandIndex !in 0 until BAND_COUNT) return rawFreqHz.coerceIn(MIN_FREQ_HZ, MAX_FREQ_HZ)
-        val normalized = normalizeFrequencies(currentFrequencies)
-        val lower = if (bandIndex == 0) MIN_FREQ_HZ else minNextFreq(normalized[bandIndex - 1])
-        val upper = if (bandIndex == BAND_COUNT - 1) {
-            MAX_FREQ_HZ
-        } else {
-            maxPrevFreq(normalized[bandIndex + 1]).coerceAtLeast(lower)
-        }
-        return rawFreqHz.coerceIn(lower, upper)
     }
 
     fun isFlat(gains: List<Float>): Boolean =
@@ -122,10 +99,4 @@ object EqualizerBands {
         if (sampleRate <= 0) return nominalHz
         return min(nominalHz, sampleRate * NYQUIST_RATIO)
     }
-
-    private fun minNextFreq(prevHz: Int): Int =
-        max(prevHz + 1, ceil(prevHz * FREQ_NEIGHBOR_RATIO - 1e-9).toInt())
-
-    private fun maxPrevFreq(nextHz: Int): Int =
-        min(nextHz - 1, floor(nextHz / FREQ_NEIGHBOR_RATIO + 1e-9).toInt())
 }

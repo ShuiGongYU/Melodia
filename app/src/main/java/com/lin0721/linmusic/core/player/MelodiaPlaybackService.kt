@@ -514,13 +514,14 @@ class MelodiaPlaybackService : MediaSessionService() {
         serviceScope.launch {
             var firstSync = true
             combine(equalizerRepository.config, equalizerRepository.activeDeviceKey) { cfg, key ->
-                cfg.enabled to cfg.profileForDevice(key)
+                cfg.enabled to cfg.profileForDevice(key).normalized()
             }.distinctUntilChanged().collect { (enabled, profile) ->
                 equalizerState.update(
                     enabled = enabled,
                     gains = profile.gains,
                     frequencies = profile.frequencies,
                     qs = profile.qs,
+                    types = profile.bands.map { it.type },
                     snap = firstSync
                 )
                 firstSync = false

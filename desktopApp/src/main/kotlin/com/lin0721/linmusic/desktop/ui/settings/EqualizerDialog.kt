@@ -175,9 +175,7 @@ internal fun EqualizerDialog(
                 .padding(horizontal = 10.dp, vertical = 12.dp)
         ) {
             EqualizerCurveEditor(
-                gains = state.gains,
-                frequencies = state.frequencies,
-                qs = state.qs,
+                bands = state.bands,
                 enabled = state.enabled,
                 curveColor = DesktopColors.Accent,
                 gridColor = DesktopColors.Divider,
@@ -189,7 +187,10 @@ internal fun EqualizerDialog(
                 onDragEnd = viewModel::onDragEnd,
                 onGainInput = viewModel::setBandGain,
                 onFrequencyInput = viewModel::setBandFrequency,
-                onQInput = viewModel::setBandQ
+                onQInput = viewModel::setBandQ,
+                onTypeInput = viewModel::setBandType,
+                onAddBand = viewModel::addBand,
+                onRemoveBand = viewModel::removeBand
             )
         }
 

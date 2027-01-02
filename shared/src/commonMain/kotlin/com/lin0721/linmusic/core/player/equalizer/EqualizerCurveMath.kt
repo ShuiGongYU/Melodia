@@ -12,6 +12,7 @@ object EqualizerCurveMath {
     const val MAX_FREQ_HZ = 20_000.0
     const val Y_RANGE_DB = 15f
     const val CURVE_STEPS = 160
+    private const val RESPONSE_SAMPLE_RATE = 48_000
 
     val GRID_LINES_DB: List<Float> = listOf(12f, 6f, -6f, -12f)
 
@@ -64,6 +65,19 @@ object EqualizerCurveMath {
         val next = snapGain(newGain)
         if (prev == next) return false
         return (prev != 0f && next == 0f) || (prev < 0f && next > 0f) || (prev > 0f && next < 0f)
+    }
+
+    // 按真实双二阶叠加响应采样整体频响（dB），PEQ 曲线使用
+    fun sampleResponseCurve(
+        bands: List<EqualizerBand>,
+        steps: Int = CURVE_STEPS
+    ): List<Pair<Double, Float>> {
+        val coeffs = EqualizerPreamp.bandCoeffs(normalizeBandList(bands), RESPONSE_SAMPLE_RATE)
+        val safeSteps = steps.coerceAtLeast(2)
+        return List(safeSteps + 1) { k ->
+            val freq = MIN_FREQ_HZ * (MAX_FREQ_HZ / MIN_FREQ_HZ).pow(k.toDouble() / safeSteps)
+            freq to EqualizerPreamp.responseDb(coeffs, freq, RESPONSE_SAMPLE_RATE).toFloat()
+        }
     }
 
     // 单调三次样条穿过各频点，两端水平延伸；单调性保证曲线不越过相邻节点
@@ -154,11 +168,13 @@ object EqualizerCurveMath {
     }
 
     fun formatGainDb(gainDb: Float): String {
-        val tenths = (gainDb * 10f).roundToInt()
-        if (tenths == 0) return "0.0"
-        val sign = if (tenths > 0) "+" else "-"
-        val absTenths = abs(tenths)
-        return "$sign${absTenths / 10}.${absTenths % 10}"
+        val hundredths = (gainDb * 100f).roundToInt()
+        if (hundredths == 0) return "0.00"
+        val sign = if (hundredths > 0) "+" else "-"
+        val absH = abs(hundredths)
+        val whole = absH / 100
+        val frac = absH % 100
+        return "$sign$whole.${if (frac < 10) "0$frac" else frac}"
     }
 
     // 解析频率输入，支持 "1.2k"、"1200"、"1200Hz"、"1.2 kHz"；无法解析返回 null
@@ -232,12 +248,13 @@ object EqualizerCurveMath {
         .replace('。', '.')
 
     private fun sanitizeSplineFrequencies(frequencies: List<Float>): DoubleArray {
-        val result = DoubleArray(EqualizerBands.BAND_COUNT) { index ->
-            val raw = frequencies.getOrElse(index) { EqualizerBands.FREQUENCIES_HZ[index].toFloat() }.toDouble()
-            val safe = if (raw.isFinite() && raw > 0.0) raw else EqualizerBands.FREQUENCIES_HZ[index].toDouble()
+        val count = frequencies.size.coerceAtLeast(1)
+        val result = DoubleArray(count) { index ->
+            val raw = frequencies.getOrElse(index) { EqualizerBands.FREQUENCIES_HZ.getOrElse(index) { 1000 }.toFloat() }.toDouble()
+            val safe = if (raw.isFinite() && raw > 0.0) raw else EqualizerBands.FREQUENCIES_HZ.getOrElse(index) { 1000 }.toDouble()
             safe.coerceIn(MIN_FREQ_HZ, MAX_FREQ_HZ)
         }
-        for (i in 1 until EqualizerBands.BAND_COUNT) {
+        for (i in 1 until count) {
             if (result[i] <= result[i - 1]) {
                 result[i] = (result[i - 1] * 1.001).coerceAtMost(MAX_FREQ_HZ)
             }

@@ -1,0 +1,68 @@
+package com.lin0721.linmusic.core.player.equalizer
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Test
+
+class EqualizerProfileTextTest {
+
+    private val sample = """
+        Pre Amp: -2.00 dB
+        Band 0: 105.0 Hz, Q 0.70, Gain -0.50 dB, Low Shelf
+        Band 1: 40.0 Hz, Q 2.00, Gain -0.80 dB, Peaking
+        Band 2: 90.0 Hz, Q 1.40, Gain -1.20 dB, Peaking
+        Band 3: 180.0 Hz, Q 1.40, Gain -2.00 dB, Peaking
+        Band 4: 375.0 Hz, Q 1.40, Gain -0.70 dB, Peaking
+        Band 5: 750.0 Hz, Q 1.40, Gain 1.50 dB, Peaking
+        Band 6: 1500.0 Hz, Q 1.40, Gain 0.00 dB, Peaking
+        Band 7: 3000.0 Hz, Q 1.40, Gain 1.80 dB, Peaking
+        Band 8: 6000.0 Hz, Q 1.40, Gain 1.70 dB, Peaking
+        Band 9: 10000.0 Hz, Q 2.00, Gain -2.00 dB, Peaking
+    """.trimIndent()
+
+    @Test
+    fun `解析示例文本得到全部频段并钳制类型与数值`() {
+        val parsed = EqualizerProfileText.parse(sample)
+        assertEquals(10, parsed!!.bands.size)
+
+        val first = parsed.bands.first()
+        assertEquals(EqualizerBandType.LOW_SHELF, first.type)
+        assertEquals(105, first.freqHz)
+        assertEquals(0.7f, first.q, 1e-6f)
+        assertEquals(-0.5f, first.gainDb, 1e-6f)
+
+        val last = parsed.bands.last()
+        assertEquals(EqualizerBandType.PEAKING, last.type)
+        assertEquals(10000, last.freqHz)
+        assertEquals(2f, last.q, 1e-6f)
+        assertEquals(-2f, last.gainDb, 1e-6f)
+    }
+
+    @Test
+    fun `解析 Name 行作为预设名`() {
+        val raw = "Name: 我的低音增强\n$sample"
+        val parsed = EqualizerProfileText.parse(raw)
+        assertEquals("我的低音增强", parsed!!.name)
+    }
+
+    @Test
+    fun `format 与 parse 往返保留名字与小数增益`() {
+        val bands = listOf(
+            EqualizerBand(EqualizerBandType.LOW_SHELF, 105, -0.5f, 0.707f),
+            EqualizerBand(EqualizerBandType.PEAKING, 750, 0.81f, 1.4f),
+            EqualizerBand(EqualizerBandType.HIGH_SHELF, 10000, 1.7f, 2f)
+        )
+        val text = EqualizerProfileText.format("我的 EQ", bands)
+        val parsed = EqualizerProfileText.parse(text)!!
+        assertEquals("我的 EQ", parsed.name)
+        assertEquals(3, parsed.bands.size)
+        assertEquals(0.81f, parsed.bands[1].gainDb, 1e-6f)
+        assertEquals(EqualizerBandType.HIGH_SHELF, parsed.bands[2].type)
+    }
+
+    @Test
+    fun `无效文本返回 null`() {
+        assertNull(EqualizerProfileText.parse(""))
+        assertNull(EqualizerProfileText.parse("这里没有任何频段"))
+    }
+}

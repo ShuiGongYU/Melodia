@@ -363,9 +363,9 @@ class SettingsPreferencesTest {
 
         val loaded = settings.eqConfig.first()
         assertEquals(true, loaded.enabled)
-        assertEquals(presets, loaded.customPresets)
-        assertEquals(defaultProfile, loaded.defaultProfile)
-        assertEquals(speakerProfile, loaded.profiles["speaker"])
+        assertEquals(presets.map { it.normalized() }, loaded.customPresets)
+        assertEquals(defaultProfile.normalized(), loaded.defaultProfile)
+        assertEquals(speakerProfile.normalized(), loaded.profiles["speaker"])
 
         // 缺少 frequencies / qs 的旧 JSON 正常读取并回落默认值
         val legacyStore = PreferencesStores.get(File(dir, "legacy-eq.preferences_pb"))

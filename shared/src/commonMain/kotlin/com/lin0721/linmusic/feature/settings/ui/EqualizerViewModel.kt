@@ -3,13 +3,19 @@ package com.lin0721.linmusic.feature.settings.ui
 import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.lin0721.linmusic.core.player.equalizer.EqualizerBand
+import com.lin0721.linmusic.core.player.equalizer.EqualizerBandType
 import com.lin0721.linmusic.core.player.equalizer.EqualizerBands
 import com.lin0721.linmusic.core.player.equalizer.EqualizerCurveMath
+import com.lin0721.linmusic.core.player.equalizer.EqImportedProfile
 import com.lin0721.linmusic.core.player.equalizer.EqualizerPreamp
 import com.lin0721.linmusic.core.player.equalizer.EqualizerPreset
 import com.lin0721.linmusic.core.player.equalizer.EqualizerPresets
 import com.lin0721.linmusic.core.player.equalizer.EqualizerProfile
+import com.lin0721.linmusic.core.player.equalizer.EqualizerProfileText
 import com.lin0721.linmusic.core.player.equalizer.EqualizerRepository
+import com.lin0721.linmusic.core.player.equalizer.bandsFromLegacy
+import com.lin0721.linmusic.core.i18n.AppI18n
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -28,9 +34,12 @@ data class EqualizerUiState(
     val gains: List<Float> = EqualizerBands.FLAT_GAINS,
     val frequencies: List<Int> = EqualizerBands.FREQUENCIES_HZ,
     val qs: List<Float> = EqualizerBands.DEFAULT_QS,
+    val bands: List<EqualizerBand> = bandsFromLegacy(EqualizerBands.FLAT_GAINS, EqualizerBands.FREQUENCIES_HZ, EqualizerBands.DEFAULT_QS),
     val customPresets: List<EqualizerPreset> = emptyList(),
     val savedDeviceProfiles: Map<String, EqualizerProfile> = emptyMap(),
     val isDragging: Boolean = false,
+    val hiddenPresetIds: Set<String> = emptySet(),
+    val pinnedPresetIds: Set<String> = emptySet(),
     // 刚由"自定义"保存出的预设，界面沿用自定义 Chip 的位置原地换名
     val chipHandoffPresetId: String? = null
 ) {
@@ -38,7 +47,7 @@ data class EqualizerUiState(
         get() = activeDeviceKey?.startsWith("usbx:") == true
 
     val preampDb: Float
-        get() = EqualizerPreamp.preampDb(gains, frequencies, qs)
+        get() = EqualizerPreamp.preampDb(bands)
 }
 
 class EqualizerViewModel(
@@ -59,9 +68,19 @@ class EqualizerViewModel(
         repository.activeDeviceName,
         dragGains
     ) { config, deviceKey, deviceName, previewGains ->
-        val profile = config.profileForDevice(deviceKey)
+        val profile = config.profileForDevice(deviceKey).normalized()
         val effectiveGains = previewGains ?: profile.gains
         val effectivePresetId = if (previewGains != null) EqualizerPresets.CUSTOM_ID else profile.presetId
+        // 持久化异常数据可能把频段/三元组清空；UI 层必须拿到非空列表，避免索引区间为空导致崩溃
+        val flatBands = bandsFromLegacy(
+            EqualizerBands.FLAT_GAINS,
+            EqualizerBands.FREQUENCIES_HZ,
+            EqualizerBands.DEFAULT_QS
+        )
+        val safeBands = profile.bands.ifEmpty { flatBands }
+        val safeGains = effectiveGains.ifEmpty { EqualizerBands.FLAT_GAINS }
+        val safeFrequencies = profile.frequencies.ifEmpty { EqualizerBands.FREQUENCIES_HZ }
+        val safeQs = profile.qs.ifEmpty { EqualizerBands.DEFAULT_QS }
         val previous = lastEmittedState
         val handoffId = when {
             previous == null -> null
@@ -76,12 +95,15 @@ class EqualizerViewModel(
             activeDeviceKey = deviceKey,
             activeDeviceName = deviceName,
             presetId = effectivePresetId,
-            gains = effectiveGains,
-            frequencies = profile.frequencies,
-            qs = profile.qs,
+            gains = safeGains,
+            frequencies = safeFrequencies,
+            qs = safeQs,
+            bands = safeBands,
             customPresets = config.customPresets,
             savedDeviceProfiles = config.profiles,
             isDragging = previewGains != null,
+            hiddenPresetIds = config.hiddenPresetIds,
+            pinnedPresetIds = config.pinnedPresetIds,
             chipHandoffPresetId = handoffId
         ).also { lastEmittedState = it }
     }.stateIn(
@@ -105,12 +127,18 @@ class EqualizerViewModel(
         }
     }
 
+    fun setPresetHidden(preset: EqualizerPreset, hidden: Boolean) {
+        viewModelScope.launch {
+            repository.setPresetVisibility(preset.id, preset.builtin, hidden)
+        }
+    }
+
     fun resetFlat() {
         applyPreset(EqualizerPresets.FLAT_ID)
     }
 
     fun onDragGain(bandIndex: Int, rawGainDb: Float) {
-        if (bandIndex !in 0 until EqualizerBands.BAND_COUNT) return
+        if (bandIndex !in uiState.value.bands.indices) return
         val current = dragGains.value ?: uiState.value.gains
         val snapped = EqualizerCurveMath.snapGain(rawGainDb)
         if (current.getOrNull(bandIndex) == snapped && dragGains.value != null) return
@@ -154,7 +182,7 @@ class EqualizerViewModel(
     }
 
     fun setBandGain(bandIndex: Int, gainDb: Float) {
-        if (bandIndex !in 0 until EqualizerBands.BAND_COUNT || !gainDb.isFinite()) return
+        if (bandIndex !in uiState.value.bands.indices || !gainDb.isFinite()) return
         throttleJob?.cancel()
         dirtyAfterLastWrite = false
         dragGains.value = null
@@ -166,7 +194,7 @@ class EqualizerViewModel(
     }
 
     fun setBandFrequency(bandIndex: Int, freqHz: Int) {
-        if (bandIndex !in 0 until EqualizerBands.BAND_COUNT) return
+        if (bandIndex !in uiState.value.bands.indices) return
         throttleJob?.cancel()
         dirtyAfterLastWrite = false
         dragGains.value = null
@@ -177,7 +205,7 @@ class EqualizerViewModel(
     }
 
     fun setBandQ(bandIndex: Int, q: Float) {
-        if (bandIndex !in 0 until EqualizerBands.BAND_COUNT || !q.isFinite()) return
+        if (bandIndex !in uiState.value.bands.indices || !q.isFinite()) return
         throttleJob?.cancel()
         dirtyAfterLastWrite = false
         dragGains.value = null
@@ -187,6 +215,32 @@ class EqualizerViewModel(
         }
     }
 
+    fun setBandType(bandIndex: Int, type: EqualizerBandType) {
+        if (bandIndex !in uiState.value.bands.indices) return
+        throttleJob?.cancel()
+        dirtyAfterLastWrite = false
+        dragGains.value = null
+        val deviceKey = repository.activeDeviceKey.value
+        viewModelScope.launch {
+            repository.setBandType(bandIndex, type, deviceKey)
+        }
+    }
+
+    fun addBand() {
+        throttleJob?.cancel()
+        dirtyAfterLastWrite = false
+        dragGains.value = null
+        viewModelScope.launch { repository.addBand() }
+    }
+
+    fun removeBand(bandIndex: Int) {
+        if (bandIndex !in uiState.value.bands.indices) return
+        throttleJob?.cancel()
+        dirtyAfterLastWrite = false
+        dragGains.value = null
+        viewModelScope.launch { repository.removeBand(bandIndex) }
+    }
+
     fun saveCustomPreset(name: String) {
         val currentState = uiState.value
         viewModelScope.launch {
@@ -194,9 +248,41 @@ class EqualizerViewModel(
                 name = name,
                 gains = currentState.gains,
                 frequencies = currentState.frequencies,
-                qs = currentState.qs
+                qs = currentState.qs,
+                bands = currentState.bands
             )
             if (created != null) dragGains.value = null
+        }
+    }
+
+    // 导出当前频段为带名字的文本配置；未命名的自定义预设沿用导入兜底名
+    fun exportProfileText(): String {
+        val currentState = uiState.value
+        val fallbackName = AppI18n.current.player.audio.eqProfileDefaultName
+        val presetName = currentState.customPresets.firstOrNull { it.id == currentState.presetId }?.name.orEmpty()
+            .ifBlank { fallbackName }
+        return EqualizerProfileText.format(presetName, currentState.bands)
+    }
+
+    // 解析粘贴文本，返回预览草稿；识别不到有效频段返回 null
+    fun parseImport(raw: String): EqImportedProfile? = EqualizerProfileText.parse(raw)
+
+    // 把预览确认后的草稿存为命名预设并应用；同名自定义预设覆盖其内容
+    fun applyImportedProfile(name: String, bands: List<EqualizerBand>, onDone: (Boolean) -> Unit) {
+        val defaultName = AppI18n.current.player.audio.eqProfileDefaultName
+        val cleanName = name.trim().ifBlank { defaultName }
+        val existingId = uiState.value.customPresets.firstOrNull { it.name.trim() == cleanName.trim() }?.id
+        viewModelScope.launch {
+            val created = repository.saveCustomPreset(
+                name = cleanName,
+                gains = bands.map { it.gainDb },
+                frequencies = bands.map { it.freqHz },
+                qs = bands.map { it.q },
+                bands = bands,
+                existingId = existingId
+            )
+            if (created != null) dragGains.value = null
+            onDone(created != null)
         }
     }
 

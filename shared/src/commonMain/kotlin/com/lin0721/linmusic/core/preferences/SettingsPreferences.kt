@@ -241,6 +241,8 @@ class SettingsPreferences(
         private val KEY_EQ_ENABLED = booleanPreferencesKey("eq_enabled")
         private val KEY_EQ_CUSTOM_PRESETS = stringPreferencesKey("eq_custom_presets")
         private val KEY_EQ_PROFILES = stringPreferencesKey("eq_profiles")
+        private val KEY_EQ_HIDDEN_PRESETS = stringPreferencesKey("eq_hidden_presets")
+        private val KEY_EQ_PINNED_PRESETS = stringPreferencesKey("eq_pinned_presets")
         private val KEY_SEARCH_DEFAULT_KEYWORD_ENABLED = booleanPreferencesKey("search_default_keyword_enabled")
         private val KEY_HOT_SEARCH_ENABLED = booleanPreferencesKey("hot_search_enabled")
         private val KEY_PLAYLIST_TAGS_ENABLED = booleanPreferencesKey("playlist_tags_enabled")
@@ -1838,7 +1840,9 @@ class SettingsPreferences(
         RawEqualizerConfig(
             enabled = prefs[KEY_EQ_ENABLED] ?: false,
             customPresetsJson = prefs[KEY_EQ_CUSTOM_PRESETS],
-            profilesJson = prefs[KEY_EQ_PROFILES]
+            profilesJson = prefs[KEY_EQ_PROFILES],
+            hiddenJson = prefs[KEY_EQ_HIDDEN_PRESETS],
+            pinnedJson = prefs[KEY_EQ_PINNED_PRESETS]
         )
     }.distinctUntilChanged().map { raw ->
         val customPresets = raw.customPresetsJson?.let { json ->
@@ -1855,14 +1859,18 @@ class SettingsPreferences(
             enabled = raw.enabled,
             customPresets = customPresets,
             profiles = payload.profiles,
-            defaultProfile = payload.defaultProfile
+            defaultProfile = payload.defaultProfile,
+            hiddenPresetIds = EqualizerJson.decodeStringListOrNull(raw.hiddenJson).toSet(),
+            pinnedPresetIds = EqualizerJson.decodeStringListOrNull(raw.pinnedJson).toSet()
         )
     }
 
     private data class RawEqualizerConfig(
         val enabled: Boolean,
         val customPresetsJson: String?,
-        val profilesJson: String?
+        val profilesJson: String?,
+        val hiddenJson: String?,
+        val pinnedJson: String?
     )
 
     suspend fun saveEqEnabled(enabled: Boolean) {
@@ -1886,6 +1894,21 @@ class SettingsPreferences(
         profiles: Map<String, EqualizerProfile>
     ) {
         dataStore.edit { prefs -> writeEqProfiles(prefs, defaultProfile, profiles) }
+    }
+
+    suspend fun saveEqPresetVisibility(hiddenIds: Set<String>, pinnedIds: Set<String>) {
+        dataStore.edit { prefs ->
+            if (hiddenIds.isEmpty()) {
+                prefs.remove(KEY_EQ_HIDDEN_PRESETS)
+            } else {
+                prefs[KEY_EQ_HIDDEN_PRESETS] = EqualizerJson.encodeStringList(hiddenIds)
+            }
+            if (pinnedIds.isEmpty()) {
+                prefs.remove(KEY_EQ_PINNED_PRESETS)
+            } else {
+                prefs[KEY_EQ_PINNED_PRESETS] = EqualizerJson.encodeStringList(pinnedIds)
+            }
+        }
     }
 
     // 预设与设备配置同一次写入，界面不会观察到中间态

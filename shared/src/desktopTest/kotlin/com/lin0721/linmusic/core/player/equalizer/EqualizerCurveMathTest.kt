@@ -38,11 +38,12 @@ class EqualizerCurveMathTest {
     }
 
     @Test
-    fun `snapGain 吸附至 0_5 dB 并钳制至正负 12 dB`() {
-        assertEquals(0f, EqualizerCurveMath.snapGain(0.2f), 1e-6f)
-        assertEquals(0f, EqualizerCurveMath.snapGain(-0.2f), 1e-6f)
-        assertEquals(2.5f, EqualizerCurveMath.snapGain(2.3f), 1e-6f)
-        assertEquals(-4.5f, EqualizerCurveMath.snapGain(-4.6f), 1e-6f)
+    fun `snapGain 保留两位小数并钳制至正负 12 dB`() {
+        assertEquals(0.2f, EqualizerCurveMath.snapGain(0.2f), 1e-6f)
+        assertEquals(-0.2f, EqualizerCurveMath.snapGain(-0.2f), 1e-6f)
+        assertEquals(2.3f, EqualizerCurveMath.snapGain(2.3f), 1e-6f)
+        assertEquals(-4.6f, EqualizerCurveMath.snapGain(-4.6f), 1e-6f)
+        assertEquals(0.81f, EqualizerCurveMath.snapGain(0.81f), 1e-6f)
         assertEquals(12f, EqualizerCurveMath.snapGain(14.8f), 1e-6f)
         assertEquals(-12f, EqualizerCurveMath.snapGain(-18f), 1e-6f)
         assertEquals(0f, EqualizerCurveMath.snapGain(Float.NaN), 1e-6f)
@@ -104,7 +105,7 @@ class EqualizerCurveMathTest {
 
     @Test
     fun `parseGainInput 兼容常见写法并钳制取整`() {
-        assertEquals(3.5f, EqualizerCurveMath.parseGainInput(" +3.4 "))
+        assertEquals(3.4f, EqualizerCurveMath.parseGainInput(" +3.4 "))
         assertEquals(-6f, EqualizerCurveMath.parseGainInput("－6dB"))
         assertEquals(2.5f, EqualizerCurveMath.parseGainInput("2,5"))
         assertEquals(12f, EqualizerCurveMath.parseGainInput("99"))
@@ -116,10 +117,11 @@ class EqualizerCurveMathTest {
 
     @Test
     fun `formatGainDb 格式化符号与小数位`() {
-        assertEquals("0.0", EqualizerCurveMath.formatGainDb(0f))
-        assertEquals("0.0", EqualizerCurveMath.formatGainDb(-0f))
-        assertEquals("+4.5", EqualizerCurveMath.formatGainDb(4.5f))
-        assertEquals("-3.0", EqualizerCurveMath.formatGainDb(-3f))
+        assertEquals("0.00", EqualizerCurveMath.formatGainDb(0f))
+        assertEquals("0.00", EqualizerCurveMath.formatGainDb(-0f))
+        assertEquals("+4.50", EqualizerCurveMath.formatGainDb(4.5f))
+        assertEquals("-3.00", EqualizerCurveMath.formatGainDb(-3f))
+        assertEquals("+0.81", EqualizerCurveMath.formatGainDb(0.81f))
     }
 
     @Test
@@ -147,8 +149,8 @@ class EqualizerCurveMathTest {
     fun `parseQInput 与 formatQ 正确解析和格式化 Q 值`() {
         assertEquals(0.707f, EqualizerCurveMath.parseQInput("0.707")!!, 1e-6f)
         assertEquals(1.5f, EqualizerCurveMath.parseQInput("1,5")!!, 1e-6f)
-        assertEquals(0.3f, EqualizerCurveMath.parseQInput("0.1")!!, 1e-6f)
-        assertEquals(5.0f, EqualizerCurveMath.parseQInput("9.5")!!, 1e-6f)
+        assertEquals(0.2f, EqualizerCurveMath.parseQInput("0.1")!!, 1e-6f)
+        assertEquals(9.5f, EqualizerCurveMath.parseQInput("9.5")!!, 1e-6f)
         assertEquals(null, EqualizerCurveMath.parseQInput("0"))
         assertEquals(null, EqualizerCurveMath.parseQInput("-1"))
         assertEquals(null, EqualizerCurveMath.parseQInput("abc"))
