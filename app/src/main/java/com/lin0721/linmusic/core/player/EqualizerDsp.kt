@@ -23,13 +23,15 @@ internal class EqualizerSnapshot(
 
 // 全局参数快照：应用线程写入不可变快照，音频线程无锁读取
 class EqualizerSharedState {
+    // 改参数与换采样率在不同线程发布快照，不互斥会用旧参数盖掉新参数
+    private val publishLock = Any()
     private val versionGen = AtomicLong(0L)
 
     private companion object {
         const val DEFAULT_SAMPLE_RATE = 48_000
     }
 
-    // 实际输出采样率：前级按它计算，低采样率下被 DSP 旁通的高频段不再参与补偿估算
+    // 实际输出采样率，前级按它计算
     @Volatile
     private var sampleRateHz: Int = DEFAULT_SAMPLE_RATE
 
@@ -58,7 +60,7 @@ class EqualizerSharedState {
         val normalizedGains = EqualizerBands.normalizeGains(gains)
         val normalizedFreqs = EqualizerBands.normalizeFrequencies(frequencies)
         val normalizedQs = EqualizerBands.normalizeQs(qs)
-        // 三路长度可能不一致，按最小长度对齐，按下标取值一律用 getOrElse 兜底，避免越界
+        // 三路长度可能不一致，按最短的对齐
         val count = minOf(normalizedGains.size, normalizedFreqs.size, normalizedQs.size)
         val normalizedTypes = if (types.size == count) {
             types
@@ -73,46 +75,48 @@ class EqualizerSharedState {
                 q = normalizedQs.getOrElse(index) { EqualizerBands.DEFAULT_PEAKING_Q }
             )
         }
-        snapshot = EqualizerSnapshot(
-            version = versionGen.incrementAndGet(),
-            enabled = enabled,
-            // 三路统一按对齐长度 count 截断，保证快照内 gains/frequencies/qs/types 等长，
-            // 避免 DSP 段数取 gains.size 后按下标访问较短的 frequencies/qs 时越界
-            gains = normalizedGains.take(count).toFloatArray(),
-            frequencies = normalizedFreqs.take(count).toIntArray(),
-            qs = normalizedQs.take(count).toFloatArray(),
-            types = normalizedTypes,
-            preampDb = if (enabled) EqualizerPreamp.preampDb(bands, sampleRateHz) else 0f,
-            snap = snap
-        )
-    }
-
-    // 采样率变化后按新采样率重算前级：段是否被旁通、架形完整增益落在哪里都随采样率改变
-    fun updateSampleRate(rate: Int) {
-        if (rate <= 0 || rate == sampleRateHz) return
-        sampleRateHz = rate
-        val current = snapshot
-        if (!current.enabled) return
-        val bands = List(current.gains.size) { index ->
-            EqualizerBand(
-                type = current.types.getOrElse(index) { EqualizerBands.bandType(index, current.gains.size) },
-                freqHz = current.frequencies.getOrElse(index) { EqualizerBands.FREQUENCIES_HZ.getOrElse(index) { 1000 } },
-                gainDb = current.gains[index],
-                q = current.qs.getOrElse(index) { EqualizerBands.DEFAULT_PEAKING_Q }
+        synchronized(publishLock) {
+            snapshot = EqualizerSnapshot(
+                version = versionGen.incrementAndGet(),
+                enabled = enabled,
+                gains = normalizedGains.take(count).toFloatArray(),
+                frequencies = normalizedFreqs.take(count).toIntArray(),
+                qs = normalizedQs.take(count).toFloatArray(),
+                types = normalizedTypes,
+                preampDb = if (enabled) EqualizerPreamp.preampDb(bands, sampleRateHz) else 0f,
+                snap = snap
             )
         }
-        val preamp = EqualizerPreamp.preampDb(bands, rate)
-        if (preamp == current.preampDb) return
-        snapshot = EqualizerSnapshot(
-            version = versionGen.incrementAndGet(),
-            enabled = current.enabled,
-            gains = current.gains,
-            frequencies = current.frequencies,
-            qs = current.qs,
-            types = current.types,
-            preampDb = preamp,
-            snap = current.snap
-        )
+    }
+
+    // 被旁通的段随采样率变化，前级要重算
+    fun updateSampleRate(rate: Int) {
+        synchronized(publishLock) {
+            if (rate <= 0 || rate == sampleRateHz) return@synchronized
+            sampleRateHz = rate
+            val current = snapshot
+            if (!current.enabled) return@synchronized
+            val bands = List(current.gains.size) { index ->
+                EqualizerBand(
+                    type = current.types.getOrElse(index) { EqualizerBands.bandType(index, current.gains.size) },
+                    freqHz = current.frequencies.getOrElse(index) { EqualizerBands.FREQUENCIES_HZ.getOrElse(index) { 1000 } },
+                    gainDb = current.gains[index],
+                    q = current.qs.getOrElse(index) { EqualizerBands.DEFAULT_PEAKING_Q }
+                )
+            }
+            val preamp = EqualizerPreamp.preampDb(bands, rate)
+            if (preamp == current.preampDb) return@synchronized
+            snapshot = EqualizerSnapshot(
+                version = versionGen.incrementAndGet(),
+                enabled = current.enabled,
+                gains = current.gains,
+                frequencies = current.frequencies,
+                qs = current.qs,
+                types = current.types,
+                preampDb = preamp,
+                snap = current.snap
+            )
+        }
     }
 }
 
@@ -164,8 +168,7 @@ internal class EqualizerDsp(
     private var z1 = DoubleArray(0)
     private var z2 = DoubleArray(0)
 
-    // 类型切换的交叉淡化链：段类型一变系数就不连续，ramp 期间保住旧系数与旧延迟线，
-    // 在 RAMP_MS 内把旧段输出淡化到新段输出，避免这里出现一次性硬切（实测低架→峰值有 5.4dB 跳变）
+    // 切换段类型时系数不连续，用旧系数链淡出避免跳变
     private val fadeActive = BooleanArray(maxBands)
     private val fadeB0 = DoubleArray(maxBands) { 1.0 }
     private val fadeB1 = DoubleArray(maxBands)
@@ -212,7 +215,7 @@ internal class EqualizerDsp(
             }
             clearFades()
         }
-        // 前级要按真实采样率算：低采样率下高端段会被旁通，仍按 48kHz 估算会多压增益
+        // 低采样率下高频段被旁通，按 48kHz 估算会多压增益
         sharedState.updateSampleRate(sampleRate)
         // 界面曲线/读数与 DSP 共用同一个采样率
         EqualizerRuntimeSampleRate.update(sampleRate)
@@ -231,7 +234,7 @@ internal class EqualizerDsp(
         }
     }
 
-    // 把该段当前的系数与延迟线存进淡化链，随后主链切到新类型，两者在 RAMP_MS 内合流
+    // 旧系数与延迟线转入淡化链
     private fun beginTypeFade(band: Int, frames: Int) {
         val start = band * channels
         val end = (start + channels).coerceAtMost(fadeZ1.size)
@@ -266,9 +269,7 @@ internal class EqualizerDsp(
         fadeFrames = 0
     }
 
-    // 回收超出目标段数的频段：清掉延迟线与系数，并把每个段位的增益/频率/Q/类型复位成默认值。
-    // 段位复用（删段后再新增）时若不复位，新段会拿旧段的参数当 ramp 起点，
-    // 表现为新增瞬间约 50ms 的过冲（实测可达 +8dB 量级）。
+    // 回收多余频段并复位参数，否则新增段会以旧值为起点产生过冲
     private fun retireBands(from: Int) {
         for (i in from.coerceAtLeast(0) until maxBands) {
             currentGains[i] = 0f
@@ -345,7 +346,7 @@ internal class EqualizerDsp(
                             val old = fadeB0[b] * x + fadeZ1[idx]
                             fadeZ1[idx] = fadeB1[b] * x - fadeA1[b] * old + fadeZ2[idx]
                             fadeZ2[idx] = fadeB2[b] * x - fadeA2[b] * old
-                            // 旧链权重从 1 线性降到 0，两条链在过渡窗口内合流
+                            // 旧链权重线性降到 0
                             val weight = fadeRemaining[b].toFloat() / fadeTotal[b].coerceAtLeast(1)
                             y += (old - y) * weight
                         }
@@ -375,13 +376,13 @@ internal class EqualizerDsp(
             rampIndex = 0
             rampFrames = 0
             framesUntilCoeffUpdate = 0
-            // 被删段增益已 ramp 到 0，此刻再回收超出目标段数的频段；回收前先复位段位参数，防止下标复用继承旧值
+            // 被删段增益已归零，可以回收
             if (targetBandCount < bandCount) {
                 retireBands(targetBandCount)
                 bandCount = targetBandCount
             }
             recalculateCoeffs()
-            // 过渡结束：淡化链已走完，清掉旧系数避免下次误用
+            // 淡化结束，清掉旧系数
             clearFades()
             return
         }
@@ -391,7 +392,7 @@ internal class EqualizerDsp(
                 currentGains[i] = rampStartGains[i] + (rampTargetGains[i] - rampStartGains[i]) * t
                 currentFreqs[i] = rampStartFreqs[i] + (rampTargetFreqs[i] - rampStartFreqs[i]) * t
                 currentQs[i] = rampStartQs[i] + (rampTargetQs[i] - rampStartQs[i]) * t
-                // 类型在 ramp 期间按新类型生效，旧类型的贡献由淡化链逐步退出（不能等 ramp 结束再硬切）
+                // 新类型立即生效，旧类型由淡化链退出
             }
             currentPreampDb = rampStartPreampDb + (rampTargetPreampDb - rampStartPreampDb) * t
             recalculateCoeffs()
@@ -406,7 +407,7 @@ internal class EqualizerDsp(
         appliedVersion = snapShot.version
         targetEnabled = snapShot.enabled
         targetBandCount = snapShot.gains.size.coerceAtMost(maxBands)
-        // 段数收缩时先保留被删段参与平滑过渡，待 ramp 结束再回收，避免下一帧直接消失产生突变
+        // 被删段保留到过渡结束再回收，避免突变
         bandCount = bandCount.coerceAtLeast(targetBandCount)
 
         var changed = false
@@ -447,22 +448,20 @@ internal class EqualizerDsp(
             rampIndex = 0
             rampFrames = 0
             framesUntilCoeffUpdate = 0
-            // 首次快照/切采样率时也把超出当前段数的段位复位，避免残留旧参数被后续新增段继承
+            // 复位多余段位，避免被新增段继承
             retireBands(bandCount)
             clearFades()
             recalculateCoeffs()
         } else if (changed) {
             rampFrames = ((sampleRate * rampMs) / 1000L).toInt().coerceAtLeast(1)
-            // 切类型时系数不连续：先把旧系数和旧延迟线存进淡化链，再把当前类型切到目标值，
-            // 由淡化链在 RAMP_MS 内退出旧响应；否则会等到 ramp 结束才整段换滤波器，一步跳好几 dB
+            // 先存旧系数再切类型
             for (i in 0 until bandCount) {
                 if (targetTypes[i] != currentTypes[i]) {
                     beginTypeFade(i, rampFrames)
                     currentTypes[i] = targetTypes[i]
                 }
             }
-            // 被删段保留在链上，增益随 ramp 平滑到 0，过渡结束再由 stepRamp 统一回收。
-            // 若此处直接收窄段数，被删段会整体瞬间移出滤波链，产生可闻阶跃（爆音）。
+            // 被删段随过渡平滑到 0，直接移除会爆音
             for (i in 0 until bandCount) {
                 rampStartGains[i] = currentGains[i]
                 rampStartFreqs[i] = currentFreqs[i]
@@ -472,7 +471,7 @@ internal class EqualizerDsp(
             rampIndex = 0
             framesUntilCoeffUpdate = 0
         } else if (targetBandCount < bandCount && rampFrames == 0) {
-            // 删除的是 0 dB 空段、参数无变化时不会进入 ramp；此处复位并回收多余频段，避免空段残留白跑 DSP
+            // 参数无变化不会进入过渡，这里直接回收
             retireBands(targetBandCount)
             bandCount = targetBandCount
             recalculateCoeffs()

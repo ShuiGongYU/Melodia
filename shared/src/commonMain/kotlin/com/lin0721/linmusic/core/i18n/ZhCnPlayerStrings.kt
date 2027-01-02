@@ -451,7 +451,6 @@ internal val ZhCnPlayerStrings: PlayerStrings = object : PlayerStrings {
         override val eqCaptionFrequency = "频率"
         override val eqCaptionQ = "Q"
         override val eqCaptionGain = "增益"
-        override val eqTypeLabel = "类型"
         override val eqPlaceholderHz = "Hz"
         override val eqPlaceholderQ = "Q"
         override val eqPlaceholderDb = "dB"
@@ -461,7 +460,6 @@ internal val ZhCnPlayerStrings: PlayerStrings = object : PlayerStrings {
         override fun eqImportOverwriteConfirm(name: String) = "已存在同名预设「$name」，覆盖其内容吗？"
         override fun eqImportTruncatedNote(rawCount: Int, maxCount: Int) = "配置含 $rawCount 段，已保留前 $maxCount 段"
         override fun eqAutoPreamp(dbText: String) = "自动前级 $dbText dB"
-        override fun eqBandCount(count: Int) = "$count 段"
         override fun eqBandLabel(index: Int) = "频段 ${index + 1}"
 
         override fun channelCount(count: Int) = when (count) {

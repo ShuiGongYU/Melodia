@@ -13,11 +13,12 @@ object EqualizerCurveMath {
     // 曲线采样点数：兼顾平滑度与拖动帧率；点数过高会在每帧重算双二阶响应，低端机易掉帧
     const val CURVE_STEPS = 96
     private const val DEFAULT_SAMPLE_RATE = 48_000
+    private const val NARROW_Q = 2f
 
-    val GRID_LINES_DB: List<Float> = listOf(12f, 6f, -6f, -12f)
+    val GRID_LINES_DB: List<Float> = listOf(12f, 6f, 0f, -6f, -12f)
 
     // 频率轴刻度：对数轴上等听感间隔的一组频点，让用户能直接看出每段落在哪个频段
-    val GRID_FREQ_HZ: List<Int> = listOf(20, 50, 100, 200, 500, 1_000, 2_000, 5_000, 10_000, 20_000)
+    val GRID_FREQ_HZ: List<Int> = listOf(50, 100, 200, 500, 1_000, 2_000, 5_000, 10_000)
 
     private val LOG_MIN = log10(MIN_FREQ_HZ)
     private val LOG_SPAN = log10(MAX_FREQ_HZ) - LOG_MIN
@@ -33,12 +34,6 @@ object EqualizerCurveMath {
         if (bottom <= top || yRangeDb <= 0f) return top
         val clamped = gainDb.coerceIn(-yRangeDb, yRangeDb)
         return top + ((yRangeDb - clamped) / (2f * yRangeDb)) * (bottom - top)
-    }
-
-    fun yToGain(y: Float, top: Float, bottom: Float, yRangeDb: Float = Y_RANGE_DB): Float {
-        if (bottom <= top || yRangeDb <= 0f) return 0f
-        val ratio = ((y - top) / (bottom - top)).coerceIn(0f, 1f)
-        return yRangeDb - ratio * 2f * yRangeDb
     }
 
     fun snapGain(gainDb: Float): Float = EqualizerBands.sanitizeGain(gainDb)
@@ -80,21 +75,25 @@ object EqualizerCurveMath {
         return (prev != 0f && next == 0f) || (prev < 0f && next > 0f) || (prev > 0f && next < 0f)
     }
 
-    // 按真实双二阶叠加响应采样整体频响（dB），PEQ 曲线使用
-    // 采样率要和 DSP 一致：低采样率下超过 0.45*fs 的段会被旁通，仍按 48kHz 画会多出一道凸起
+    // 圆点上下移动 1 dB 对应的增益变化：架形段在转折频率处只达到一半增益
+    fun knobGainRatio(type: EqualizerBandType): Float = if (type == EqualizerBandType.PEAKING) 1f else 2f
+
+    // 采样整体频响（dB），采样率要与 DSP 一致，否则会画出实际被旁通的段
     fun sampleResponseCurve(
         bands: List<EqualizerBand>,
         steps: Int = CURVE_STEPS,
         sampleRate: Int = DEFAULT_SAMPLE_RATE
     ): List<Pair<Double, Float>> {
         val rate = if (sampleRate > 0) sampleRate else DEFAULT_SAMPLE_RATE
-        // bandCoeffs 内部已归一化，这里不再重复 normalizeBandList
         val coeffs = EqualizerPreamp.bandCoeffs(bands, rate)
         val safeSteps = steps.coerceAtLeast(2)
-        return List(safeSteps + 1) { k ->
-            val freq = MIN_FREQ_HZ * (MAX_FREQ_HZ / MIN_FREQ_HZ).pow(k.toDouble() / safeSteps)
-            freq to EqualizerPreamp.responseDb(coeffs, freq, rate).toFloat()
-        }
+        val grid = List(safeSteps + 1) { k -> MIN_FREQ_HZ * (MAX_FREQ_HZ / MIN_FREQ_HZ).pow(k.toDouble() / safeSteps) }
+        // 补上各段中心附近的点，否则高 Q 窄峰会漏采，圆点悬在曲线外
+        val peaks = bands.flatMap { band ->
+            val quarterWidth = band.freqHz / band.q.coerceAtLeast(EqualizerBands.MIN_Q).toDouble() / 4
+            if (band.q <= NARROW_Q) listOf(band.freqHz.toDouble()) else List(9) { band.freqHz + (it - 4) * quarterWidth }
+        }.filter { it in MIN_FREQ_HZ..MAX_FREQ_HZ }
+        return (grid + peaks).sorted().map { it to EqualizerPreamp.responseDb(coeffs, it, rate).toFloat() }
     }
 
     // 键盘输入的增益文本，兼容全角符号、逗号小数点与 dB 后缀；无法解析返回 null
@@ -184,7 +183,7 @@ object EqualizerCurveMath {
         } else {
             EqualizerBands.DEFAULT_PEAKING_Q
         }
-        // 保留三位小数，与 sanitizeQForType 的精度对齐，避免 0.707 导出成 0.71 后往返丢精度
+        // 保留三位小数，避免 0.707 导出后丢精度
         val thousandths = (safe * 1000f).roundToInt()
         val whole = thousandths / 1000
         val frac = thousandths % 1000

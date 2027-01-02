@@ -60,19 +60,39 @@ class EqualizerCurveMathTest {
     }
 
     @Test
-    fun `gainToY 与 yToGain 互逆且越界钳制`() {
+    fun `gainToY 线性映射且越界钳制`() {
         val top = 10f
         val bottom = 210f
-        val center = (top + bottom) / 2f
-        assertEquals(center, EqualizerCurveMath.gainToY(0f, top, bottom), 1e-4f)
-        assertEquals(0f, EqualizerCurveMath.yToGain(center, top, bottom), 1e-4f)
+        assertEquals(110f, EqualizerCurveMath.gainToY(0f, top, bottom), 1e-4f)
+        assertEquals(30f, EqualizerCurveMath.gainToY(12f, top, bottom), 1e-4f)
+        assertEquals(190f, EqualizerCurveMath.gainToY(-12f, top, bottom), 1e-4f)
+        assertEquals(top, EqualizerCurveMath.gainToY(40f, top, bottom), 1e-4f)
+        assertEquals(bottom, EqualizerCurveMath.gainToY(-40f, top, bottom), 1e-4f)
+    }
 
-        for (gain in listOf(-12f, -6.5f, 0f, 3.5f, 12f)) {
-            val y = EqualizerCurveMath.gainToY(gain, top, bottom)
-            assertEquals(gain, EqualizerCurveMath.yToGain(y, top, bottom), 1e-4f)
+    @Test
+    fun `采样点包含各段中心频率且按频率递增`() {
+        val bands = listOf(
+            EqualizerBand(EqualizerBandType.LOW_SHELF, 83, 6f, 0.7f),
+            EqualizerBand(EqualizerBandType.PEAKING, 1_234, 12f, EqualizerBands.MAX_Q),
+            EqualizerBand(EqualizerBandType.HIGH_SHELF, 20_000, -6f, 0.7f)
+        )
+        val points = EqualizerCurveMath.sampleResponseCurve(bands)
+        bands.forEach { band ->
+            assertTrue("缺少 ${band.freqHz} Hz", points.any { it.first == band.freqHz.toDouble() })
         }
-        assertEquals(EqualizerCurveMath.Y_RANGE_DB, EqualizerCurveMath.yToGain(top - 50f, top, bottom), 1e-4f)
-        assertEquals(-EqualizerCurveMath.Y_RANGE_DB, EqualizerCurveMath.yToGain(bottom + 50f, top, bottom), 1e-4f)
+        assertTrue(points.zipWithNext().all { (a, b) -> a.first <= b.first })
+        assertTrue(points.all { it.first in EqualizerCurveMath.MIN_FREQ_HZ..EqualizerCurveMath.MAX_FREQ_HZ })
+        assertEquals(12f, points.maxOf { it.second }, 0.3f)
+    }
+
+    @Test
+    fun `knobGainRatio 与架形段转折频率的半增益一致`() {
+        EqualizerBandType.entries.forEach { type ->
+            val bands = listOf(EqualizerBand(type, 1_000, 8f, 0.7f))
+            val db = EqualizerCurveMath.sampleResponseCurve(bands).first { it.first == 1_000.0 }.second
+            assertEquals(8f, db * EqualizerCurveMath.knobGainRatio(type), 0.05f)
+        }
     }
 
     @Test

@@ -160,4 +160,19 @@ class EqualizerPeqTest {
         assertEquals(decoded.bands.map { it.freqHz }, decoded.frequencies)
         assertEquals(decoded.bands.map { it.q }, decoded.qs)
     }
+
+    @Test
+    fun `频率未变或与其他段重合时保留当前预设`() {
+        val rock = EqualizerProfile(presetId = EqualizerPresets.ROCK_ID, gains = listOf(4f, 2f, -1f, 2f, 4f)).normalized()
+        assertEquals(rock, EqualizerMutations.updateBandFrequency(rock, 0, 60))
+        assertEquals(rock, EqualizerMutations.updateBandFrequency(rock, 0, 230))
+        assertEquals(EqualizerPresets.CUSTOM_ID, EqualizerMutations.updateBandFrequency(rock, 0, 80).presetId)
+    }
+
+    @Test
+    fun `自动命名跳过已占用的序号`() {
+        assertEquals("EQ", EqualizerMutations.uniquePresetName("EQ", emptyList()))
+        assertEquals("EQ", EqualizerMutations.uniquePresetName("EQ", listOf("EQ 2")))
+        assertEquals("EQ 3", EqualizerMutations.uniquePresetName("EQ", listOf("EQ", " EQ 2 ")))
+    }
 }

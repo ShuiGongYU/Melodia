@@ -8,9 +8,7 @@ object EqualizerPreamp {
     private const val DEFAULT_SAMPLE_RATE = 48_000
     private const val GRID_POINTS = 120
     private const val MIN_HZ = 20.0
-    // 网格上限贴近奈奎斯特频率：架形滤波器的完整增益要到转折频率之上才达到，
-    // 网格若止于 20kHz，把段设在 20kHz 的高架只会采到一半增益（+12dB 段只算出 +6dB），
-    // 前级少压一截，正增益段叠加后仍然过 0dBFS 削波。
+    // 架形段要到转折频率之上才达到完整增益，网格止于 20kHz 会少算前级而削波
     private const val GRID_TOP_RATIO = 0.49
 
     fun preampDb(
@@ -24,8 +22,7 @@ object EqualizerPreamp {
         val normalizedBands = normalizeBandList(bands)
         // 负增益架形在高 Q 下也会在转折频率外侧过冲，只有全平直才能跳过
         if (normalizedBands.all { abs(it.gainDb) < 1e-4f }) return 0f
-        // 按真实采样率算：低采样率下超过 0.45*fs 的段会被 DSP 直接旁通，
-        // 若仍按 48kHz 估算，这些根本不生效的增益会让前级多压一截
+        // 低采样率下高频段会被旁通，按 48kHz 估算会多压增益
         val rate = if (sampleRate > 0) sampleRate else DEFAULT_SAMPLE_RATE
         val coeffs = bandCoeffs(normalizedBands, rate)
         val topHz = (rate * GRID_TOP_RATIO).coerceAtLeast(MIN_HZ * 1.001)
@@ -38,7 +35,7 @@ object EqualizerPreamp {
         for (k in 0..GRID_POINTS) {
             sampleAt(MIN_HZ * span.pow(k.toDouble() / GRID_POINTS))
         }
-        // 补充各段中心频点，以及架形段的完整增益区（转折频率之上）采样点，避免窄峰与高架漏采
+        // 补采段中心与架形段完整增益区，避免漏掉窄峰
         for (band in normalizedBands) {
             val freq = band.freqHz.toDouble()
             sampleAt(freq)

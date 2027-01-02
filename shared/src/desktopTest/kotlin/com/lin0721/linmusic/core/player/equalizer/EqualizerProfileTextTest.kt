@@ -84,6 +84,24 @@ class EqualizerProfileTextTest {
     }
 
     @Test
+    fun `兼容 Freq 标签、带空格的 kHz 与 LS HS 缩写`() {
+        val raw = """
+            Band 0: Freq 105 Hz, Q 0.70, Gain -3 dB, Peaking
+            Band 1: 1.2 kHz, Q 1.0, Gain 3 dB, Peaking
+            Filter 3: ON LS Fc 105 Hz Gain 6 dB
+            Filter 4: ON HS Fc 8000 Hz Gain 2 dB
+        """.trimIndent()
+        val bands = EqualizerProfileText.parse(raw)!!.bands
+        assertEquals(listOf(105, 1200, 105, 8000), bands.map { it.freqHz })
+        assertEquals(0.7f, bands[0].q, 1e-6f)
+        assertEquals(
+            listOf(EqualizerBandType.PEAKING, EqualizerBandType.PEAKING, EqualizerBandType.LOW_SHELF, EqualizerBandType.HIGH_SHELF),
+            bands.map { it.type }
+        )
+        assertEquals(EqualizerBands.DEFAULT_SHELF_Q, bands[2].q, 1e-6f)
+    }
+
+    @Test
     fun `无效文本返回 null`() {
         assertNull(EqualizerProfileText.parse(""))
         assertNull(EqualizerProfileText.parse("这里没有任何频段"))

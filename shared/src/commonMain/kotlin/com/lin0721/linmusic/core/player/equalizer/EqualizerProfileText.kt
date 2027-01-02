@@ -5,21 +5,24 @@ package com.lin0721.linmusic.core.player.equalizer
 // Pre Amp: -2.00 dB
 // Band 0: 105.0 Hz, Q 0.70, Gain -0.50 dB, Low Shelf
 // Band 1: 40.0 Hz, Q 2.00, Gain -0.80 dB, Peaking
-//
-// 说明：Pre Amp 行仅为展示值，导入时忽略；Name 行携带配置名，导入后作为预设名使用。
+// Pre Amp 导入时忽略，Name 作为预设名
 
 data class EqImportedProfile(
     val name: String,
     val bands: List<EqualizerBand>,
-    // 截断到 MAX_BAND_COUNT 之前解析出的原始频段数，用于在预览页提示被丢弃的段
+    // 截断前的段数，用于提示被丢弃的段
     val rawCount: Int = bands.size
 )
 
 object EqualizerProfileText {
 
-    private val freqRegex = Regex("([-+]?\\d+(?:[.,]\\d+)?(?:[kK])?)\\s*Hz", RegexOption.IGNORE_CASE)
-    private val qRegex = Regex("Q\\s*[:=]?\\s*([-+]?\\d+(?:[.,]\\d+)?)", RegexOption.IGNORE_CASE)
+    private val freqRegex = Regex("([-+]?\\d+(?:[.,]\\d+)?\\s*k?)\\s*Hz", RegexOption.IGNORE_CASE)
+    // 排除 Freq 结尾的 q
+    private val qRegex = Regex("(?<![A-Za-z])Q\\s*[:=]?\\s*([-+]?\\d+(?:[.,]\\d+)?)", RegexOption.IGNORE_CASE)
     private val gainRegex = Regex("Gain\\s*[:=]?\\s*([-+]?\\d+(?:[.,]\\d+)?)\\s*dB", RegexOption.IGNORE_CASE)
+
+    private val highShelfRegex = Regex("high\\s*shelf|高架|\\bHSC?\\b", RegexOption.IGNORE_CASE)
+    private val lowShelfRegex = Regex("low\\s*shelf|低架|\\bLSC?\\b", RegexOption.IGNORE_CASE)
 
     fun format(name: String, bands: List<EqualizerBand>): String {
         val normalized = normalizeBandList(bands)
@@ -54,7 +57,7 @@ object EqualizerProfileText {
                 when {
                     label.equals("Name", true) || label.equals("名称", true) || label.equals("名字", true) -> name = value
                     label.startsWith("Pre Amp", true) || label.startsWith("前级", true) -> Unit
-                    // 兼容 Band N: / Filter 1: 等外部 PEQ 行；解析不出频率或增益即跳过
+                    // 兼容 Band N:、Filter N: 等外部格式
                     else -> parseBandLine(line)?.let { bands.add(it) }
                 }
             }
@@ -70,7 +73,7 @@ object EqualizerProfileText {
         if (line.contains(" OFF", ignoreCase = true) || line.startsWith("OFF", ignoreCase = true)) return null
         val freq = freqRegex.find(line)?.groupValues?.getOrNull(1)
             ?.let { EqualizerCurveMath.parseFrequencyInput(it) } ?: return null
-        // 类型要在 Q 之前解析：缺 Q 的行按该类型的默认 Q 兜底，缺 Q 的架子应是 0.707 而不是峰值的 0.9
+        // 缺 Q 时按类型取默认值，所以先解析类型
         val type = parseType(line)
         val q = qRegex.find(line)?.groupValues?.getOrNull(1)
             ?.let { EqualizerCurveMath.parseQInput(it) } ?: EqualizerBands.defaultQForType(type)
@@ -85,13 +88,8 @@ object EqualizerProfileText {
     }
 
     private fun parseType(line: String): EqualizerBandType = when {
-        // 只在明确的架形关键字 / 缩写上匹配，避免行内偶然出现 "HS"/"LS" 子串被误判
-        line.contains("High Shelf", true) || line.contains("highshelf", true) || line.contains("高架", true) ||
-            line.contains("HSC", true) ->
-            EqualizerBandType.HIGH_SHELF
-        line.contains("Low Shelf", true) || line.contains("lowshelf", true) || line.contains("低架", true) ||
-            line.contains("LSC", true) ->
-            EqualizerBandType.LOW_SHELF
+        highShelfRegex.containsMatchIn(line) -> EqualizerBandType.HIGH_SHELF
+        lowShelfRegex.containsMatchIn(line) -> EqualizerBandType.LOW_SHELF
         else -> EqualizerBandType.PEAKING
     }
 

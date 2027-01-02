@@ -440,7 +440,6 @@ interface PlayerAudioStrings {
     val eqCaptionFrequency: String
     val eqCaptionQ: String
     val eqCaptionGain: String
-    val eqTypeLabel: String
     val eqPlaceholderHz: String
     val eqPlaceholderQ: String
     val eqPlaceholderDb: String
@@ -450,7 +449,6 @@ interface PlayerAudioStrings {
     fun eqImportOverwriteConfirm(name: String): String
     fun eqImportTruncatedNote(rawCount: Int, maxCount: Int): String
     fun eqAutoPreamp(dbText: String): String
-    fun eqBandCount(count: Int): String
     fun eqBandLabel(index: Int): String
 
     fun channelCount(count: Int): String

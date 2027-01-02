@@ -18,7 +18,7 @@ data class EqualizerBand(
     @SerialName("q") val q: Float = EqualizerBands.DEFAULT_PEAKING_Q
 )
 
-// 由旧版 gains/frequencies/qs 三元组迁移出 bands；位置类型按旧五段兜底规则推断
+// 旧版三元组迁移为 bands，类型按位置推断
 internal fun bandsFromLegacy(
     gains: List<Float>,
     frequencies: List<Int>,
@@ -45,7 +45,7 @@ internal fun normalizeBandList(
 ): List<EqualizerBand> {
     val source = if (bands.isNotEmpty()) bands else bandsFromLegacy(legacyGains, legacyFrequencies, legacyQs)
     if (source.isEmpty()) return emptyList()
-    // 先截断到上限，保证后续增益 / 频率 / Q 归一化结果长度一致，避免按下标访问越界
+    // 先截断到上限，保证各列表等长
     val capped = source.take(EqualizerBands.MAX_BAND_COUNT)
     val types = capped.map { it.type }
     val gains = EqualizerBands.normalizeGains(capped.map { it.gainDb })
@@ -113,7 +113,7 @@ data class EqualizerConfig(
     val customPresets: List<EqualizerPreset> = emptyList(),
     val profiles: Map<String, EqualizerProfile> = emptyMap(),
     val defaultProfile: EqualizerProfile = EqualizerProfile(),
-    // 自定义预设被显式收纳（隐藏）的 id 集合；内置预设默认收纳，pinnedPresetIds 为被显式移出收纳（显示）的 id
+    // 内置预设默认收纳，pinned 为移出收纳的；自定义默认显示，hidden 为收纳的
     val hiddenPresetIds: Set<String> = emptySet(),
     val pinnedPresetIds: Set<String> = emptySet()
 ) {
@@ -122,7 +122,6 @@ data class EqualizerConfig(
         return profiles[deviceKey] ?: defaultProfile
     }
 
-    // 内置默认收纳、显式 pinned 后显示；自定义默认平铺、被显式收纳后隐藏
     fun isPresetHidden(preset: EqualizerPreset): Boolean =
         if (preset.builtin) preset.id !in pinnedPresetIds
         else preset.id in hiddenPresetIds
@@ -236,9 +235,7 @@ object EqualizerMutations {
         id: String
     ): List<EqualizerPreset> = presets.filterNot { it.id == id && !it.builtin }
 
-    // 更新某个预设的收纳状态；返回 (hiddenPresetIds, pinnedPresetIds)。
-    // 内置默认收纳：hidden=true 表示留在收纳（移出 pinned），hidden=false 表示移出收纳（加入 pinned）。
-    // 自定义默认平铺：hidden=true 表示收纳（加入 hidden），hidden=false 表示平铺（移出 hidden）。
+    // 返回更新后的 hiddenPresetIds 与 pinnedPresetIds
     fun setPresetVisibility(
         hiddenIds: Set<String>,
         pinnedIds: Set<String>,
@@ -286,17 +283,17 @@ object EqualizerMutations {
     fun updateBandFrequency(profile: EqualizerProfile, bandIndex: Int, freqHz: Int): EqualizerProfile {
         val normalized = profile.normalized()
         if (bandIndex !in normalized.bands.indices) return profile
-        // 保持段顺序固定，不按频率重排；频率只受 20Hz–20kHz 边界约束
+        // 段顺序固定，不按频率重排
         val clamped = freqHz.coerceIn(EqualizerBands.MIN_FREQ_HZ, EqualizerBands.MAX_FREQ_HZ)
-        // 与其他段落在约 2% 对数间隔内视为重合：重合会导致曲面上只命中其中一段、另一段拖不到，此时保留原频率
+        // 与其他段几乎重合时圆点叠在一起拖不到，保留原频率
         val collides = normalized.bands.filterIndexed { i, _ -> i != bandIndex }.any { other ->
             other.freqHz > 0 && clamped.toDouble() / other.freqHz in
                 1.0 / EqualizerBands.FREQ_NEIGHBOR_RATIO..EqualizerBands.FREQ_NEIGHBOR_RATIO
         }
-        val targetFreq = if (collides) normalized.bands[bandIndex].freqHz else clamped
+        if (collides || clamped == normalized.bands[bandIndex].freqHz) return profile
         val updatedBands = normalized.bands.mapIndexed { index, band ->
             if (index == bandIndex) {
-                band.copy(freqHz = targetFreq)
+                band.copy(freqHz = clamped)
             } else {
                 band
             }
@@ -324,6 +321,14 @@ object EqualizerMutations {
             band.copy(type = type, q = EqualizerBands.sanitizeQForType(band.q, type))
         }
         return updated.copy(presetId = EqualizerPresets.CUSTOM_ID)
+    }
+
+    // 依次尝试 base、base 2、base 3，直到不与已有名称重复
+    fun uniquePresetName(base: String, existingNames: List<String>): String {
+        val used = existingNames.mapTo(HashSet()) { it.trim() }
+        return generateSequence(1) { it + 1 }
+            .map { if (it == 1) base else "$base $it" }
+            .first { it !in used }
     }
 
     // 新段追加到末尾，不改动已有段的序号；达到上限时原样返回

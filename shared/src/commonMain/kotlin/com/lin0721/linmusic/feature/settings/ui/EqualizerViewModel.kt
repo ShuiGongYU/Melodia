@@ -8,6 +8,7 @@ import com.lin0721.linmusic.core.player.equalizer.EqualizerBandType
 import com.lin0721.linmusic.core.player.equalizer.EqualizerBands
 import com.lin0721.linmusic.core.player.equalizer.EqualizerCurveMath
 import com.lin0721.linmusic.core.player.equalizer.EqImportedProfile
+import com.lin0721.linmusic.core.player.equalizer.EqualizerMutations
 import com.lin0721.linmusic.core.player.equalizer.EqualizerPreamp
 import com.lin0721.linmusic.core.player.equalizer.EqualizerPreset
 import com.lin0721.linmusic.core.player.equalizer.EqualizerPresets
@@ -58,6 +59,7 @@ class EqualizerViewModel(
 
     private val dragGains = MutableStateFlow<List<Float>?>(null)
     private var throttleJob: Job? = null
+    private var removeJob: Job? = null
     private var lastWriteTimeMs: Long = 0L
     private var dirtyAfterLastWrite: Boolean = false
 
@@ -68,12 +70,13 @@ class EqualizerViewModel(
         repository.config,
         repository.activeDeviceKey,
         repository.activeDeviceName,
-        dragGains
-    ) { config, deviceKey, deviceName, previewGains ->
+        dragGains,
+        EqualizerRuntimeSampleRate.hz
+    ) { config, deviceKey, deviceName, previewGains, sampleRate ->
         val profile = config.profileForDevice(deviceKey).normalized()
         val effectiveGains = previewGains ?: profile.gains
         val effectivePresetId = if (previewGains != null) EqualizerPresets.CUSTOM_ID else profile.presetId
-        // 持久化异常数据可能把频段/三元组清空；UI 层必须拿到非空列表，避免索引区间为空导致崩溃
+        // 异常数据可能清空频段，界面需要非空列表
         val flatBands = bandsFromLegacy(
             EqualizerBands.FLAT_GAINS,
             EqualizerBands.FREQUENCIES_HZ,
@@ -83,12 +86,11 @@ class EqualizerViewModel(
         val safeGains = effectiveGains.ifEmpty { EqualizerBands.FLAT_GAINS }
         val safeFrequencies = profile.frequencies.ifEmpty { EqualizerBands.FREQUENCIES_HZ }
         val safeQs = profile.qs.ifEmpty { EqualizerBands.DEFAULT_QS }
-        // 拖动预览期间用当前预览增益覆盖段增益再算前级，让前级读数随手势即时跟随，而不是等落库回流
+        // 拖动时前级读数随手势更新
         val preampBands = safeBands.mapIndexed { index, band ->
             band.copy(gainDb = safeGains.getOrElse(index) { band.gainDb })
         }
-        // 与 DSP 用同一个采样率：低采样率下被旁通的高频段不该计入补偿
-        val preampDb = EqualizerPreamp.preampDb(preampBands, EqualizerRuntimeSampleRate.hz)
+        val preampDb = EqualizerPreamp.preampDb(preampBands, sampleRate)
         val previous = lastEmittedState
         val handoffId = when {
             previous == null -> null
@@ -115,7 +117,7 @@ class EqualizerViewModel(
             chipHandoffPresetId = handoffId,
             preampDb = preampDb
         ).also { lastEmittedState = it }
-        // 前级要按 120 个网格点 × 最多 10 段扫频响，别放在 Main.immediate 上跟着拖动帧跑
+        // 前级要扫频响，不占主线程
     }.flowOn(Dispatchers.Default).stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5000),
@@ -244,11 +246,12 @@ class EqualizerViewModel(
     }
 
     fun removeBand(bandIndex: Int) {
-        if (bandIndex !in uiState.value.bands.indices) return
+        // 上一次删除未落库时序号已过期，连点会误删下一段
+        if (bandIndex !in uiState.value.bands.indices || removeJob?.isActive == true) return
         throttleJob?.cancel()
         dirtyAfterLastWrite = false
         dragGains.value = null
-        viewModelScope.launch { repository.removeBand(bandIndex) }
+        removeJob = viewModelScope.launch { repository.removeBand(bandIndex) }
     }
 
     fun saveCustomPreset(name: String) {
@@ -278,18 +281,14 @@ class EqualizerViewModel(
     fun parseImport(raw: String): EqImportedProfile? =
         try { EqualizerProfileText.parse(raw) } catch (_: Exception) { null }
 
-    // 把预览确认后的草稿存为命名预设并应用；同名自定义预设覆盖其内容
+    // 存为命名预设并应用，同名则覆盖
     fun applyImportedProfile(name: String, bands: List<EqualizerBand>, onDone: (Boolean) -> Unit) {
         val defaultName = AppI18n.current.player.audio.eqProfileDefaultName
         val trimmed = name.trim()
-        // 未填名字时沿用兜底名；已有同名兜底预设时追加序号，避免连续无名导入互相覆盖
-        val cleanName = if (trimmed.isBlank()) {
-            val existing = uiState.value.customPresets.count { it.name.trim().startsWith(defaultName) }
-            if (existing == 0) defaultName else "$defaultName ${existing + 1}"
-        } else {
-            trimmed
-        }
-        val existingId = uiState.value.customPresets.firstOrNull { it.name.trim() == cleanName.trim() }?.id
+        // 未填名字时自动取不重复的名字，避免覆盖已有预设
+        val presets = uiState.value.customPresets
+        val cleanName = trimmed.ifBlank { EqualizerMutations.uniquePresetName(defaultName, presets.map { it.name }) }
+        val existingId = presets.firstOrNull { it.name.trim() == cleanName }?.id
         viewModelScope.launch {
             val created = repository.saveCustomPreset(
                 name = cleanName,

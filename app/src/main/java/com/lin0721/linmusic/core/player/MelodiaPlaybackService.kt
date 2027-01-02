@@ -513,7 +513,7 @@ class MelodiaPlaybackService : MediaSessionService() {
             playerManager.preferredOutputDeviceId.collect { refreshActiveDevice() }
         }
         serviceScope.launch {
-            // 前级频响计算与快照发布放到后台调度器，避免在主线程按配置变化重复扫频响
+            // 前级要扫频响，不占主线程
             withContext(Dispatchers.Default) {
                 var firstSync = true
                 combine(equalizerRepository.config, equalizerRepository.activeDeviceKey) { cfg, key ->

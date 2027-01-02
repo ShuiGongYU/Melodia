@@ -231,7 +231,7 @@ class EqualizerRepository(
                 EqualizerMutations.detachDeletedPresetFromProfile(profile, presetId)
             }
             settingsPreferences.saveEqPresetsAndProfiles(updatedPresets, updatedDefault, updatedProfiles)
-            // 预设删掉后，收纳/置顶记录里对应的 id 也要清掉，否则 DataStore 会长期留下指向不存在预设的脏 id
+            // 一并清掉收纳记录里的失效 id
             if (presetId in cfg.hiddenPresetIds || presetId in cfg.pinnedPresetIds) {
                 settingsPreferences.saveEqPresetVisibility(
                     cfg.hiddenPresetIds - presetId,

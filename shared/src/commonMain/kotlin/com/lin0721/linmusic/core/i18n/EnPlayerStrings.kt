@@ -476,7 +476,6 @@ internal val EnPlayerStrings: PlayerStrings = object : PlayerStrings {
         override val eqCaptionFrequency = "Frequency"
         override val eqCaptionQ = "Q"
         override val eqCaptionGain = "Gain"
-        override val eqTypeLabel = "Type"
         override val eqPlaceholderHz = "Hz"
         override val eqPlaceholderQ = "Q"
         override val eqPlaceholderDb = "dB"
@@ -486,7 +485,6 @@ internal val EnPlayerStrings: PlayerStrings = object : PlayerStrings {
         override fun eqImportOverwriteConfirm(name: String) = "A preset named \"$name\" already exists. Overwrite it?"
         override fun eqImportTruncatedNote(rawCount: Int, maxCount: Int) = "$rawCount bands in config; keeping the first $maxCount"
         override fun eqAutoPreamp(dbText: String) = "Auto preamp $dbText dB"
-        override fun eqBandCount(count: Int) = "$count bands"
         override fun eqBandLabel(index: Int) = "Band ${index + 1}"
 
         override fun channelCount(count: Int) = when (count) {
