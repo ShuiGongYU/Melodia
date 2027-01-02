@@ -29,7 +29,7 @@ class EqualizerCurveMathTest {
         assertEquals(20_000, EqualizerCurveMath.xToFrequency(right, left, right))
         // 2000 Hz 对数 2/3 处，逆映射回到 2000
         val x2k = EqualizerCurveMath.frequencyToX(2_000.0, left, right)
-        assertEquals(2_000, EqualizerCurveMath.xToFrequency(x2k, left, right), 1)
+        assertEquals(2_000.0, EqualizerCurveMath.xToFrequency(x2k, left, right).toDouble(), 1.0)
         // 越界水平位置钳制到 20 / 20000
         assertEquals(20, EqualizerCurveMath.xToFrequency(left - 100f, left, right))
         assertEquals(20_000, EqualizerCurveMath.xToFrequency(right + 100f, left, right))

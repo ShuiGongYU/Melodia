@@ -6,6 +6,8 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.json.Json
+import kotlin.math.roundToInt
+import kotlin.math.sqrt
 
 // PEQ 单个频段：类型、中心频率、增益、Q 值
 @Serializable
@@ -324,16 +326,13 @@ object EqualizerMutations {
         return updated.copy(presetId = EqualizerPresets.CUSTOM_ID)
     }
 
-    // 追加一个新的峰值段到末尾；达到上限时原样返回。
-    // 新段固定落在最小频率（20Hz），段顺序固定、不按频率排序，方便从低频向上逐步调整。
-    // 说明：20Hz 已有段时不改变它的频率，也不取消它的效果，新段与它在曲面上重叠、画面上看不出新增节点，
-    // 需要到 chip 行里按序号区分；这是既定取舍（新增段本身增益 0dB，不改变既有声音）。
+    // 新段追加到末尾，不改动已有段的序号；达到上限时原样返回
     fun addBand(profile: EqualizerProfile): EqualizerProfile {
         val normalized = profile.normalized()
         if (normalized.bands.size >= EqualizerBands.MAX_BAND_COUNT) return normalized
         val inserted = EqualizerBand(
             type = EqualizerBandType.PEAKING,
-            freqHz = EqualizerBands.MIN_FREQ_HZ,
+            freqHz = widestGapCenterHz(normalized.bands.map { it.freqHz }),
             gainDb = 0f,
             q = EqualizerBands.DEFAULT_PEAKING_Q
         )
@@ -345,6 +344,13 @@ object EqualizerMutations {
             frequencies = updatedBands.map { it.freqHz },
             qs = updatedBands.map { it.q }
         )
+    }
+
+    // 新段取对数轴上最大空档的中点，避免与已有圆点重叠
+    private fun widestGapCenterHz(frequencies: List<Int>): Int {
+        val edges = (frequencies + EqualizerBands.MIN_FREQ_HZ + EqualizerBands.MAX_FREQ_HZ).sorted()
+        val (low, high) = edges.zipWithNext().maxBy { (low, high) -> high.toDouble() / low }
+        return sqrt(low.toDouble() * high).roundToInt()
     }
 
     fun removeBand(profile: EqualizerProfile, bandIndex: Int): EqualizerProfile {

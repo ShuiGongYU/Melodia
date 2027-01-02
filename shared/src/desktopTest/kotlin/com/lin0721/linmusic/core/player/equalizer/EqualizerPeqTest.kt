@@ -33,8 +33,6 @@ class EqualizerPeqTest {
             profile = EqualizerMutations.addBand(profile)
         }
         assertEquals(EqualizerBands.MAX_BAND_COUNT, profile.bands.size)
-        // 新段固定落在 20Hz，即使 20Hz 已有段也不改频率、不做避让
-        assertEquals(EqualizerBands.MIN_FREQ_HZ, profile.bands.last().freqHz)
         // 已到上限，再添加保持不变
         val capped = EqualizerMutations.addBand(profile)
         assertEquals(EqualizerBands.MAX_BAND_COUNT, capped.bands.size)
@@ -46,6 +44,19 @@ class EqualizerPeqTest {
         // 仅剩一段时再删除保持不变
         val last = EqualizerMutations.removeBand(profile, 0)
         assertEquals(1, last.bands.size)
+    }
+
+    @Test
+    fun `新段落在最大空档中间且不改动已有段`() {
+        val before = EqualizerProfile().normalized()
+        val after = EqualizerMutations.addBand(before)
+        assertEquals(before.bands, after.bands.dropLast(1))
+        assertEquals(1908, after.bands.last().freqHz)
+
+        var profile = before
+        repeat(5) { profile = EqualizerMutations.addBand(profile) }
+        val frequencies = profile.bands.map { it.freqHz }.sorted()
+        assertTrue(frequencies.zipWithNext().all { (low, high) -> high.toDouble() / low > 1.5 })
     }
 
     @Test
@@ -142,7 +153,7 @@ class EqualizerPeqTest {
         assertEquals(EqualizerBandType.LOW_SHELF, decoded.bands[0].type)
         assertEquals(EqualizerBandType.HIGH_SHELF, decoded.bands.last().type)
         assertEquals(bands.map { it.freqHz }, decoded.bands.map { it.freqHz })
-        assertEquals(bands.map { it.gainDb }, decoded.bands.map { it.gainDb })
+        assertEquals(bands.map { EqualizerBands.sanitizeGain(it.gainDb) }, decoded.bands.map { it.gainDb })
         assertEquals(bands.map { it.q }, decoded.bands.map { it.q })
         // 三元组与 bands 保持一致
         assertEquals(decoded.bands.map { it.gainDb }, decoded.gains)

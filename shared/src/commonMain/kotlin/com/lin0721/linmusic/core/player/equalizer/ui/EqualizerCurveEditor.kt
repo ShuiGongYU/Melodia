@@ -12,7 +12,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.drag
 import androidx.compose.foundation.horizontalScroll
@@ -39,6 +39,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -173,9 +174,14 @@ fun EqualizerCurveEditor(
         }
     }
 
+    // 点「+」时的段数，新段落库后据此选中它；-1 表示没有待选中的新段
+    var countBeforeAdd by remember { mutableIntStateOf(-1) }
+
     // 段数或选中段变化后，复位本地预览并纠正越界索引
     LaunchedEffect(activeBand, bandCount) {
-        if (activeBand !in normalizedBands.indices) activeBand = 0
+        val added = countBeforeAdd in 0 until bandCount
+        if (added) countBeforeAdd = -1
+        if (added || activeBand !in normalizedBands.indices) activeBand = normalizedBands.lastIndex
         previewFreq = null
         previewGain = null
         previewQ = null
@@ -363,7 +369,7 @@ fun EqualizerCurveEditor(
                 EqualizerCurveMath.GRID_FREQ_HZ.forEach { freq ->
                     val x = EqualizerCurveMath.frequencyToX(freq.toDouble(), left, right)
                     drawLine(
-                        color = gridColor.copy(alpha = 0.45f),
+                        color = gridColor.copy(alpha = gridColor.alpha * 0.45f),
                         start = Offset(x, top),
                         end = Offset(x, bottom),
                         strokeWidth = 1.dp.toPx()
@@ -489,7 +495,7 @@ fun EqualizerCurveEditor(
                     currentFrameGains.getOrElse(selectedIndex) { 0f }, top, bottom
                 )
                 val freqLabel = textMeasurer.measure(
-                    "${EqualizerCurveMath.formatFrequencyAxisLabel(selectedFreq)}Hz",
+                    "${EqualizerCurveMath.formatFrequencyHz(selectedFreq)}Hz",
                     style = TextStyle(color = curveColor, fontSize = 10.sp)
                 )
                 val freqLabelX = (selectedCx - freqLabel.size.width / 2f)
@@ -625,7 +631,10 @@ fun EqualizerCurveEditor(
                         .semantics {
                             contentDescription = audio.eqAddBand
                         }
-                        .clickable(enabled = enabled && bandCount < EqualizerBands.MAX_BAND_COUNT) { currentOnAddBand() }
+                        .clickable(enabled = enabled && bandCount < EqualizerBands.MAX_BAND_COUNT) {
+                            countBeforeAdd = bandCount
+                            currentOnAddBand()
+                        }
                         .padding(horizontal = 16.dp, vertical = 12.dp)
                 )
                 BasicText(
@@ -707,10 +716,17 @@ private fun BandChipRow(
     labelColor: Color,
     onSelect: (Int) -> Unit
 ) {
+    val scrollState = rememberScrollState()
+    LaunchedEffect(selectedIndex, bandCount) {
+        if (selectedIndex != bandCount - 1) return@LaunchedEffect
+        // 等新段完成布局，maxValue 才是最新的
+        withFrameNanos { }
+        scrollState.animateScrollTo(scrollState.maxValue)
+    }
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .horizontalScroll(rememberScrollState()),
+            .horizontalScroll(scrollState),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -825,7 +841,7 @@ private fun EqSlider(
             }
             .pointerInput(enabled) {
                 if (!enabled) return@pointerInput
-                detectDragGestures(
+                detectHorizontalDragGestures(
                     onDragStart = { offset ->
                         currentOnRatioChange(ratioAt(offset.x, size.width.toFloat()))
                     },

@@ -70,7 +70,7 @@ class EqualizerProfileTextTest {
     }
 
     @Test
-    fun `兼容 AutoEQ 缩写行（Filter、PK/LSC、Fc）`() {
+    fun `兼容 AutoEQ 缩写行（Filter、PK、LSC、Fc）`() {
         val raw = """
             Filter 1: ON PK Fc 105 Hz Gain -0.5 dB Q 0.7
             Filter 2: ON LSC Fc 100 Hz Gain -1.2 dB Q 1.4
