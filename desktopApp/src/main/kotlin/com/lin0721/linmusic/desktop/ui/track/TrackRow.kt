@@ -91,6 +91,7 @@ import com.lin0721.linmusic.core.source.MusicPlatform
 import com.lin0721.linmusic.core.ui.theme.densityScaled
 import com.lin0721.linmusic.core.ui.theme.themedShadow
 import com.lin0721.linmusic.desktop.ui.components.Cover
+import com.lin0721.linmusic.desktop.ui.components.CurrentTrackBars
 import com.lin0721.linmusic.desktop.ui.components.DesktopMenu
 import com.lin0721.linmusic.desktop.ui.components.DownloadQualitySubMenu
 import com.lin0721.linmusic.desktop.ui.components.HoverReveal
@@ -552,6 +553,7 @@ private fun TrackRowLeadingContent(
     }
     Column(titleModifier) {
         Row(verticalAlignment = Alignment.CenterVertically) {
+            if (isCurrent) CurrentTrackBars()
             Text(
                 titleAnnotated,
                 color = if (isCurrent) DesktopColors.AccentText else DesktopColors.TextPrimary,

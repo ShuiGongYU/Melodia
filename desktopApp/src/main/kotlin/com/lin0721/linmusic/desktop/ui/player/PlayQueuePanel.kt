@@ -77,6 +77,7 @@ import com.lin0721.linmusic.desktop.ui.track.DISABLED_ROW_ALPHA
 import com.lin0721.linmusic.desktop.ui.track.PlatformBadge
 import com.lin0721.linmusic.desktop.ui.track.rememberQueueItemUnavailable
 import com.lin0721.linmusic.desktop.ui.components.Cover
+import com.lin0721.linmusic.desktop.ui.components.CurrentTrackBars
 import com.lin0721.linmusic.desktop.ui.components.DesktopDialog
 import com.lin0721.linmusic.desktop.ui.components.DesktopMenu
 import com.lin0721.linmusic.desktop.ui.components.DesktopTooltip
@@ -630,13 +631,16 @@ private fun QueueRow(
             }
             Cover(item.coverUrl, 40.dp)
             Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
-                Text(
-                    item.title,
-                    color = if (isCurrent) DesktopColors.AccentText else DesktopColors.TextPrimary,
-                    fontSize = 14.sp,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (isCurrent) CurrentTrackBars()
+                    Text(
+                        item.title,
+                        color = if (isCurrent) DesktopColors.AccentText else DesktopColors.TextPrimary,
+                        fontSize = 14.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     val platform = item.effectivePlatform
                     if (platform != MusicPlatform.NETEASE) {
