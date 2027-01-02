@@ -227,6 +227,19 @@ class EqualizerDspTest {
         )
         val out = runAll(dsp, sine(2400, 200.0))
         assertTrue(out.all { it.isFinite() })
+        // 名字承诺方向，就得量方向：低架 +6dB 应抬高低频、几乎不动高频
+        fun steadyRms(freqHz: Double): Double {
+            val y = runAll(dsp, sine(4800, freqHz)).drop(2400 * channels)
+            var sum = 0.0
+            for (v in y) sum += v.toDouble() * v.toDouble()
+            return kotlin.math.sqrt(sum / y.size)
+        }
+        val rmsLow = steadyRms(50.0)
+        val rmsHigh = steadyRms(8_000.0)
+        assertTrue(
+            "低架应抬高转折频率以下的 50Hz：rms50=$rmsLow rms8k=$rmsHigh",
+            rmsLow > rmsHigh * 1.2
+        )
     }
 
     @Test

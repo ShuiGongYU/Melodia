@@ -6,6 +6,8 @@ import com.lin0721.linmusic.core.player.equalizer.EqualizerBandType
 import com.lin0721.linmusic.core.player.equalizer.EqualizerBands
 import com.lin0721.linmusic.core.player.equalizer.EqualizerPreamp
 import com.lin0721.linmusic.core.player.equalizer.EqualizerRuntimeSampleRate
+import java.util.concurrent.Executors
+import java.util.concurrent.RejectedExecutionException
 import java.util.concurrent.atomic.AtomicLong
 import kotlin.math.abs
 import kotlin.math.pow
@@ -59,7 +61,7 @@ class EqualizerSharedState {
     ) {
         val normalizedGains = EqualizerBands.normalizeGains(gains)
         val normalizedFreqs = EqualizerBands.normalizeFrequencies(frequencies)
-        val normalizedQs = EqualizerBands.normalizeQs(qs)
+        val normalizedQs = EqualizerBands.normalizeQs(qs, types)
         // 三路长度可能不一致，按最短的对齐
         val count = minOf(normalizedGains.size, normalizedFreqs.size, normalizedQs.size)
         val normalizedTypes = if (types.size == count) {
@@ -89,32 +91,47 @@ class EqualizerSharedState {
         }
     }
 
+    // configure() 在音频线程上调用 updateSampleRate，121 点扫频与 List 分配不能在那里跑
+    private val preampWorker = Executors.newSingleThreadExecutor { runnable ->
+        Thread(runnable, "eq-preamp").apply { isDaemon = true }
+    }
+
     // 被旁通的段随采样率变化，前级要重算
     fun updateSampleRate(rate: Int) {
+        if (rate <= 0 || rate == sampleRateHz) return
+        sampleRateHz = rate
+        try {
+            preampWorker.execute { recomputePreampForRate(rate) }
+        } catch (_: RejectedExecutionException) {
+            // 线程池已关闭：保持旧前级即可，此时也没有新的播放
+        }
+    }
+
+    private fun recomputePreampForRate(rate: Int) {
+        val current = snapshot
+        if (!current.enabled) return
+        val bands = List(current.gains.size) { index ->
+            EqualizerBand(
+                type = current.types.getOrElse(index) { EqualizerBands.bandType(index, current.gains.size) },
+                freqHz = current.frequencies.getOrElse(index) { EqualizerBands.FREQUENCIES_HZ.getOrElse(index) { 1000 } },
+                gainDb = current.gains[index],
+                q = current.qs.getOrElse(index) { EqualizerBands.DEFAULT_PEAKING_Q }
+            )
+        }
+        val preamp = EqualizerPreamp.preampDb(bands, rate)
         synchronized(publishLock) {
-            if (rate <= 0 || rate == sampleRateHz) return@synchronized
-            sampleRateHz = rate
-            val current = snapshot
-            if (!current.enabled) return@synchronized
-            val bands = List(current.gains.size) { index ->
-                EqualizerBand(
-                    type = current.types.getOrElse(index) { EqualizerBands.bandType(index, current.gains.size) },
-                    freqHz = current.frequencies.getOrElse(index) { EqualizerBands.FREQUENCIES_HZ.getOrElse(index) { 1000 } },
-                    gainDb = current.gains[index],
-                    q = current.qs.getOrElse(index) { EqualizerBands.DEFAULT_PEAKING_Q }
-                )
-            }
-            val preamp = EqualizerPreamp.preampDb(bands, rate)
-            if (preamp == current.preampDb) return@synchronized
+            // 算的这一会儿参数或采样率可能又变了，只有都对得上才发布
+            val latest = snapshot
+            if (latest !== current || rate != sampleRateHz || preamp == latest.preampDb) return
             snapshot = EqualizerSnapshot(
                 version = versionGen.incrementAndGet(),
-                enabled = current.enabled,
-                gains = current.gains,
-                frequencies = current.frequencies,
-                qs = current.qs,
-                types = current.types,
+                enabled = latest.enabled,
+                gains = latest.gains,
+                frequencies = latest.frequencies,
+                qs = latest.qs,
+                types = latest.types,
                 preampDb = preamp,
-                snap = current.snap
+                snap = latest.snap
             )
         }
     }

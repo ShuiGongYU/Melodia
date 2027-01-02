@@ -7,7 +7,9 @@ import kotlin.math.pow
 object EqualizerPreamp {
     private const val DEFAULT_SAMPLE_RATE = 48_000
     private const val GRID_POINTS = 120
-    private const val MIN_HZ = 20.0
+    // 网格下限低于频段最小中心频率 20Hz：低架的完整增益落在转折频率之下，
+    // 网格从 20Hz 起会漏掉 10Hz 处的完整增益，前级少压一截后正增益仍会过 0dBFS
+    private const val GRID_MIN_HZ = 10.0
     // 架形段要到转折频率之上才达到完整增益，网格止于 20kHz 会少算前级而削波
     private const val GRID_TOP_RATIO = 0.49
 
@@ -25,17 +27,17 @@ object EqualizerPreamp {
         // 低采样率下高频段会被旁通，按 48kHz 估算会多压增益
         val rate = if (sampleRate > 0) sampleRate else DEFAULT_SAMPLE_RATE
         val coeffs = bandCoeffs(normalizedBands, rate)
-        val topHz = (rate * GRID_TOP_RATIO).coerceAtLeast(MIN_HZ * 1.001)
+        val topHz = (rate * GRID_TOP_RATIO).coerceAtLeast(GRID_MIN_HZ * 1.001)
         var peak = 0.0
         fun sampleAt(freqHz: Double) {
-            val db = responseDb(coeffs, freqHz.coerceIn(MIN_HZ, topHz), rate)
+            val db = responseDb(coeffs, freqHz.coerceIn(GRID_MIN_HZ, topHz), rate)
             if (db > peak) peak = db
         }
-        val span = topHz / MIN_HZ
+        val span = topHz / GRID_MIN_HZ
         for (k in 0..GRID_POINTS) {
-            sampleAt(MIN_HZ * span.pow(k.toDouble() / GRID_POINTS))
+            sampleAt(GRID_MIN_HZ * span.pow(k.toDouble() / GRID_POINTS))
         }
-        // 补采段中心与架形段完整增益区，避免漏掉窄峰
+        // 补采段中心与架形段完整增益区（转折频率两侧都要），避免漏掉窄峰
         for (band in normalizedBands) {
             val freq = band.freqHz.toDouble()
             sampleAt(freq)
@@ -43,6 +45,9 @@ object EqualizerPreamp {
                 sampleAt(freq * 1.1)
                 sampleAt(freq * 1.5)
                 sampleAt(freq * 2.0)
+                sampleAt(freq / 1.1)
+                sampleAt(freq / 1.5)
+                sampleAt(freq / 2.0)
             }
             sampleAt(topHz)
         }

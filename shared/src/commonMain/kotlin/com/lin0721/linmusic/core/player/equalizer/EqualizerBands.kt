@@ -25,6 +25,10 @@ object EqualizerBands {
 
     const val MIN_Q = 0.2f
     const val MAX_Q = 20.0f
+    // 架形 Q 的上限远低于峰值段：100Hz 低架 +12dB 在 Q=20 时峰值约 35dB，
+    // 前级跟着压到 -33dB，整首歌几乎听不见，瞬态还会削波
+    const val MIN_SHELF_Q = 0.5f
+    const val MAX_SHELF_Q = 2.0f
     // 沿用旧版默认值，改动会让老配置音色变化
     const val DEFAULT_PEAKING_Q = 0.9f
     const val DEFAULT_SHELF_Q = 0.707f
@@ -71,12 +75,13 @@ object EqualizerBands {
         return gains.take(MAX_BAND_COUNT).map { sanitizeGain(it) }
     }
 
-    // 无类型时按峰值段处理
-    fun sanitizeQ(q: Float, type: EqualizerBandType): Float = sanitizeQForType(q, type)
-
     fun sanitizeQForType(q: Float, type: EqualizerBandType): Float {
         if (!q.isFinite() || q <= 0f) return defaultQForType(type)
-        val clamped = q.coerceIn(MIN_Q, MAX_Q)
+        val range = when (type) {
+            EqualizerBandType.LOW_SHELF, EqualizerBandType.HIGH_SHELF -> MIN_SHELF_Q..MAX_SHELF_Q
+            EqualizerBandType.PEAKING -> MIN_Q..MAX_Q
+        }
+        val clamped = q.coerceIn(range.start, range.endInclusive)
         // 保留三位小数，0.707 不丢精度
         return (clamped * 1000f).roundToInt() / 1000f
     }

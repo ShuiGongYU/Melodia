@@ -78,23 +78,27 @@ class EqualizerSharedTest {
         assertEquals(EqualizerBands.FREQUENCIES_HZ, EqualizerBands.normalizeFrequencies(emptyList()))
 
         val normalizedQs = EqualizerBands.normalizeQs(listOf(Float.NaN, 0.1f, 8f, -2f))
+        // 四段时首末两段是架形：NaN 与 -2 回落 0.707，中间两段峰值按 0.2 起抬
         assertEquals(listOf(0.707f, 0.2f, 8.0f, 0.707f), normalizedQs)
+        // 架形段不吃峰值段的 20 上限
+        assertEquals(listOf(0.707f, 0.2f, 8.0f, 2.0f), EqualizerBands.normalizeQs(listOf(Float.NaN, 0.1f, 8f, 8f)))
+        assertEquals(listOf(0.5f, 0.9f), EqualizerBands.normalizeQs(listOf(0.05f, 0.9f)))
     }
 
     @Test
     fun `EqualizerPreamp 按整体频响峰值补偿并响应频率与 Q`() {
         assertEquals(0f, EqualizerPreamp.preampDb(listOf(-4f, -2f, 0f, -1f, -3f)), 1e-6f)
-        // 高 Q 负增益低架在转折外侧过冲，仍需衰减
+        // 负增益低架在转折外侧过冲，仍需衰减；架形 Q 上限 2.0 后过冲约 +4.6dB
         val overshoot = EqualizerPreamp.preampDb(
             gains = listOf(-12f, 0f, 0f, 0f, 0f),
             frequencies = listOf(100, 230, 910, 4000, 14000),
             qs = listOf(5f, 0.9f, 0.9f, 0.9f, 0.707f)
         )
-        assertTrue(overshoot < -5f)
+        assertTrue(overshoot < -4f)
         assertEquals(0f, EqualizerPreamp.preampDb(List(5) { 0f }), 0f)
         assertEquals(-12f, EqualizerPreamp.preampDb(listOf(20f, 0f, 0f, 0f, 0f)), 0.2f)
         val mixed = EqualizerPreamp.preampDb(listOf(6f, 2f, -3f, 4f, 0f))
-        assertTrue(mixed <= -5.9f && mixed >= -8f)
+        assertTrue(mixed <= -5.7f && mixed >= -8f)
         // 相邻两段同时拉满，叠加峰值必须超过单段 12 dB
         assertTrue(EqualizerPreamp.preampDb(listOf(0f, 12f, 12f, 0f, 0f)) < -13f)
 
