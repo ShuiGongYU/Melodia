@@ -57,7 +57,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.lin0721.linmusic.core.platform.ExternalBrowsablePlatforms
+import com.lin0721.linmusic.core.platform.PlatformMessages
 import com.lin0721.linmusic.core.source.MusicPlatform
 import com.lin0721.linmusic.desktop.data.LibraryViewMode
 import com.lin0721.linmusic.desktop.ui.components.DesktopDialog
@@ -235,7 +235,6 @@ private fun ViewModeOption(mode: LibraryViewMode, selected: Boolean, modifier: M
 internal fun LibraryCreateButton(
     viewModel: LibraryViewModel,
     extras: LibraryExtrasEntry,
-    isLoggedIn: Boolean,
     pill: Boolean,
     localViewModel: LocalLibraryDesktopViewModel? = null
 ) {
@@ -246,14 +245,7 @@ internal fun LibraryCreateButton(
     var localDialogOpen by remember { mutableStateOf(false) }
     var anchorWidth by remember { mutableStateOf(0.dp) }
     val density = LocalDensity.current
-    val availablePlatforms = remember(isLoggedIn, navigator.enabledPlatforms, navigator.loggedInPlatforms) {
-        buildList {
-            if (isLoggedIn) add(MusicPlatform.NETEASE)
-            ExternalBrowsablePlatforms.forEach { platform ->
-                if (navigator.isPlatformReady(platform)) add(platform)
-            }
-        }
-    }
+    val targetPlatform = navigator.browsePlatform
     val onTriggerClick = {
         if (localViewModel != null) {
             localDialogOpen = true
@@ -283,17 +275,19 @@ internal fun LibraryCreateButton(
         }
         if (localViewModel == null) {
             LibraryPopupMenu(menuOpen, { menuOpen = false }, anchorWidth, CreateMenuWidth) {
-                if (availablePlatforms.isNotEmpty()) {
-                    SimpleMenuItem(
-                        text = S.library.createPlaylistDesc,
-                        icon = MelodiaIcons.PlaylistAdd,
-                        modifier = Modifier.padding(horizontal = 4.dp),
-                        onClick = {
-                            menuOpen = false
+                SimpleMenuItem(
+                    text = S.library.createPlaylistDesc,
+                    icon = MelodiaIcons.PlaylistAdd,
+                    modifier = Modifier.padding(horizontal = 4.dp),
+                    onClick = {
+                        menuOpen = false
+                        if (navigator.isPlatformReady(targetPlatform)) {
                             dialogOpen = true
+                        } else {
+                            navigator.showMessage(PlatformMessages.loginPlatformFirstPlaylistToast(targetPlatform))
                         }
-                    )
-                }
+                    }
+                )
                 SimpleMenuItem(
                     text = S.desktop.addPlaylistMenu,
                     icon = MelodiaIcons.LibraryAdd,
@@ -329,19 +323,12 @@ internal fun LibraryCreateButton(
             onDismiss = { dialogOpen = false },
             onCreate = { name, isPrivate ->
                 dialogOpen = false
-                val target = availablePlatforms.firstOrNull() ?: MusicPlatform.NETEASE
-                viewModel.createPlaylistForPlatform(target, name, isPrivate) { entityId, playlistName ->
+                viewModel.createPlaylistForPlatform(targetPlatform, name, isPrivate) { entityId, playlistName ->
                     navigator.openPlaylistEntity(entityId, playlistName, false)
                 }
             },
             onEmptyName = { navigator.showMessage(EMPTY_NAME_MESSAGE) },
-            availablePlatforms = availablePlatforms,
-            onCreateForPlatform = { name, isPrivate, platform ->
-                dialogOpen = false
-                viewModel.createPlaylistForPlatform(platform, name, isPrivate) { entityId, playlistName ->
-                    navigator.openPlaylistEntity(entityId, playlistName, false)
-                }
-            }
+            availablePlatforms = listOf(targetPlatform)
         )
     }
 }

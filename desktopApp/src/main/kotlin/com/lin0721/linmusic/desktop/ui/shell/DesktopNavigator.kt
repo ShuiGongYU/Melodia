@@ -71,6 +71,8 @@ class DesktopNavigator(
     val openSettings: (category: String?) -> Unit = {}
 ) {
     val isListenTogetherOpen: Boolean get() = checkListenTogetherOpen()
+    // 本地模式没有云端歌单，回落网易云
+    val cloudPlatform: MusicPlatform = browsePlatform.takeIf { it in enabledPlatforms } ?: MusicPlatform.NETEASE
     fun isPlatformReady(platform: MusicPlatform): Boolean =
         platform in enabledPlatforms && platform in loggedInPlatforms
     val hasCloudAccount: Boolean

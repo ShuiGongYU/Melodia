@@ -217,7 +217,7 @@ fun LibrarySidebar(
                     } else {
                         Spacer(Modifier.weight(1f))
                     }
-                    LibraryCreateButton(viewModel, extras, isLoggedIn, pill = false, localViewModel = localViewModel)
+                    LibraryCreateButton(viewModel, extras, pill = false, localViewModel = localViewModel)
                     Spacer(Modifier.width(4.dp))
                     LibraryIconButton(MelodiaIcons.OpenInFull, S.desktop.expandLibraryDesc) { onModeChange(LibraryMode.EXPANDED) }
                 }
@@ -289,7 +289,7 @@ fun LibraryExpanded(
                     } else {
                         Spacer(Modifier.weight(1f))
                     }
-                    LibraryCreateButton(viewModel, extras, isLoggedIn, pill = true, localViewModel = localViewModel)
+                    LibraryCreateButton(viewModel, extras, pill = true, localViewModel = localViewModel)
                     Spacer(Modifier.width(8.dp))
                     LibraryIconButton(MelodiaIcons.CloseFullscreen, S.desktop.restoreLibraryDesc) { onModeChange(LibraryMode.DEFAULT) }
                 }

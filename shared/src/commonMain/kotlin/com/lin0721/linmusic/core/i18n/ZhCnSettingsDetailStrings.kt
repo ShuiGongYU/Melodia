@@ -60,7 +60,7 @@ internal val ZhCnSettingsDetailStrings: SettingsDetailStrings = object : Setting
         override val badgeMaster = "超清母带"
 
         override val multiPlatformSearchTitle = "多平台聚合搜索"
-        override val multiPlatformSearchSubtitle = "在搜索结果页提供酷狗、酷我、QQ 音乐的平台标签，切换后才会发起搜索；播放通过换源插件解析"
+        override val multiPlatformSearchSubtitle = "在搜索结果页提供其他平台与插件的标签，切换后才会发起搜索；关闭后只搜索当前平台"
         override val autoFallbackTitle = "无版权/VIP 自动换源"
         override val autoFallbackSubtitle = "官方网易云音源不可用或仅为试听时，自动从可用音源解析完整播放直链"
         override val communityPriorityTitle = "社区源优先"

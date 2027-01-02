@@ -60,7 +60,7 @@ internal val EnSettingsDetailStrings: SettingsDetailStrings = object : SettingsD
         override val badgeMaster = "Master"
 
         override val multiPlatformSearchTitle = "Multi-platform Search"
-        override val multiPlatformSearchSubtitle = "Show Kugou, Kuwo, and QQ Music tabs in search results; searches run when switching tabs"
+        override val multiPlatformSearchSubtitle = "Show tabs for other platforms and plugins in search results; searches run when switching tabs. When off, only the current platform is searched"
         override val autoFallbackTitle = "Auto Source Fallback"
         override val autoFallbackSubtitle = "Resolve full streams from fallback sources when official NetEase tracks are unavailable or preview-only"
         override val communityPriorityTitle = "Prefer Community Scripts"

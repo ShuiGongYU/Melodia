@@ -70,9 +70,7 @@ fun BrowsePage(
     val searchPlatforms by viewModel.searchPlatforms.collectAsState()
     val selectedPlatform by viewModel.selectedPlatform.collectAsState()
     val switchablePlatforms = remember(enabledPlatforms, searchPlatforms) {
-        BrowsablePlatforms.filter {
-            it == MusicPlatform.NETEASE || (it in enabledPlatforms && it in searchPlatforms)
-        }
+        BrowsablePlatforms.filter { it in enabledPlatforms && it in searchPlatforms }
     }
     val showPlatformSwitch = switchablePlatforms.size > 1
     val activePlatform = if (selectedPlatform in switchablePlatforms) {

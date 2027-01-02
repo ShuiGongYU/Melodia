@@ -83,7 +83,7 @@ fun LibraryRail(
                     } else {
                         LibraryShortcutRailColumn(shortcutsState)
                     }
-                    LibraryCreateButton(viewModel, extras, isLoggedIn, pill = false, localViewModel = localViewModel)
+                    LibraryCreateButton(viewModel, extras, pill = false, localViewModel = localViewModel)
                 }
             }
             if (localViewModel == null) {

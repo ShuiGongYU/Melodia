@@ -48,7 +48,9 @@ fun PlaylistImportTargetSheet(
     onCreateAndImport: (String) -> Unit,
     onSelectUnifiedTarget: ((PlaylistId) -> Unit)? = null,
     availablePlatforms: List<MusicPlatform> = emptyList(),
-    onCreateForPlatformAndImport: ((String, MusicPlatform) -> Unit)? = null
+    onCreateForPlatformAndImport: ((String, MusicPlatform) -> Unit)? = null,
+    // 非空时拦截新建入口，用于目标平台未登录的提示
+    onCreateBlocked: (() -> Unit)? = null
 ) {
     val p = S.playlist
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -97,7 +99,7 @@ fun PlaylistImportTargetSheet(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clickable { showCreatePlaylistDialog = true }
+                                .clickable { onCreateBlocked?.invoke() ?: run { showCreatePlaylistDialog = true } }
                                 .padding(vertical = MelodiaSpacing.sm),
                             verticalAlignment = Alignment.CenterVertically
                         ) {

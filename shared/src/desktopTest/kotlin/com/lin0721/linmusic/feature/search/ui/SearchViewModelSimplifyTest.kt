@@ -120,13 +120,50 @@ class SearchViewModelSimplifyTest {
         return prefs
     }
 
+    private suspend fun aggregationPrefs(enabled: Boolean) =
+        SourcePreferences(InMemoryPreferencesStore()).apply { saveSearchAggregationEnabled(enabled) }
+
+    private val pluginProvider = object : PlatformSearchProvider {
+        override val platform = MusicPlatform.LX
+        override suspend fun search(keyword: String, offset: Int, limit: Int) = emptyList<ExternalTrack>()
+    }
+
     @Test
-    fun `默认标签取当前平台`() = runTest(scheduler) {
-        val vm = viewModel(prefsOnKugou(), kugouRouter())
+    fun `聚合搜索关闭时只保留当前平台`() = runTest(scheduler) {
+        val prefs = prefsOnKugou()
+        val vm = viewModel(prefs, kugouRouter(), aggregationPrefs(false), listOf(pluginProvider))
+        advanceUntilIdle()
+
+        assertEquals(listOf(MusicPlatform.KUGOU), vm.searchPlatforms.value)
+        assertEquals(MusicPlatform.KUGOU, vm.selectedPlatform.value)
+
+        prefs.setCurrentPlatform(MusicPlatform.NETEASE)
+        advanceUntilIdle()
+        assertEquals(listOf(MusicPlatform.NETEASE), vm.searchPlatforms.value)
+        assertEquals(MusicPlatform.NETEASE, vm.selectedPlatform.value)
+    }
+
+    @Test
+    fun `选中其他平台时关闭聚合搜索会回到当前平台`() = runTest(scheduler) {
+        val sourcePrefs = aggregationPrefs(true)
+        val vm = viewModel(prefsOnKugou(), kugouRouter(), sourcePrefs, listOf(pluginProvider))
+        advanceUntilIdle()
+        assertTrue(MusicPlatform.LX in vm.searchPlatforms.value)
+        vm.selectPlatform(MusicPlatform.NETEASE)
+        advanceUntilIdle()
+        assertEquals(MusicPlatform.NETEASE, vm.selectedPlatform.value)
+
+        sourcePrefs.saveSearchAggregationEnabled(false)
+        advanceUntilIdle()
+        assertEquals(MusicPlatform.KUGOU, vm.selectedPlatform.value)
+    }
+
+    @Test
+    fun `聚合搜索开启时默认标签取当前平台`() = runTest(scheduler) {
+        val vm = viewModel(prefsOnKugou(), kugouRouter(), aggregationPrefs(true))
         advanceUntilIdle()
 
         assertEquals(MusicPlatform.KUGOU, vm.selectedPlatform.value)
-        assertTrue(MusicPlatform.NETEASE in vm.searchPlatforms.value)
         assertEquals(listOf(MusicPlatform.KUGOU, MusicPlatform.NETEASE, MusicPlatform.QQ), vm.searchPlatforms.value)
     }
 
@@ -141,7 +178,7 @@ class SearchViewModelSimplifyTest {
     @Test
     fun `手动选标签后保持，当前平台变化后重新跟随`() = runTest(scheduler) {
         val prefs = UserPreferences(InMemoryPreferencesStore())
-        val vm = viewModel(prefs, kugouRouter())
+        val vm = viewModel(prefs, kugouRouter(), aggregationPrefs(true))
         advanceUntilIdle()
         assertEquals(MusicPlatform.NETEASE, vm.selectedPlatform.value)
 

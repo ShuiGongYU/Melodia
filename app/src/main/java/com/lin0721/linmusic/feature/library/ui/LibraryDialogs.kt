@@ -21,7 +21,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.lin0721.linmusic.core.i18n.AppI18n
 import com.lin0721.linmusic.core.i18n.S
-import com.lin0721.linmusic.core.source.MusicPlatform
 import com.lin0721.linmusic.core.ui.components.MelodiaTextButton
 import com.lin0721.linmusic.core.ui.components.MelodiaButton
 import com.lin0721.linmusic.core.ui.components.MelodiaDragHandle
@@ -38,16 +37,11 @@ import com.lin0721.linmusic.core.ui.icons.Check
 @Composable
 fun LibraryCreatePlaylistSheet(
     onDismiss: () -> Unit,
-    onCreate: (String) -> Unit,
-    availablePlatforms: List<MusicPlatform> = emptyList(),
-    onCreateForPlatform: ((String, MusicPlatform) -> Unit)? = null
+    onCreate: (String) -> Unit
 ) {
     val lib = S.library
     val common = S.common
     var playlistNameInput by remember { mutableStateOf("") }
-    var selectedPlatform by remember(availablePlatforms) {
-        mutableStateOf(availablePlatforms.firstOrNull() ?: MusicPlatform.NETEASE)
-    }
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -70,43 +64,6 @@ fun LibraryCreatePlaylistSheet(
                 fontWeight = FontWeight.Bold,
                 modifier = Modifier.padding(bottom = MelodiaSpacing.md)
             )
-            if (availablePlatforms.size > 1) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(bottom = 12.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    availablePlatforms.forEach { platform ->
-                        val selected = platform == selectedPlatform
-                        val label = when (platform) {
-                            MusicPlatform.KUGOU -> common.platformKugouFull
-                            MusicPlatform.QQ -> common.platformQqFull
-                            else -> common.platformNeteaseFull
-                        }
-                        Box(
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(36.dp)
-                                .clip(RoundedCornerShape(10.dp))
-                                .background(
-                                    if (selected) MaterialTheme.colorScheme.primary
-                                    else MaterialTheme.colorScheme.background
-                                )
-                                .clickable { selectedPlatform = platform },
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(
-                                text = label,
-                                color = if (selected) MaterialTheme.colorScheme.onPrimary
-                                else MaterialTheme.colorScheme.onSurfaceVariant,
-                                fontSize = 13.sp,
-                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
-                            )
-                        }
-                    }
-                }
-            }
             Text(
                 text = lib.newPlaylistPrompt,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -147,11 +104,7 @@ fun LibraryCreatePlaylistSheet(
                 MelodiaButton(
                     onClick = {
                         if (playlistNameInput.isNotBlank()) {
-                            if (onCreateForPlatform != null) {
-                                onCreateForPlatform(playlistNameInput, selectedPlatform)
-                            } else {
-                                onCreate(playlistNameInput)
-                            }
+                            onCreate(playlistNameInput)
                         } else {
                             ToastManager.showToast(AppI18n.current.library.playlistNameEmptyToast)
                         }

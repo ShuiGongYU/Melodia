@@ -91,6 +91,7 @@ import com.lin0721.linmusic.core.model.isLikedSongsPlaylist
 import com.lin0721.linmusic.core.platform.repository.UnifiedUserPlaylist
 import com.lin0721.linmusic.core.player.PlaybackController
 import com.lin0721.linmusic.core.platform.ExternalBrowsablePlatforms
+import com.lin0721.linmusic.core.platform.PlatformMessages
 import com.lin0721.linmusic.core.platform.ownsPlaylistOf
 import com.lin0721.linmusic.core.platform.supportsAlbumSubscribe
 import com.lin0721.linmusic.core.platform.usesPlatformRepository
@@ -325,15 +326,10 @@ private fun PlaylistDialogsHost(
             onDismiss = { dialogState.showCreateImport = false },
             onCreate = { name, isPrivate ->
                 dialogState.showCreateImport = false
-                val target = availablePlatforms.firstOrNull() ?: MusicPlatform.NETEASE
-                viewModel.createPlaylistAndImportAll(name, isPrivate, target)
+                viewModel.createPlaylistAndImportAll(name, isPrivate, navigator.cloudPlatform)
             },
             onEmptyName = { navigator.showMessage(EMPTY_NAME_MESSAGE) },
-            availablePlatforms = availablePlatforms,
-            onCreateForPlatform = { name, isPrivate, targetPlatform ->
-                dialogState.showCreateImport = false
-                viewModel.createPlaylistAndImportAll(name, isPrivate, targetPlatform)
-            }
+            availablePlatforms = listOf(navigator.cloudPlatform)
         )
     }
     if (dialogState.showBatchCreate) {
@@ -778,7 +774,11 @@ private fun PlaylistContent(
                         onPrepareImport = { viewModel.prepareImportTargets(playlist.id, state.entityId) },
                         onImportTo = { target -> viewModel.importAllTracksTo(target.id) },
                         onImportToUnified = { target -> viewModel.importAllTracksToUnified(target.id) },
-                        onCreateImport = { dialogState.showCreateImport = true },
+                        onCreateImport = {
+                            val target = navigator.cloudPlatform
+                            if (navigator.isPlatformReady(target)) dialogState.showCreateImport = true
+                            else navigator.showMessage(PlatformMessages.loginPlatformFirstPlaylistToast(target))
+                        },
                         canCopyLink = canCopyLink,
                         canDownload = canDownload,
                         onCopyLink = {
