@@ -50,6 +50,7 @@ import org.junit.Test
 import java.io.ByteArrayInputStream
 import java.io.File
 import java.nio.file.Files
+import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
 import javax.sound.sampled.AudioFileFormat
 import javax.sound.sampled.AudioFormat
@@ -537,6 +538,143 @@ class LocalLibraryRepositoryTest {
             boundMoved.renameTo(bound)
             volumeMoved.renameTo(volume)
         }
+    }
+
+    @Test
+    fun unmountedDriveKeepsPlaylistFolderTracksAndLikes() = runBlocking {
+        val volume = File(dir, "usb")
+        val folderSong = File(volume, "album/a.wav").also(::silentWav)
+        val singleSong = File(volume, "single/b.wav").also(::silentWav)
+        val deletedSong = File(dir, "music/c.wav").also(::silentWav)
+        silentWav(File(dir, "music/keep.wav"))
+        val repo = repository(FakeSearch(emptyList()))
+        val folderPlaylist = repo.createPlaylist("文件夹歌单", folderSong.parentFile)
+        repo.createPlaylist("本机歌单", deletedSong.parentFile)
+        val manualPlaylist = repo.createPlaylist("单曲歌单")
+        repo.addFiles(manualPlaylist, listOf(singleSong))
+        awaitPlaylist(repo, manualPlaylist) { it.tracks.size == 1 }
+        awaitPlaylist(repo, folderPlaylist) { it.tracks.size == 1 }
+        awaitTrack(repo) { it.path == deletedSong.path }
+        repo.setManualMatch(folderSong.path, 42L)
+        awaitTrack(repo) { it.path == folderSong.path && it.songId == 42L }
+        repo.toggleLiked(singleSong.path)
+        awaitCondition { repo.isLiked(singleSong.path) }
+
+        assertTrue(volume.renameTo(File(dir, "usb_unmounted")))
+        assertTrue(deletedSong.delete())
+        repo.rescan()
+        awaitCondition { repo.data.value.tracks.none { it.path == deletedSong.path } }
+
+        assertEquals(42L, repo.data.value.tracks.single { it.path == folderSong.path }.songId)
+        awaitPlaylist(repo, folderPlaylist) { it.tracks.size == 1 }
+        awaitPlaylist(repo, manualPlaylist) { it.tracks.size == 1 }
+        assertTrue(repo.isLiked(singleSong.path))
+
+        repo.removePlaylist(folderPlaylist)
+        awaitCondition { repo.data.value.tracks.none { it.path == folderSong.path } }
+    }
+
+    @Test
+    fun emptyMountPointKeepsBoundTracksUntilUnbound() = runBlocking {
+        val mount = File(dir, "mnt")
+        val song = File(mount, "a.wav").also(::silentWav)
+        val syncs = AtomicInteger()
+        val repo = repository(FakeSearch(emptyList()), syncDao = { SyncCountingDao(it, syncs) })
+        val id = repo.createPlaylist("歌单", mount)
+        awaitPlaylist(repo, id) { it.tracks.size == 1 }
+        repo.toggleLiked(song.path)
+        awaitCondition { repo.isLiked(song.path) && syncs.get() == 2 }
+
+        assertTrue(mount.renameTo(File(dir, "mnt_unmounted")) && mount.mkdir())
+        repo.rescan()
+        awaitCondition { syncs.get() == 3 }
+
+        assertEquals(song.path, repo.sharedLibrary.observeAllTracks().first().single().location)
+        assertTrue(song.path in repo.sharedPlaylists.likedLocations.first())
+
+        repo.removeFolder(id, mount.path)
+        awaitCondition { repo.data.value.tracks.isEmpty() }
+    }
+
+    @Test
+    fun deletedAlbumUnderOnlineFolderPrunesLikedTrack() = runBlocking {
+        val music = File(dir, "music")
+        val song = File(music, "album/a.wav").also(::silentWav)
+        silentWav(File(music, "keep.wav"))
+        val repo = repository(FakeSearch(emptyList()), libraryPrefs = libraryPreferences())
+        repo.addLibraryFolder(music)
+        awaitTrack(repo) { it.path == song.path }
+        repo.toggleLiked(song.path)
+        awaitCondition { repo.isLiked(song.path) }
+
+        assertTrue(song.parentFile.deleteRecursively())
+        repo.rescan()
+
+        awaitCondition { repo.data.value.tracks.none { it.path == song.path } }
+    }
+
+    // 首次派发检查来源是否在线，第二次派发遍历文件
+    private class UnplugBeforeCollectDispatcher(private val unplug: () -> Unit) : CoroutineDispatcher() {
+        private val dispatches = AtomicInteger()
+
+        @Volatile
+        var armed = false
+
+        override fun dispatch(context: CoroutineContext, block: Runnable) {
+            if (armed && dispatches.incrementAndGet() == 2) unplug()
+            Dispatchers.IO.dispatch(context, block)
+        }
+    }
+
+    private class SyncCountingDao(private val dao: LocalTrackDao, private val count: AtomicInteger) : LocalTrackDao by dao {
+        override suspend fun applySync(upserts: List<LocalTrackEntity>, deleteLocations: Collection<String>) {
+            dao.applySync(upserts, deleteLocations)
+            count.incrementAndGet()
+        }
+    }
+
+    @Test
+    fun driveUnpluggedDuringScanKeepsPlaylistTracks() = runBlocking {
+        val volume = File(dir, "usb")
+        val song = File(volume, "album/a.wav").also(::silentWav)
+        val dispatcher = UnplugBeforeCollectDispatcher { check(volume.renameTo(File(dir, "usb_unmounted"))) }
+        val syncs = AtomicInteger()
+        val repo = repository(FakeSearch(emptyList()), ioDispatcher = dispatcher, syncDao = { SyncCountingDao(it, syncs) })
+        val id = repo.createPlaylist("歌单", song.parentFile)
+        awaitPlaylist(repo, id) { it.tracks.size == 1 }
+        repo.toggleLiked(song.path)
+        awaitCondition { repo.isLiked(song.path) && syncs.get() == 2 }
+
+        dispatcher.armed = true
+        repo.rescan()
+        awaitCondition { syncs.get() == 3 }
+
+        assertTrue(!volume.exists())
+        assertEquals(song.path, repo.sharedLibrary.observeAllTracks().first().single().location)
+        assertTrue(song.path in repo.sharedPlaylists.likedLocations.first())
+    }
+
+    @Test
+    fun filteredPlaylistTrackSurvivesRescan() = runBlocking {
+        val hidden = File(dir, "hidden/a.wav").also(::silentWav)
+        val deletedSong = File(dir, "music/b.wav").also(::silentWav)
+        silentWav(File(dir, "music/keep.wav"))
+        val repo = repository(FakeSearch(emptyList()))
+        repo.createPlaylist("本机歌单", deletedSong.parentFile)
+        val id = repo.createPlaylist("单曲歌单")
+        repo.addFiles(id, listOf(hidden))
+        awaitPlaylist(repo, id) { it.tracks.size == 1 }
+        awaitTrack(repo) { it.path == deletedSong.path }
+
+        repo.updateFilter(LocalScanFilter(excludedFolders = listOf(hidden.parent)))
+        awaitPlaylist(repo, id) { it.tracks.isEmpty() }
+        assertTrue(deletedSong.delete())
+        repo.rescan()
+        awaitCondition { repo.data.value.tracks.none { it.path == deletedSong.path } }
+
+        repo.updateFilter(LocalScanFilter())
+        awaitPlaylist(repo, id) { it.tracks.size == 1 }
+        Unit
     }
 
     @Test
