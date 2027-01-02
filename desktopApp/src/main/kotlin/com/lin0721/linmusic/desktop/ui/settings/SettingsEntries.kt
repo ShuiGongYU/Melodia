@@ -509,6 +509,10 @@ internal fun settingsEntries(
     val crossfadeDurationMs by common.crossfadeDurationMs.collectAsState()
     val smartCrossfadeEnabled by common.smartCrossfadeEnabled.collectAsState()
     val loudnessNormalizationEnabled by common.loudnessNormalizationEnabled.collectAsState()
+    val autoYield by common.autoYieldExclusive.collectAsState()
+    val yieldShared by common.yieldToShared.collectAsState()
+    val releaseExclusive by common.releaseExclusiveOnPause.collectAsState()
+    val releaseDelay by common.exclusiveReleaseSeconds.collectAsState()
     val exclusiveOutput by common.exclusiveOutput.collectAsState()
     val uiScalePercent by common.uiScalePercent.collectAsState()
     val uiAnimationsEnabled by common.uiAnimationsEnabled.collectAsState()
@@ -862,6 +866,55 @@ internal fun settingsEntries(
                 SettingSwitch(exclusiveOutput, onChange = common::updateExclusiveOutput)
             }
         )
+        if (exclusiveOutput) {
+            if (System.getProperty("os.name").startsWith("Windows", ignoreCase = true)) {
+                add(
+                    rowEntry(
+                        "autoYieldExclusive", SettingsCategory.Playback, S.desktop.autoYieldTitle,
+                        subtitle = S.desktop.autoYieldHint,
+                        keywords = listOf(S.desktop.kwExclusiveLabel, "wasapi")
+                    ) {
+                        SettingSwitch(autoYield, onChange = common::updateAutoYieldExclusive)
+                    }
+                )
+                if (autoYield) {
+                    add(
+                        rowEntry(
+                            "yieldShared", SettingsCategory.Playback, S.desktop.yieldSharedTitle,
+                            subtitle = S.desktop.yieldSharedHint,
+                            keywords = listOf(S.desktop.kwExclusiveLabel, "wasapi")
+                        ) {
+                            SettingSwitch(yieldShared, onChange = common::updateYieldToShared)
+                        }
+                    )
+                }
+            }
+            add(
+                rowEntry(
+                    "releaseExclusive", SettingsCategory.Playback, S.desktop.releaseExclusiveTitle,
+                    subtitle = S.desktop.releaseExclusiveHint,
+                    keywords = listOf(S.desktop.kwExclusiveLabel, "wasapi", "dac")
+                ) {
+                    SettingSwitch(releaseExclusive, onChange = common::updateReleaseExclusiveOnPause)
+                }
+            )
+            if (releaseExclusive) {
+                add(
+                    rowEntry(
+                        "exclusiveReleaseDelay", SettingsCategory.Playback, S.desktop.releaseExclusiveDelay,
+                        keywords = listOf(S.desktop.kwExclusiveLabel, S.desktop.kwSecondsLabel)
+                    ) {
+                        val immediate = S.desktop.releaseExclusiveNow
+                        SettingsDropdown(
+                            options = listOf(0, 1, 2, 3, 5, 10, 15, 30, 60, 120),
+                            current = releaseDelay,
+                            label = { if (it == 0) immediate else formatSeconds(it * 1000) },
+                            onSelect = common::updateExclusiveReleaseSeconds
+                        )
+                    }
+                )
+            }
+        }
         add(
             rowEntry(
                 "playerButtons", SettingsCategory.Playback, S.settingsDetail.playbackDownload.playerButtonsTitle,

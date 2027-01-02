@@ -74,6 +74,10 @@ class CommonSettingsViewModel(
     val crossfadeDurationMs = settingsPreferences.crossfadeDurationMs.asState(CrossfadePolicy.DEFAULT_DURATION_MS)
     val smartCrossfadeEnabled = settingsPreferences.smartCrossfadeEnabled.asState(false)
     val loudnessNormalizationEnabled = settingsPreferences.loudnessNormalizationEnabled.asState(false)
+    val autoYieldExclusive = settingsPreferences.autoYieldExclusive.asState(true)
+    val yieldToShared = settingsPreferences.yieldToShared.asState(false)
+    val releaseExclusiveOnPause = settingsPreferences.releaseExclusiveOnPause.asState(false)
+    val exclusiveReleaseSeconds = settingsPreferences.exclusiveReleaseSeconds.asState(5)
     val exclusiveOutput = settingsPreferences.exclusiveOutput.asState(false)
     val uiScalePercent = settingsPreferences.uiScalePercent.asState(UiScale.DEFAULT_PERCENT)
     val uiAnimationsEnabled = settingsPreferences.uiAnimationsEnabled.asState(true)
@@ -152,6 +156,10 @@ class CommonSettingsViewModel(
 
     fun updateLoudnessNormalizationEnabled(enabled: Boolean) = launchSave { settingsPreferences.saveLoudnessNormalizationEnabled(enabled) }
 
+    fun updateAutoYieldExclusive(enabled: Boolean) = launchSave { settingsPreferences.saveAutoYieldExclusive(enabled) }
+    fun updateYieldToShared(enabled: Boolean) = launchSave { settingsPreferences.saveYieldToShared(enabled) }
+    fun updateReleaseExclusiveOnPause(enabled: Boolean) = launchSave { settingsPreferences.saveReleaseExclusiveOnPause(enabled) }
+    fun updateExclusiveReleaseSeconds(seconds: Int) = launchSave { settingsPreferences.saveExclusiveReleaseSeconds(seconds) }
     fun updateExclusiveOutput(enabled: Boolean) = launchSave { settingsPreferences.saveExclusiveOutput(enabled) }
 
     fun updateUiScalePercent(percent: Int) = launchSave { settingsPreferences.saveUiScalePercent(percent) }

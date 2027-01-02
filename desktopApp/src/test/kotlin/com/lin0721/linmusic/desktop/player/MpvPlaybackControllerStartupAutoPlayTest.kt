@@ -37,6 +37,7 @@ class MpvPlaybackControllerStartupAutoPlayTest {
     private lateinit var settings: SettingsPreferences
     private lateinit var playbackPrefs: PlaybackPreferences
     private var controller: MpvPlaybackController? = null
+    private val lookups = java.util.concurrent.atomic.AtomicInteger()
     private val paths = HashMap<Long, String>()
 
     @Before
@@ -86,7 +87,7 @@ class MpvPlaybackControllerStartupAutoPlayTest {
             settings,
             playbackPrefs,
             DesktopPreferences(PreferencesStores.get(File(dir, "desktop.preferences_pb"))),
-            localAudioOf = { item -> paths[item.songId] },
+            localAudioOf = { item -> lookups.incrementAndGet(); paths[item.songId] },
             scope = scope,
             engineOptions = mapOf("ao" to "null")
         ).also { controller = it }
@@ -99,6 +100,68 @@ class MpvPlaybackControllerStartupAutoPlayTest {
             Thread.sleep(20)
         }
         return condition()
+    }
+
+    @Test
+    fun shortPauseKeepsDeviceAndLongPauseReloadsAtSavedPosition() {
+        paths[501] = wav("paused.wav", 12)
+        runBlocking {
+            settings.saveExclusiveOutput(true)
+            settings.saveReleaseExclusiveOnPause(true)
+            settings.saveExclusiveReleaseSeconds(1)
+        }
+        val ctrl = newController()
+        runBlocking { ctrl.initController() }
+        ctrl.playQueue(listOf(QueueItem(501, "test", "", "")), 0)
+        assertTrue(await(5_000) { ctrl.isPlaying.value && ctrl.currentPosition.value >= 500 })
+        val initial = lookups.get()
+        ctrl.pause()
+        assertTrue(await(800) { !ctrl.isPlaying.value })
+        ctrl.resume()
+        Thread.sleep(1_250)
+        assertTrue(ctrl.isPlaying.value)
+        assertEquals(initial, lookups.get())
+
+        ctrl.pause()
+        assertTrue(await(1_000) { !ctrl.isPlaying.value })
+        val pausedAt = ctrl.currentPosition.value
+        Thread.sleep(1_350)
+        assertFalse(ctrl.playWhenReady.value)
+        ctrl.resume()
+        assertTrue(await(5_000) { ctrl.isPlaying.value && ctrl.currentPosition.value >= pausedAt })
+        assertTrue(lookups.get() > initial)
+        assertEquals(501L, ctrl.queue.value.single().songId)
+    }
+
+    @Test
+    fun disabledByDefaultAndNeverReleasesSharedOutput() {
+        paths[502] = wav("shared.wav", 8)
+        runBlocking {
+            settings.saveExclusiveOutput(true)
+            settings.saveExclusiveReleaseSeconds(0)
+        }
+        val ctrl = newController()
+        runBlocking { ctrl.initController() }
+        ctrl.playQueue(listOf(QueueItem(502, "test", "", "")), 0)
+        assertTrue(await(5_000) { ctrl.isPlaying.value && ctrl.currentPosition.value >= 300 })
+        val initial = lookups.get()
+        ctrl.pause()
+        assertTrue(await(1_000) { !ctrl.isPlaying.value })
+        Thread.sleep(200)
+        ctrl.resume()
+        assertTrue(await(2_000) { ctrl.isPlaying.value })
+        assertEquals(initial, lookups.get())
+        runBlocking {
+            settings.saveExclusiveOutput(false)
+            settings.saveReleaseExclusiveOnPause(true)
+        }
+        Thread.sleep(300)
+        ctrl.pause()
+        assertTrue(await(1_000) { !ctrl.isPlaying.value })
+        Thread.sleep(200)
+        ctrl.resume()
+        assertTrue(await(2_000) { ctrl.isPlaying.value })
+        assertEquals(initial, lookups.get())
     }
 
     @Test

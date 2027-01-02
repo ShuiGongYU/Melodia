@@ -139,7 +139,11 @@ class SettingsPreferences(
         private val KEY_SMART_CROSSFADE_ENABLED = booleanPreferencesKey("smart_crossfade_enabled")
         // 音量平衡（整曲响度归一化），默认 false
         private val KEY_LOUDNESS_NORMALIZATION_ENABLED = booleanPreferencesKey("loudness_normalization_enabled")
-        // 独占输出，默认 false
+        // 独占输出与释放策略
+        private val KEY_AUTO_YIELD = booleanPreferencesKey("exclusive_auto_yield")
+        private val KEY_YIELD_SHARED = booleanPreferencesKey("exclusive_yield_shared")
+        private val KEY_RELEASE_EXCLUSIVE = booleanPreferencesKey("release_exclusive_on_pause")
+        private val KEY_RELEASE_DELAY = intPreferencesKey("exclusive_release_delay_seconds")
         private val KEY_EXCLUSIVE_OUTPUT = booleanPreferencesKey("exclusive_output")
         // 默认播放顺序，默认 "loop" (列表循环)
         // 仅 Wi-Fi 网络下联网播放，默认 false
@@ -664,7 +668,30 @@ class SettingsPreferences(
         }
     }
 
-    // 独占输出开关 Flow
+    // 独占时默认在检测到外部播放后暂停并让出设备。
+    val autoYieldExclusive = dataStore.data.map { it[KEY_AUTO_YIELD] ?: true }.distinctUntilChanged()
+    val yieldToShared = dataStore.data.map { it[KEY_YIELD_SHARED] ?: false }.distinctUntilChanged()
+
+    suspend fun saveAutoYieldExclusive(enabled: Boolean) {
+        dataStore.edit { it[KEY_AUTO_YIELD] = enabled }
+    }
+
+    suspend fun saveYieldToShared(enabled: Boolean) {
+        dataStore.edit { it[KEY_YIELD_SHARED] = enabled }
+    }
+
+    // 定时释放独立于外部播放检测，默认关闭。
+    val releaseExclusiveOnPause = dataStore.data.map { it[KEY_RELEASE_EXCLUSIVE] ?: false }.distinctUntilChanged()
+    val exclusiveReleaseSeconds = dataStore.data.map { it[KEY_RELEASE_DELAY]?.coerceIn(0, 120) ?: 5 }.distinctUntilChanged()
+
+    suspend fun saveReleaseExclusiveOnPause(enabled: Boolean) {
+        dataStore.edit { it[KEY_RELEASE_EXCLUSIVE] = enabled }
+    }
+
+    suspend fun saveExclusiveReleaseSeconds(seconds: Int) {
+        dataStore.edit { it[KEY_RELEASE_DELAY] = seconds.coerceIn(0, 120) }
+    }
+
     val exclusiveOutput: Flow<Boolean> = dataStore.data.map { prefs ->
         prefs[KEY_EXCLUSIVE_OUTPUT] ?: false
     }
