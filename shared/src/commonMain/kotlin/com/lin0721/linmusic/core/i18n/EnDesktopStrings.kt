@@ -397,13 +397,13 @@ internal object EnDesktopStrings : DesktopStrings {
 
     override val localBindFolderOptional = "Bind Folder (Optional)"
     override val localBindFolderHint = "Automatically includes audio files inside the bound folder"
-    override val localEmptyTracksAllHint = "No local songs yet. Create a local playlist to get started"
+    override val localEmptyTracksAllHint = "No local songs yet. Add a folder or songs above to get started"
     override val localEmptyTracksPlaylistHint = "No songs yet. Add a folder or audio files to populate"
-    override val localEmptyLibraryDesktopHint = "No local songs yet. Create a playlist on the left and add folders"
+    override val localEmptyLibraryDesktopHint = "No local songs yet. Add a folder or songs above to get started"
     override val localDbFailedHint =
         "Local library database failed to load; showing download records only (duration and covers may be missing)"
     override val localDbFailedCheckLogs = "Local library failed to load; check logs"
-    override val localScanAutoOnStartup = "Bound local playlist folders are scanned automatically on startup"
+    override val localScanAutoOnStartup = "Bound folders and the download folder are scanned automatically on startup"
     override val localScanExcludedTitle = "Excluded Folders"
     override val localScanExcludedEmpty = "Skip these subfolders when scanning"
     override val localScanNowButton = "Scan Now"

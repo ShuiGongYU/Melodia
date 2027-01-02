@@ -99,6 +99,7 @@ import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
+import kotlinx.coroutines.CoroutineScope
 import com.lin0721.linmusic.core.i18n.AppI18n
 import com.lin0721.linmusic.core.ui.theme.themedShadow
 import com.lin0721.linmusic.core.i18n.S
@@ -718,7 +719,8 @@ internal class LibraryItemHandlers(
     val onEdit: (LibraryItem) -> Unit,
     val onDelete: (LibraryItem) -> Unit,
     val onRenameLocal: (LibraryItem) -> Unit,
-    val onRemoveLocal: (LibraryItem) -> Unit
+    val onRemoveLocal: (LibraryItem) -> Unit,
+    val scope: CoroutineScope
 )
 
 @Composable
@@ -727,6 +729,7 @@ internal fun rememberLibraryItemHandlers(
     extras: LibraryExtrasEntry,
     localViewModel: LocalLibraryDesktopViewModel? = null
 ): LibraryItemHandlers {
+    val scope = rememberCoroutineScope()
     var editingItem by remember { mutableStateOf<LibraryItem?>(null) }
     var deletingItem by remember { mutableStateOf<LibraryItem?>(null) }
     var renamingLocal by remember { mutableStateOf<LibraryItem?>(null) }
@@ -809,7 +812,8 @@ internal fun rememberLibraryItemHandlers(
                 }
             },
             onRenameLocal = { renamingLocal = it },
-            onRemoveLocal = { removingLocal = it }
+            onRemoveLocal = { removingLocal = it },
+            scope = scope
         )
     }
 }
@@ -1162,7 +1166,8 @@ internal fun LibraryContextMenuBox(
                     offset = contextMenuOffset ?: DpOffset.Zero,
                     cloud = handlers.extras.cloud,
                     state = cloudState,
-                    onDismiss = { contextMenuOffset = null }
+                    onDismiss = { contextMenuOffset = null },
+                    scope = handlers.scope
                 )
             } else if (item.isLocal) {
                 LocalLibraryItemMenu(
@@ -1173,6 +1178,7 @@ internal fun LibraryContextMenuBox(
                     onRename = { handlers.onRenameLocal(item) },
                     onRemove = { handlers.onRemoveLocal(item) },
                     onDismiss = { contextMenuOffset = null },
+                    scope = handlers.scope,
                     isPureLocalMode = LocalPureLocalMode.current
                 )
             } else if (item.isLocalCollection && handlers.localViewModel != null) {

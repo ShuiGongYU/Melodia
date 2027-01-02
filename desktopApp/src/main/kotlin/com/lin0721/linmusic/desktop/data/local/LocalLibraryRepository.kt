@@ -78,16 +78,23 @@ class LocalLibraryRepository(
     private val legacyJsonFile: File? = null,
     private val loadFilter: suspend () -> LocalScanFilter = { LocalScanFilter() },
     private val saveFilter: suspend (LocalScanFilter) -> Unit = {},
+    private val loadSources: suspend () -> LocalLibrarySources = { LocalLibrarySources() },
+    private val updateSources: suspend ((LocalLibrarySources) -> LocalLibrarySources) -> LocalLibrarySources = { it(LocalLibrarySources()) },
+    private val downloadDirProvider: suspend () -> File? = { null },
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
     private val clock: () -> Long = System::currentTimeMillis
 ) {
     private val ready = CompletableDeferred<Unit>()
     private val scanMutex = Mutex()
+    private val sourcesMutex = Mutex()
 
-    // 入库并加入歌单期间，扫描不能清理曲库
+    // 入库并加入歌单或音乐库来源期间，扫描不能清理曲库
     private val pruneMutex = Mutex()
     private val scanRunner = LocalScanRunner(scanner::refresh)
     private var matchJob: Job? = null
+
+    private val _librarySources = MutableStateFlow(LocalLibrarySources())
+    val librarySources: StateFlow<LocalLibrarySources> = _librarySources.asStateFlow()
 
     private val recordsSource: Flow<List<DownloadRecord>> = downloadPreferences.records
 
@@ -153,19 +160,29 @@ class LocalLibraryRepository(
 
     init {
         scope.launch {
-            val imported = legacyJsonFile?.let { file ->
-                guardDb { withContext(ioDispatcher) { jsonImporter.importIfNeeded(file) } }
+            try {
+                val imported = legacyJsonFile?.let { file ->
+                    guardDb { withContext(ioDispatcher) { jsonImporter.importIfNeeded(file) } }
+                }
+                val initialSources = guardIo("读取音乐库来源失败，使用默认值") { loadSources() } ?: LocalLibrarySources()
+                _librarySources.value = LocalLibrarySources(
+                    folders = normalizeUniquePaths(initialSources.folders),
+                    files = normalizeUniquePaths(initialSources.files)
+                )
+                val initialFilter = if (imported?.imported == true && imported.filter != null) {
+                    val f = imported.filter!!
+                    LocalScanFilter(f.minDurationSec, f.excludedFolders.toList()).also { filter ->
+                        guardIo("保存导入的过滤设置失败") { saveFilter(filter) }
+                    }
+                } else {
+                    guardIo("读取扫描过滤设置失败，使用默认值") { loadFilter() } ?: LocalScanFilter()
+                }
+                sharedLibrary.updateScanFilter {
+                    SharedScanFilter(initialFilter.minDurationSec, initialFilter.excludedFolders.toSet())
+                }
+            } finally {
+                ready.complete(Unit)
             }
-            val initialFilter = if (imported?.imported == true && imported.filter != null) {
-                val f = imported.filter!!
-                LocalScanFilter(f.minDurationSec, f.excludedFolders.toList()).also { saveFilter(it) }
-            } else {
-                loadFilter()
-            }
-            sharedLibrary.updateScanFilter {
-                SharedScanFilter(initialFilter.minDurationSec, initialFilter.excludedFolders.toSet())
-            }
-            ready.complete(Unit)
             rescan()
         }
         scope.launch { view.collect { pathIndex = it.pathIndex } }
@@ -212,6 +229,59 @@ class LocalLibraryRepository(
 
     fun toQueueItem(track: LocalTrack): QueueItem =
         QueueItem(track.queueSongId, track.title, track.artist, coverUri(track).orEmpty(), localUri = track.path, albumName = track.album)
+
+    // ─── 音乐库来源（独立于歌单） ───
+
+    fun addLibraryFolder(folder: File) {
+        val path = normalizePath(folder.path)
+        scope.launch {
+            ready.await()
+            mutateSources { current ->
+                current.copy(folders = normalizeUniquePaths(current.folders + path))
+            }
+            rescan()
+        }
+    }
+
+    fun addLibraryFiles(files: List<File>) {
+        val paths = normalizeUniquePaths(files.filter { it.isFile && isAudioFile(it) }.map { it.path })
+        if (paths.isEmpty()) return
+        scope.launch {
+            ready.await()
+            guardDb {
+                pruneMutex.withLock {
+                    indexPaths(paths)
+                    val indexed = trackDao.getByLocations(paths).mapTo(HashSet()) { pathKey(it.location) }
+                    val accepted = paths.filter { pathKey(it) in indexed }
+                    if (accepted.isNotEmpty()) {
+                        mutateSources { current ->
+                            current.copy(files = normalizeUniquePaths(current.files + accepted))
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    fun removeLibraryFolder(folder: String) {
+        val target = normalizePath(folder)
+        scope.launch {
+            ready.await()
+            mutateSources { current ->
+                current.copy(folders = current.folders.filterNot { samePath(it, target) })
+            }
+            rescan()
+        }
+    }
+
+    private suspend fun mutateSources(transform: (LocalLibrarySources) -> LocalLibrarySources) {
+        sourcesMutex.withLock {
+            val updated = guardIo("保存音乐库来源失败") {
+                updateSources(transform)
+            } ?: transform(_librarySources.value)
+            _librarySources.value = updated
+        }
+    }
 
     // ─── 歌单 ───
 
@@ -369,6 +439,9 @@ class LocalLibraryRepository(
         runCatching {
             downloadPreferences.removeRecords { samePath(normalizePath(it.mediaStoreUri), location) }
         }.onFailure { AppLogger.w(TAG, "清理下载记录失败 $location", it) }
+        mutateSources { current ->
+            current.copy(files = current.files.filterNot { samePath(it, location) })
+        }
         guardDb { trackDao.deleteByLocations(listOf(location)) }
         // 进行中的扫描可能把旧条目写回，扫完再清一次
         if (scanMutex.isLocked) {
@@ -411,7 +484,7 @@ class LocalLibraryRepository(
             sharedLibrary.updateScanFilter {
                 SharedScanFilter(normalized.minDurationSec, normalized.excludedFolders.toSet())
             }
-            saveFilter(normalized)
+            guardIo("保存扫描过滤设置失败") { saveFilter(normalized) }
             rescan()
         }
     }
@@ -456,26 +529,34 @@ class LocalLibraryRepository(
 
     private suspend fun scanAll() {
         ready.await()
-        // 快照须先于歌单与下载记录读取，之后新增的内容才不会被当成失效条目
+        // 快照须先于歌单、来源与下载记录读取，之后新增的内容才不会被当成失效条目
         val existing = trackDao.getAll()
         val referencedBefore = playlistTrackLocations()
-        val playlists = playlistDao.getPlaylists()
+        val librarySourcesBefore = _librarySources.value
         val currentPlaylists = sharedPlaylists.observePlaylists().first()
-        val folderPaths = currentPlaylists.flatMap { it.folderSources }.distinct()
+        val playlistFolders = currentPlaylists.flatMap { it.folderSources }
+        val libraryFolders = librarySourcesBefore.folders
+        val libraryFiles = librarySourcesBefore.files
         val manualLocations = currentPlaylists.flatMap { p -> p.tracks.mapNotNull { it.path } }
         val downloadList = recordsSource.first()
         val downloadMap = downloadList.associateBy { normalizePath(it.mediaStoreUri).lowercase() }
+        val downloadDir = downloadDirProvider()?.path?.let(::normalizePath)
         val excluded = sharedLibrary.scanFilter.value.excludedFolders
 
         val existingByPath = existing.associateBy { it.location.lowercase() }
+        val folderPaths = normalizeUniquePaths(playlistFolders + libraryFolders + listOfNotNull(downloadDir))
 
-        val candidateFiles = withContext(ioDispatcher) {
+        val (candidateFiles, unavailableFolders, unavailableLibraryFiles) = withContext(ioDispatcher) {
+            // 下载目录没有移除入口，上级还在就当作已被删除
+            val missingDownloadDir = downloadDir?.takeIf { File(it).parentFile?.isDirectory != true }
+            val missingFolders = (libraryFolders + listOfNotNull(missingDownloadDir)).filterNot { File(it).isDirectory }
+            val missingLibraryFiles = HashSet<String>()
             val collected = LinkedHashMap<String, File>()
             for (folder in folderPaths) {
                 val root = File(folder)
                 if (!root.isDirectory) continue
                 root.walkTopDown()
-                    .onEnter { dir -> excluded.none { isUnder(dir.path, it) } }
+                    .onEnter { dir -> excluded.none { samePath(dir.path, it) || isUnder(dir.path, it) } }
                     .filter { it.isFile && isAudioFile(it) }
                     .forEach { file ->
                         val norm = normalizePath(file.path)
@@ -486,11 +567,20 @@ class LocalLibraryRepository(
                 val file = File(loc)
                 if (file.isFile) collected.putIfAbsent(normalizePath(loc).lowercase(), file)
             }
+            for (loc in libraryFiles) {
+                val norm = normalizePath(loc)
+                val file = File(norm)
+                if (file.isFile) {
+                    collected.putIfAbsent(norm.lowercase(), file)
+                } else if (file.parentFile?.isDirectory != true) {
+                    missingLibraryFiles += norm.lowercase()
+                }
+            }
             for (dl in downloadList) {
                 val file = File(normalizePath(dl.mediaStoreUri))
                 if (file.isFile) collected.putIfAbsent(normalizePath(file.path).lowercase(), file)
             }
-            collected.values.toList()
+            Triple(collected.values.toList(), missingFolders, missingLibraryFiles)
         }
 
         val items = candidateFiles.map { file ->
@@ -514,9 +604,20 @@ class LocalLibraryRepository(
         }
         pruneMutex.withLock {
             val newlyReferenced = playlistTrackLocations() - referencedBefore
+            val libraryFilesBeforeLower = librarySourcesBefore.files.mapTo(HashSet()) { it.lowercase() }
+            val newlyAddedLibraryFiles = _librarySources.value.files.mapTo(HashSet()) { it.lowercase() } - libraryFilesBeforeLower
+            val prunable = existing.mapNotNullTo(HashSet()) { entity ->
+                val loc = entity.location
+                val lower = loc.lowercase()
+                val keep = loc in newlyReferenced ||
+                    lower in newlyAddedLibraryFiles ||
+                    lower in unavailableLibraryFiles ||
+                    unavailableFolders.any { isUnder(loc, it) }
+                if (keep) null else loc
+            }
             sharedLibrary.syncEntries(
                 entries = result.tracks.map { it.toMediaEntry(downloadMap) },
-                prunable = existing.mapTo(HashSet()) { it.location } - newlyReferenced
+                prunable = prunable
             )
         }
         // 下载曲目自动绑定 downloadRecord.songId
@@ -528,7 +629,7 @@ class LocalLibraryRepository(
             }
         }
         _scanState.value = LocalScanState.Idle
-        if (onlineState.isOnline() && playlists.isNotEmpty()) startAutoMatch()
+        if (onlineState.isOnline() && result.tracks.isNotEmpty()) startAutoMatch()
     }
 
     private suspend fun playlistTrackLocations(): Set<String> =
@@ -583,6 +684,15 @@ class LocalLibraryRepository(
         null
     }
 
+    private suspend fun <T> guardIo(message: String, block: suspend () -> T): T? = try {
+        block()
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        AppLogger.w(TAG, message, e)
+        null
+    }
+
     private fun reportDbFailure(e: Throwable) {
         if (!_loadFailed.value) AppLogger.e(TAG, "本地曲库数据库不可用", e)
         _loadFailed.value = true
@@ -615,6 +725,9 @@ class LocalLibraryRepository(
         }
     }
 }
+
+internal fun normalizeUniquePaths(paths: List<String>): List<String> =
+    paths.map(::normalizePath).distinctBy(::pathKey)
 
 internal fun SharedLocalPlaylist.trackAt(path: String): SharedLocalTrack? {
     val location = normalizePath(path)

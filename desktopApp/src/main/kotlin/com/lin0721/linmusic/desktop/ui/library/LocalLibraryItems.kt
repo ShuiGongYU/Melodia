@@ -15,7 +15,6 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.DpOffset
@@ -33,6 +32,7 @@ import com.lin0721.linmusic.desktop.ui.local.LocalLibraryDesktopViewModel
 import com.lin0721.linmusic.desktop.ui.local.LocalLibraryFilter
 import com.lin0721.linmusic.desktop.ui.local.LocalLibraryNav
 import com.lin0721.linmusic.desktop.ui.local.LocalLibrarySortOrder
+import com.lin0721.linmusic.desktop.ui.local.LocalSourceMenuItems
 import com.lin0721.linmusic.desktop.ui.local.pickAudioFiles
 import com.lin0721.linmusic.desktop.ui.local.pickMusicFolder
 import com.lin0721.linmusic.desktop.ui.shell.DesktopNavigator
@@ -46,20 +46,19 @@ import com.lin0721.linmusic.feature.library.ui.LibraryUiState
 import com.lin0721.linmusic.feature.library.ui.LibraryViewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.text.Collator
 import java.util.Locale
 import com.lin0721.linmusic.core.ui.icons.MelodiaIcons
-import com.lin0721.linmusic.core.ui.icons.MusicNote
 import com.lin0721.linmusic.core.ui.icons.Play
 import com.lin0721.linmusic.core.ui.icons.Queue
 import com.lin0721.linmusic.core.ui.icons.Delete
 import com.lin0721.linmusic.core.ui.icons.PushPin
 import com.lin0721.linmusic.core.ui.icons.Refresh
 import com.lin0721.linmusic.core.ui.icons.Upload
-import com.lin0721.linmusic.core.ui.icons.NewFolder
 
 internal const val LOCAL_ITEM_PREFIX = "local:"
 internal const val LOCAL_ALBUM_PREFIX = "local_album:"
@@ -409,12 +408,15 @@ internal fun LocalLibraryItemMenu(
     onRename: () -> Unit,
     onRemove: () -> Unit,
     onDismiss: () -> Unit,
+    // 菜单关闭后选择窗口仍在等待，不能用菜单自身的作用域
+    scope: CoroutineScope,
     isPureLocalMode: Boolean = false
 ) {
     val id = item.localPlaylistId() ?: return
     val navigator = LocalDesktopNavigator.current
-    val scope = rememberCoroutineScope()
     val repository = extras.local.repository
+    val librarySources by repository.librarySources.collectAsState()
+    val isAllTracks = id == LOCAL_ALL_TRACKS_ID
     val isEditableUserPlaylist = id > 0L && !item.isLikedSongs && !repository.isSystemPlaylist(id)
     DesktopMenu(expanded = expanded, onDismiss = onDismiss, offset = offset) {
         MenuItem(S.playlist.playDesc, icon = MelodiaIcons.Play, onClick = {
@@ -436,15 +438,23 @@ internal fun LocalLibraryItemMenu(
                 }
             })
         }
+        if (isAllTracks) {
+            LocalSourceMenuItems(
+                folders = librarySources.folders,
+                onAddFolder = { scope.launch { pickMusicFolder()?.let(repository::addLibraryFolder) } },
+                onAddFiles = { scope.launch { pickAudioFiles().takeIf { it.isNotEmpty() }?.let(repository::addLibraryFiles) } },
+                onRemoveFolder = repository::removeLibraryFolder,
+                onDismiss = onDismiss
+            )
+        }
         if (isEditableUserPlaylist) {
-            MenuItem(S.desktop.addFolderMenuAction, icon = MelodiaIcons.NewFolder, onClick = {
-                onDismiss()
-                scope.launch { pickMusicFolder()?.let { repository.addFolder(id, it) } }
-            })
-            MenuItem(S.desktop.addAudioFilesMenuAction, icon = MelodiaIcons.MusicNote, onClick = {
-                onDismiss()
-                scope.launch { pickAudioFiles().takeIf { it.isNotEmpty() }?.let { repository.addFiles(id, it) } }
-            })
+            LocalSourceMenuItems(
+                folders = emptyList(),
+                onAddFolder = { scope.launch { pickMusicFolder()?.let { repository.addFolder(id, it) } } },
+                onAddFiles = { scope.launch { pickAudioFiles().takeIf { it.isNotEmpty() }?.let { repository.addFiles(id, it) } } },
+                onRemoveFolder = null,
+                onDismiss = onDismiss
+            )
             MenuItem(S.localMusic.renameAction, icon = MelodiaIcons.Edit, onClick = {
                 onDismiss()
                 onRename()

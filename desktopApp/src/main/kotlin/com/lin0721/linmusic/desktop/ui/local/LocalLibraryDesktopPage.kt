@@ -30,6 +30,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -49,6 +50,7 @@ import com.lin0721.linmusic.core.localmusic.ui.LocalTrackSortOrder
 import com.lin0721.linmusic.core.localmusic.ui.sortLocalTracks
 import com.lin0721.linmusic.core.ui.icons.Album
 import com.lin0721.linmusic.core.ui.icons.ArrowBack
+import com.lin0721.linmusic.core.ui.icons.FolderOff
 import com.lin0721.linmusic.core.ui.icons.MelodiaIcons
 import com.lin0721.linmusic.core.ui.icons.MusicNote
 import com.lin0721.linmusic.desktop.data.local.LocalLibraryRepository
@@ -57,7 +59,9 @@ import com.lin0721.linmusic.desktop.ui.components.DesktopMenu
 import com.lin0721.linmusic.desktop.ui.components.DialogButton
 import com.lin0721.linmusic.desktop.ui.components.HoverScrollbarBox
 import com.lin0721.linmusic.desktop.ui.components.LocalUiMotion
+import com.lin0721.linmusic.desktop.ui.components.SimpleMenuItem
 import com.lin0721.linmusic.desktop.ui.library.MenuOption
+import com.lin0721.linmusic.desktop.ui.playlist.PlaylistPill
 import com.lin0721.linmusic.desktop.ui.playlist.TrackColumnHeader
 import com.lin0721.linmusic.desktop.ui.shell.LocalDesktopNavigator
 import com.lin0721.linmusic.desktop.ui.theme.DesktopColors
@@ -66,6 +70,8 @@ import com.lin0721.linmusic.desktop.ui.track.TrackListPage
 import com.lin0721.linmusic.desktop.ui.track.TrackRow
 import com.lin0721.linmusic.desktop.ui.track.rememberTrackColumnState
 import com.lin0721.linmusic.feature.playlist.presentation.PlaylistSortOrder
+import kotlinx.coroutines.launch
+import java.io.File
 
 @Composable
 fun LocalLibraryDesktopPage(
@@ -85,6 +91,8 @@ fun LocalLibraryDesktopPage(
     val likedLocations by viewModel.likedLocations.collectAsState()
     val nowPlaying by viewModel.nowPlaying.collectAsState()
     val resumeInfo by viewModel.resumeInfo.collectAsState()
+    val librarySources by localLibrary.librarySources.collectAsState()
+    val scope = rememberCoroutineScope()
 
     var matchTargetPath by remember { mutableStateOf<String?>(null) }
     var tagEditTargetPath by remember { mutableStateOf<String?>(null) }
@@ -135,6 +143,20 @@ fun LocalLibraryDesktopPage(
                 current = sortOrder,
                 onSelect = viewModel::setSortOrder
             )
+        }
+
+        if (selectedNav == LocalLibraryNav.SONGS) {
+            Row(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                LocalSourcePills(
+                    onAddFolder = { scope.launch { pickMusicFolder()?.let(localLibrary::addLibraryFolder) } },
+                    onAddFiles = {
+                        scope.launch { pickAudioFiles().takeIf { it.isNotEmpty() }?.let(localLibrary::addLibraryFiles) }
+                    }
+                )
+                if (librarySources.folders.isNotEmpty()) {
+                    RemoveFolderPill(librarySources.folders, localLibrary::removeLibraryFolder)
+                }
+            }
         }
 
         Spacer(Modifier.height(14.dp))
@@ -220,6 +242,22 @@ fun LocalLibraryDesktopPage(
                 repository = localLibrary,
                 onDismiss = { tagEditTargetPath = null }
             )
+        }
+    }
+}
+
+@Composable
+private fun RemoveFolderPill(folders: List<String>, onRemoveFolder: (String) -> Unit) {
+    var expanded by remember { mutableStateOf(false) }
+    Box {
+        PlaylistPill(MelodiaIcons.FolderOff, S.desktop.removeFolder) { expanded = true }
+        DesktopMenu(expanded = expanded, onDismiss = { expanded = false }) {
+            folders.forEach { folder ->
+                SimpleMenuItem(File(folder).name.ifBlank { folder }, onClick = {
+                    expanded = false
+                    onRemoveFolder(folder)
+                })
+            }
         }
     }
 }

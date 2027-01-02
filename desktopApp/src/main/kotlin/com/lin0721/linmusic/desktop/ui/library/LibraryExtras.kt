@@ -1,11 +1,11 @@
 package com.lin0721.linmusic.desktop.ui.library
 
+import kotlinx.coroutines.CoroutineScope
 import com.lin0721.linmusic.core.i18n.AppI18n
 import com.lin0721.linmusic.core.i18n.S
 import com.lin0721.linmusic.core.ui.icons.Edit
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.unit.DpOffset
 import com.lin0721.linmusic.desktop.data.cloud.CloudLibraryState
 import com.lin0721.linmusic.desktop.ui.cloud.CloudMusicActions
@@ -88,10 +88,10 @@ internal fun CloudLibraryItemMenu(
     offset: DpOffset,
     cloud: CloudMusicActions,
     state: CloudLibraryState,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    scope: CoroutineScope
 ) {
     val navigator = LocalDesktopNavigator.current
-    val scope = rememberCoroutineScope()
     DesktopMenu(expanded = expanded, onDismiss = onDismiss, offset = offset) {
         MenuItem(S.playlist.playDesc, icon = MelodiaIcons.Play, onClick = {
             onDismiss()

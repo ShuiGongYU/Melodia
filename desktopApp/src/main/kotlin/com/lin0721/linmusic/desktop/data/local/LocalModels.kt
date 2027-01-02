@@ -67,6 +67,12 @@ data class LocalScanFilter(
 )
 
 @Serializable
+data class LocalLibrarySources(
+    val folders: List<String> = emptyList(),
+    val files: List<String> = emptyList()
+)
+
+@Serializable
 data class LocalBuiltinState(
     val id: Long,
     val isPinned: Boolean = false,
@@ -111,6 +117,8 @@ internal fun isAudioFile(file: File): Boolean = file.extension.lowercase() in AU
 internal fun normalizePath(path: String): String = File(path).absoluteFile.normalize().path
 
 private val caseInsensitivePaths = File.separatorChar == '\\'
+
+internal fun pathKey(path: String): String = if (caseInsensitivePaths) path.lowercase() else path
 
 internal fun samePath(a: String, b: String): Boolean = a.equals(b, ignoreCase = caseInsensitivePaths)
 

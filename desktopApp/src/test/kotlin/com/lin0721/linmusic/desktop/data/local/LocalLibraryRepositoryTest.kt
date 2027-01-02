@@ -103,10 +103,19 @@ class LocalLibraryRepositoryTest {
     private fun downloadPreferences() =
         DesktopDownloadPreferences(PreferencesStores.get(File(dir, "download.preferences_pb")))
 
+    private fun libraryPreferences() =
+        LocalLibraryPreferences(PreferencesStores.get(File(dir, "local_library_prefs.preferences_pb")))
+
     private fun repository(
         search: SearchRepository,
         legacyJson: File? = null,
         downloads: DesktopDownloadPreferences = downloadPreferences(),
+        libraryPrefs: LocalLibraryPreferences? = null,
+        loadFilter: (suspend () -> LocalScanFilter)? = null,
+        saveFilter: (suspend (LocalScanFilter) -> Unit)? = null,
+        loadSources: (suspend () -> LocalLibrarySources)? = null,
+        updateSources: (suspend ((LocalLibrarySources) -> LocalLibrarySources) -> LocalLibrarySources)? = null,
+        downloadDirProvider: suspend () -> File? = { null },
         ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
         syncDao: (LocalTrackDao) -> LocalTrackDao = { it }
     ): LocalLibraryRepository {
@@ -125,6 +134,11 @@ class LocalLibraryRepositoryTest {
             onlineState = Online,
             scope = scope,
             legacyJsonFile = legacyJson,
+            loadFilter = loadFilter ?: (libraryPrefs?.let { it::loadFilter } ?: { LocalScanFilter() }),
+            saveFilter = saveFilter ?: (libraryPrefs?.let { it::saveFilter } ?: {}),
+            loadSources = loadSources ?: (libraryPrefs?.let { it::loadSources } ?: { LocalLibrarySources() }),
+            updateSources = updateSources ?: (libraryPrefs?.let { it::updateSources } ?: { transform -> transform(LocalLibrarySources()) }),
+            downloadDirProvider = downloadDirProvider,
             ioDispatcher = ioDispatcher
         )
     }
@@ -437,5 +451,223 @@ class LocalLibraryRepositoryTest {
         }
         assertTrue(queueItem.songId < 0L)
         assertEquals(normalizePath(song.path), localUriOf(queueItem.songId))
+    }
+
+    @Test
+    fun librarySourcesAddDeduplicateRemoveAndPersistAcrossRestart() = runBlocking {
+        val folderA = File(dir, "folderA")
+        val songA = File(folderA, "a.wav").also(::silentWav)
+        val songB = File(dir, "single/b.wav").also(::silentWav)
+        val prefs = libraryPreferences()
+        val repo1 = repository(FakeSearch(emptyList()), libraryPrefs = prefs)
+
+        repo1.addLibraryFolder(folderA)
+        repo1.addLibraryFolder(File(folderA.path.replace('/', File.separatorChar) + "/."))
+        repo1.addLibraryFiles(listOf(songA, songB, songB))
+        awaitCondition {
+            repo1.librarySources.value.folders.size == 1 &&
+                repo1.librarySources.value.files.size == 2 &&
+                repo1.data.value.tracks.size == 2
+        }
+
+        val excluded = File(folderA, "excluded")
+        repo1.updateFilter(LocalScanFilter(minDurationSec = 30, excludedFolders = listOf(excluded.path, excluded.path)))
+        withTimeout(10_000) {
+            while (prefs.loadFilter().minDurationSec != 30 ||
+                prefs.loadFilter().excludedFolders != listOf(normalizePath(excluded.path))
+            ) delay(50)
+        }
+
+        val repo2 = repository(FakeSearch(emptyList()), libraryPrefs = prefs)
+        awaitCondition {
+            repo2.librarySources.value.folders == listOf(normalizePath(folderA.path)) &&
+                repo2.librarySources.value.files.size == 2 &&
+                repo2.data.value.filter.minDurationSec == 30 &&
+                repo2.data.value.filter.excludedFolders == listOf(normalizePath(excluded.path))
+        }
+
+        repo2.removeLibraryFolder(folderA.path)
+        awaitCondition { repo2.librarySources.value.folders.isEmpty() }
+        assertTrue(songA.isFile)
+    }
+
+    @Test
+    fun scanIncludesDownloadDirectoryAndUpdatesDynamically() = runBlocking {
+        val dl1 = File(dir, "dl1")
+        val dl2 = File(dir, "dl2")
+        val song1 = File(dl1, "one.wav").also(::silentWav)
+        val song2 = File(dl2, "two.wav").also(::silentWav)
+        val currentDl = AtomicReference(dl1)
+        val repo = repository(FakeSearch(emptyList()), downloadDirProvider = { currentDl.get() })
+
+        awaitTrack(repo) { it.path == normalizePath(song1.path) }
+
+        currentDl.set(dl2)
+        repo.rescan()
+        awaitTrack(repo) { it.path == normalizePath(song2.path) }
+        awaitCondition { repo.data.value.tracks.none { it.path == normalizePath(song1.path) } }
+    }
+
+    @Test
+    fun unavailableBoundFolderAndDownloadDirPreserveTracks() = runBlocking {
+        val bound = File(dir, "bound")
+        val volume = File(dir, "usb")
+        val dl = File(volume, "dl")
+        val boundSong = File(bound, "a.wav").also(::silentWav)
+        val dlSong = File(dl, "b.wav").also(::silentWav)
+        val prefs = libraryPreferences()
+        val repo = repository(FakeSearch(emptyList()), libraryPrefs = prefs, downloadDirProvider = { dl })
+
+        repo.addLibraryFolder(bound)
+        awaitCondition {
+            repo.data.value.tracks.any { it.path == normalizePath(boundSong.path) } &&
+                repo.data.value.tracks.any { it.path == normalizePath(dlSong.path) }
+        }
+
+        val boundMoved = File(dir, "bound_unmounted")
+        val volumeMoved = File(dir, "usb_unmounted")
+        assertTrue(bound.renameTo(boundMoved))
+        assertTrue(volume.renameTo(volumeMoved))
+        try {
+            repo.rescan()
+            delay(500)
+            assertTrue(repo.data.value.tracks.any { it.path == normalizePath(boundSong.path) })
+            assertTrue(repo.data.value.tracks.any { it.path == normalizePath(dlSong.path) })
+        } finally {
+            boundMoved.renameTo(bound)
+            volumeMoved.renameTo(volume)
+        }
+    }
+
+    @Test
+    fun deletedDownloadDirPrunesItsTracks() = runBlocking {
+        val dl = File(dir, "dl")
+        val song = File(dl, "a.wav").also(::silentWav)
+        val repo = repository(FakeSearch(emptyList()), libraryPrefs = libraryPreferences(), downloadDirProvider = { dl })
+        awaitTrack(repo) { it.path == normalizePath(song.path) }
+
+        assertTrue(dl.deleteRecursively())
+        repo.rescan()
+
+        awaitCondition { repo.data.value.tracks.none { it.path == normalizePath(song.path) } }
+    }
+
+    @Test
+    fun foldersDifferingOnlyInCaseAreBothScanned() = runBlocking {
+        val upper = File(File(dir, "Music"), "a.wav").also(::silentWav)
+        val lower = File(File(dir, "music"), "b.wav").also(::silentWav)
+        assumeTrue(!File(dir, "music/a.wav").exists())
+        val repo = repository(FakeSearch(emptyList()), libraryPrefs = libraryPreferences())
+
+        repo.addLibraryFolder(upper.parentFile)
+        repo.addLibraryFolder(lower.parentFile)
+
+        awaitCondition { repo.data.value.tracks.map { it.path }.containsAll(listOf(upper.path, lower.path).map(::normalizePath)) }
+        assertEquals(2, repo.librarySources.value.folders.size)
+    }
+
+    @Test
+    fun boundSingleFilePreservedWhenParentMissingAndPrunedWhenFileDeleted() = runBlocking {
+        val parent = File(dir, "external")
+        val song = File(parent, "solo.wav").also(::silentWav)
+        val prefs = libraryPreferences()
+        val repo = repository(FakeSearch(emptyList()), libraryPrefs = prefs)
+
+        repo.addLibraryFiles(listOf(song))
+        awaitTrack(repo) { it.path == normalizePath(song.path) }
+
+        val moved = File(dir, "external_unmounted")
+        assertTrue(parent.renameTo(moved))
+        try {
+            repo.rescan()
+            delay(500)
+            assertTrue(repo.data.value.tracks.any { it.path == normalizePath(song.path) })
+        } finally {
+            moved.renameTo(parent)
+        }
+
+        assertTrue(song.delete())
+        repo.rescan()
+        awaitCondition { repo.data.value.tracks.none { it.path == normalizePath(song.path) } }
+    }
+
+    @Test
+    fun removingLibraryFolderPrunesUnreferencedButKeepsPlaylistAndDownloadedTracks() = runBlocking {
+        val music = File(dir, "music")
+        val unref = File(music, "unref.wav").also(::silentWav)
+        val inPlaylist = File(music, "playlist.wav").also(::silentWav)
+        val downloaded = File(music, "dl.wav").also(::silentWav)
+        val dlPrefs = downloadPreferences()
+        dlPrefs.addRecord(record(55L, downloaded))
+        val libPrefs = libraryPreferences()
+        val repo = repository(FakeSearch(emptyList()), downloads = dlPrefs, libraryPrefs = libPrefs)
+
+        repo.addLibraryFolder(music)
+        awaitCondition { repo.data.value.tracks.size == 3 }
+
+        val pid = repo.createPlaylist("保留歌单")
+        repo.addFiles(pid, listOf(inPlaylist))
+        awaitPlaylist(repo, pid) { it.tracks.size == 1 }
+
+        repo.removeLibraryFolder(music.path)
+        awaitCondition { repo.data.value.tracks.none { it.path == normalizePath(unref.path) } }
+        assertTrue(repo.data.value.tracks.any { it.path == normalizePath(inPlaylist.path) })
+        assertTrue(repo.data.value.tracks.any { it.path == normalizePath(downloaded.path) })
+        assertTrue(unref.isFile)
+    }
+
+    @Test
+    fun libraryFileAddedDuringScanSurvivesPrune() = runBlocking {
+        val song = File(dir, "single/race.wav").also(::silentWav)
+        val gate = FirstDispatchGate()
+        val synced = CompletableDeferred<Unit>()
+        val prefs = libraryPreferences()
+        val repo = repository(
+            FakeSearch(emptyList()),
+            libraryPrefs = prefs,
+            ioDispatcher = gate,
+            syncDao = { SyncSignalDao(it, synced) }
+        )
+        withTimeout(10_000) { gate.reached.await() }
+
+        repo.addLibraryFiles(listOf(song))
+        awaitCondition { repo.librarySources.value.files.contains(normalizePath(song.path)) }
+        gate.release()
+        withTimeout(10_000) { synced.await() }
+
+        assertTrue(repo.data.value.tracks.any { it.path == normalizePath(song.path) })
+    }
+
+    @Test
+    fun deletingTrackFileRemovesItFromLibrarySources() = runBlocking {
+        val song = File(dir, "single/del.wav").also(::silentWav)
+        val prefs = libraryPreferences()
+        val repo = repository(FakeSearch(emptyList()), libraryPrefs = prefs)
+
+        repo.addLibraryFiles(listOf(song))
+        awaitCondition {
+            repo.librarySources.value.files.contains(normalizePath(song.path)) &&
+                repo.data.value.tracks.any { it.path == normalizePath(song.path) }
+        }
+
+        assertTrue(repo.deleteTrackFile(song.path))
+        assertTrue(!song.exists())
+        assertTrue(repo.librarySources.value.files.isEmpty())
+        assertTrue(prefs.loadSources().files.isEmpty())
+    }
+
+    @Test
+    fun failingFilterAndSourceLoadDoesNotBlockReady() = runBlocking {
+        val music = File(dir, "music")
+        val song = File(music, "ok.wav").also(::silentWav)
+        val repo = repository(
+            FakeSearch(emptyList()),
+            loadFilter = { throw IllegalStateException("filter read failed") },
+            loadSources = { throw IllegalStateException("sources read failed") }
+        )
+
+        repo.createPlaylist("可继续", music)
+        awaitTrack(repo) { it.path == normalizePath(song.path) }
+        Unit
     }
 }
